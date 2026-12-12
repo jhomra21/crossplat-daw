@@ -3,7 +3,8 @@ import { $ } from "bun"
 import { cpuSeconds, ownedTree, processType, type ProcessRow } from "../baseline/stats"
 import { readFootprintBytes } from "./footprint"
 
-export const maximumLoadAverage = 1
+// T3 Code and the agent session driving the run keep an otherwise idle Mac at about 1.3-1.6; the measured load is stored with every run.
+export const maximumLoadAverage = 2
 
 export const assertQuietMachine = (oneMinuteLoad: number) => {
   if (oneMinuteLoad > maximumLoadAverage) {

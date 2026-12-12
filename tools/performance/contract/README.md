@@ -25,7 +25,7 @@ No DevTools session is attached while memory or CPU is measured: the harness set
 waits 30 s, and measures from outside with `ps` and `footprint`. Timing runs and the heap run keep CDP attached, in separate launches.
 
 Each set is N runs (default 5). A set is **valid** only if (max - min) <= 15% of the median for every primary metric.
-A machine with a 1-minute load average above 1.0 is refused (the run waits up to 10 minutes for it to settle, then fails);
+A machine with a 1-minute load average above 2.0 is refused (the run waits up to 10 minutes for it to settle, then fails);
 the load average is stored with every run. `PERF_SMOKE=1` skips that refusal for debugging the harness only; such output is
 marked `smoke` and the gate rejects it.
 
@@ -36,7 +36,7 @@ marked `smoke` and the gate rejects it.
 
 ## Commands
 
-Machine: quiet (`uptime` 1-minute load average <= 1.0), no other builds, tests, simulators or agent sessions running.
+Machine: quiet (`uptime` 1-minute load average <= 2.0), no other builds, tests or simulators running; only the agent session driving the run.
 Helium is the browser for the web run (`PERF_BROWSER` overrides it); it is launched headed with a private profile, so the user's own browser is untouched.
 
 ```sh
