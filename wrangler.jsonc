@@ -1,5 +1,5 @@
 {
-  "name": "daw-browser-convex",
+  "name": "crossplat-daw",
   "compatibility_date": "2025-09-29",
   "main": "./api/index.ts",
   "compatibility_flags": ["nodejs_compat"],
@@ -31,9 +31,9 @@
     },
   ],
   "vars": {
-    "BETTER_AUTH_URL": "https://daw-browser-convex.jhonra121.workers.dev",
-    "CONVEX_AUTH_ISSUER": "https://daw-browser-convex.jhonra121.workers.dev/api/convex-auth",
-    "DEFAULT_SAMPLES_BASE_URL": "https://daw-browser-convex.jhonra121.workers.dev",
+    "BETTER_AUTH_URL": "https://crossplat-daw.jhonra121.workers.dev",
+    "CONVEX_AUTH_ISSUER": "https://crossplat-daw.jhonra121.workers.dev/api/convex-auth",
+    "DEFAULT_SAMPLES_BASE_URL": "https://crossplat-daw.jhonra121.workers.dev",
     "VITE_CONVEX_URL": "https://polite-peccary-245.convex.cloud",
   },
 }

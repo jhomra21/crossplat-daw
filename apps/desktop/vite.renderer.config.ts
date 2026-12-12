@@ -4,7 +4,7 @@ import solidPlugin from "@solidjs/vite-plugin"
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackRouter } from "@tanstack/router-plugin/vite"
 
-export const desktopRendererProductionApiBaseUrl = "https://daw-browser-convex.jhonra121.workers.dev"
+export const desktopRendererProductionApiBaseUrl = "https://crossplat-daw.jhonra121.workers.dev"
 export const desktopRendererProductionConvexUrl = "https://polite-peccary-245.convex.cloud"
 
 export const resolveDesktopRendererApiBaseUrl = (
