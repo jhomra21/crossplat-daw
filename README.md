@@ -1,244 +1,109 @@
-# DAW Browser Convex
+# Crossplat DAW
 
-**Last updated: 2026-08-26**
+Crossplat DAW is a local-first digital audio workstation with Ableton-style interaction. It runs in the browser and as a Mac app. Projects can stay on your machine or be shared as cloud projects with realtime collaboration.
 
-DAW Browser Convex is a local-first digital audio workstation. The browser runs the portable editor and Web Audio engine. The Electron app adds native audio, local host control, and VST3 support on macOS. Cloud projects use Convex and Cloudflare for sharing, realtime state, assets, backups, and exports.
+Live site: <https://crossplat-daw.jhonra121.workers.dev> (the old `daw-browser-convex.jhonra121.workers.dev` address is retired).
 
-The project follows Ableton-style interaction patterns. Browser, cloud, desktop, native audio, and automation code have separate owners so one layer does not quietly become the API for another.
+## Web and Mac app
 
-## What changed recently
+| | Web | Mac app |
+| --- | --- | --- |
+| Editor | SolidJS editor, Web Audio engine and DSP, MediaBunny import and export | Same editor in Electron |
+| Audio | Web Audio API, WASM audio core | Native CoreAudio host |
+| Plugins | Built-in instruments and effects only | Built-in devices plus VST3 |
+| Projects | Local (IndexedDB, OPFS) or cloud | Local or cloud |
+| Platforms | Modern browsers | macOS 13+, Apple Silicon (arm64) |
 
-PR #47 replaced the old collection of control paths with one model-independent project-control system. It also finished the authenticated desktop adapter and the packaged VST3 lifecycle.
+VST3 plugins run only in the Mac app. They are native code with the desktop user's authority, so load only plugins you trust. The Mac app is distributed as a notarized DMG; see [docs/desktop-release.md](docs/desktop-release.md). Windows support is planned after the next launch.
 
-[Read the full change record](docs/changes/2026-08-26-model-independent-control-platform.md). It covers the 132-commit merge, the bugs found during packaged testing, the runtime evidence, and the compatibility decisions that stayed in place.
+Cloud projects use Convex (realtime state), Cloudflare Workers with Hono (API), R2 (assets), D1 and KV (auth), and Better Auth.
 
-For current behavior, start with these docs:
+## Run locally
 
-- [Control platform architecture](docs/control-platform.md)
-- [Agent control manual](docs/agent-control.md)
-- [Native VST3 architecture](docs/native-vst3.md)
-- [Packaged runtime acceptance](acceptance-reports/control-platform-runtime-2026-08-20.md)
-
-## What runs where
-
-| Target | What it owns |
-| --- | --- |
-| Browser and local projects | SolidJS editor, timeline state, IndexedDB history and entities, OPFS media, Web Audio playback and DSP, recording, waveform work, built-in processors, and MediaBunny import/export. |
-| Cloud projects | Authenticated project access, Convex realtime state, sharing, project control, R2 assets, backups, and exports. |
-| Electron desktop | Local project mounting, authenticated host control, transport, diagnostics, file capabilities, native import/export, CoreAudio hosting, and VST3. |
-| Agents and external tools | Project discovery and mutation through the control SDK, CLI, MCP, JSONL, REST, or the authenticated desktop client. |
-
-The browser and cloud targets never load native VST3 binaries.
-
-## Project control
-
-Project changes go through one operation catalog:
-
-```text
-project.list
-project.current
-control.capabilities
-control.snapshot
-control.preview
-control.requestApproval
-control.commit
-control.history
-control.recoveries
-```
-
-`project.current` exists only on desktop because it refers to the mounted local project.
-
-A normal write follows this order:
-
-```text
-project discovery
-  -> capabilities
-  -> snapshot
-  -> preview
-  -> approval if preview requires it
-  -> commit with an idempotency key
-  -> fresh snapshot or history
-```
-
-Capabilities and snapshots use the V2 representation. Existing mutation, approval, history, and recovery requests keep their V1 compatibility envelope. If a commit hits `revision-conflict`, fetch a new snapshot and rebuild the request. Do not retry the stale request unchanged.
-
-Cloud capabilities currently advertise 39 project action kinds. Desktop project control adds `external-plugin.parameters.set` when the local capabilities include it. The returned capabilities object decides what a client may do. UI labels and host status do not.
-
-See [docs/control-platform.md](docs/control-platform.md) for ownership and transport details. See [docs/agent-control.md](docs/agent-control.md) for the complete action list and request examples.
-
-## Agents and automation
-
-The repository includes three Factory skills for DAW-specific work:
-
-- [`daw-project-control`](.factory/skills/daw-project-control/SKILL.md) covers semantic project reads and writes.
-- [`daw-desktop-runtime`](.factory/skills/daw-desktop-runtime/SKILL.md) covers host status, transport, diagnostics, local import/export, and VST reads.
-- [`daw-vst3`](.factory/skills/daw-vst3/SKILL.md) covers plugin trust, discovery, parameters, recovery, and packaged VST testing.
-
-Use the public clients. Do not mutate Convex rows, IndexedDB records, native host state, registration files, sockets, or plugin state artifacts when a supported control path exists.
-
-Public entry points include:
-
-- `@daw-browser/control-sdk` with `createCanonicalControlClient` and `createJsonlRpcAdapter`
-- `@daw-browser/control-sdk/desktop` with `connectDesktopControl`
-- the `daw-control` CLI
-- `@daw-browser/control-mcp`
-- Worker routes under `/api/control`
-
-`daw-control rpc --target host` carries project-control JSONL over the authenticated desktop connection. It is not a generic native RPC channel.
-
-## Desktop VST3 support
-
-The macOS desktop app discovers the standard VST3 directories and requires trust acknowledgement before the first native scan. Before launch, the app checks the bundle path, quarantine state, code signature, arm64 support, scanner result, fingerprints, packaged artifacts, protocol versions, and bus layout.
-
-Playback workers and editor workers are separate native processes. That separation helps contain crashes. It is not a security sandbox for malicious plugins. VST3 plugins are native code running with the desktop user's authority, so only load plugins you trust.
-
-Current public VST operations are intentionally small:
-
-```text
-host.vst.instances
-host.vst.parameters
-external-plugin.parameters.set
-```
-
-The first two are desktop runtime reads. `external-plugin.parameters.set` is a project-control action and only exists when local capabilities advertise it.
-
-Public control does not currently expose arbitrary plugin insertion, removal, scanner commands, editor-window commands, or worker process control.
-
-Read [docs/native-vst3.md](docs/native-vst3.md) before changing the native plugin path.
-
-Building, notarizing, and publishing the Mac app (DMG on GitHub Releases, automatic updates) is covered in [docs/desktop-release.md](docs/desktop-release.md).
-
-## Architecture
-
-```text
-SolidJS UI / agent / CLI / MCP
-            |
-       ControlClient
-            |
-       ControlInvoker
-       /     |     \
-     HTTP  Desktop  Direct
-       \     |     /
-        ControlHandler
-            |
-        control-core
-            |
-      project authority
-```
-
-Browser and cloud authorities store project state. The desktop authority wraps the mounted local project and also exposes a separate runtime catalog for transport, diagnostics, import/export, and VST reads.
-
-The native path is separate from project semantics:
-
-```text
-Electron renderer
-      |
-Electron main and preload
-      |
-native audio host
-  |       |        |
-scanner  playback  editor
-         workers   workers
-```
-
-## Main packages
-
-| Package | Job |
-| --- | --- |
-| `@daw-browser/control` | Versioned control schemas, actions, snapshots, serialization, recoveries, capabilities, and operation IDs. |
-| `@daw-browser/control-core` | Pure planning, projection, MIDI resolution, destructive transforms, and recovery ordering. |
-| `@daw-browser/control-sdk` | TypeScript client, REST compatibility client, JSONL adapter, and desktop client entry point. |
-| `@daw-browser/control-cli` | `daw-control`, OAuth credentials, cloud commands, desktop host commands, and MCP startup. |
-| `@daw-browser/control-mcp` | MCP tools for project control and desktop runtime operations. |
-| `@daw-browser/desktop-protocol` | Desktop framing, registration discovery, authenticated socket client, runtime operation schemas, native bridge contracts, and menu protocol. |
-| `@daw-browser/plugin-host-protocol` | VST worker startup, control, transport, state, editor, and preflight protocol. |
-| `@daw-browser/external-plugins` | Shared external-plugin metadata and project-control schemas. |
-| `@daw-browser/audio-engine` | Browser audio scheduling, mixing, effects, metering, portable runtimes, and MediaBunny export. |
-| `@daw-browser/audio-core-contract` | Shared native and WASM audio-core contracts plus generated processor metadata. |
-| `@daw-browser/audio-core-wasm` | WASM audio-core implementation. |
-| `@daw-browser/timeline-core` | Timeline types, clip placement, routing, fades, and time mapping. |
-| `@daw-browser/waveforms` | Waveform peak extraction, persistence, resampling, and rendering helpers. |
-| `@daw-browser/shared` | Cross-runtime project, media, timeline, and routing schemas and helpers. |
-
-## Stack
-
-| Area | Technology |
-| --- | --- |
-| UI | SolidJS, Tailwind CSS v4, Kobalte, TanStack Router |
-| Local data | Solid signals and stores, TanStack Solid Query, IndexedDB, OPFS |
-| Audio | Web Audio API, MediaBunny, native and WASM audio-core packages |
-| Cloud API | Hono on Cloudflare Workers |
-| Realtime data | Convex |
-| Auth | Better Auth and OAuth |
-| Cloud storage | R2, D1, KV |
-| Desktop | Electron |
-| Native audio and VST3 | C++, CMake, CoreAudio, VST3 SDK |
-| Tooling | Bun, TypeScript, Vite, Wrangler, Oxlint, Knip |
-
-## Repository layout
-
-```text
-api/                     Worker routes and auth
-convex/                  Convex schema and project data functions
-apps/desktop/            Electron main, preload, packaging, and native orchestration
-packages/                Shared packages for control, audio, timeline, and protocols
-src/                     SolidJS app and local/cloud adapters
-native/                  Audio hosts, VST scanner/workers, and native tests
-docs/                    Current architecture and operating docs
-acceptance-reports/      Packaged and runtime evidence
-implementation-trackers/ Historical implementation notes
-.factory/skills/         Repo-scoped Factory skills
-```
-
-## Setup
-
-Requirements depend on what you are running. Browser-only work needs Bun and the normal web dependencies. Cloud work also needs the project credentials for Convex and Cloudflare. Native VST work requires macOS and the packaged native toolchain.
+Requires [Bun](https://bun.sh).
 
 ```sh
 git clone https://github.com/jhomra21/crossplat-daw.git
 cd crossplat-daw
 bun install
-cp example.env .env
+cp example.env .env   # Convex settings; fill only what the task needs
+bun run dev           # Vite dev server on port 3000
 ```
 
-Fill only the environment variables needed for the task. Do not commit credentials.
+`bun run build` builds the web app. It first validates the checked-in WASM audio core (`public/audio-core/`); rebuild that artifact with `bun run build:portable-wasm`, which needs CMake and Emscripten.
+
+Mac app in development (macOS, CMake, and the Steinberg VST3 SDK):
+
+```sh
+cd apps/desktop
+VST3_SDK_PATH=/path/to/vst3sdk bun run start
+```
+
+`bun run start` rebuilds the native scanner, plugin worker, and audio host first. Packaging and release steps are in [docs/desktop-release.md](docs/desktop-release.md).
 
 ## Checks
 
-The main repository checks are:
+`bun run ci` is the merge gate. There is no hosted CI, so run it locally before opening or merging a PR. It runs lint, typecheck, the WASM build, the tests per directory (browser tests excluded), and the native core tests, and stops at the first failure. See [tools/ci/run-local.ts](tools/ci/run-local.ts).
 
 ```sh
-bun run lint
-bun run test:anti-slop
-bun run typecheck
-bun test
-bun run test:control-platform
-bun run test:control-compat
-bun run build
+bun run ci
+bun run test <paths>   # a single suite; bare `bun test` misses the browser export condition
 ```
 
-The merge certification for PR #47 reported 2,433 passing Bun tests, 1 intentional skip, 0 failures, 161 control-platform tests, 40 compatibility tests, 12 anti-slop RuleTester suites, and 6 of 6 native CTests at the runtime-certified commit. Packaged Electron and real ValhallaSupermassive acceptance also passed.
+Certification (mutation arms, fuzz seeds, and real-browser tests) is separate and runs through [tools/certification/fast-cert.ts](tools/certification/fast-cert.ts).
 
-See the [acceptance report](acceptance-reports/control-platform-runtime-2026-08-20.md) for the exact runtime matrix and the cases that remain environment or product skips.
+## Repository layout
+
+```text
+src/                     SolidJS app: routes, components, hooks, local and cloud adapters
+api/                     Cloudflare Worker (Hono): auth, control routes, uploads
+convex/                  Convex schema and project data functions
+apps/desktop/            Electron main, preload, packaging, native orchestration
+packages/                @daw-browser/* workspace packages: control, audio engine, protocols, timeline, waveforms
+native/                  C++ audio core, macOS audio host, VST3 scanner and workers
+tools/                   CI runner, certification, acceptance and performance harnesses
+docs/                    Current architecture and operating docs
+plans/                   Planned engineering work
+acceptance-reports/      Historical runtime evidence
+implementation-trackers/ Historical implementation notes
+.factory/skills/         Repo-scoped Factory skills for project control, desktop runtime, and VST3
+```
+
+## Project control
+
+Agents and external tools read and change projects through one operation catalog: `project.list`, `control.capabilities`, `control.snapshot`, `control.preview`, `control.requestApproval`, `control.commit`, `control.history`, `control.recoveries`, and, on desktop only, `project.current`. A write is: capabilities, snapshot, preview, approval if required, commit with an idempotency key, then a fresh snapshot. On `revision-conflict`, rebuild the request from a new snapshot instead of retrying it.
+
+Clients: `@daw-browser/control-sdk`, the `daw-control` CLI, `@daw-browser/control-mcp`, and the Worker routes under `/api/control`. Cloud capabilities list 49 action kinds; desktop adds `external-plugin.parameters.set`. The capabilities a client receives decide what it may do.
+
+- [docs/control-platform.md](docs/control-platform.md): ownership and transports
+- [docs/agent-control.md](docs/agent-control.md): action inventory and request examples
+
+## Docs
+
+- [docs/control-platform.md](docs/control-platform.md) and [docs/agent-control.md](docs/agent-control.md): project control
+- [docs/native-vst3.md](docs/native-vst3.md): VST3 scanning, trust, workers, and packaged-artifact gates
+- [docs/desktop-release.md](docs/desktop-release.md): Mac signing, notarization, publishing, and auto-update
+- [docs/track-freeze.md](docs/track-freeze.md), [docs/tempo.md](docs/tempo.md), [docs/undo-scope.md](docs/undo-scope.md): feature behavior and research
+- [docs/ableton-ui-reference/README.md](docs/ableton-ui-reference/README.md): Ableton screenshots used as layout references
+- [docs/changes/2026-08-26-model-independent-control-platform.md](docs/changes/2026-08-26-model-independent-control-platform.md): record of the control-platform merge
+- [AGENTS.md](AGENTS.md): coding rules for contributors and agents
+
+## Names kept from before the rename
+
+The project was called DAW Browser Convex. These identifiers keep the old name on purpose, because changing them would change identity, stored data, or tokens:
+
+- Mac bundle id `dev.jhomra21.browserdaw`: changing it changes the macOS app identity, keychain items, and update channel.
+- User data folder `daw-browser` (`~/Library/Application Support/daw-browser`): renaming it would hide existing local projects and settings.
+- `@daw-browser/*` workspace package names.
+- Convex JWT audience `daw-browser-convex`, used by `api/convex-auth.ts` and `convex/auth.config.ts`.
 
 ## Current limits
 
-- Native VST3 runs only in the macOS desktop app.
+- Native VST3 runs only in the Mac app (Apple Silicon, macOS 13+). There is no Windows or Intel build yet.
 - Public control does not expose arbitrary plugin insertion, removal, editor control, or worker process control.
-- Native Phase A mixdown has packaged real-VST evidence for mixed VST3, track mixer, and built-in processor automation; unsupported targets fail closed.
-- Source and coordinator tests support live automation re-enable without stopped transport, but packaged real-VST feedback/resumption remains uncertified.
-- Cloud JSONL process transport is not implemented.
-- External extension packages and arbitrary DSP/package loading are not implemented.
-- VST worker processes do not make untrusted plugins safe.
-
-## Docs and history
-
-- [What changed in PR #47](docs/changes/2026-08-26-model-independent-control-platform.md)
-- [Control platform architecture](docs/control-platform.md)
-- [Agent control manual](docs/agent-control.md)
-- [Native VST3 architecture](docs/native-vst3.md)
-- [Packaged runtime acceptance](acceptance-reports/control-platform-runtime-2026-08-20.md)
-- [Completed implementation tracker](implementation-trackers/model-independent-control-platform.md)
+- Cloud JSONL process transport, external extension packages, and arbitrary DSP loading are not implemented.
+- VST worker processes isolate crashes. They do not make untrusted plugins safe.
+- `wrangler.jsonc` and the packaged app's API base URL (`apps/desktop/vite.renderer.config.ts`) still name the old Worker address until the move to the new one is done in code.
 
 ## License
 

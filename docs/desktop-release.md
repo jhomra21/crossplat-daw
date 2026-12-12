@@ -2,7 +2,7 @@
 
 The Mac app ships as a signed, notarized DMG on GitHub Releases of the public repository `jhomra21/crossplat-daw`. Installed apps update themselves through the free [update.electronjs.org](https://update.electronjs.org) service.
 
-The product name is a placeholder (`Crossplat DAW`). It lives in one place, [`apps/desktop/product.ts`](../apps/desktop/product.ts), together with the bundle id (`dev.jhomra21.browserdaw`) and the release repository. The DMG file name, app name, and executable name all derive from it. The bundle id and the user data folder (`userDataDirectoryName`, `~/Library/Application Support/daw-browser`) are deliberately independent of the name, so a rename does not change the app identity or hide existing local projects.
+The product name is `Crossplat DAW` (the repository and app were renamed from DAW Browser Convex). It lives in one place, [`apps/desktop/product.ts`](../apps/desktop/product.ts), together with the bundle id (`dev.jhomra21.browserdaw`) and the release repository. The DMG file name, app name, and executable name all derive from it. The bundle id and the user data folder (`userDataDirectoryName`, `~/Library/Application Support/daw-browser`) are deliberately independent of the name (they keep the old DAW Browser names), so a rename does not change the app identity, keychain items, or update channel, or hide existing local projects. The `@daw-browser/*` package names and the Convex JWT audience `daw-browser-convex` also keep the old name for the same reason.
 
 ## Prerequisites
 
@@ -78,5 +78,6 @@ Restart calls `autoUpdater.quitAndInstall()`, which closes the window first, so 
 
 - Apple Silicon (arm64) only. There is no Intel or universal build.
 - The app ships on Electron 45, which requires macOS 13 or newer (Electron 44 dropped macOS 12). Per <https://releases.electronjs.org/schedule>, Electron 45 reached stable on Oct 19, 2026 and its end of life is tentatively Apr 26, 2027, so plan the next Electron upgrade before then.
-- Windows (Squirrel maker) is configured but not part of this pipeline.
+- Windows (Squirrel maker) is configured but not part of this pipeline. Windows support comes after the next launch.
+- Packaged builds still call the API at the address in `desktopRendererProductionApiBaseUrl` (`apps/desktop/vite.renderer.config.ts`), which names the old `daw-browser-convex` Worker host. Update it when the site moves to `crossplat-daw.jhonra121.workers.dev`.
 - The first release cannot be update-tested end to end; updating from `0.1.0` needs a published `0.1.1` or later.
