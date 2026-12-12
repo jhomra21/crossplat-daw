@@ -103,7 +103,6 @@ The project was called DAW Browser Convex. These identifiers keep the old name o
 - Public control does not expose arbitrary plugin insertion, removal, editor control, or worker process control.
 - Cloud JSONL process transport, external extension packages, and arbitrary DSP loading are not implemented.
 - VST worker processes isolate crashes. They do not make untrusted plugins safe.
-- `wrangler.jsonc` and the packaged app's API base URL (`apps/desktop/vite.renderer.config.ts`) still name the old Worker address until the move to the new one is done in code.
 
 ## License
 
