@@ -195,8 +195,8 @@ implementation-trackers/ Historical implementation notes
 Requirements depend on what you are running. Browser-only work needs Bun and the normal web dependencies. Cloud work also needs the project credentials for Convex and Cloudflare. Native VST work requires macOS and the packaged native toolchain.
 
 ```sh
-git clone https://github.com/jhomra21/daw-browser-convex.git
-cd daw-browser-convex
+git clone https://github.com/jhomra21/crossplat-daw.git
+cd crossplat-daw
 bun install
 cp example.env .env
 ```
