@@ -7,9 +7,10 @@ import path from "node:path"
 import { $ } from "bun"
 import { z } from "zod"
 import { evaluate } from "../profile/cdp"
-import { addValhallaSupermassive } from "./drive"
+import { addValhallaSupermassive, marksNamed, readMarks } from "./drive"
 import { launch } from "./launch"
 import { runFixture, type Adapter } from "./measure-core"
+import { dashboardCommitStamp, readyStamp, sessionCommitStamps, waitForStamp } from "./ready-stamp"
 import { writeSummary } from "./report"
 import { argumentValue, root, selectedFixtures, type FixtureName, type RunResult } from "./spec"
 
@@ -82,18 +83,13 @@ const main = async () => {
           await addValhallaSupermassive(cdp, label)
         },
         // The first native session commit after the open mark: the graph is published to the audio host and the paused preview is prepared.
-        readyEpochMs: async (_cdp, openStartEpochMs) => {
-          const startedAt = performance.now()
+        readyEpochMs: async (_cdp, openStartEpochMs) => readySchema.parse(await waitForStamp(() => readyStamp(sessionCommitStamps(launched.output()), openStartEpochMs), { timeoutMs: 120_000, message: "The native session never committed after the project opened." })),
+        // The dashboard commits its own session about 40-80 ms after landing-ready. Opening before that commit lands would let it be taken for the project's ready stamp.
+        awaitDashboardCommit: async (cdp) => {
+          const landing = marksNamed(await readMarks(cdp), "daw:landing-ready").at(-1)
 
-          for (;;) {
-            const stamps = [...launched.output().matchAll(/\[benchmark-startup\] session-committed epochMs=(\d+)/g)].map((match) => Number(match[1]))
-            const ready = stamps.find((stamp) => stamp >= openStartEpochMs)
-
-            if (ready !== undefined) return readySchema.parse(ready)
-
-            if (performance.now() - startedAt > 120_000) throw new Error("The native session never committed after the project opened.")
-            await Bun.sleep(20)
-          }
+          if (!landing) throw new Error("The landing-ready mark was not recorded.")
+          await waitForStamp(() => dashboardCommitStamp(sessionCommitStamps(launched.output()), landing.epochMs), { timeoutMs: 30_000, message: "The dashboard never committed its session after landing-ready." })
         },
         beforePlay: async () => ({ ...(await readDiagnostics(launched.profile)) }),
         afterPlayStart: async () => ({}),

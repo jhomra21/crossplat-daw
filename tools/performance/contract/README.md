@@ -8,7 +8,7 @@ main-process log stamp (`session-committed`, `apps/desktop/benchmark-startup-sta
 
 | Metric | Definition |
 | --- | --- |
-| **Open to ready** (primary) | From the `daw:project-open-start` mark (the click on the project row in the dashboard) to the audio being ready to play. Web: the `daw:ready-to-play` mark at the end of the portable session commit. Mac: the first native `commitTransaction` after the open, stamped by the main process (`[benchmark-startup] session-committed epochMs=...`) on the same wall clock as the renderer mark. |
+| **Open to ready** (primary) | From the `daw:project-open-start` mark (the click on the project row in the dashboard) to the audio being ready to play. Web: the `daw:ready-to-play` mark at the end of the portable session commit. Mac: the first native `commitTransaction` after the open, stamped by the main process (`[benchmark-startup] session-committed epochMs=...`) on the same wall clock as the renderer mark. Before the click, the harness waits for the dashboard's own commit (the first stamp after `daw:landing-ready`), so that commit is never taken for the project's. |
 | Page load to editor interactive (secondary) | Navigation start of a fresh load of the opened project to the `daw:editor-interactive` mark (the timeline ruler's first settled render). |
 | Memory | macOS `footprint` (phys_footprint) summed over every process of the app or browser tree, and per process type. Median of 6 samples taken 5 s apart, starting 30 s into playback. Idle (project open, not playing) is reported too. |
 | CPU | Process CPU-time delta of the whole tree over a 60 s window that starts 30 s into playback, as percent of one core, per process type. The primary web number is renderer + GPU process. |

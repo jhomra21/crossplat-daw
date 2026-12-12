@@ -24,6 +24,8 @@ export type Session = {
   readonly afterImport: (cdp: Cdp, projectId: string) => Promise<void>
   // Wall-clock time at which the project's audio was ready to play, for an open that started at openStartEpochMs.
   readonly readyEpochMs: (cdp: Cdp, openStartEpochMs: number) => Promise<number>
+  // Waits for the dashboard's own native commit before the timed open. Optional: only the macOS target has a native log.
+  readonly awaitDashboardCommit?: (cdp: Cdp) => Promise<void>
   // Snapshots taken outside DevTools around the playing window; the macOS adapter reads host diagnostics here.
   readonly beforePlay: () => Promise<NumberRecord>
   readonly afterPlayStart: (cdp: Cdp) => Promise<NumberRecord>
@@ -61,6 +63,7 @@ export const timingRun = async (adapter: Adapter, fixture: FixtureName, run: num
   try {
     const cdp = await loadProject(session, fixture)
     await armAutoPlay(cdp, spec)
+    await session.awaitDashboardCommit?.(cdp)
     await openProjectByName(cdp, spec.projectName)
     await waitUntil(cdp, "performance.getEntriesByName('daw:project-open-start').length > 0", 10_000)
     const openStart = marksNamed(await readMarks(cdp), "daw:project-open-start").at(-1)
