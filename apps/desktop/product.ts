@@ -8,7 +8,7 @@ export const appBundleId = "dev.jhomra21.browserdaw"
 // so it must not follow productName or existing local projects and settings would appear to vanish.
 export const userDataDirectoryName = "daw-browser"
 
-export const releaseRepository = { owner: "jhomra21", name: "daw-browser-convex" }
+export const releaseRepository = { owner: "jhomra21", name: "crossplat-daw" }
 
 export const productSlug = productName.replaceAll(" ", "-")
 
