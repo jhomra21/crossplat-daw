@@ -774,12 +774,14 @@ extern "C" daw_audio_core_result daw_audio_core_publish(
     }
     // This is the same block-boundary/reader-epoch handoff as runtime slots.
     // Delayed ghosts keep their reserved histories; only fresh live owners reset.
+    adopt_tap_rings(*core, *core->prepared_graph);
     for (uint32_t node = 0; node < core->prepared_graph->node_count; ++node) {
       for (uint32_t tap = 0; tap < kGraphStageCount; ++tap) {
         if (!core->prepared_graph->reset_tap_histories[node][tap]) continue;
         auto &history = core->graph_tap_histories[core->prepared_graph->tap_history_slots[node][tap]];
-        history.first_frame = core->graph_write_frame;
-        history.end_frame = core->graph_write_frame;
+        history.live.first_frame = core->graph_write_frame;
+        history.live.end_frame = core->graph_write_frame;
+        history.prior = {};
       }
     }
     core->prepared_runtime_held = false;

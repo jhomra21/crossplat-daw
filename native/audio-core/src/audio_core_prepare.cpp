@@ -15,7 +15,7 @@ void begin_prepare_profile(Core &) {}
 // never reset those callback-owned descriptors or write their storage.
 bool prepare_tap_histories(Core &core, GraphRevision &next) {
   const auto &current = *core.published_graph;
-  std::array<bool, Core::kTapHistorySlots> occupied{};
+  std::array<bool, kTapHistorySlots> occupied{};
   std::array<uint16_t, kMaximumGraphNodes> by_id{};
   for (uint32_t node = 0; node < current.node_count; ++node) {
     by_id[node] = static_cast<uint16_t>(node);
@@ -68,66 +68,6 @@ bool prepare_tap_histories(Core &core, GraphRevision &next) {
   }
   return true;
 }
-
-#if !defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
-// Native reserves kMaximumGraphLatencyFrames for every tap; that does not fit the
-// fixed 256 MiB Wasm memory, so the rings here follow the readers. Every tap a node
-// owns keeps this floor, so a delay raised later still has its history to read.
-constexpr uint32_t kPortableTapHistoryFloorFrames = 4096;
-
-// Control and render share one thread here, so a prepare may move the rings. They
-// only grow: the published plan keeps reading them, and a grown ring carries its
-// history over. A ring covers the longest delay any head of the plan reads.
-bool configure_portable_tap_histories(Core &core, const GraphRevision &graph) {
-  std::array<uint32_t, Core::kTapHistorySlots> capacities{};
-  for (uint32_t slot = 0; slot < capacities.size(); ++slot) capacities[slot] = core.graph_tap_histories[slot].capacity;
-  const auto grow = [&](uint32_t slot, uint32_t frames) {
-    uint32_t capacity = 1;
-    while (capacity < frames) capacity *= 2;
-    capacities[slot] = std::max(capacities[slot], capacity);
-  };
-  for (uint32_t node = 0; node < graph.node_count; ++node) {
-    for (uint32_t tap = 0; tap < kGraphStageCount; ++tap) grow(graph.tap_history_slots[node][tap], kPortableTapHistoryFloorFrames);
-  }
-  for (uint32_t edge = 0; edge < graph.total_edge_count(); ++edge) {
-    const auto &reader = graph.edges[edge];
-    const auto &head = graph.read_heads[edge];
-    const uint32_t stage = reader.tap == DAW_AUDIO_GRAPH_EDGE_PRE_FX ? kGraphPreFxStage
-      : reader.tap == DAW_AUDIO_GRAPH_EDGE_PRE_FADER ? kGraphPreFaderStage : kGraphOutputStage;
-    grow(graph.tap_history_slots[graph.edge_source_indices[edge]][stage],
-      std::max({head.delay, head.previous_delay, head.stopped_delay}));
-  }
-  std::array<std::size_t, Core::kTapHistorySlots> offsets{};
-  std::size_t samples = 0;
-  bool grown = false;
-  for (uint32_t slot = 0; slot < capacities.size(); ++slot) {
-    offsets[slot] = samples;
-    samples += static_cast<std::size_t>(capacities[slot]) * 2u;
-    grown = grown || capacities[slot] != core.graph_tap_histories[slot].capacity;
-  }
-  if (!grown) return true;
-  std::unique_ptr<float[]> storage(new (std::nothrow) float[samples]());
-  if (!storage) return false;
-  volatile float *pages = storage.get();
-  for (std::size_t sample = 0; sample < samples; sample += 1024u) pages[sample] = 0.0F;
-  for (uint32_t slot = 0; slot < capacities.size(); ++slot) {
-    const auto &old = core.graph_tap_histories[slot];
-    const uint64_t first = std::max<uint64_t>(old.first_frame, old.end_frame - std::min(old.end_frame, uint64_t{old.capacity}));
-    for (uint32_t channel = 0; channel < 2; ++channel) {
-      for (uint64_t frame = first; frame < old.end_frame; ++frame) {
-        storage[offsets[slot] + channel * capacities[slot] + (frame & (capacities[slot] - 1u))]
-          = core.graph_tap_storage[old.offset + channel * old.capacity + (frame & (old.capacity - 1u))];
-      }
-    }
-  }
-  for (uint32_t slot = 0; slot < capacities.size(); ++slot) {
-    core.graph_tap_histories[slot].offset = offsets[slot];
-    core.graph_tap_histories[slot].capacity = capacities[slot];
-  }
-  core.graph_tap_storage = std::move(storage);
-  return true;
-}
-#endif
 
 // Control-side read-head preparation. Keep the compiler's validated minimum
 // table for stopped playback; a running graph pins its master budget on lowers.
@@ -351,18 +291,13 @@ extern "C" daw_audio_core_result daw_audio_core_prepare_graph(
     return latency;
   }
   PrepareScope taps_scope(*core, "tap-histories");
-  const bool tapped = prepare_tap_histories(*core, *core->prepared_graph);
+  const bool tapped = prepare_tap_histories(*core, *core->prepared_graph)
+    && prepare_tap_rings(*core, *core->prepared_graph);
   taps_scope.Finish();
   if (!tapped) {
     release_prepared_runtime(*core);
     return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
   }
-#if !defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
-  if (!configure_portable_tap_histories(*core, *core->prepared_graph)) {
-    release_prepared_runtime(*core);
-    return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
-  }
-#endif
 #if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
   PrepareScope hooks_scope(*core, "native-stages");
   std::destroy_at(core->prepared_native_hooks);

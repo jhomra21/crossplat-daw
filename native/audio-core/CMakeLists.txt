@@ -412,6 +412,17 @@ if(BUILD_TESTING)
   target_link_libraries(daw-spectral-pool-test PRIVATE daw-audio-core)
   add_test(NAME daw-spectral-pool COMMAND daw-spectral-pool-test)
 
+  # Lifecycle of the tap history rings prepare allocates: sizing, hand-over, retirement and failure paths.
+  add_executable(daw-tap-ring-test tests/tap_ring_test.cpp)
+  target_compile_features(daw-tap-ring-test PRIVATE cxx_std_20)
+  if(MSVC)
+    target_compile_options(daw-tap-ring-test PRIVATE /W4 /WX /EHs-c- /GR-)
+  else()
+    target_compile_options(daw-tap-ring-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
+  endif()
+  target_link_libraries(daw-tap-ring-test PRIVATE daw-audio-core)
+  add_test(NAME daw-tap-ring COMMAND daw-tap-ring-test)
+
   # Not a test: prints the cost of one Reverb per frame from graph fixtures (tools/reverb-bench-fixtures.ts).
   add_executable(daw-reverb-bench tools/reverb_bench.cpp tests/graph_fixture.cpp)
   target_compile_features(daw-reverb-bench PRIVATE cxx_std_20)

@@ -217,6 +217,26 @@ struct RuntimeSlot {
   std::atomic<uint32_t> fade_elapsed{0};
 };
 
+// A history is shared by every edge reading the same pre-gain source tap.
+inline constexpr uint32_t kTapHistorySlots = kMaximumLiveNodes * 3u;
+
+// One ring of a tap history: `capacity` frames (a power of two) for each of two channels, back to back.
+struct TapRing {
+  float *samples = nullptr;
+  uint64_t first_frame = 0;
+  uint64_t end_frame = 0;
+  uint32_t capacity = 0;
+};
+
+// A ring prepare allocated for a slot, named by the plan so the callback adopts it when the plan is published.
+// `carry` keeps the displaced ring readable for the frames the new one has not seen yet.
+struct TapRingHandoff {
+  float *samples = nullptr;
+  uint32_t capacity = 0;
+  bool adopt = false;
+  bool carry = false;
+};
+
 struct GraphRevision {
   struct Range {
     uint16_t start = 0;
@@ -257,6 +277,7 @@ struct GraphRevision {
   std::array<std::array<uint16_t, 3>, kMaximumGraphNodes> tap_history_slots{};
   std::array<std::array<bool, 3>, kMaximumLiveNodes> reset_tap_histories{};
   std::array<std::array<bool, 3>, kMaximumGraphNodes> ghost_history_writers{};
+  std::array<TapRingHandoff, kTapHistorySlots> tap_ring_handoff{};
   // Slots of the previous plan that this plan neither keeps nor fades out;
   // publish retires them.
   struct SlotRef {
@@ -895,18 +916,31 @@ struct Core {
   std::unique_ptr<float[]> graph_stage_buffers{};
   DeviceTap device_tap{};
   MeterTap meter{};
-  // A history is shared by every edge reading the same pre-gain source tap.
   // Zero-delay ghosts consume current-block stages. Delayed ghosts reserve
   // only their actual readers, until the deletion fade and reader epoch finish.
-  static constexpr uint32_t kTapHistorySlots = kMaximumLiveNodes * 3u;
+  // Callback-owned: `live` is written by the commit loop, `prior` is the ring a hand-over displaced, read only for
+  // frames older than `live` until `live` reaches `prior_until`.
   struct TapHistory {
-    uint64_t first_frame = 0;
-    uint64_t end_frame = 0;
-    std::size_t offset = 0;
-    uint32_t capacity = 0;
+    TapRing live{};
+    TapRing prior{};
+    uint64_t prior_until = 0;
   };
-  std::unique_ptr<float[]> graph_tap_storage{};
   std::array<TapHistory, kTapHistorySlots> graph_tap_histories{};
+  // Control-owned blocks behind those descriptors. prepare fills `pending`; the callback adopts it at publication and
+  // records the frame in `tap_ring_adopted_at` (frame + 1, 0 = not adopted), which reclaim then observes.
+  struct TapRingOwner {
+    std::unique_ptr<float[]> live{};
+    std::unique_ptr<float[]> prior{};
+    std::unique_ptr<float[]> pending{};
+    uint32_t live_capacity = 0;
+    uint32_t prior_capacity = 0;
+    uint32_t pending_capacity = 0;
+    uint64_t prior_release_frame = 0;
+    bool change_pending = false;
+    bool pending_carry = false;
+  };
+  std::array<TapRingOwner, kTapHistorySlots> tap_ring_owners{};
+  std::array<std::atomic<uint64_t>, kTapHistorySlots> tap_ring_adopted_at{};
   uint64_t graph_write_frame = 0;
   // Callback writes; control observes only these release/acquire snapshots.
   std::atomic<uint64_t> completed_graph_frame{0};
@@ -1214,6 +1248,11 @@ inline constexpr uint32_t kGraphPreFaderStage = 1;
 inline constexpr uint32_t kGraphOutputStage = 2;
 inline constexpr uint32_t kGraphStageCount = 3;
 
+inline uint32_t graph_tap_stage(const uint32_t tap) {
+  return tap == DAW_AUDIO_GRAPH_EDGE_PRE_FX ? kGraphPreFxStage
+    : tap == DAW_AUDIO_GRAPH_EDGE_PRE_FADER ? kGraphPreFaderStage : kGraphOutputStage;
+}
+
 struct ProcessorContinuityMap {
   std::array<int32_t, kMaximumLiveProcessors> previous{};
   std::array<int32_t, kMaximumLiveProcessors> next{};
@@ -1427,6 +1466,14 @@ ProcessorContinuityMap build_processor_continuity_map(
   const GraphRevision &current, const GraphRevision &next);
 void reclaim_retired_slots(Core &core);
 void release_prepared_runtime(Core &core);
+// Control thread: sizes and allocates the tap rings the prepared plan reads; false when the heap has no room.
+bool prepare_tap_rings(Core &core, GraphRevision &next);
+// Callback, at publication: takes the rings the plan named.
+void adopt_tap_rings(Core &core, const GraphRevision &plan);
+void reclaim_tap_rings(Core &core);
+void release_prepared_tap_rings(Core &core);
+// Bytes of tap rings the control side holds, live, displaced and prepared.
+std::size_t tap_ring_bytes(const Core &core);
 daw_audio_core_result append_deletion_ghosts(
   Core &core, const GraphRevision &current, GraphRevision &next,
   const ProcessorContinuityMap &processors);

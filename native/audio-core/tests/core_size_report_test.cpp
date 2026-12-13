@@ -103,8 +103,9 @@ constexpr std::array kCoreMembers{
   CORE_MEMBER(graph_stage_buffers),
   CORE_MEMBER(device_tap),
   CORE_MEMBER(meter),
-  CORE_MEMBER(graph_tap_storage),
   CORE_MEMBER(graph_tap_histories),
+  CORE_MEMBER(tap_ring_owners),
+  CORE_MEMBER(tap_ring_adopted_at),
   CORE_MEMBER(graph_write_frame),
   CORE_MEMBER(completed_graph_frame),
   CORE_MEMBER(latency_budget),
@@ -180,10 +181,6 @@ constexpr std::array kCoreMembers{
 };
 #undef CORE_MEMBER
 
-constexpr std::size_t tap_history_bytes() {
-  return sizeof(float) * core_internal::Core::kTapHistorySlots * 2u * kMaximumGraphLatencyFrames;
-}
-
 constexpr std::size_t stage_buffer_bytes(const uint32_t frames) {
   return sizeof(float) * core_internal::kGraphStageCount * core_internal::kMaximumGraphNodes * 2u * frames;
 }
@@ -193,7 +190,6 @@ const char *owner_of(const std::size_t bytes) {
   if (bytes == sizeof(core_internal::Core)) return "Core object (new Core)";
   if (bytes == 2 * sizeof(core_internal::GraphRevision)) return "graph_prepare_scratch (GraphRevision[2])";
   if (bytes == 2 * sizeof(core_internal::Core::StagedProcessorStatePatch)) return "staged_processor_state_patches";
-  if (bytes == tap_history_bytes()) return "graph_tap_storage (tap history rings)";
   if (bytes == stage_buffer_bytes(kFramesPerBlock)) return "graph_stage_buffers";
   if (bytes == kSpectralHistoryBytes) return "spectral_histories (one per spectral processor)";
   if (bytes == kSpectralInputBytes) return "spectral_inputs (one per spectral processor)";
@@ -225,13 +221,21 @@ void print_blocks(const std::vector<HeapBlock> &blocks) {
   }
 }
 
+// Tap history rings a prepared graph holds. The old build reserved kTapHistorySlots rings of kMaximumGraphLatencyFrames.
+struct TapPrepared {
+  const char *graph;
+  std::size_t bytes;
+};
+
+constexpr std::size_t kOldTapHistoryBytes = sizeof(float) * core_internal::kTapHistorySlots * 2u * kMaximumGraphLatencyFrames;
+
 struct SpectralPrepared {
   uint32_t processors;
   std::size_t bytes;
 };
 
 bool write_json(const char *path, const std::vector<SizedMember> &members, std::size_t unlisted,
-  const std::vector<HeapBlock> &blocks, const std::vector<SpectralPrepared> &spectral) {
+  const std::vector<HeapBlock> &blocks, const std::vector<SpectralPrepared> &spectral, const std::vector<TapPrepared> &taps) {
   std::FILE *out = std::fopen(path, "w");
   if (out == nullptr) return false;
   std::fprintf(out, "{\"host_frames_per_block\":%u,\"core_bytes\":%zu,\"unlisted_bytes\":%zu,\"core_members\":[",
@@ -245,7 +249,10 @@ bool write_json(const char *path, const std::vector<SizedMember> &members, std::
   std::fprintf(out, "],\"spectral_prepared\":[");
   for (std::size_t i = 0; i < spectral.size(); ++i)
     std::fprintf(out, "%s{\"processors\":%u,\"bytes\":%zu}", i == 0 ? "" : ",", spectral[i].processors, spectral[i].bytes);
-  std::fprintf(out, "]}\n");
+  std::fprintf(out, "],\"tap_prepared\":[");
+  for (std::size_t i = 0; i < taps.size(); ++i)
+    std::fprintf(out, "%s{\"graph\":\"%s\",\"bytes\":%zu}", i == 0 ? "" : ",", taps[i].graph, taps[i].bytes);
+  std::fprintf(out, "],\"tap_history_bytes_before\":%zu}\n", kOldTapHistoryBytes);
   return std::fclose(out) == 0;
 }
 
@@ -355,6 +362,38 @@ SpectralPrepared prepare_spectral_graph(const daw_audio_core_config &config, con
   return SpectralPrepared{processor_count, bytes};
 }
 
+// Prepares and publishes a graph of `source_count` sources, each read through `taps` of the three taps, with the slowest
+// source adding `latency` frames so every other source is delayed by that much, and returns the bytes of tap rings held.
+std::size_t prepare_tap_graph(const daw_audio_core_config &config, const uint32_t source_count, const uint32_t taps,
+  const uint32_t latency, bool &ok) {
+  daw_audio_core_handle core = 0;
+  ok = daw_audio_core_create(&config, &core) == DAW_AUDIO_CORE_OK;
+  std::vector<daw_audio_graph_node_descriptor> nodes;
+  std::vector<daw_audio_graph_edge_descriptor> edges;
+  const uint32_t tap_kinds[]{DAW_AUDIO_GRAPH_EDGE_POST_FADER, DAW_AUDIO_GRAPH_EDGE_PRE_FADER, DAW_AUDIO_GRAPH_EDGE_PRE_FX};
+  for (uint32_t index = 0; index < source_count; ++index) {
+    const bool slow = latency != 0 && index + 1 == source_count;
+    nodes.push_back({.id = index + 1, .kind = DAW_AUDIO_GRAPH_NODE_SOURCE, .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+      .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .input_bus = 1, .latency_frames = slow ? latency : 0});
+    const uint32_t used = slow ? 1u : taps;
+    for (uint32_t tap = 0; tap < used; ++tap) {
+      edges.push_back({.id = 1000u * (tap + 1) + index + 1, .from_node_id = index + 1, .to_node_id = 1000, .gain = 1.0F,
+        .tap = tap_kinds[tap], .sidechain = 0,
+        .pdc_delay_frames = slow ? 0u : latency});
+    }
+  }
+  nodes.push_back({.id = 1000, .kind = DAW_AUDIO_GRAPH_NODE_MASTER, .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+    .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .input_bus = 0, .latency_frames = 0});
+  const daw_audio_graph_prepare_request request{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .graph_revision = 1,
+    .node_count = static_cast<uint32_t>(nodes.size()), .edge_count = static_cast<uint32_t>(edges.size()),
+    .processor_count = 0, .nodes = nodes.data(), .edges = edges.data(), .processors = nullptr};
+  ok = ok && daw_audio_core_prepare_graph(core, &request) == DAW_AUDIO_CORE_OK
+    && daw_audio_core_publish(core, 1) == DAW_AUDIO_CORE_OK;
+  const std::size_t bytes = ok ? core_internal::tap_ring_bytes(*core_internal::to_core(core)) : 0;
+  daw_audio_core_destroy(core);
+  return bytes;
+}
+
 }  // namespace
 
 int main() {
@@ -452,22 +491,38 @@ int main() {
   expect(spectral[2].bytes == DAW_AUDIO_CORE_MAX_PROCESSORS_PER_NODE * (kSpectralHistoryBytes + kSpectralInputBytes),
     "maximum graph allocates the full spectral capacity");
   expect(sizeof(core_internal::Core) < kCoreBytesBudget, "Core no longer holds the fixed spectral pools");
+  // Empty (a master), typical (30 tracks, one slow plug-in) and maximum (every tap read at the largest delay).
+  std::vector<TapPrepared> taps;
+  bool taps_ok = true;
+  bool tap_graph_ok = true;
+  taps.push_back({"empty", prepare_tap_graph(config, 0, 1, 0, tap_graph_ok)});
+  taps_ok = taps_ok && tap_graph_ok;
+  taps.push_back({"typical_30_tracks", prepare_tap_graph(config, 30, 1, 1500, tap_graph_ok)});
+  taps_ok = taps_ok && tap_graph_ok;
+  taps.push_back({"maximum", prepare_tap_graph(config, 63, 3, kMaximumGraphLatencyFrames, tap_graph_ok)});
+  taps_ok = taps_ok && tap_graph_ok;
+  expect(taps_ok, "tap graphs prepare and publish");
+  expect(taps[0].bytes < 1024u * 1024u, "an empty graph holds under 1 MiB of tap rings");
+  expect(taps[1].bytes < 8u * 1024u * 1024u, "a 30-track graph holds under 8 MiB of tap rings");
+  expect(taps[2].bytes <= kOldTapHistoryBytes, "no graph holds more tap ring bytes than the old fixed allocation");
   const auto tap_blocks = std::count_if(blocks.begin(), blocks.end(),
-    [](const HeapBlock &block) { return block.bytes == tap_history_bytes(); });
-  expect(tap_blocks == 1, "exactly one tap history block of the expected size");
+    [](const HeapBlock &block) { return block.bytes >= kOldTapHistoryBytes; });
+  expect(tap_blocks == 0, "create no longer reserves tap history");
 
   std::printf("core object: %zu bytes (%.3f MiB), frames per block %u\n", sizeof(core_internal::Core),
     mib(sizeof(core_internal::Core)), kFramesPerBlock);
   print_members(members);
   std::printf("unlisted or padding bytes inside Core: %zu\n", unlisted);
   print_blocks(blocks);
+  std::printf("== Tap history rings (old build: %zu bytes %.3f MiB, reserved at create) ==\n", kOldTapHistoryBytes, mib(kOldTapHistoryBytes));
+  for (const auto &entry : taps) std::printf("%-20s %12zu bytes %10.3f MiB\n", entry.graph, entry.bytes, mib(entry.bytes));
   std::printf("== Spectral storage prepare allocates ==\n");
   for (const auto &entry : spectral)
     std::printf("%2u spectral processors: %12zu bytes %10.3f MiB\n", entry.processors, entry.bytes, mib(entry.bytes));
 
   const char *path = std::getenv("DAW_CORE_SIZE_REPORT_JSON");
   if (path == nullptr) path = DAW_CORE_SIZE_REPORT_DEFAULT_PATH;
-  expect(write_json(path, members, unlisted, blocks, spectral), "write the JSON report");
+  expect(write_json(path, members, unlisted, blocks, spectral, taps), "write the JSON report");
   std::printf("wrote %s\n", path);
 
   daw_audio_core_destroy(core);

@@ -233,6 +233,7 @@ namespace daw::audio_core_internal {
 // Control thread only. A retired slot is reusable once the render epoch it
 // retired in has completed; the generation moves on before anything can name it again.
 void reclaim_retired_slots(Core &core) {
+  reclaim_tap_rings(core);
   const uint64_t completed = core.render_epoch.load(std::memory_order_acquire);
   const auto reclaimable = [completed](const RuntimeSlot &slot) {
     return slot.state.load(std::memory_order_acquire) == kSlotRetired
@@ -264,6 +265,7 @@ void reclaim_retired_slots(Core &core) {
 // Rollback of an unpublished plan: its fresh slots go back, untouched, to initialized.
 // Slots the plan shares with the published plan (or ghosts) are active and stay put.
 void release_prepared_runtime(Core &core) {
+  release_prepared_tap_rings(core);
   if (!core.prepared_runtime_held) return;
   const GraphRevision &plan = *core.prepared_graph;
   for (uint32_t index = 0; index < plan.processor_count; ++index) {
@@ -572,4 +574,134 @@ daw_audio_core_result append_deletion_ghosts(
   order_graph_nodes(next);
   return DAW_AUDIO_CORE_GRAPH_COMPATIBILITY_REJECTED;
 }
+
+// Tap history rings
+
+namespace {
+
+// Every tap a node owns keeps this floor, so a delay raised later still has history to read.
+constexpr uint32_t kTapRingFloorFrames = 4096;
+
+uint32_t power_of_two_at_least(const uint32_t frames) {
+  uint32_t capacity = 1;
+  while (capacity < frames) capacity *= 2;
+  return capacity;
+}
+
+// Control thread. Touches every 4 KiB so the callback never takes the first-touch page fault: a zero-filled allocation
+// may still be backed by shared zero pages, and the touch covers native and Wasm page sizes.
+std::unique_ptr<float[]> allocate_ring(const uint32_t capacity) {
+  const std::size_t samples = static_cast<std::size_t>(capacity) * 2u;
+  std::unique_ptr<float[]> ring(new (std::nothrow) float[samples]());
+  if (!ring) return nullptr;
+  volatile float *pages = ring.get();
+  for (std::size_t sample = 0; sample < samples; sample += 1024u) pages[sample] = 0.0F;
+  return ring;
+}
+
+}  // namespace
+
+// The ring of each slot covers the longest delay any head of the plan reads from it. Slots nobody writes hold none. A
+// slot whose size already matches keeps its ring. prepare never touches the callback's descriptors: a changed ring is
+// named in the plan, and the callback adopts it when the plan is published.
+bool prepare_tap_rings(Core &core, GraphRevision &next) {
+  std::array<uint32_t, kTapHistorySlots> frames{};
+  std::array<bool, kTapHistorySlots> fresh{};
+  for (uint32_t node = 0; node < next.total_node_count(); ++node) {
+    for (uint32_t stage = 0; stage < kGraphStageCount; ++stage) {
+      if (node >= next.node_count && !next.ghost_history_writers[node][stage]) continue;
+      const uint32_t slot = next.tap_history_slots[node][stage];
+      frames[slot] = kTapRingFloorFrames;
+      fresh[slot] = node < next.node_count && next.reset_tap_histories[node][stage];
+    }
+  }
+  for (uint32_t edge = 0; edge < next.total_edge_count(); ++edge) {
+    const uint32_t slot = next.tap_history_slots[next.edge_source_indices[edge]][graph_tap_stage(next.edges[edge].tap)];
+    if (frames[slot] == 0) continue;  // a zero-delay ghost reads the stage buffers, not a ring
+    // The previous delay is read only until the seam, which lies after the prepare snapshot only for a head whose
+    // delay is moving while the transport runs. Otherwise the plan never reads it.
+    const auto &head = next.read_heads[edge];
+    const uint32_t previous = head.seam > next.latency_origin ? head.previous_delay : 0u;
+    frames[slot] = std::max({frames[slot], head.delay, previous, head.stopped_delay});
+  }
+  for (uint32_t slot = 0; slot < kTapHistorySlots; ++slot) {
+    auto &owner = core.tap_ring_owners[slot];
+    const uint32_t capacity = frames[slot] == 0 ? 0 : power_of_two_at_least(frames[slot]);
+    next.tap_ring_handoff[slot] = {};
+    if (capacity == owner.live_capacity) continue;
+    if (capacity != 0) {
+      owner.pending = allocate_ring(capacity);
+      if (!owner.pending) return false;
+    }
+    owner.pending_capacity = capacity;
+    owner.pending_carry = capacity != 0 && owner.live_capacity != 0 && !fresh[slot];
+    owner.change_pending = true;
+    next.tap_ring_handoff[slot] = {owner.pending.get(), capacity, true, owner.pending_carry};
+  }
+  return true;
+}
+
+// Callback, at the block boundary of publication. A carried ring stays readable for the frames the new one has not seen
+// until the new one has filled; one that is not carried (a fresh owner, or a slot nobody uses any more) is dropped.
+void adopt_tap_rings(Core &core, const GraphRevision &plan) {
+  const uint64_t now = core.graph_write_frame;
+  for (uint32_t slot = 0; slot < kTapHistorySlots; ++slot) {
+    const auto &handoff = plan.tap_ring_handoff[slot];
+    if (!handoff.adopt) continue;
+    auto &tap = core.graph_tap_histories[slot];
+    tap.prior = handoff.carry ? tap.live : TapRing{};
+    tap.prior_until = now + handoff.capacity;
+    tap.live = TapRing{handoff.samples, now, now, handoff.capacity};
+    core.tap_ring_adopted_at[slot].store(now + 1, std::memory_order_release);
+  }
+}
+
+// Control thread. Frees what the callback no longer reaches: the ring a second hand-over dropped, and a displaced ring
+// once the new one has filled (the callback drops it at the same frame).
+void reclaim_tap_rings(Core &core) {
+  const uint64_t completed = core.completed_graph_frame.load(std::memory_order_acquire);
+  for (uint32_t slot = 0; slot < kTapHistorySlots; ++slot) {
+    auto &owner = core.tap_ring_owners[slot];
+    const uint64_t adopted = core.tap_ring_adopted_at[slot].load(std::memory_order_acquire);
+    if (adopted != 0) {
+      core.tap_ring_adopted_at[slot].store(0, std::memory_order_relaxed);
+      owner.prior.reset();
+      owner.prior_capacity = 0;
+      if (owner.pending_carry) {
+        owner.prior = std::move(owner.live);
+        owner.prior_capacity = owner.live_capacity;
+        owner.prior_release_frame = adopted - 1 + owner.pending_capacity;
+      }
+      owner.live = std::move(owner.pending);
+      owner.live_capacity = owner.pending_capacity;
+      owner.pending_capacity = 0;
+      owner.pending_carry = false;
+      owner.change_pending = false;
+    }
+    if (owner.prior && completed >= owner.prior_release_frame) {
+      owner.prior.reset();
+      owner.prior_capacity = 0;
+    }
+  }
+}
+
+// Control thread. Rings of a plan that was never published go back; a plan the callback adopted keeps them.
+void release_prepared_tap_rings(Core &core) {
+  for (uint32_t slot = 0; slot < kTapHistorySlots; ++slot) {
+    auto &owner = core.tap_ring_owners[slot];
+    if (!owner.change_pending || core.tap_ring_adopted_at[slot].load(std::memory_order_acquire) != 0) continue;
+    owner.pending.reset();
+    owner.pending_capacity = 0;
+    owner.pending_carry = false;
+    owner.change_pending = false;
+  }
+}
+
+std::size_t tap_ring_bytes(const Core &core) {
+  std::size_t frames = 0;
+  for (const auto &owner : core.tap_ring_owners) frames += static_cast<std::size_t>(owner.live_capacity)
+    + owner.prior_capacity + owner.pending_capacity;
+  return frames * 2u * sizeof(float);
+}
+
 }  // namespace daw::audio_core_internal
