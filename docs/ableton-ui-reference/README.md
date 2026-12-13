@@ -12,19 +12,19 @@ Only `midi-note-editor-layout.png`, `midi-velocity-marker.png`, and `control-bar
 
 | Image file | Source manual page | Matching app surface | What it shows |
 | --- | --- | --- | --- |
-| `midi-note-editor-layout.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Full MIDI Note Editor: rulers, note grid, Notes/Envelopes/MPE tabs, and the velocity lane under the grid (numbered callouts). |
-| `midi-note-editor-rulers.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Bar/beat ruler and keyboard ruler of the note editor. |
-| `midi-velocity-lane-controls.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Velocity lane control strip: Velocity, Randomize, Ramp, Deviation fields. |
-| `midi-velocity-marker.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Velocity lane with one dot per note, a selected range box, and the Ramp/Deviation fields. |
-| `midi-velocity-ramp-sliders.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Ramp sliders that shape velocity across the selection. |
-| `midi-velocity-deviation.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Deviation slider for random velocity spread. |
-| `midi-velocity-randomization.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Randomization amount for velocities. |
-| `midi-drawing-velocities.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Drawing velocities by dragging in the velocity lane. |
-| `midi-release-velocity-editor.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Note-off (release) velocity lane. |
-| `midi-note-length.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Note length editing with note end handles and Fit to Time Range. |
-| `midi-clip-loop-region.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiEditorCard.tsx` | Clip loop region shown over the note grid. |
+| `midi-note-editor-layout.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Full MIDI Note Editor: rulers, note grid, Notes/Envelopes/MPE tabs, and the velocity lane under the grid (numbered callouts). |
+| `midi-note-editor-rulers.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Bar/beat ruler and keyboard ruler of the note editor. |
+| `midi-velocity-lane-controls.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Velocity lane control strip: Velocity, Randomize, Ramp, Deviation fields. |
+| `midi-velocity-marker.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Velocity lane with one dot per note, a selected range box, and the Ramp/Deviation fields. |
+| `midi-velocity-ramp-sliders.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Ramp sliders that shape velocity across the selection. |
+| `midi-velocity-deviation.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Deviation slider for random velocity spread. |
+| `midi-velocity-randomization.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Randomization amount for velocities. |
+| `midi-drawing-velocities.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Drawing velocities by dragging in the velocity lane. |
+| `midi-release-velocity-editor.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Note-off (release) velocity lane. |
+| `midi-note-length.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Note length editing with note end handles and Fit to Time Range. |
+| `midi-clip-loop-region.png` | https://www.ableton.com/en/live-manual/12/editing-midi/ | `src/components/midi/MidiClipEditor.tsx` | Clip loop region shown over the note grid. |
 | `clip-view-layout.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/timeline/SampleDetailPanel.tsx` | Clip View layout: title bar, clip/device selector, and panels. |
-| `clip-view-midi-clip.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/midi/MidiEditorCard.tsx` | MIDI clip view: note editor with clip properties. |
+| `clip-view-midi-clip.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/midi/MidiClipEditor.tsx` | MIDI clip view: note editor with clip properties. |
 | `clip-view-audio-clip.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/timeline/SampleDetailPanel.tsx` | Audio clip view: sample waveform with clip properties and warp controls. |
 | `clip-view-main-properties.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/timeline/SampleClipPanel.tsx` | Main clip properties panel: start/end, loop, time signature, groove, and scale. |
 | `clip-view-warp-controls.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/timeline/SampleClipPanel.tsx` | Warp controls: warp toggle and warp mode selector. |

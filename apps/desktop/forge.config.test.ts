@@ -57,7 +57,7 @@ test("publishes a draft, non-prerelease v<version> release to the public reposit
       config: { repository: releaseRepository, draft: true, prerelease: false, tagPrefix: "v" },
     },
   ])
-  expect(releaseRepository).toEqual({ owner: "jhomra21", name: "daw-browser-convex" })
+  expect(releaseRepository).toEqual({ owner: "jhomra21", name: "crossplat-daw" })
 })
 
 test("loads the Forge config through Jiti in Node", () => {
