@@ -1,5 +1,7 @@
 // Reads the native `session-committed` stamps from the main-process log and waits for the one the harness needs.
 
+import { StepTimeout } from "./timeout"
+
 export type CommitStamp = { epochMs: number; tracks: number | undefined }
 
 // Every native session commit in the log, in log order, with the tracks of the graph it committed (absent in logs from an older app build).
@@ -30,7 +32,7 @@ export const waitForStamp = async (find: () => number | undefined, input: { time
 
     if (stamp !== undefined) return stamp
 
-    if (performance.now() - startedAt > input.timeoutMs) throw new Error(input.message)
+    if (performance.now() - startedAt > input.timeoutMs) throw new StepTimeout(input.message)
     await Bun.sleep(20)
   }
 }

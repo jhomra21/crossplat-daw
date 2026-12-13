@@ -2,6 +2,7 @@
 // any memory or CPU window.
 import { z } from "zod"
 import { evaluate, type Cdp } from "../profile/cdp"
+import { StepTimeout } from "./timeout"
 
 export const waitUntil = async (cdp: Cdp, expression: string, timeoutMs = 60_000) => {
   const startedAt = performance.now()
@@ -11,7 +12,7 @@ export const waitUntil = async (cdp: Cdp, expression: string, timeoutMs = 60_000
 
     if (value) return value
 
-    if (performance.now() - startedAt > timeoutMs) throw new Error(`Timed out waiting for ${expression.slice(0, 120)}`)
+    if (performance.now() - startedAt > timeoutMs) throw new StepTimeout(`Timed out waiting for ${expression.slice(0, 120)}`)
     await Bun.sleep(50)
   }
 }
@@ -29,7 +30,7 @@ export const importFixture = async (cdp: Cdp, input: { archivePath: string; trac
   const startedAt = performance.now()
 
   while (!(await evaluate(cdp, `${projectIdInUrl} !== null && document.querySelector('[data-timeline-ruler="1"]') !== null`))) {
-    if (performance.now() - startedAt > 60_000) throw new Error("The editor never mounted after New project.")
+    if (performance.now() - startedAt > 60_000) throw new StepTimeout("The editor never mounted after New project.")
     await evaluate(cdp, clickButton("New project"))
     await Bun.sleep(250)
   }

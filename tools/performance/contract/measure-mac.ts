@@ -4,11 +4,11 @@
 // Build first: VST3_SDK_PATH=<sdk> bun run package (apps/desktop) and bun run build (packages/control-cli).
 // The devices fixture also adds ValhallaSupermassive through the Effects browser, so that VST3 must be installed and trusted-scannable.
 import path from "node:path"
-import { $ } from "bun"
 import { z } from "zod"
 import { evaluate } from "../profile/cdp"
 import { addValhallaSupermassive, marksNamed, readMarks } from "./drive"
 import { launch } from "./launch"
+import { runCommand } from "./timeout"
 import { recordTarget, type Adapter } from "./measure-core"
 import { commitsAfterOpen, dashboardCommitStamp, readyStamp, sessionCommitStamps, waitForStamp } from "./ready-stamp"
 import { argumentValue, fixtures, recordingOptions, root } from "./spec"
@@ -35,7 +35,9 @@ const diagnosticsSchema = z.object({
 })
 
 const readDiagnostics = async (profile: string) => {
-  const text = await $`bun ${cli} host diagnostics-v2`.env({ ...process.env, DAW_DESKTOP_USER_DATA: profile, DAW_CONTROL_AUTH_PATH: path.join(profile, "control-auth.json") }).quiet().text()
+  const { text, exitCode } = await runCommand("control CLI host diagnostics", ["bun", cli, "host", "diagnostics-v2"], { timeoutMs: 30_000, env: { ...process.env, DAW_DESKTOP_USER_DATA: profile, DAW_CONTROL_AUTH_PATH: path.join(profile, "control-auth.json") } })
+
+  if (exitCode !== 0) throw new Error(`The control CLI host diagnostics exited with ${exitCode}.`)
   const parsed = diagnosticsSchema.parse(JSON.parse(text))
   const native = parsed.data.native.diagnostics
 

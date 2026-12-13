@@ -7,6 +7,7 @@ import { z } from "zod"
 import { ownedTree } from "../baseline/stats"
 import { connectCdp, type Cdp } from "../profile/cdp"
 import { readProcessRows } from "./machine"
+import { StepTimeout, withTimeout } from "./timeout"
 
 const targetListSchema = z.array(z.object({ type: z.string(), url: z.string(), webSocketDebuggerUrl: z.string().optional() }))
 
@@ -21,6 +22,11 @@ export type Launched = {
 }
 
 const sleep = (ms: number) => Bun.sleep(ms)
+
+// A renderer that stops answering would leave a send pending forever; a bounded send turns that into a discardable timeout.
+const cdpSendTimeoutMs = 60_000
+
+const bounded = (cdp: Cdp): Cdp => ({ ...cdp, send: (method, params) => withTimeout(`CDP ${method}`, cdpSendTimeoutMs, cdp.send(method, params)) })
 
 export const launch = async (input: { executable: string; args: readonly string[]; env: NodeJS.ProcessEnv; profilePrefix: string; profileArgument: (profile: string) => string }): Promise<Launched> => {
   const profile = await mkdtemp(path.join("/tmp", input.profilePrefix))
@@ -41,7 +47,7 @@ export const launch = async (input: { executable: string; args: readonly string[
   let port = 0
 
   while (port === 0) {
-    if (performance.now() - startedAt > 60_000) throw new Error(`DevToolsActivePort never appeared; output: ${output.slice(-1000)}`)
+    if (performance.now() - startedAt > 60_000) throw new StepTimeout(`DevToolsActivePort never appeared; output: ${output.slice(-1000)}`)
     const first = (await readFile(path.join(profile, "DevToolsActivePort"), "utf8").catch(() => "")).split("\n")[0]
     port = Number(first) || 0
 
@@ -50,12 +56,12 @@ export const launch = async (input: { executable: string; args: readonly string[
 
   const attachPage = async (urlPrefix: string) => {
     for (;;) {
-      if (performance.now() - startedAt > 180_000) throw new Error(`No page target for ${urlPrefix}`)
-      const response = await fetch(`http://127.0.0.1:${port}/json/list`).catch(() => undefined)
+      if (performance.now() - startedAt > 180_000) throw new StepTimeout(`No page target for ${urlPrefix}`)
+      const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5000) }).catch(() => undefined)
       const targets = response ? targetListSchema.parse(await response.json()) : []
       const page = targets.find((target) => target.type === "page" && target.url.startsWith(urlPrefix))
 
-      if (page?.webSocketDebuggerUrl) return connectCdp(page.webSocketDebuggerUrl)
+      if (page?.webSocketDebuggerUrl) return bounded(await withTimeout("CDP connect", cdpSendTimeoutMs, connectCdp(page.webSocketDebuggerUrl)))
       await sleep(50)
     }
   }

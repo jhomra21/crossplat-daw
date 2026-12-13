@@ -1,7 +1,7 @@
 import { loadavg } from "node:os"
-import { $ } from "bun"
 import { cpuSeconds, ownedTree, processType, type ProcessRow } from "../baseline/stats"
 import { readFootprintBytes } from "./footprint"
+import { runCommand } from "./timeout"
 
 // T3 Code and the agent session driving the run keep an otherwise idle Mac at about 1.3-1.6; the measured load is stored with every run.
 export const maximumLoadAverage = 2
@@ -30,7 +30,7 @@ export const quietLoadAverage = async (maxWaitMs = 600_000) => {
 }
 
 export const readProcessRows = async (): Promise<ProcessRow[]> => {
-  const output = await $`ps -axo pid=,ppid=,rss=,time=,command=`.text()
+  const { text: output } = await runCommand("ps", ["ps", "-axo", "pid=,ppid=,rss=,time=,command="], { timeoutMs: 15_000 })
 
   return output.split("\n").flatMap((line) => {
     const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line)
