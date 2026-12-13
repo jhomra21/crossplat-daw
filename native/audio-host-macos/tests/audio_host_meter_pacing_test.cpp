@@ -41,13 +41,13 @@ void AppendBe(std::vector<std::uint8_t>& bytes, const std::uint64_t value, const
   for (int index = width - 1; index >= 0; --index) bytes.push_back(static_cast<std::uint8_t>(value >> (index * 8)));
 }
 
-// Track node 1 feeding master node 2 at unity gain.
-std::vector<std::uint8_t> GraphSnapshot(const std::uint32_t revision) {
+// Track nodes 1..tracks, each feeding the master node tracks + 1 at unity gain.
+std::vector<std::uint8_t> GraphSnapshot(const std::uint32_t revision, const std::uint32_t tracks) {
   std::vector<std::uint8_t> payload;
   AppendLeU32(payload, DAW_AUDIO_CORE_WASM_GRAPH_ENVELOPE_VERSION);
   AppendLeU32(payload, revision);
-  AppendLeU32(payload, 2);
-  AppendLeU32(payload, 1);
+  AppendLeU32(payload, tracks + 1);
+  AppendLeU32(payload, tracks);
   AppendLeU32(payload, 0);
   AppendLeU32(payload, 0);
   const auto append_node = [&payload](const std::uint64_t id, const std::uint32_t kind) {
@@ -64,16 +64,18 @@ std::vector<std::uint8_t> GraphSnapshot(const std::uint32_t revision) {
     AppendLeU32(payload, 0);
     AppendLeU32(payload, 0);
   };
-  append_node(1, 1);
-  append_node(2, 6);
-  AppendLeU64(payload, 3);
-  AppendLeU64(payload, 1);
-  AppendLeU64(payload, 2);
-  AppendLeU64(payload, 0);
-  AppendLeFloat(payload, 1.0F);
-  AppendLeU32(payload, DAW_AUDIO_GRAPH_EDGE_POST_FADER);
-  AppendLeU32(payload, 0);
-  AppendLeU32(payload, 0);
+  for (std::uint32_t track = 1; track <= tracks; ++track) append_node(track, 1);
+  append_node(tracks + 1, 6);
+  for (std::uint32_t track = 1; track <= tracks; ++track) {
+    AppendLeU64(payload, tracks + 1 + track);
+    AppendLeU64(payload, track);
+    AppendLeU64(payload, tracks + 1);
+    AppendLeU64(payload, 0);
+    AppendLeFloat(payload, 1.0F);
+    AppendLeU32(payload, DAW_AUDIO_GRAPH_EDGE_POST_FADER);
+    AppendLeU32(payload, 0);
+    AppendLeU32(payload, 0);
+  }
   std::vector<std::uint8_t> frame;
   AppendBe(frame, revision, 8);
   AppendBe(frame, payload.size(), 4);
@@ -88,9 +90,9 @@ struct Rig {
   std::array<float, 4> output_left{};
   std::array<float, 4> output_right{};
 
-  Rig() {
+  explicit Rig(const std::uint32_t tracks = 1) {
     assert(host.Configure({.device_uid = "diagnostic", .sample_rate_hz = 48000, .max_frames_per_block = 4, .channel_count = 2, .revision = 1}));
-    assert(host.PrepareGraphRevision(2, GraphSnapshot(2)).code == GraphRevisionStatusCode::kPrepared);
+    assert(host.PrepareGraphRevision(2, GraphSnapshot(2, tracks)).code == GraphRevisionStatusCode::kPrepared);
     assert(host.PublishGraphRevision(2).code == GraphRevisionStatusCode::kPublished);
     assert(host.SetTransport(1, false, 0));
     assert(host.StartDiagnosticMode());
@@ -175,6 +177,55 @@ void TestSingleClippedBlockSurvivesPacedDrainsAtALowerFrameRate() {
   assert(unpaced.frames > paced.frames * 3);
 }
 
+// 64 nodes at one block per millisecond is 64 events per block, more than the queue holds in under 16 blocks,
+// so a 33 ms pacing wait would overflow it unless the wait ends early. The clipped block comes after the queue would have filled.
+void TestFullGraphAtSmallBuffersLosesNoEventAcrossAPacedWindow() {
+  constexpr std::uint32_t kTracks = 63;
+  constexpr int kBlocks = 40;
+  constexpr int kClippedBlock = 24;
+  Rig rig(kTracks);
+  std::atomic<bool> running = true;
+  std::thread producer([&] {
+    // Absolute deadlines keep the cadence from drifting with sleep overshoot.
+    const auto started = Clock::now();
+    for (int block = 0; block < kBlocks; ++block) {
+      std::this_thread::sleep_until(started + block * 1ms);
+      rig.Render(0.1F, block == kClippedBlock ? 1.2F : 0.1F);
+    }
+    running.store(false, std::memory_order_release);
+    rig.host.WakeMeterWait();
+  });
+  float peak = 0.0F;
+  std::array<bool, kTracks + 1> clipped{};
+  std::array<float, kTracks + 1> latest_rms{};
+  const auto drain = [&] {
+    const auto batch = rig.host.DrainMeterBatch();
+    if (!batch) return;
+    for (std::uint32_t index = 0; index < batch->entry_count; ++index) {
+      const auto& entry = batch->entries[index];
+      peak = std::max(peak, entry.right_peak);
+      clipped[entry.node_id - 1] = clipped[entry.node_id - 1] || entry.right_peak >= 1.0F;
+      latest_rms[entry.node_id - 1] = entry.right_rms;
+    }
+  };
+  auto not_before = Clock::time_point{};
+  while (running.load(std::memory_order_acquire)) {
+    if (!rig.host.WaitForMeterBatch(&running, not_before)) continue;
+    drain();
+    not_before = Clock::now() + kMeterInterval;
+  }
+  producer.join();
+  drain();
+  // The master sums every track: 63 tracks at 1.2 peak at the clip, 63 at 0.1 RMS on the last block.
+  assert(peak > 75.5F && peak < 75.7F);
+  for (std::uint32_t track = 0; track < kTracks; ++track) {
+    assert(clipped[track]);
+    // The last block is quiet, so each track's latest RMS shows its final event arrived too.
+    assert(latest_rms[track] > 0.09F && latest_rms[track] < 0.11F);
+  }
+  assert(clipped[kTracks] && latest_rms[kTracks] > 6.2F && latest_rms[kTracks] < 6.4F);
+}
+
 void TestStopInterruptsThePacingWait() {
   Rig rig;
   std::atomic<bool> running = true;
@@ -195,6 +246,7 @@ void TestStopInterruptsThePacingWait() {
 int main() {
   TestBlocksInOneWindowFoldToLatestRmsAndMaximumPeak();
   TestSingleClippedBlockSurvivesPacedDrainsAtALowerFrameRate();
+  TestFullGraphAtSmallBuffersLosesNoEventAcrossAPacedWindow();
   TestStopInterruptsThePacingWait();
   std::fprintf(stderr, "audio host meter pacing tests passed\n");
   return 0;

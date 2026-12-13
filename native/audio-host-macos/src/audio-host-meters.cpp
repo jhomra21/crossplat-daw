@@ -6,8 +6,9 @@ bool AudioHost::WaitForMeterBatch(const std::atomic<bool>* running, const std::c
   std::unique_lock lock(impl_->meter_wait_mutex);
   const auto stopped = [running] { return running != nullptr && !running->load(std::memory_order_acquire); };
   impl_->meter_wait.wait(lock, [this, &stopped] { return !impl_->meter_observer.Empty() || stopped(); });
-  // Events keep queueing meanwhile and DrainMeterBatch folds them, so pacing here costs no peak.
-  impl_->meter_wait.wait_until(lock, not_before, stopped);
+  // Events keep queueing meanwhile and DrainMeterBatch folds them, so pacing here costs no peak. The realtime bridge
+  // notifies after each pushed event, so a queue that fills faster than the interval ends the wait before it can drop one.
+  impl_->meter_wait.wait_until(lock, not_before, [this, &stopped] { return impl_->meter_observer.NeedsDrain() || stopped(); });
   return !impl_->meter_observer.Empty();
 }
 

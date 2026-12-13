@@ -56,6 +56,9 @@ struct NativeMeterObserver {
 
   [[nodiscard]] bool Empty() const noexcept { return queue.Empty(); }
 
+  // The pacing wait ends early at this depth, leaving the other half of the queue for events that arrive while draining.
+  [[nodiscard]] bool NeedsDrain() const noexcept { return queue.Size() >= kMaximumMeterQueueEntries / 2; }
+
   bool Pop(Event& event) noexcept { return queue.TryPop(event); }
 
   void Clear() noexcept {
