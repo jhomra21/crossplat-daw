@@ -46,6 +46,11 @@ class SpscQueue {
     return read_.load(std::memory_order_acquire) == write_.load(std::memory_order_acquire);
   }
 
+  // Exact only when called by the producer or the consumer; from a third thread it can be stale in either direction.
+  [[nodiscard]] std::size_t Size() const noexcept {
+    return write_.load(std::memory_order_acquire) - read_.load(std::memory_order_acquire);
+  }
+
   [[nodiscard]] bool HasSpace() const noexcept {
     return write_.load(std::memory_order_acquire) - read_.load(std::memory_order_acquire) < Capacity;
   }

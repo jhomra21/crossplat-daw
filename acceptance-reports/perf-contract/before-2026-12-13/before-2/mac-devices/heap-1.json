@@ -1,0 +1,37 @@
+{
+  "target": "mac",
+  "fixture": "devices",
+  "kind": "heap",
+  "run": 1,
+  "loadAverage1m": 3.2900390625,
+  "foreignCpuPercent": 48.667635735971956,
+  "opens": [],
+  "metrics": {
+    "jsHeapUsedAfterGcMb": 32.392356872558594,
+    "jsHeapTotalAfterGcMb": 35.890625
+  },
+  "detail": {
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 8.995817074423446
+      },
+      {
+        "name": "scx-stress-daw",
+        "cpuPercent": 8.783526406001982
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 7.642464063231014
+      },
+      {
+        "name": "droid exec",
+        "cpuPercent": 2.972069357922133
+      },
+      {
+        "name": "T3 Code (Beta)",
+        "cpuPercent": 1.7779343480419851
+      }
+    ]
+  }
+}

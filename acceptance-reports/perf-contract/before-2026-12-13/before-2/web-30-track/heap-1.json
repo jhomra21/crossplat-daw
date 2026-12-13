@@ -1,0 +1,37 @@
+{
+  "target": "web",
+  "fixture": "30-track",
+  "kind": "heap",
+  "run": 1,
+  "loadAverage1m": 1.89892578125,
+  "foreignCpuPercent": 42.56384040403918,
+  "opens": [],
+  "metrics": {
+    "jsHeapUsedAfterGcMb": 39.65938949584961,
+    "jsHeapTotalAfterGcMb": 40.671875
+  },
+  "detail": {
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 12.375970954426156
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 8.971919242016243
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 2.1374278194228014
+      },
+      {
+        "name": "T3 Code (Beta)",
+        "cpuPercent": 2.0054878305706274
+      },
+      {
+        "name": "sysmond",
+        "cpuPercent": 1.6888318573217493
+      }
+    ]
+  }
+}

@@ -877,10 +877,14 @@ int main() {
     meter_thread_running.store(true, std::memory_order_release);
     auto* meter_host = host.get();
     meter_thread = std::thread([&meter_thread_running, meter_host] {
+      // The display redraws at most about every 33 ms; drains between folds latest RMS and maximum peak, so a clipped block still reports.
+      constexpr auto kMeterFrameInterval = std::chrono::milliseconds(33);
+      auto not_before = std::chrono::steady_clock::time_point{};
       while (meter_thread_running.load(std::memory_order_acquire)) {
-        if (!meter_host->WaitForMeterBatch(&meter_thread_running)) break;
+        if (!meter_host->WaitForMeterBatch(&meter_thread_running, not_before)) break;
         const auto batch = meter_host->DrainMeterBatch();
         if (batch && !WriteMeterBatch(*batch)) break;
+        not_before = std::chrono::steady_clock::now() + kMeterFrameInterval;
       }
       meter_thread_running.store(false, std::memory_order_release);
     });

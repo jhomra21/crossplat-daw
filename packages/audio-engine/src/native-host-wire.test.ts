@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { audioCoreContractVersion, type AudioAssetRef, type AudioCoreGraphSnapshot } from "../../audio-core-contract/src/index"
 import { graphEnvelope } from "../../../public/audio-worklets/daw-portable-graph-envelope-v3.js"
-import { encodePortableGraphEnvelope, mapNativeSessionAssets, serializeNativeGraph, serializeNativeInstrumentEvents, serializeNativeInstrumentStates, serializeNativeProcessorEvents, serializeNativeProcessorStatePatch, serializeNativeScheduleWindow, serializeNativeSourceEvents, serializeNativeSpectrumSelection, serializeNativeVstParameterEvents, stampGraphRevision } from "./native-host-wire"
+import { encodePortableGraphEnvelope, mapNativeSessionAssets, nativeGraphChannelCount, serializeNativeGraph, serializeNativeInstrumentEvents, serializeNativeInstrumentStates, serializeNativeProcessorEvents, serializeNativeProcessorStatePatch, serializeNativeScheduleWindow, serializeNativeSourceEvents, serializeNativeSpectrumSelection, serializeNativeVstParameterEvents, stampGraphRevision } from "./native-host-wire"
 
 const asset = (assetId: string, frameCount = 480): AudioAssetRef => ({
   version: audioCoreContractVersion,
@@ -436,6 +436,28 @@ test("prefixes each native graph envelope with a big-endian revision and payload
   expect(keptView.getUint32(8, false)).toBe(kept.byteLength - 12)
   // The native flag cannot leak into the portable/browser descriptor.
   expect(new DataView(encodePortableGraphEnvelope(snapshot).buffer).getUint32(0, true)).toBe(3)
+})
+
+test("counts the channel nodes of a serialized graph, not its master, in every envelope version", () => {
+  const channel = (id: string, externalLatencyFrames?: number): AudioCoreGraphSnapshot["nodes"][number] => ({
+    id, kind: "mixer", inputLayout: "stereo", outputLayout: "stereo", latencyFrames: 0, processorOrder: [], externalLatencyFrames,
+    mixer: { instanceId: 5, gain: 1, pan: 0, muted: false, soloed: false, parameterTargets: [] },
+  })
+
+  const snapshot = (nodes: AudioCoreGraphSnapshot["nodes"]): AudioCoreGraphSnapshot => ({
+    version: audioCoreContractVersion,
+    revision: 3,
+    contractHash: "contract",
+    masterNodeId: "master",
+    assets: [],
+    nodes: [...nodes, { id: "master", kind: "master", inputLayout: "stereo", outputLayout: "stereo", processorOrder: [], latencyFrames: 0 }],
+    edges: [],
+  })
+
+  expect(nativeGraphChannelCount(serializeNativeGraph(snapshot([])))).toBe(0)
+  expect(nativeGraphChannelCount(serializeNativeGraph(snapshot([channel("a"), channel("b"), channel("c")])))).toBe(3)
+  expect(nativeGraphChannelCount(serializeNativeGraph(snapshot([channel("a", 64), channel("b")])))).toBe(2)
+  expect(nativeGraphChannelCount(serializeNativeGraph(snapshot([channel("a"), channel("b")]), new Set(["a"])))).toBe(2)
 })
 
 test("stamping a runtime revision rewrites both revision fields of a serialized graph and nothing else", () => {

@@ -1,0 +1,304 @@
+{
+  "target": "mac",
+  "fixture": "30-track",
+  "kind": "window",
+  "run": 3,
+  "loadAverage1m": 3.73974609375,
+  "foreignCpuPercent": 40.591360772286954,
+  "opens": [],
+  "metrics": {
+    "footprintIdleTotalMb": 1335.0947265625,
+    "footprintPlayingTotalMb": 1417.3291015625,
+    "footprintPlayingRendererMb": 543,
+    "footprintPlayingGpuMb": 538.5,
+    "cpuPlayingTotalPercent": 68.6905095711715,
+    "cpuPlayingRendererPercent": 36.92697859342561,
+    "cpuPlayingRendererGpuPercent": 42.6733961011982,
+    "windowSeconds": 60.037405833000086,
+    "deadlineMisses": 0,
+    "rejectedBlocks": 0,
+    "workletFaults": 0,
+    "callbackP50Ns": 1048576,
+    "callbackMaxNs": 3013250,
+    "callbackObservations": 8450
+  },
+  "detail": {
+    "idle": [
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 63
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 470
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 379
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 8.0947265625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 415
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 63
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 470
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 379
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 8.0947265625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 415
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 63
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 470
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 379
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 8.0947265625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 415
+        }
+      ]
+    ],
+    "playing": [
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 60
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 255
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 544
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 7.8134765625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 615
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 60
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 255
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 542
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 7.8134765625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 565
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 60
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 255
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 536
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 7.8134765625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 475
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 59
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 255
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 549
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 7.8447265625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 549
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 59
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 255
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 540
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 7.8447265625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 494
+        }
+      ],
+      [
+        {
+          "pid": 34034,
+          "type": "Crossplat-DAW",
+          "footprintMb": 59
+        },
+        {
+          "pid": 34042,
+          "type": "daw-audio-host-macos",
+          "footprintMb": 255
+        },
+        {
+          "pid": 34041,
+          "type": "renderer",
+          "footprintMb": 565
+        },
+        {
+          "pid": 34036,
+          "type": "utility",
+          "footprintMb": 7.8134765625
+        },
+        {
+          "pid": 34035,
+          "type": "gpu-process",
+          "footprintMb": 528
+        }
+      ]
+    ],
+    "cpuByType": {
+      "Crossplat-DAW": 5.163447615679719,
+      "daw-audio-host-macos": 20.837009571662357,
+      "renderer": 36.92697859342561,
+      "utility": 0.016656282631224918,
+      "gpu-process": 5.746417507772591
+    },
+    "processCount": 5,
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 9.977113296100324
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 5.763073790402363
+      },
+      {
+        "name": "droid exec",
+        "cpuPercent": 3.4311942220323277
+      },
+      {
+        "name": "scx-bare-metal-mac",
+        "cpuPercent": 1.6156594152288155
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 1.615659415227725
+      }
+    ]
+  }
+}

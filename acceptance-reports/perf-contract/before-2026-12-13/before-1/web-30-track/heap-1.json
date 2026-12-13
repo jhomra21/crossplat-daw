@@ -1,0 +1,37 @@
+{
+  "target": "web",
+  "fixture": "30-track",
+  "kind": "heap",
+  "run": 1,
+  "loadAverage1m": 2.00439453125,
+  "foreignCpuPercent": 42.981174387526295,
+  "opens": [],
+  "metrics": {
+    "jsHeapUsedAfterGcMb": 39.677146911621094,
+    "jsHeapTotalAfterGcMb": 41.171875
+  },
+  "detail": {
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 12.61977970346899
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 9.10841840521824
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 2.191300659806051
+      },
+      {
+        "name": "com.apple.WebKit.WebContent",
+        "cpuPercent": 1.900887319350066
+      },
+      {
+        "name": "sysmond",
+        "cpuPercent": 1.8216836810450887
+      }
+    ]
+  }
+}

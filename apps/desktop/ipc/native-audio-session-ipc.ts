@@ -17,7 +17,7 @@ import type { NativeVstEditorAnchor, NativeVstEditorCommand } from "../native-ho
 import { completeDesktopAudioRecovery } from "../../../src/lib/desktop-audio-lifecycle"
 /* oxlint-enable eslint/no-restricted-imports */
 import type { NativeAudioDevice, NativeHostDeviceConfiguration, NativeHostPcmAsset } from "@daw-browser/audio-engine/native-host-wire"
-import { stampGraphRevision } from "@daw-browser/audio-engine/native-host-wire"
+import { nativeGraphChannelCount, stampGraphRevision } from "@daw-browser/audio-engine/native-host-wire"
 import { decodeNativeExternalAttachmentPlan, maxVst3WorkerSampleRateHz, maxVst3WorkerStateBytes } from "@daw-browser/plugin-host-protocol"
 import { nativeAudioHostMaximumPayloadBytes, nativeAudioHostMaximumSerializedPlanBytes, type NativeAudioHostCpuLoad } from "@daw-browser/desktop-protocol/native-audio-host"
 import { sanitizeNativeVst3DiagnosticError } from "../native-vst3-diagnostic-error"
@@ -68,8 +68,10 @@ export const registerNativeAudioSessionIpc = (options: {
   recordingSessionOwner: ReturnType<typeof createRecordingSessionOwner>
   ae08Evidence: ReturnType<typeof createAe08Evidence>
   ae08WorkerEnvironment: NodeJS.ProcessEnv
+  // Benchmark reporter: the stage is logged only when DAW_BENCHMARK_STARTUP_TRACE=1.
+  reportStage: (stage: "session-committed", epochMs: number, session: () => { tracks: number }) => void
 }) => {
-  const { ipcMain, audio, rendererSession, pluginCatalog, recordingSessionOwner, ae08Evidence, ae08WorkerEnvironment } = options
+  const { ipcMain, audio, rendererSession, pluginCatalog, recordingSessionOwner, ae08Evidence, ae08WorkerEnvironment, reportStage } = options
 
   ipcMain.handle(lifecycleChannel, (event) => {
     if (!audio.allowed(event)) return { state: "failed" as const, powerGeneration: audio.lifecycle.powerGeneration }
@@ -206,6 +208,9 @@ export const registerNativeAudioSessionIpc = (options: {
   const sessionSupervisorFor = (event: Electron.IpcMainInvokeEvent) => (
     audio.allowed(event) ? audio.supervisor : undefined
   )
+
+  // The graph frame each open transaction has published, for the benchmark commit stamp.
+  const stagedGraphFrames = new Map<string, Uint8Array>()
 
   // One handler shape for the envelope operations: authorize the sender, parse the request, run, reply ok or the failure.
   const registerNativeSessionOperation = <Value>(
@@ -619,7 +624,11 @@ export const registerNativeAudioSessionIpc = (options: {
     })
   }
 
-  registerNativeSessionOperation(nativeSessionOperations.publishGraph, (supervisor, bytes, token) => supervisor.publishGraph(bytes, token))
+  registerNativeSessionOperation(nativeSessionOperations.publishGraph, async (supervisor, bytes, token) => {
+    await supervisor.publishGraph(bytes, token)
+
+    if (token !== undefined) stagedGraphFrames.set(token, bytes)
+  })
   registerNativeSessionOperation(nativeSessionOperations.configureInstrumentStates, (supervisor, bytes, token) => supervisor.configureInstrumentStates(bytes, token))
   registerNativeSessionOperation(nativeSessionOperations.queueParameterEvents, (supervisor, bytes, token) => supervisor.queueParameterEvents(bytes, token))
   ipcMain.handle(nativeSessionOperations.queueProcessorStatePatch.channel, async (event, value) => {
@@ -750,10 +759,14 @@ export const registerNativeAudioSessionIpc = (options: {
       audio.transactions.delete(envelope.data.transactionToken)
       audio.bindings.commit(envelope.data.transactionToken)
       audio.ledger.published()
+      const frame = stagedGraphFrames.get(envelope.data.transactionToken)
+      reportStage("session-committed", Date.now(), () => ({ tracks: frame === undefined ? 0 : nativeGraphChannelCount(frame) }))
+      stagedGraphFrames.delete(envelope.data.transactionToken)
 
       return { ok: true as const }
     } catch (error) {
       audio.transactions.delete(envelope.data.transactionToken)
+      stagedGraphFrames.delete(envelope.data.transactionToken)
       audio.bindings.rollback(envelope.data.transactionToken)
 
       return nativeSessionFailure(error)
@@ -782,6 +795,7 @@ export const registerNativeAudioSessionIpc = (options: {
       return nativeSessionFailure(error)
     } finally {
       audio.transactions.delete(envelope.data.transactionToken)
+      stagedGraphFrames.delete(envelope.data.transactionToken)
       audio.bindings.rollback(envelope.data.transactionToken)
     }
   })
