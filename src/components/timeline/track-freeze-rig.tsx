@@ -272,7 +272,6 @@ export const playScenario = async (input: { projectId: string; tracks: () => Tra
   try {
     await rig.context.resume()
     await sleep(300)
-    let fromFrame = Math.round(rig.context.currentTime * rate)
 
     // What a stop, a playhead move or a paused-preview rebuild does to the prepared backends before the next play.
     if (input.disposeBeforePlay) await mounted.disposePreparedBackends()
@@ -282,8 +281,8 @@ export const playScenario = async (input: { projectId: string; tracks: () => Tra
     const startedAt = performance.now()
     const startMs = startedAt - started
 
-    // A play that waited for preparation starts sounding when it is done, so the capture window opens then.
-    if (startMs > 1_000) fromFrame = Math.round(rig.context.currentTime * rate) - Math.round(0.2 * rate)
+    // The timeline starts sounding when the play resolves, after any stretch preparation, so the capture window opens then.
+    const fromFrame = Math.round(rig.context.currentTime * rate) - Math.round(0.2 * rate)
 
     if (input.changeBpmAfterSec) {
       await sleep(input.changeBpmAfterSec.after * 1000)

@@ -189,7 +189,8 @@ const run = async () => {
     await setLocalExternalProcessor(projectId, vst3('keys', crypto.randomUUID()))
     const [bpm, setBpm] = createSignal(renderedBpm)
 
-    const frozen = () => [keysTrack('keys', freezeOf('keys', freezeAsset.id))]
+    // A MIDI clip keeps its beats when the project tempo changes (docs/track-freeze.md, Tempo), so its seconds scale with the tempo.
+    const frozen = () => [keysTrack('keys', freezeOf('keys', freezeAsset.id), {}, bodySec * renderedBpm / bpm())]
     const reference = () => [audioTrack('ref', plainAsset.id)]
 
     const atRendered = await playScenario({ projectId, tracks: frozen, bpm })
@@ -231,7 +232,7 @@ const run = async () => {
 
     for (const { ratio, frozen: frozenRun, reference: warpedRun } of tempoRuns) {
       const key = String(ratio).replace('.', '-')
-      const expectedSpan = ratio < 1 ? bodySec + tailSec / ratio : (bodySec + tailSec) / ratio
+      const expectedSpan = (bodySec + tailSec) / ratio
       results[`${key}x-faults-none`] = frozenRun.faults.length === 0
       results[`${key}x-prepares-one-stretch-per-derived-clip`] = frozenRun.stretchClips === 2 && frozenRun.warpedResolutions >= frozenRun.stretchClips
       results[`${key}x-audible-span-follows-the-tempo-ratio`] = Math.abs(measure(frozenRun.pcm).audibleSec - expectedSpan) < 0.08
@@ -242,7 +243,7 @@ const run = async () => {
     // Prepare cost: starting a 60 s frozen track at another tempo, against starting it at the rendered tempo.
     const longBody = 55
     const longAsset = await createLocalAsset({ projectId, file: freezeWav(longBody, 5), metadata: { sourceKind: 'freeze', durationSec: 60, sampleRate: rate, channelCount: 2 } })
-    const longTracks = () => [keysTrack('keys', freezeOf('keys', longAsset.id, renderedBpm, longBody, 5), {}, longBody)]
+    const longTracks = () => [keysTrack('keys', freezeOf('keys', longAsset.id, renderedBpm, longBody, 5), {}, longBody * renderedBpm / bpm())]
     setBpm(renderedBpm)
     flush()
     const longAtRendered = await playScenario({ projectId, tracks: longTracks, bpm, captureSec: 0.5 })
