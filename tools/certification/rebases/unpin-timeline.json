@@ -1,0 +1,14 @@
+{
+ "name": "unpin-timeline",
+ "sequence": 222,
+ "createdAt": "2026-12-13T15:24:43.000Z",
+ "revert": [],
+ "watched": [],
+ "changes": [],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "anchor",
+  "expectationsSha256": "11f09fa70c0bb881a197440937f00ff351b4cec3f2efb084cb97368852abc971",
+  "reason": "Perf rewrite workstream WC (docs/plans/perf-rewrite.md; owner approved): src/components/Timeline.tsx leaves the hash manifest (hand record, no --bless). Its entry is deleted from manifest.entries in expectations.json, so a change to the file no longer drifts a watched hash and needs no rebase. No observation moves: Timeline.tsx is in no fuzzSources list and no mutation arm targets or witnesses it, and the test-count gates (judge.files) that count src/components/Timeline.test.ts are untouched; that test file keeps its manifest pin. The scoped lint gate rc1-i9-scoped-lint still lints Timeline.tsx (it records no hash), and the RC7 gitStatus line is never read. A rebase's `changes` cannot delete a key (setAt only sets), so the deletion is not replayable from `changes`; nothing replays the chain, expectations.json is the base."
+ }
+}
