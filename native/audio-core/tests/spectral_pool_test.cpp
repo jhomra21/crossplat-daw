@@ -114,7 +114,7 @@ std::array<uint8_t, 64> freeze_state() {
   std::array<uint8_t, 64> state{};
   uint8_t *out = state.data();
   write_u32(out, 0, 1); write_u32(out, 4, 512); write_u32(out, 8, 4); write_u32(out, 12, DAW_AUDIO_SPECTRAL_MODE_FREEZE);
-  write_f32(out, 16, 1.0F); write_f32(out, 20, -60.0F); write_f32(out, 24, 1.0F); write_f32(out, 28, 20.0F);
+  write_f32(out, 16, 0.0F); write_f32(out, 20, -60.0F); write_f32(out, 24, 1.0F); write_f32(out, 28, 20.0F);
   write_f32(out, 32, 1.0F); write_f32(out, 36, 2.0F); write_f32(out, 40, 0.5F); write_f32(out, 44, 0.25F);
   write_f32(out, 48, 0.5F); write_f32(out, 52, 1.0F); write_f32(out, 56, 1.0F); write_f32(out, 60, -30.0F);
   return state;

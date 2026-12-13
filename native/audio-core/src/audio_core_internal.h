@@ -735,6 +735,34 @@ struct SpectralReplacement {
   uint32_t prepared_state_fft_size = 0;
 };
 
+// Storage for the spectral processors a graph uses, one block per owner slot. prepare allocates a slot on the control
+// thread when the owner is acquired and the owner's release frees it, which happens only after the callback finished
+// the block the processor retired in (reclaim) or when a plan that was never published is rolled back. The callback
+// only reads a block that its published plan already names: the store below is ordered before that plan's publication,
+// the same hand-over the plan's own fields rely on, so the read needs no ordering of its own.
+template <typename T, std::size_t Count>
+class OwnedSlots {
+ public:
+  OwnedSlots() = default;
+  OwnedSlots(const OwnedSlots &) = delete;
+  OwnedSlots &operator=(const OwnedSlots &) = delete;
+  ~OwnedSlots() { for (auto &slot : slots_) delete slot.load(std::memory_order_relaxed); }
+  T &operator[](std::size_t index) const { return *slots_[index].load(std::memory_order_relaxed); }
+  // Control thread. False when the heap has no room, which prepare reports as CAPACITY_EXCEEDED.
+  bool allocate(std::size_t index) {
+    if (slots_[index].load(std::memory_order_relaxed) != nullptr) return true;
+    T *fresh = new (std::nothrow) T();
+    if (fresh == nullptr) return false;
+    slots_[index].store(fresh, std::memory_order_release);
+    return true;
+  }
+  // Control thread.
+  void release(std::size_t index) { delete slots_[index].exchange(nullptr, std::memory_order_relaxed); }
+
+ private:
+  std::array<std::atomic<T *>, Count> slots_{};
+};
+
 struct SpectralHistory {
   SpectralReplacement replacement{};
   std::array<std::array<float, kMaximumSpectralFftSize * 2>, 2> rendered{};
@@ -901,8 +929,7 @@ struct Core {
   std::array<LimiterHistory, kMaximumLimiterProcessors> limiter_histories{};
   std::array<GateHistory, kMaximumGateProcessors> gate_histories{};
   std::array<CompressorHistory, kMaximumCompressorProcessors> compressor_histories{};
-  std::array<SpectralHistory, kMaximumSpectralProcessors> spectral_histories{};
-  SpectralHistory spectral_state_snapshot{};
+  OwnedSlots<SpectralHistory, kMaximumSpectralProcessors> spectral_histories{};
   // Callback-owned stage-input histories, including detector input. Separate
   // from algorithm storage, so preparing/resetting a spare never touches a
   // running stage. The longest finite mode window is HPSS: 69,632 frames
@@ -979,7 +1006,7 @@ struct Core {
   static_assert(std::atomic_ref<float>::is_always_lock_free);
   static_assert(alignof(float) >= std::atomic_ref<float>::required_alignment);
   static_assert(std::atomic<uint64_t>::is_always_lock_free);
-  std::array<SpectralInputHistory, kMaximumSpectralProcessors> spectral_inputs{};
+  OwnedSlots<SpectralInputHistory, kMaximumSpectralProcessors> spectral_inputs{};
   std::array<AutoFilterHistory, kMaximumGraphProcessors> autofilter_histories{};
   std::array<LoFiHistory, kMaximumGraphProcessors> lofi_histories{};
   // Ownership ledgers. Processor slot i guards every history array at index i

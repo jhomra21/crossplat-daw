@@ -25,7 +25,11 @@ namespace core_internal = daw::audio_core_internal;
 // The plan's 1,536 KB stage block is three stages of 128 nodes, two channels, 512 frames, so the report uses 512.
 constexpr uint32_t kFramesPerBlock = 512;
 constexpr std::size_t kReportedBlockBytes = 64u * 1024u;
-constexpr std::size_t kMaximumRecordedBlocks = 64;
+constexpr std::size_t kMaximumRecordedBlocks = 256;
+constexpr std::size_t kSpectralHistoryBytes = sizeof(core_internal::SpectralHistory);
+constexpr std::size_t kSpectralInputBytes = sizeof(core_internal::Core::SpectralInputHistory);
+// Core held 177.1 MiB while both spectral pools were fixed members of it; they are allocated per processor now.
+constexpr std::size_t kCoreBytesBudget = 64u * 1024u * 1024u;
 
 struct HeapBlock {
   std::size_t bytes;
@@ -121,7 +125,6 @@ constexpr std::array kCoreMembers{
   CORE_MEMBER(gate_histories),
   CORE_MEMBER(compressor_histories),
   CORE_MEMBER(spectral_histories),
-  CORE_MEMBER(spectral_state_snapshot),
   CORE_MEMBER(spectral_inputs),
   CORE_MEMBER(autofilter_histories),
   CORE_MEMBER(lofi_histories),
@@ -192,6 +195,8 @@ const char *owner_of(const std::size_t bytes) {
   if (bytes == 2 * sizeof(core_internal::Core::StagedProcessorStatePatch)) return "staged_processor_state_patches";
   if (bytes == tap_history_bytes()) return "graph_tap_storage (tap history rings)";
   if (bytes == stage_buffer_bytes(kFramesPerBlock)) return "graph_stage_buffers";
+  if (bytes == kSpectralHistoryBytes) return "spectral_histories (one per spectral processor)";
+  if (bytes == kSpectralInputBytes) return "spectral_inputs (one per spectral processor)";
   return "unattributed (see phase)";
 }
 
@@ -220,8 +225,13 @@ void print_blocks(const std::vector<HeapBlock> &blocks) {
   }
 }
 
+struct SpectralPrepared {
+  uint32_t processors;
+  std::size_t bytes;
+};
+
 bool write_json(const char *path, const std::vector<SizedMember> &members, std::size_t unlisted,
-  const std::vector<HeapBlock> &blocks) {
+  const std::vector<HeapBlock> &blocks, const std::vector<SpectralPrepared> &spectral) {
   std::FILE *out = std::fopen(path, "w");
   if (out == nullptr) return false;
   std::fprintf(out, "{\"host_frames_per_block\":%u,\"core_bytes\":%zu,\"unlisted_bytes\":%zu,\"core_members\":[",
@@ -232,6 +242,9 @@ bool write_json(const char *path, const std::vector<SizedMember> &members, std::
   for (std::size_t i = 0; i < blocks.size(); ++i)
     std::fprintf(out, "%s{\"owner\":\"%s\",\"phase\":\"%s\",\"bytes\":%zu}", i == 0 ? "" : ",", owner_of(blocks[i].bytes),
       blocks[i].phase, blocks[i].bytes);
+  std::fprintf(out, "],\"spectral_prepared\":[");
+  for (std::size_t i = 0; i < spectral.size(); ++i)
+    std::fprintf(out, "%s{\"processors\":%u,\"bytes\":%zu}", i == 0 ? "" : ",", spectral[i].processors, spectral[i].bytes);
   std::fprintf(out, "]}\n");
   return std::fclose(out) == 0;
 }
@@ -293,6 +306,53 @@ std::array<uint8_t, DAW_AUDIO_CORE_PROCESSOR_REVERB_STATE_BYTES> reverb_state() 
   write_u32(out, 72, DAW_AUDIO_REVERB_SMOOTH_FAST); write_u32(out, 88, 1); write_f32(out, 92, 0.3F); write_f32(out, 96, 0.4F);
   write_u32(out, 100, 1); write_u32(out, 104, 1);
   return bytes;
+}
+
+std::array<uint8_t, 64> spectral_state() {
+  std::array<uint8_t, 64> bytes{};
+  uint8_t *out = bytes.data();
+  write_u32(out, 0, 1); write_u32(out, 4, 512); write_u32(out, 8, 4); write_u32(out, 12, DAW_AUDIO_SPECTRAL_MODE_GATE);
+  write_f32(out, 20, -60.0F); write_f32(out, 24, 1.0F); write_f32(out, 28, 20.0F); write_f32(out, 32, 1.0F);
+  write_f32(out, 36, 2.0F); write_f32(out, 40, 0.5F); write_f32(out, 44, 0.25F); write_f32(out, 48, 0.5F);
+  write_f32(out, 52, 1.0F); write_f32(out, 56, 1.0F); write_f32(out, 60, -30.0F);
+  return bytes;
+}
+
+// Prepares a graph with the given number of spectral processors on a core of its own and returns the bytes of spectral
+// storage that prepare allocated for it, read from the heap blocks recorded while the prepare ran.
+SpectralPrepared prepare_spectral_graph(const daw_audio_core_config &config, const uint32_t processor_count,
+  const char *phase, bool &ok) {
+  daw_audio_core_handle core = 0;
+  ok = daw_audio_core_create(&config, &core) == DAW_AUDIO_CORE_OK;
+  const std::array<daw_audio_graph_node_descriptor, 2> nodes{{
+    {.id = 1, .kind = DAW_AUDIO_GRAPH_NODE_SOURCE, .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .input_bus = 0, .latency_frames = 0},
+    {.id = 3, .kind = DAW_AUDIO_GRAPH_NODE_MASTER, .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .input_bus = 0, .latency_frames = 512 * processor_count},
+  }};
+  const std::array<daw_audio_graph_edge_descriptor, 1> edges{{
+    {.id = 1, .from_node_id = 1, .to_node_id = 3, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER, .sidechain = 0, .pdc_delay_frames = 0},
+  }};
+  const auto state = spectral_state();
+  std::vector<daw_audio_processor_descriptor> processors(processor_count);
+  for (uint32_t index = 0; index < processor_count; ++index) {
+    processors[index] = {.node_id = 3, .instance_id = index + 1, .kind = DAW_AUDIO_PROCESSOR_KIND_SPECTRAL,
+      .state_version = DAW_AUDIO_CORE_PROCESSOR_SPECTRAL_SCHEMA_VERSION, .state_size = static_cast<uint32_t>(state.size()), .bypassed = 0,
+      .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+      .latency_frames = 512, .tail_frames = 0, .parameter_count = 0, .parameter_targets = nullptr, .state = state.data()};
+  }
+  const daw_audio_graph_prepare_request request{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .graph_revision = 1,
+    .node_count = static_cast<uint32_t>(nodes.size()), .edge_count = static_cast<uint32_t>(edges.size()),
+    .processor_count = processor_count, .nodes = nodes.data(), .edges = edges.data(), .processors = processors.data()};
+  const std::size_t first_block = g_heap_block_count;
+  begin_window(phase);
+  ok = ok && daw_audio_core_prepare_graph(core, &request) == DAW_AUDIO_CORE_OK;
+  end_window();
+  std::size_t bytes = 0;
+  for (std::size_t block = first_block; block < g_heap_block_count; ++block) {
+    const std::size_t size = g_heap_blocks[block].bytes;
+    if (size == kSpectralHistoryBytes || size == kSpectralInputBytes) bytes += size;
+  }
+  daw_audio_core_destroy(core);
+  return SpectralPrepared{processor_count, bytes};
 }
 
 }  // namespace
@@ -378,6 +438,20 @@ int main() {
 
   std::vector<HeapBlock> blocks(g_heap_blocks.data(), g_heap_blocks.data() + g_heap_block_count);
   std::sort(blocks.begin(), blocks.end(), [](const HeapBlock &a, const HeapBlock &b) { return a.bytes > b.bytes; });
+  // Typical and maximum graphs, each prepared on a core of its own after the blocks above were sorted out.
+  std::vector<SpectralPrepared> spectral;
+  bool spectral_ok = true;
+  bool prepared_ok = true;
+  for (const uint32_t count : {0u, 3u, DAW_AUDIO_CORE_MAX_PROCESSORS_PER_NODE}) {
+    spectral.push_back(prepare_spectral_graph(config, count, count == 0 ? "prepare_spectral_none" : count == 3 ? "prepare_spectral_typical" : "prepare_spectral_maximum", prepared_ok));
+    spectral_ok = spectral_ok && prepared_ok;
+  }
+  expect(spectral_ok, "spectral graphs prepare");
+  expect(spectral[0].bytes == 0, "a graph without spectral processors allocates no spectral storage");
+  expect(spectral[1].bytes == 3 * (kSpectralHistoryBytes + kSpectralInputBytes), "typical graph allocates three spectral units");
+  expect(spectral[2].bytes == DAW_AUDIO_CORE_MAX_PROCESSORS_PER_NODE * (kSpectralHistoryBytes + kSpectralInputBytes),
+    "maximum graph allocates the full spectral capacity");
+  expect(sizeof(core_internal::Core) < kCoreBytesBudget, "Core no longer holds the fixed spectral pools");
   const auto tap_blocks = std::count_if(blocks.begin(), blocks.end(),
     [](const HeapBlock &block) { return block.bytes == tap_history_bytes(); });
   expect(tap_blocks == 1, "exactly one tap history block of the expected size");
@@ -387,10 +461,13 @@ int main() {
   print_members(members);
   std::printf("unlisted or padding bytes inside Core: %zu\n", unlisted);
   print_blocks(blocks);
+  std::printf("== Spectral storage prepare allocates ==\n");
+  for (const auto &entry : spectral)
+    std::printf("%2u spectral processors: %12zu bytes %10.3f MiB\n", entry.processors, entry.bytes, mib(entry.bytes));
 
   const char *path = std::getenv("DAW_CORE_SIZE_REPORT_JSON");
   if (path == nullptr) path = DAW_CORE_SIZE_REPORT_DEFAULT_PATH;
-  expect(write_json(path, members, unlisted, blocks), "write the JSON report");
+  expect(write_json(path, members, unlisted, blocks, spectral), "write the JSON report");
   std::printf("wrote %s\n", path);
 
   daw_audio_core_destroy(core);

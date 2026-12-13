@@ -661,11 +661,11 @@ daw_audio_core_result prepare_runtime_ownership(Core &core) {
       processor.spectral_slot = static_cast<uint32_t>(owned);
       {
         PrepareScope reset_scope(core, "spectral-reset");
-        std::destroy_at(&core.spectral_histories[owned]);
-        std::construct_at(&core.spectral_histories[owned]);
+        // A failed prepare returns the owner, and with it these blocks, through release_prepared_runtime.
+        if (!core.spectral_histories.allocate(owned) || !core.spectral_inputs.allocate(owned)) {
+          return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+        }
         reset_spectral_history(core.spectral_histories[owned], processor.spectral);
-        std::destroy_at(&core.spectral_inputs[owned]);
-        std::construct_at(&core.spectral_inputs[owned]);
         core.spectral_inputs[owned].initialize_samples();
       }
       if (previous >= 0 && current.processors[previous].kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) {

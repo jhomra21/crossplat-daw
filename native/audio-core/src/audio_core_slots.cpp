@@ -212,14 +212,19 @@ void initialize_node_slot(Core &core, uint32_t slot) {
 }
 
 // Delay, reverb, limiter, gate, compressor and spectral histories live in small pools that follow the
-// lifecycle of the processor slot that owns them.
+// lifecycle of the processor slot that owns them. A spectral owner's blocks are freed with it.
 void free_processor_slot_histories(Core &core, uint32_t slot) {
   for (uint32_t &owner : core.delay_slot_owners) if (owner == slot + 1) owner = 0;
   for (uint32_t &owner : core.reverb_slot_owners) if (owner == slot + 1) owner = 0;
   for (uint32_t &owner : core.limiter_slot_owners) if (owner == slot + 1) owner = 0;
   for (uint32_t &owner : core.gate_slot_owners) if (owner == slot + 1) owner = 0;
   for (uint32_t &owner : core.compressor_slot_owners) if (owner == slot + 1) owner = 0;
-  for (uint32_t &owner : core.spectral_slot_owners) if (owner == slot + 1) owner = 0;
+  for (uint32_t index = 0; index < core.spectral_slot_owners.size(); ++index) {
+    if (core.spectral_slot_owners[index] != slot + 1) continue;
+    core.spectral_slot_owners[index] = 0;
+    core.spectral_histories.release(index);
+    core.spectral_inputs.release(index);
+  }
 }
 }  // namespace
 
