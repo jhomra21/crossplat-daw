@@ -57,7 +57,7 @@ export const runResultSchema = z.object({
   // Metrics of this run by name; every value is a finite number.
   metrics: z.record(z.string(), z.number().finite()),
   loadAverage1m: z.number().finite(),
-  // CPU of all processes outside the launched tree over the run (over the 60 s window for window runs).
+  // CPU of all processes outside the app and harness trees over the run (over the 60 s window for window runs), see foreignCpuPercent.
   foreignCpuPercent: z.number().finite(),
   // Timing launches: one sample per open of the launch; other kinds: empty.
   opens: z.array(z.object({ openIndex: z.number().int().nonnegative(), openToReadyMs: z.number().finite() })),

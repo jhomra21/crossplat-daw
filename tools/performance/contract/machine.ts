@@ -39,12 +39,35 @@ export const readProcessRows = async (): Promise<ProcessRow[]> => {
   })
 }
 
-// CPU time delta of every process outside the tree rooted at rootPid (read from the end rows), as a percent of one core.
-export const foreignCpuPercent = (start: readonly ProcessRow[], end: readonly ProcessRow[], rootPid: number, windowSeconds: number) => {
-  const owned = new Set(ownedTree(end, rootPid).map((row) => row.pid))
-  const before = new Map(start.map((row) => [row.pid, row.cpuSeconds]))
+// WindowServer composites the app's window, coreaudiod is its audio output and kernel_task is the kernel: their CPU is the product's, not a neighbour's.
+const appSupportProcesses: readonly string[] = ["WindowServer", "coreaudiod", "kernel_task"]
 
-  return end.filter((row) => !owned.has(row.pid)).reduce((total, row) => total + Math.max(0, row.cpuSeconds - (before.get(row.pid) ?? 0)) / windowSeconds * 100, 0)
+// Executable name of a ps command line: the path before the first option, without its directories.
+const commandName = (command: string) => command.split(/\s-/)[0]?.split("/").at(-1) ?? command
+
+type ForeignProcess = { name: string; cpuPercent: number }
+
+// CPU time delta of every process outside the trees rooted at rootPids (the app and the harness), as a percent of one core.
+// Processes are grouped by executable name; top holds the five largest, largest first.
+export const foreignCpuPercent = (start: readonly ProcessRow[], end: readonly ProcessRow[], rootPids: readonly number[], windowSeconds: number) => {
+  const owned = new Set(rootPids.flatMap((rootPid) => ownedTree(end, rootPid).map((row) => row.pid)))
+  const before = new Map(start.map((row) => [row.pid, row.cpuSeconds]))
+  const byName = new Map<string, number>()
+
+  for (const row of end) {
+    const name = commandName(row.command)
+
+    if (owned.has(row.pid) || appSupportProcesses.includes(name)) continue
+
+    byName.set(name, (byName.get(name) ?? 0) + Math.max(0, row.cpuSeconds - (before.get(row.pid) ?? 0)) / windowSeconds * 100)
+  }
+
+  const contributors: ForeignProcess[] = [...byName].flatMap(([name, cpuPercent]) => cpuPercent > 0 ? [{ name, cpuPercent }] : [])
+
+  return {
+    percent: contributors.reduce((total, entry) => total + entry.cpuPercent, 0),
+    top: contributors.toSorted((a, b) => b.cpuPercent - a.cpuPercent).slice(0, 5),
+  }
 }
 
 export type ProcessFootprint = { pid: number; type: string; footprintMb: number }

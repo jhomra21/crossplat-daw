@@ -48,12 +48,12 @@ const opensPerTimingLaunch = 3
 
 export const phase = (label: string) => console.log(`[phase ${new Date().toISOString()}] ${label}`)
 
-// CPU of everything outside the launched tree from now until the returned function is called, read with ps at both ends.
+// CPU of everything outside the app and harness trees from now until the returned function is called, read with ps at both ends.
 const watchForeignCpu = async (pid: number) => {
   const startRows = await readProcessRows()
   const startedAt = performance.now()
 
-  return async () => foreignCpuPercent(startRows, await readProcessRows(), pid, (performance.now() - startedAt) / 1000)
+  return async () => foreignCpuPercent(startRows, await readProcessRows(), [pid, process.pid], (performance.now() - startedAt) / 1000)
 }
 
 const loadProject = async (session: Session, fixture: FixtureName) => {
@@ -109,7 +109,9 @@ export const timingRun = async (adapter: Adapter, fixture: FixtureName, run: num
 
     const metrics = definedMetrics({ pageLoadToEditorInteractiveMs: reload?.startTime })
 
-    return { target: adapter.target, fixture, kind: "timing", run, loadAverage1m, foreignCpuPercent: await foreignCpu(), metrics, opens, detail: { startupTrace: session.launched.output().split("\n").filter((line) => line.includes("[benchmark-startup]")), opens: openDetails, reloadMark: reload } }
+    const foreign = await foreignCpu()
+
+    return { target: adapter.target, fixture, kind: "timing", run, loadAverage1m, foreignCpuPercent: foreign.percent, metrics, opens, detail: { startupTrace: session.launched.output().split("\n").filter((line) => line.includes("[benchmark-startup]")), opens: openDetails, reloadMark: reload, foreignTop: foreign.top } }
   } finally {
     await session.close()
   }
@@ -176,7 +178,7 @@ export const windowRun = async (adapter: Adapter, fixture: FixtureName, run: num
     const endRows = ownedTree(endAllRows, pid)
     const measuredSeconds = (performance.now() - windowStart) / 1000
     const cpu = cpuPercentByType(startRows, endRows, measuredSeconds)
-    const foreignCpu = foreignCpuPercent(startAllRows, endAllRows, pid, measuredSeconds)
+    const foreign = foreignCpuPercent(startAllRows, endAllRows, [pid, process.pid], measuredSeconds)
     const cdp = await session.launched.attachPage(session.urlPrefix)
 
     try {
@@ -195,7 +197,7 @@ export const windowRun = async (adapter: Adapter, fixture: FixtureName, run: num
         ...extra,
       }
 
-      return { target: adapter.target, fixture, kind: "window", run, loadAverage1m, foreignCpuPercent: foreignCpu, opens: [], metrics: z.record(z.string(), z.number().finite()).parse(metrics), detail: { idle, playing, cpuByType: cpu.byType, processCount: endRows.length } }
+      return { target: adapter.target, fixture, kind: "window", run, loadAverage1m, foreignCpuPercent: foreign.percent, opens: [], metrics: z.record(z.string(), z.number().finite()).parse(metrics), detail: { idle, playing, cpuByType: cpu.byType, processCount: endRows.length, foreignTop: foreign.top } }
     } finally {
       cdp.close()
     }
@@ -221,7 +223,9 @@ export const heapRun = async (adapter: Adapter, fixture: FixtureName, run: numbe
       await cdp.send("HeapProfiler.collectGarbage")
       const heap = heapSchema.parse(await cdp.send("Runtime.getHeapUsage"))
 
-      return { target: adapter.target, fixture, kind: "heap", run, loadAverage1m, foreignCpuPercent: await foreignCpu(), opens: [], metrics: { jsHeapUsedAfterGcMb: heap.usedSize / 1024 ** 2, jsHeapTotalAfterGcMb: heap.totalSize / 1024 ** 2 }, detail: null }
+      const foreign = await foreignCpu()
+
+      return { target: adapter.target, fixture, kind: "heap", run, loadAverage1m, foreignCpuPercent: foreign.percent, opens: [], metrics: { jsHeapUsedAfterGcMb: heap.usedSize / 1024 ** 2, jsHeapTotalAfterGcMb: heap.totalSize / 1024 ** 2 }, detail: { foreignTop: foreign.top } }
     } finally {
       cdp.close()
     }
