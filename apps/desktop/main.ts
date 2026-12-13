@@ -49,8 +49,9 @@ import {
 import { createRecordingStartDiagnostic } from "./recording-start-diagnostic"
 import { desktopEnv } from "./env"
 import { startAutoUpdate } from "./auto-update"
+import { gateIpc, startNativeServices } from "./native-startup"
 
-protocol.registerSchemesAsPrivileged([{ scheme: "daw", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: "daw", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, codeCache: true } }])
 
 const captureInhibited = desktopEnv.recordingStartDiagnostic()
 
@@ -172,7 +173,9 @@ const applyRendererInvalidation = (
   scopes.settleCapabilityRevocation(audio.supervisor?.invalidateManualTransaction() ?? Promise.resolve())
 }
 
-const registerIpc = (pluginCatalog: ReturnType<typeof createPluginCatalogOwner>) => {
+const registerIpc = (pluginCatalog: ReturnType<typeof createPluginCatalogOwner>, nativeReady: Promise<void>) => {
+  const nativeIpc = gateIpc(ipcMain, nativeReady)
+
   const senderAllowed = (event: RendererSenderEvent, options: { privileged: boolean; mainFrameOnly: boolean }) => rendererSenderAllowed(event, {
     rendererId: rendererSession.window()?.webContents.id,
     sameAppOrigin,
@@ -251,21 +254,21 @@ const registerIpc = (pluginCatalog: ReturnType<typeof createPluginCatalogOwner>)
     ipcMain,
     allowed: (event) => audio.allowed(event) && event.senderFrame === event.sender.mainFrame,
   })
-  offlineRender.register({ ipcMain, allowed: audio.allowed, pluginCatalog, hostPath: audio.hostPath })
-  registerNativeAudioSessionIpc({ ipcMain, audio, rendererSession, pluginCatalog, recordingSessionOwner, ae08Evidence, ae08WorkerEnvironment })
+  offlineRender.register({ ipcMain: nativeIpc, allowed: audio.allowed, pluginCatalog, hostPath: () => audio.hostPath })
+  registerNativeAudioSessionIpc({ ipcMain: nativeIpc, audio, rendererSession, pluginCatalog, recordingSessionOwner, ae08Evidence, ae08WorkerEnvironment })
   registerPluginCatalogIpc({
-    ipcMain,
+    ipcMain: nativeIpc,
     catalog: pluginCatalog,
     senderAllowed,
     audioHostAllowed: audio.allowed,
     getWindow: rendererSession.window,
-    hostPath: audio.hostPath,
+    hostPath: () => audio.hostPath,
     attachmentLedger: audio.ledger,
     ae08Evidence,
     ae08WorkerEnvironment,
   })
   registerFileCapabilitiesIpc({
-    ipcMain,
+    ipcMain: nativeIpc,
     scopeAllowed,
     scopeFor,
     fileCapabilities,
@@ -276,9 +279,12 @@ const registerIpc = (pluginCatalog: ReturnType<typeof createPluginCatalogOwner>)
 app.setName(userDataDirectoryName)
 
 let quitCleanupPrepared = false
+let nativeStartup: Promise<void> = Promise.resolve()
 
 const prepareQuit = async () => {
   if (quitCleanupPrepared) return
+  // Startup runs beside the window, so teardown must not race a socket or host still being created.
+  await nativeStartup.catch(() => undefined)
   // Resolve the persistence barrier before renderer invalidation or app exit.
   // A failed barrier is not swallowed and must keep the application alive.
   await audio.supervisor?.waitForRecordingFinish()
@@ -324,48 +330,58 @@ else {
   app.whenReady().then(async () => {
     await ae08StartTrace(contentTracing).catch(() => console.error("[ae08] trace could not start"))
     const stage = createBenchmarkStartupReporter()
-    stage("before-native-helper")
-    nativeMediaAvailable = await nativeFileCapabilityHelper.selfTest()
-    stage("after-native-helper")
-    const artifacts = await resolveNativeArtifacts()
 
     const pluginCatalog = createPluginCatalogOwner({
       userData: app.getPath("userData"),
       home: app.getPath("home"),
-      scannerPath: artifacts.scannerPath,
-      workerPath: artifacts.vst3WorkerPath,
     })
 
-    await pluginCatalog.initialize()
+    // The window loads while native services start; native-backed IPC waits on nativeStartup.
+    nativeStartup = startNativeServices({
+      helper: async () => {
+        stage("before-native-helper")
+        nativeMediaAvailable = await nativeFileCapabilityHelper.selfTest()
+        stage("after-native-helper")
+      },
+      artifacts: async () => {
+        const artifacts = await resolveNativeArtifacts()
+        pluginCatalog.attachArtifacts({ scannerPath: artifacts.scannerPath, workerPath: artifacts.vst3WorkerPath })
+        audio.start({ hostPath: artifacts.audioHostPath, verification: artifacts.verification, pluginCatalog })
+      },
+      catalog: () => pluginCatalog.initialize(),
+      recordingSpool: async () => {
+        const recordingOrderEvidence = createRecordingSpoolOrderEvidence(
+          desktopEnv.recordingSpoolOrderEvidence(),
+          (line) => { process.stdout.write(line) },
+        )
 
-    const recordingOrderEvidence = createRecordingSpoolOrderEvidence(
-      desktopEnv.recordingSpoolOrderEvidence(),
-      (line) => { process.stdout.write(line) },
-    )
+        // Only the opt-in process uses stdout diagnostics. Keep its stream-error
+        // handler for that stream's process lifetime; a closed collector is not a
+        // DAW startup/release failure, just unavailable acceptance evidence.
+        if (recordingOrderEvidence) process.stdout.on("error", () => undefined)
 
-    // Only the opt-in process uses stdout diagnostics. Keep its stream-error
-    // handler for that stream's process lifetime; a closed collector is not a
-    // DAW startup/release failure, just unavailable acceptance evidence.
-    if (recordingOrderEvidence) process.stdout.on("error", () => undefined)
+        const recordingStartup = await initializeRecordingSpoolRegistry({ userData: app.getPath("userData"),
+          verifyDirectory: nativeFileCapabilityHelper.statDirectory, observeRelease: recordingOrderEvidence?.observeRelease })
 
-    const recordingStartup = await initializeRecordingSpoolRegistry({ userData: app.getPath("userData"),
-      verifyDirectory: nativeFileCapabilityHelper.statDirectory, observeRelease: recordingOrderEvidence?.observeRelease })
+        recordingSessionOwner.attachRegistry(recordingStartup.registry)
 
-    recordingSessionOwner.attachRegistry(recordingStartup.registry)
+        if (recordingStartup.registry) recordingOrderEvidence?.ready()
 
-    if (recordingStartup.registry) recordingOrderEvidence?.ready()
+        if (recordingStartup.error) console.error("[recording-spool] recording storage unavailable; DAW startup continues", recordingStartup.error)
+      },
+      controlSocket: async () => {
+        stage("before-socket")
+        await controlSocket.start()
+        stage("after-socket")
+      },
+    })
 
-    if (recordingStartup.error) console.error("[recording-spool] recording storage unavailable; DAW startup continues", recordingStartup.error)
-    audio.start({ hostPath: artifacts.audioHostPath, verification: artifacts.verification, pluginCatalog })
     installRendererContent(rendererSession, sameAppOrigin)
-    registerIpc(pluginCatalog)
+    registerIpc(pluginCatalog, nativeStartup)
     applicationMenuController.install({
       buildFromTemplate: (template) => Menu.buildFromTemplate(template),
       setApplicationMenu: (menu) => Menu.setApplicationMenu(menu),
     })
-    stage("before-socket")
-    await controlSocket.start()
-    stage("after-socket")
     createMainWindow({
       rendererSession,
       sameAppOrigin,
@@ -376,6 +392,8 @@ else {
       finishQuit,
     })
     stage("window-created")
+    await nativeStartup
+    stage("native-ready")
     startAutoUpdate({ isPackaged: app.isPackaged, platform: process.platform, signedRelease: DAW_SIGNED_RELEASE })
   }).catch((error) => {
     console.error("[desktop] startup failed", error)
