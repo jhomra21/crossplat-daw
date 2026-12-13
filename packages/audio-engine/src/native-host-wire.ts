@@ -561,6 +561,24 @@ export const serializeNativeGraph = (snapshot: AudioCoreGraphSnapshot, keepLaten
   return frame
 }
 
+// Channel nodes (every node but the master) of a frame from serializeNativeGraph. A node record's size depends on the envelope version.
+export const nativeGraphChannelCount = (frame: Uint8Array) => {
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength)
+  const envelope = nativeGraphFrameHeaderBytes
+  const baseBytes = new Map([[graphEnvelopeVersion, 68], [graphEnvelopeVersionExternalLatency, 72], [graphEnvelopeVersionKeepLatency, 76]]).get(view.getUint32(envelope, true))
+
+  if (baseBytes === undefined) throw new Error("The native graph envelope version is unknown.")
+  const nodeBytes = baseBytes + instrumentTargetSlotBytes
+  const masterKind = nodeKind("master")
+  let channels = 0
+
+  for (let index = 0; index < view.getUint32(envelope + 8, true); index++) {
+    if (view.getUint32(envelope + 24 + index * nodeBytes + 8, true) !== masterKind) channels++
+  }
+
+  return channels
+}
+
 export const stampGraphRevision = (frame: Uint8Array, revision: number) => {
   const stamped = new Uint8Array(frame)
   const view = new DataView(stamped.buffer)

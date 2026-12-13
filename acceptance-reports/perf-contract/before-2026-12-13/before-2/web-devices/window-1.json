@@ -1,0 +1,418 @@
+{
+  "target": "web",
+  "fixture": "devices",
+  "kind": "window",
+  "run": 1,
+  "loadAverage1m": 1.7861328125,
+  "foreignCpuPercent": 37.00970186766332,
+  "opens": [],
+  "metrics": {
+    "footprintIdleTotalMb": 754.9228515625,
+    "footprintPlayingTotalMb": 1472.2666015625,
+    "footprintPlayingRendererMb": 743,
+    "footprintPlayingGpuMb": 557,
+    "cpuPlayingTotalPercent": 76.2179998858648,
+    "cpuPlayingRendererPercent": 66.6740938686881,
+    "cpuPlayingRendererGpuPercent": 75.06873371625713,
+    "windowSeconds": 60.03831124999979,
+    "audioClockDriftMs": 0.5000000000023874
+  },
+  "detail": {
+    "idle": [
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 63
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 82
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 251
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.9228515625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 14
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 328
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 63
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 82
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 251
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.9228515625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 14
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 328
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 63
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 82
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 251
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.9228515625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 14
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 328
+        }
+      ]
+    ],
+    "playing": [
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 61
+        },
+        {
+          "pid": 73738,
+          "type": "utility",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 76
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 727
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.7666015625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 13
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 565
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 61
+        },
+        {
+          "pid": 73738,
+          "type": "utility",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 76
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 740
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.7666015625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 13
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 597
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 61
+        },
+        {
+          "pid": 73738,
+          "type": "utility",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 76
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 746
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.7666015625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 13
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 531
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 61
+        },
+        {
+          "pid": 73738,
+          "type": "utility",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 76
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 739
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.7666015625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 13
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 632
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 61
+        },
+        {
+          "pid": 73738,
+          "type": "utility",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 76
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 756
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.7666015625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 13
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 496
+        }
+      ],
+      [
+        {
+          "pid": 73670,
+          "type": "Helium",
+          "footprintMb": 61
+        },
+        {
+          "pid": 73738,
+          "type": "utility",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73710,
+          "type": "renderer",
+          "footprintMb": 76
+        },
+        {
+          "pid": 73709,
+          "type": "renderer",
+          "footprintMb": 11
+        },
+        {
+          "pid": 73697,
+          "type": "renderer",
+          "footprintMb": 748
+        },
+        {
+          "pid": 73682,
+          "type": "utility",
+          "footprintMb": 5.7666015625
+        },
+        {
+          "pid": 73679,
+          "type": "utility",
+          "footprintMb": 13
+        },
+        {
+          "pid": 73678,
+          "type": "gpu-process",
+          "footprintMb": 549
+        }
+      ]
+    ],
+    "cpuByType": {
+      "Helium": 0.699553320630752,
+      "utility": 0.4497128489769121,
+      "renderer": 66.6740938686881,
+      "gpu-process": 8.394639847569026
+    },
+    "processCount": 8,
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 11.825782324952065
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 9.610530142951774
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 2.1652840876669166
+      },
+      {
+        "name": "sysmond",
+        "cpuPercent": 1.6322910814710279
+      },
+      {
+        "name": "com.apple.WebKit.WebContent",
+        "cpuPercent": 0.9993618866155873
+      }
+    ]
+  }
+}

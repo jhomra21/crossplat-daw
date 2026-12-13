@@ -1,0 +1,37 @@
+{
+  "target": "web",
+  "fixture": "devices",
+  "kind": "heap",
+  "run": 1,
+  "loadAverage1m": 2.5810546875,
+  "foreignCpuPercent": 49.811833128485226,
+  "opens": [],
+  "metrics": {
+    "jsHeapUsedAfterGcMb": 43.19466781616211,
+    "jsHeapTotalAfterGcMb": 44.671875
+  },
+  "detail": {
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 10.298649043438187
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 8.065523613106043
+      },
+      {
+        "name": "droid exec",
+        "cpuPercent": 3.494184496882365
+      },
+      {
+        "name": "T3 Code (Beta) Helper (Renderer)",
+        "cpuPercent": 3.3365521135638727
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 1.970404791475021
+      }
+    ]
+  }
+}

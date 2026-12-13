@@ -1,0 +1,37 @@
+{
+  "target": "mac",
+  "fixture": "30-track",
+  "kind": "heap",
+  "run": 1,
+  "loadAverage1m": 3.322265625,
+  "foreignCpuPercent": 42.3115419819671,
+  "opens": [],
+  "metrics": {
+    "jsHeapUsedAfterGcMb": 29.962020874023438,
+    "jsHeapTotalAfterGcMb": 32.25
+  },
+  "detail": {
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 10.50344100383529
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 6.442832368339063
+      },
+      {
+        "name": "droid exec",
+        "cpuPercent": 3.4379819780617993
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 1.5159605572542227
+      },
+      {
+        "name": "Dock",
+        "cpuPercent": 0.9745460725213411
+      }
+    ]
+  }
+}

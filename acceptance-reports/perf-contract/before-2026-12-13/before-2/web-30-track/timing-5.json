@@ -1,0 +1,138 @@
+{
+  "target": "web",
+  "fixture": "30-track",
+  "kind": "timing",
+  "run": 5,
+  "loadAverage1m": 2.7373046875,
+  "foreignCpuPercent": 98.10459216775384,
+  "metrics": {
+    "pageLoadToEditorInteractiveMs": 120.5
+  },
+  "opens": [
+    {
+      "openIndex": 0,
+      "openToReadyMs": 558.300048828125
+    },
+    {
+      "openIndex": 1,
+      "openToReadyMs": 454.300048828125
+    },
+    {
+      "openIndex": 2,
+      "openToReadyMs": 494.5
+    }
+  ],
+  "detail": {
+    "startupTrace": [],
+    "opens": [
+      {
+        "openIndex": 0,
+        "marks": [
+          {
+            "name": "daw:landing-ready",
+            "startTime": 120.19999998807907,
+            "epochMs": 1797124400599.8
+          },
+          {
+            "name": "daw:editor-interactive",
+            "startTime": 122.19999998807907,
+            "epochMs": 1797124400601.8
+          },
+          {
+            "name": "daw:project-open-start",
+            "startTime": 184.30000001192093,
+            "epochMs": 1797124400663.9001
+          },
+          {
+            "name": "daw:ready-to-play",
+            "startTime": 742.5999999940395,
+            "epochMs": 1797124401222.2002
+          }
+        ],
+        "openStartEpochMs": 1797124400663.9001,
+        "readyEpochMs": 1797124401222.2002
+      },
+      {
+        "openIndex": 1,
+        "marks": [
+          {
+            "name": "daw:landing-ready",
+            "startTime": 110.10000002384186,
+            "epochMs": 1797124414305.4001
+          },
+          {
+            "name": "daw:editor-interactive",
+            "startTime": 111.80000001192093,
+            "epochMs": 1797124414307.1
+          },
+          {
+            "name": "daw:project-open-start",
+            "startTime": 174.80000001192093,
+            "epochMs": 1797124414370.1
+          },
+          {
+            "name": "daw:ready-to-play",
+            "startTime": 629.1000000238419,
+            "epochMs": 1797124414824.4001
+          }
+        ],
+        "openStartEpochMs": 1797124414370.1,
+        "readyEpochMs": 1797124414824.4001
+      },
+      {
+        "openIndex": 2,
+        "marks": [
+          {
+            "name": "daw:landing-ready",
+            "startTime": 106,
+            "epochMs": 1797124427880.3
+          },
+          {
+            "name": "daw:editor-interactive",
+            "startTime": 107.80000001192093,
+            "epochMs": 1797124427882.1
+          },
+          {
+            "name": "daw:project-open-start",
+            "startTime": 172.2000000178814,
+            "epochMs": 1797124427946.5
+          },
+          {
+            "name": "daw:ready-to-play",
+            "startTime": 666.7000000178814,
+            "epochMs": 1797124428441
+          }
+        ],
+        "openStartEpochMs": 1797124427946.5,
+        "readyEpochMs": 1797124428441
+      }
+    ],
+    "reloadMark": {
+      "name": "daw:editor-interactive",
+      "startTime": 120.5,
+      "epochMs": 1797124441510
+    },
+    "foreignTop": [
+      {
+        "name": "T3 Code (Beta) Helper (Renderer)",
+        "cpuPercent": 17.035505535053403
+      },
+      {
+        "name": "LocalSend",
+        "cpuPercent": 11.661332656148472
+      },
+      {
+        "name": "T3 Code (Beta) Helper",
+        "cpuPercent": 9.544863028165082
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 9.212867792404724
+      },
+      {
+        "name": "duetexpertd",
+        "cpuPercent": 7.075648462183949
+      }
+    ]
+  }
+}
