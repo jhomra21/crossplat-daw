@@ -1,7 +1,9 @@
 import { primaryMetrics, type SummaryFile } from "./spec"
+import { median } from "./stats"
 
 export const requiredRatio = 0.5
 export const maximumClockDriftMs = 70
+export const requiredBeforeSets = 2
 
 
 export type GateRow = { target: string; fixture: string; metric: string; before: number; after: number; ratio: number; pass: boolean }
@@ -10,28 +12,30 @@ export type GateResult = { rows: GateRow[]; failures: string[]; pass: boolean }
 
 const medianOf = (set: SummaryFile["sets"][number], metric: string) => set.metrics[metric]?.median
 
-// Pass means: every primary metric of every target and fixture is at most half the stored "before" median, the "after" set is
-// valid, no native deadline miss, rejected block or worklet fault occurred, and the web clock drift stays within 70 ms.
-export const compareSummaries = (before: readonly SummaryFile[], after: readonly SummaryFile[]): GateResult => {
+// Pass means: every primary metric of every target and fixture is at most half the "before" value (the median of the two before
+// sets' medians; both sets must be present), the "after" set is valid, no native deadline miss, rejected block or worklet fault occurred, and the web clock drift stays within 70 ms.
+export const compareSummaries = (before: readonly (readonly SummaryFile[])[], after: readonly SummaryFile[]): GateResult => {
   const rows: GateRow[] = []
   const failures: string[] = []
-  const stored = before.flatMap((summary) => summary.sets)
 
-  if ([...before, ...after].some((summary) => summary.smoke)) failures.push("a smoke run (busy machine) cannot be used for the gate")
+  if (before.length !== requiredBeforeSets) failures.push(`the gate needs ${requiredBeforeSets} before sets, got ${before.length}`)
+
+  if ([...before.flat(), ...after].some((summary) => summary.smoke)) failures.push("a smoke run (busy machine) cannot be used for the gate")
 
   for (const current of after.flatMap((summary) => summary.sets)) {
     const label = `${current.target}/${current.fixture}`
-    const reference = stored.find((set) => set.target === current.target && set.fixture === current.fixture)
+    const references = before.map((summaries) => summaries.flatMap((summary) => summary.sets).find((set) => set.target === current.target && set.fixture === current.fixture))
 
-    if (!reference) {
-      failures.push(`${label}: no stored before set`)
+    if (references.length === 0 || references.some((set) => set === undefined)) {
+      failures.push(`${label}: no stored before set in every before directory`)
       continue
     }
 
     if (!current.valid) failures.push(`${label}: after set is not valid (interquartile range above 15% of a primary median, or a kept run above the foreign CPU limit)`)
 
     for (const metric of primaryMetrics[current.target]) {
-      const was = medianOf(reference, metric)
+      const beforeMedians = references.flatMap((set) => set === undefined ? [] : [medianOf(set, metric)]).filter((value) => value !== undefined)
+      const was = beforeMedians.length === references.length ? median(beforeMedians) : undefined
       const now = medianOf(current, metric)
 
       if (was === undefined || now === undefined) {

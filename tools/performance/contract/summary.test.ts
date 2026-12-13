@@ -27,14 +27,23 @@ const window = (run: number, foreignCpuPercent = 5): RunResult => ({
   detail: null,
 })
 
-test("open to ready is summarised over every open of every timing launch, with the median of each open position", () => {
+test("the primary open to ready uses first opens only; later opens are the repeat metric, and every position keeps its median", () => {
   const set = summarizeRuns("web", "30-track", { results: [timing(1, [300, 200, 210]), timing(2, [320, 190, 200]), window(1)], discarded: [] })
 
-  expect(set.metrics.openToReadyMs?.values).toHaveLength(6)
+  expect(set.metrics.openToReadyMs?.values).toEqual([300, 320])
+  expect(set.metrics.openToReadyRepeatMs?.values).toEqual([200, 210, 190, 200])
   expect(set.openToReadyMedianByIndex).toEqual([310, 195, 205])
   expect(set.metrics.pageLoadToEditorInteractiveMs?.values).toEqual([900, 900])
   expect(set.foreignCpuLimitPercent).toBe(foreignCpuLimitPercent)
   expect(set.loadAverage1m).toEqual([1.2, 1.2, 1.2])
+})
+
+test("a set's validity follows the first-open metric, not the repeat opens", () => {
+  const repeatsScatter = { results: [timing(1, [200, 100, 300]), timing(2, [200, 400, 100]), timing(3, [200, 150, 350]), window(1)], discarded: [] }
+  const firstsScatter = { results: [timing(1, [100, 200, 200]), timing(2, [200, 200, 200]), timing(3, [300, 200, 200]), timing(4, [100, 200, 200]), window(1)], discarded: [] }
+
+  expect(summarizeRuns("web", "30-track", repeatsScatter).valid).toBe(true)
+  expect(summarizeRuns("web", "30-track", firstsScatter).valid).toBe(false)
 })
 
 test("discarded runs are listed with their reason", () => {

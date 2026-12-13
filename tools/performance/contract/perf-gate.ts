@@ -1,21 +1,22 @@
 #!/usr/bin/env bun
-// bun run perf:gate -- --before <dir with summary-*.json> --after <dir with summary-*.json>
-import { readdir, readFile } from "node:fs/promises"
+// bun run perf:gate -- --before <dir> --before <dir> --after <dir>
+// --before takes a directory with summary-*.json (one before set) or a parent such as <out> holding before-1 and before-2; give it twice or give the parent.
 import path from "node:path"
 import { compareSummaries } from "./gate"
-import { argumentValue, summaryFile } from "./spec"
+import { argumentValue } from "./spec"
+import { readSummaries, summaryDirectories } from "./summary-files"
 
-const readSummaries = async (directory: string) => {
-  const names = (await readdir(directory)).filter((name) => /^summary-.*\.json$/.test(name))
+const beforeArguments = Bun.argv.flatMap((value, index) => Bun.argv[index - 1] === "--before" ? [path.resolve(value)] : [])
+const beforeDirectories = (await Promise.all(beforeArguments.map(summaryDirectories))).flat()
 
-  if (names.length === 0) throw new Error(`No summary-*.json in ${directory}`)
+if (beforeDirectories.length === 0) throw new Error("No summary-*.json in the --before directories.")
 
-  return Promise.all(names.map(async (name) => summaryFile.parse(JSON.parse(await readFile(path.join(directory, name), "utf8")))))
-}
-
-const before = path.resolve(argumentValue("--before", ""))
 const after = path.resolve(argumentValue("--after", ""))
-const result = compareSummaries(await readSummaries(before), await readSummaries(after))
+const afterSummaries = await readSummaries(after)
+
+if (afterSummaries.length === 0) throw new Error(`No summary-*.json in ${after}`)
+
+const result = compareSummaries(await Promise.all(beforeDirectories.map(readSummaries)), afterSummaries)
 
 for (const row of result.rows) console.log(`${row.pass ? "PASS" : "FAIL"} ${row.target}/${row.fixture} ${row.metric}: before ${row.before.toFixed(1)} after ${row.after.toFixed(1)} (${(row.ratio * 100).toFixed(0)}%)`)
 

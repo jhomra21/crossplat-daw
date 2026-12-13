@@ -19,15 +19,18 @@ const quantile = (sorted: readonly number[], fraction: number) => {
 
 // A set is valid only if its interquartile range is <= 15% of its median; otherwise it is re-run on a quieter machine.
 // min, max and spread (max - min over the median) stay in the summary as evidence.
+// Equal values (all-zero gates included) have no spread and no iqr. A zero median with differing values has no relative
+// spread, so the absolute range is reported and the set is invalid. Every returned number is finite: it goes to JSON.
 export const summarizeSet = (values: readonly number[]) => {
+  if (values.length === 0) return { values: [], median: 0, min: 0, max: 0, spread: 0, iqr: 0, valid: false }
   const sorted = values.toSorted((a, b) => a - b)
   const mid = median(values)
   const min = Math.min(...values)
   const max = Math.max(...values)
-  const spread = mid > 0 ? (max - min) / mid : Number.NaN
   const iqr = quantile(sorted, 0.75) - quantile(sorted, 0.25)
+  const spread = mid > 0 ? (max - min) / mid : max - min
 
-  return { values: [...values], median: mid, min, max, spread, iqr, valid: values.length > 0 && mid > 0 && iqr <= mid * maximumIqrOfMedian + Number.EPSILON }
+  return { values: [...values], median: mid, min, max, spread, iqr, valid: iqr <= mid * maximumIqrOfMedian + Number.EPSILON }
 }
 
 export type SetSummary = ReturnType<typeof summarizeSet>

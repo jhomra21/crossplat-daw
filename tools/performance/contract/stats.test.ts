@@ -23,9 +23,31 @@ test("quartiles interpolate linearly, so three values have an iqr of half their 
   expect(summarizeSet([100, 110, 120]).iqr).toBe(10)
 })
 
-test("an empty set or a zero median is never valid", () => {
-  expect(summarizeSet([]).valid).toBe(false)
-  expect(summarizeSet([0, 0, 0]).valid).toBe(false)
+test("an empty set is never valid and carries no non-finite number", () => {
+  const set = summarizeSet([])
+
+  expect(set.valid).toBe(false)
+  expect([set.median, set.min, set.max, set.spread, set.iqr].every(Number.isFinite)).toBe(true)
+})
+
+test("a set whose values are all equal, zeros included, has no spread, no iqr and stays valid", () => {
+  expect(summarizeSet([0, 0, 0])).toMatchObject({ median: 0, spread: 0, iqr: 0, valid: true })
+  expect(summarizeSet([7, 7, 7])).toMatchObject({ spread: 0, iqr: 0, valid: true })
+})
+
+test("a zero median with differing values reports its absolute range and is invalid", () => {
+  const set = summarizeSet([0, 0, 0, 4, 4])
+
+  expect(set).toMatchObject({ median: 0, spread: 4, valid: false })
+  expect([set.median, set.min, set.max, set.spread, set.iqr].every(Number.isFinite)).toBe(true)
+})
+
+test("every number of a summarised set survives JSON", () => {
+  for (const values of [[], [0, 0, 0], [0, 0, 5], [1, 2, 3]]) {
+    const set = summarizeSet(values)
+
+    expect(JSON.parse(JSON.stringify(set))).toEqual(set)
+  }
 })
 
 test("two set medians agree when they differ by at most 10% of the larger", () => {
