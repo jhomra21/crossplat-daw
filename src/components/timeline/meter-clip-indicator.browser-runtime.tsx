@@ -15,17 +15,26 @@ HTMLElement.prototype.setPointerCapture = () => undefined
 
 const noop = () => {}
 
-const [tracks] = createSignal<Track[]>([
-  { id: 'track-a', kind: 'audio', channelRole: 'track', name: 'Audio', volume: 0.8, pan: 0, clips: [], sends: [] },
-])
+export const trackIds = ['track-a', ...Array.from({ length: 29 }, (_, index) => `track-${index + 2}`)]
+
+const [tracks] = createSignal<Track[]>(trackIds.map((id) => (
+  { id, kind: 'audio', channelRole: 'track', name: id, volume: 0.8, pan: 0, clips: [], sends: [] }
+)))
 
 const lock = createRecordingTargetLock(tracks)
 const freezeCommand = { label: 'Freeze Track' as const, reason: undefined, run: noop, flatten: { label: 'Flatten Track' as const, reason: undefined, run: noop }, bounce: { label: 'Bounce Track in Place' as const, reason: undefined, run: noop } }
 
-type Levels = { left: number; right: number; clipped?: boolean }
+export type Levels = { left: number; right: number; clipped?: boolean }
 
 let emitMaster: (levels: Levels) => void = noop
 let emitTrack: (levels: Levels) => void = noop
+let emitTrackBatch: (levelsByTrackId: ReadonlyMap<string, Levels>) => void = noop
+
+// One batch for every track, and one for the master, as the host delivers them; the frame loop paints without a flush.
+export const emitBatch = (tracks: ReadonlyMap<string, Levels>, master: Levels) => {
+  emitTrackBatch(tracks)
+  emitMaster(master)
+}
 
 const sidebar: TrackSidebarModel = {
   get tracks() { return tracks() },
@@ -46,6 +55,7 @@ const sidebar: TrackSidebarModel = {
   onSetTrackColor: noop, onResetTrackColor: noop, onAssignTrackColorToClips: noop, onResetClipColors: noop, onSelectAllClipsInGroup: noop,
   currentUserId: 'user', subscribeTrackLevels: (listener) => {
     emitTrack = (levels) => listener(new Map([['track-a', levels]]))
+    emitTrackBatch = listener
 
     return noop
   },

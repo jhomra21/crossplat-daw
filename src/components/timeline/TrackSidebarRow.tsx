@@ -6,7 +6,7 @@ import {
   type Setter,
   untrack,
 } from "solid-js";
-import type { TrackStereoLevels } from "@daw-browser/audio-engine/audio-engine";
+import type { MeterWatch } from "./create-track-sidebar-meters";
 import {
   type AutomationEnvelope,
   isClipKindCompatibleWithTrack,
@@ -84,13 +84,12 @@ export type TrackSidebarRowModel = {
   cancelTrackDrag: (event: PointerEvent) => void;
   suppressTrackClickId: Accessor<Track["id"] | undefined>;
   setSuppressTrackClickId: Setter<Track["id"] | undefined>;
-  meters: Record<string, TrackStereoLevels>;
+  watchMeter: (trackId: Track["id"]) => MeterWatch;
   clippedTracks: Record<string, boolean>;
   resetTrackClip: (trackId: Track["id"]) => void;
   displayVolume: (track: Track) => number;
   displayPan: (track: Track) => number;
   displaySendAmount: (track: Track, targetId: Track["id"]) => number;
-  displayMeterLevel: (value: number | undefined) => number;
   quantizeVolume: (volume: number) => number;
   trackVolumeAutomationTargetKey: (trackId: Track["id"]) => string;
   previewTrackVolume: (track: Track, volume: number) => void;
@@ -123,10 +122,9 @@ const TrackSidebarRow: Component<TrackSidebarRowProps> = (props) => {
     defaultGroupColor,
     depthByTrackId,
     displayTrackName,
-    displayMeterLevel,
     handleTrackCollapseClick,
     isTrackDragBlockedTarget,
-    meters,
+    watchMeter,
     clippedTracks,
     resetTrackClip,
     layoutByTrackId,
@@ -531,8 +529,7 @@ const TrackSidebarRow: Component<TrackSidebarRowProps> = (props) => {
           label={`Track ${trackNumber()} clip indicator`}
           lit={clippedTracks[track.id] === true}
           onReset={() => resetTrackClip(track.id)}
-          left={displayMeterLevel(meters[track.id]?.left)}
-          right={displayMeterLevel(meters[track.id]?.right)}
+          watch={watchMeter(track.id)}
         />
       </div>
       <Show when={automation.visible()}>

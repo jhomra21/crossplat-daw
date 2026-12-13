@@ -11,7 +11,7 @@ import {
   type AutomationTargetDeviceInstance,
   normalizeMasterVolume,
 } from "@daw-browser/shared";
-import type { TrackStereoLevels } from "@daw-browser/audio-engine/audio-engine";
+import type { MeterWatch } from "./create-track-sidebar-meters";
 import { LANE_HEIGHT, clampAutomationLaneHeight } from "~/lib/timeline-utils";
 import { useDrag } from "~/hooks/useDrag";
 import { cn } from "~/lib/utils";
@@ -52,7 +52,7 @@ type MasterSidebarRowProps = {
   master: MasterSidebarModel;
   // View > Mixer: shows the volume and the output, as on the track headers.
   mixer: boolean;
-  levels: TrackStereoLevels;
+  watchMeter: MeterWatch;
   clipped: boolean;
   onResetClip: () => void;
   automation: {
@@ -275,8 +275,7 @@ const MasterSidebarRow: Component<MasterSidebarRowProps> = (props) => {
           label="Master clip indicator"
           lit={props.clipped}
           onReset={props.onResetClip}
-          left={Math.max(0, Math.min(1, props.levels.left))}
-          right={Math.max(0, Math.min(1, props.levels.right))}
+          watch={props.watchMeter}
         />
       </div>
       <Show when={!master().collapsed && props.automation.visible}>

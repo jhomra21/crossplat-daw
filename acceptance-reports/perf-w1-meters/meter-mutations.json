@@ -1,0 +1,22 @@
+{
+  "results": {
+    "every row has two bars": true,
+    "held tone writes under 200 mutations a second": true,
+    "moving signal writes at most one mutation per bar per frame": true,
+    "held bars are painted at their last level": true,
+    "moving bars are painted at their last level": true,
+    "bars return to zero on pause": true
+  },
+  "data": {
+    "barCount": 62,
+    "wellCssPx": 77,
+    "devicePixelRatio": 1,
+    "batchesPerSecond": 94,
+    "held": {
+      "mutationsPerSecond": 88.6
+    },
+    "moving": {
+      "mutationsPerSecond": 3404.6
+    }
+  }
+}
