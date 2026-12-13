@@ -52,7 +52,7 @@ import {
   TIMELINE_DEFAULT_TRACK_COLOR,
 } from "~/lib/preferences/app-preferences";
 import { getReturnSendTargets } from "./track-send-targets";
-import { clampUnit, createTrackSidebarMeters } from "./create-track-sidebar-meters";
+import { createTrackSidebarMeters } from "./create-track-sidebar-meters";
 import { trackNumberById } from "~/lib/track-sidebar-mixer";
 import TrackSidebarRow from "./TrackSidebarRow";
 import type { TimelineRenameModel } from "./create-timeline-rename";
@@ -137,14 +137,6 @@ export type TrackSidebarProps = {
 
 export type TrackSidebarModel = TrackSidebarProps["sidebar"];
 
-const METER_SILENCE_FLOOR = 0.005;
-
-const displayMeterLevel = (value: number | undefined) => {
-  const clamped = clampUnit(value ?? 0);
-
-  return clamped > METER_SILENCE_FLOOR ? clamped : 0;
-};
-
 const quantizeVolume = normalizeMixerVolume;
 
 const isBulkCollapseModifier = (event: MouseEvent | PointerEvent) =>
@@ -154,7 +146,7 @@ const TrackSidebar: Component<TrackSidebarProps> = (props) => {
   const sidebar = () => props.sidebar;
   const appPreferences = useAppPreferences();
 
-  const { meters, masterLevels, clippedTracks, masterClipped, resetTrackClip, resetMasterClip } = createTrackSidebarMeters(sidebar);
+  const { watchTrack, watchMaster, clippedTracks, masterClipped, resetTrackClip, resetMasterClip } = createTrackSidebarMeters(sidebar);
 
   const [selectedOutputTargets, setSelectedOutputTargets] = createSignal<
     Map<Track["id"], string>
@@ -817,13 +809,12 @@ const TrackSidebar: Component<TrackSidebarProps> = (props) => {
                 cancelTrackDrag,
                 suppressTrackClickId,
                 setSuppressTrackClickId,
-                meters,
+                watchMeter: watchTrack,
                 clippedTracks,
                 resetTrackClip,
                 displayVolume,
                 displayPan,
                 displaySendAmount,
-                displayMeterLevel,
                 quantizeVolume,
                 trackVolumeAutomationTargetKey,
                 previewTrackVolume,
@@ -893,7 +884,7 @@ const TrackSidebar: Component<TrackSidebarProps> = (props) => {
                 <MasterSidebarRow
                   master={sidebar().master}
                   mixer={appPreferences.timeline.mixer()}
-                  levels={masterLevels()}
+                  watchMeter={watchMaster}
                   clipped={masterClipped()}
                   onResetClip={resetMasterClip}
                   automation={{
