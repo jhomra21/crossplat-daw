@@ -45,7 +45,7 @@ export type TransportControlsProps = {
   playback: {
     isPlaying: boolean;
     isPlayPending?: boolean;
-    playheadSec: number;
+    playheadSec: Accessor<number>;
     onLocate: (sec: number) => void;
     onPlay: () => void;
     onPause: () => void;

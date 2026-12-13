@@ -42,7 +42,7 @@ const dispatchApplicationMenuCommand = (
   if (userCommand) runUserCommand(userCommand, transportProps());
 };
 
-// transportProps rebuilds on every playhead publish, so the memo re-runs; equal state keeps the IPC send from following it.
+// transportProps rebuilds when any of its many inputs change, so the memo re-runs; equal state keeps the IPC send from following it.
 const sameMenuState = (prev: DesktopApplicationMenuState, next: DesktopApplicationMenuState) =>
   JSON.stringify(prev) === JSON.stringify(next);
 

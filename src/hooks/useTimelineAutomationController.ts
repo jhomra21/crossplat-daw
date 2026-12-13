@@ -1065,7 +1065,7 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
   const evaluatedValuesByTargetKey = createMemo(() => new Map([
     ...evaluatedAutomationValuesByTargetKey(persistedAutomation.envelopes(), options.playheadSec(), overriddenAutomationTargetKeys()),
     ...mappedValuesShown(options.mappedValues?.() ?? new Map(), persistedAutomation.envelopes(), overriddenAutomationTargetKeys()),
-  ]));
+  ]), { equals: sameData });
 
   const initialValueForTarget = (target: AutomationTarget, parameterId: string) => {
     const key = automationTargetKey(target, parameterId);

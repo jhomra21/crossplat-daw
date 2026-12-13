@@ -35,7 +35,7 @@ type AudioLifecycleInput = {
     lastNativeFault: () => string | undefined
     setLastNativeFault: (message: string) => void
     advanceTransportIntent: () => void
-    cancelRaf: () => void
+    stopTick: () => void
     clearRebuildHostLoss: () => void
     invalidatePlayAttempt: () => void
     publishPlayhead: (sec: number) => void
@@ -55,7 +55,7 @@ export const createAudioLifecycle = (input: AudioLifecycleInput) => {
   } = input
 
   const {
-    cancelRaf, clearRebuildHostLoss, invalidatePlayAttempt, publishPlayhead, reportNativeStopped,
+    stopTick, clearRebuildHostLoss, invalidatePlayAttempt, publishPlayhead, reportNativeStopped,
     reportNativeStateCaptureFailure, disposePreparedBackends,
   } = host
 
@@ -215,7 +215,7 @@ export const createAudioLifecycle = (input: AudioLifecycleInput) => {
       }
 
       setIsPlaying(false)
-      cancelRaf()
+      stopTick()
 
       let prepared = false
 
@@ -326,7 +326,7 @@ export const createAudioLifecycle = (input: AudioLifecycleInput) => {
 
       if (isPlaying()) {
         setIsPlaying(false)
-        cancelRaf()
+        stopTick()
       }
 
       void disposePreparedBackends(undefined, "audio-lifecycle-change")
@@ -340,7 +340,7 @@ export const createAudioLifecycle = (input: AudioLifecycleInput) => {
       recoveryToken += 1
 
       if (recoveryAttempt) recoveryAttempt.cancelled = true
-      cancelRaf()
+      stopTick()
 
       const frozenSec = nativePlayback.currentPositionSec()
         ?? (requiresNativeAudio ? undefined : portableBrowserPlayback.currentPositionSec())
@@ -389,7 +389,7 @@ export const createAudioLifecycle = (input: AudioLifecycleInput) => {
       recoveryToken += 1
 
       if (recoveryAttempt) recoveryAttempt.cancelled = true
-      cancelRaf()
+      stopTick()
       setIsPlaying(false)
       void disposePreparedBackends(undefined, "audio-host-failed").catch(reportNativeStateCaptureFailure)
       setActiveBackend("idle")
