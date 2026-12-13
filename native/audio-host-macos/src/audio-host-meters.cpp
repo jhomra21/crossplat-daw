@@ -2,12 +2,12 @@
 
 namespace daw::audio_host_macos {
 
-bool AudioHost::WaitForMeterBatch(const std::atomic<bool>* running) {
+bool AudioHost::WaitForMeterBatch(const std::atomic<bool>* running, const std::chrono::steady_clock::time_point not_before) {
   std::unique_lock lock(impl_->meter_wait_mutex);
-  impl_->meter_wait.wait(lock, [this, running] {
-    return !impl_->meter_observer.Empty()
-      || (running != nullptr && !running->load(std::memory_order_acquire));
-  });
+  const auto stopped = [running] { return running != nullptr && !running->load(std::memory_order_acquire); };
+  impl_->meter_wait.wait(lock, [this, &stopped] { return !impl_->meter_observer.Empty() || stopped(); });
+  // Events keep queueing meanwhile and DrainMeterBatch folds them, so pacing here costs no peak.
+  impl_->meter_wait.wait_until(lock, not_before, stopped);
   return !impl_->meter_observer.Empty();
 }
 

@@ -585,7 +585,8 @@ class AudioHost {
     const std::atomic<bool>* running);
   void WakeRecordingWait();
   std::optional<WorkerNotification> WaitForWorkerNotification(const std::atomic<bool>* running);
-  bool WaitForMeterBatch(const std::atomic<bool>* running);
+  // Returns once events are queued and `not_before` has passed, so the caller can pace its drains. Stopping `running` cuts the pacing wait short.
+  bool WaitForMeterBatch(const std::atomic<bool>* running, std::chrono::steady_clock::time_point not_before = {});
   std::optional<MeterBatch> DrainMeterBatch();
   bool SetSpectrumNode(std::uint64_t node_id, SpectrumSettings settings = {});
   bool WaitForSpectrumFrame(const std::atomic<bool>* running);
