@@ -10,7 +10,7 @@ main-process log stamp (`session-committed`, `apps/desktop/benchmark-startup-sta
 | --- | --- |
 | **Open to ready** (primary) | From the `daw:project-open-start` mark (the click on the project row in the dashboard) to the audio being ready to play. Web: the `daw:ready-to-play` mark at the end of the portable session commit. Mac: the first native `commitTransaction` after the open, stamped by the main process (`[benchmark-startup] session-committed epochMs=...`) on the same wall clock as the renderer mark. Before the click, the harness waits for the dashboard's own commit (the first stamp after `daw:landing-ready`), so that commit is never taken for the project's. |
 | Page load to editor interactive (secondary) | Navigation start of a fresh load of the opened project to the `daw:editor-interactive` mark (the timeline ruler's first settled render). |
-| Memory | macOS `footprint` (phys_footprint) summed over every process of the app or browser tree, and per process type. Median of 6 samples taken 5 s apart, starting 30 s into playback. Idle (project open, not playing) is reported too. |
+| Memory | macOS `footprint` (phys_footprint) summed over every process of the app or browser tree, and per process type. Median of 6 samples taken 5 s apart, starting 30 s into playback. Idle (project open, not playing, after 30 s) is the median of 3 samples taken 1 s apart. |
 | CPU | Process CPU-time delta of the whole tree over a 60 s window that starts 30 s into playback, as percent of one core, per process type. The primary web number is renderer + GPU process. |
 | JS heap | `Runtime.getHeapUsage` after two forced GCs, in a separate launch. |
 | Native gates (Mac) | Delta over the playing window of `deadlineMisses`, `rejectedBlocks` and the audio worklet fault count from `host diagnostics-v2`. All must be 0. |
@@ -24,10 +24,14 @@ ends at the first native session commit after the open; the same commit path is 
 No DevTools session is attached while memory or CPU is measured: the harness sets up with CDP, presses Play, detaches,
 waits 30 s, and measures from outside with `ps` and `footprint`. Timing runs and the heap run keep CDP attached, in separate launches.
 
-Each set is N runs (default 5). A set is **valid** only if (max - min) <= 15% of the median for every primary metric.
-A machine with a 1-minute load average above 2.0 is refused (the run waits up to 10 minutes for it to settle, then fails);
-the load average is stored with every run. `PERF_SMOKE=1` skips that refusal for debugging the harness only; such output is
-marked `smoke` and the gate rejects it.
+## Sets, validity and noise
+
+* **Open to ready**: per fixture, one warm-up launch first (stored as `discarded-timing-<n>.json` with reason `warm-up`, in the first set's directory, never counted). A set is then 5 timing launches; each launch does 3 timed opens, going back to the dashboard between opens, so a set has 15 samples. Each sample carries its `openIndex` (0..2) in the launch. First opens can differ from later ones; that is not hidden: the summary has `openToReadyMedianByIndex`.
+* **Window and heap runs**: a set is 3 window launches (memory, CPU, native gates, drift) and 1 heap launch. `--runs N` overrides the timing and the window count.
+* A set is **valid** only if the interquartile range (linear-interpolated quartiles) is <= 15% of the median for every primary metric, and no kept run is above the foreign CPU limit. min, max, spread and iqr are stored for every metric.
+* **Machine load**: once at the start of a target's recording the 1-minute load average must be <= 2.0 (it waits up to 10 minutes, then fails). After that the machine is judged per run by **foreign CPU**: the CPU time of all processes outside the launched app or browser tree (other apps, builds, WindowServer, coreaudiod; the harness's own `ps`/`footprint` calls too), in percent of one core, over the 60 s window (window runs) or over the launch (timing and heap runs). A run above 100% is stored as `discarded-<kind>-<n>.json` (with the reason) and repeated, at most 2 times; if the third attempt is still above the limit it is kept, counted in `keptOverForeignLimit` and the set is invalid. The limit (`foreignCpuLimitPercent`), the discarded runs and the 1-minute load average of every run are stored in the summary. `PERF_SMOKE=1` skips the start-of-recording load refusal for debugging the harness only; such output is marked `smoke` and the gate rejects it.
+* **Two sets in one invocation**: `--sets 2` alternates launches between set 1 and set 2 (1, 2, 1, 2, ...) for every run kind and writes `<out>/before-1/` and `<out>/before-2/` (`--set-name after` renames the prefix), each with its own `summary-<target>.json`. Without `--sets` one set is written straight into `<out>`.
+* The commit, machine string and fixture hashes are read when the recording starts (each lookup has a 10 s timeout and is recorded as `unavailable` if it fails), so writing the summary cannot hang. Every phase prints `[phase <ISO time>] ...`.
 
 ## Fixtures
 
@@ -53,5 +57,13 @@ bun run perf:measure:mac -- --out $OUT
 bun run perf:gate -- --before <stored before dir> --after $OUT
 ```
 
-`--fixture 30-track|devices|both` and `--runs N` narrow a run. Each run writes `<target>-<fixture>/<kind>-<n>.json`; each target writes `summary-<target>.json`.
-`perf:gate` passes only if every primary metric of every target and fixture is at most 50% of the stored before median, the after sets are valid, and there are no native deadline misses, rejected blocks or worklet faults, and web clock drift stays within 70 ms.
+`--fixture 30-track|devices|both`, `--runs N` and `--sets N` shape a run. Each launch writes `<target>-<fixture>/<kind>-<n>.json`; each target writes `summary-<target>.json` per set.
+
+To record web then mac, two interleaved sets each, detached, with a completion signal:
+
+```sh
+tools/performance/contract/record.sh $OUT [--fixture 30-track]
+```
+
+It sets `PATH` and the Helium path, runs web with `--skip-build` and mac with `--sets 2`, and on every exit (also on failure) writes `$OUT/status.json` (start and end time, exit code per target, `valid` of every set) and, if `PERF_NOTIFY_URL` is set, POSTs it there with curl.
+`perf:gate` passes only if every primary metric of every target and fixture is at most 50% of the stored before median, the after sets are valid (interquartile range <= 15% of the median for every primary metric), and there are no native deadline misses, rejected blocks or worklet faults, and web clock drift stays within 70 ms.

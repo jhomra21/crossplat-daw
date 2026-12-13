@@ -35,13 +35,14 @@ export const importFixture = async (cdp: Cdp, input: { archivePath: string; trac
   }
 
   const starterId = z.string().parse(await evaluate(cdp, projectIdInUrl))
-  await Bun.sleep(1500)
+  await waitUntil(cdp, `document.querySelector(${JSON.stringify(importInput)}) !== null`)
   await cdp.send("DOM.enable")
   const { root } = await cdp.send("DOM.getDocument", { depth: 1 })
   const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: importInput })
   await cdp.send("DOM.setFileInputFiles", { nodeId, files: [input.archivePath] })
 
   await waitUntil(cdp, `(()=>{const id=${projectIdInUrl};return id && id!==${JSON.stringify(starterId)} && ${countsMatch(input.tracks, input.clips)}})()`, 180_000)
+  // No observable condition: the local write queue that persists the imported project is not exposed to the page.
   await Bun.sleep(3000)
 
   return z.string().parse(await evaluate(cdp, projectIdInUrl))

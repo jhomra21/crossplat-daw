@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Web contract run: production build, headed Chromium (Helium by default) with a private profile.
-// Usage: bun tools/performance/contract/measure-web.ts --out <absolute dir> [--fixture 30-track|devices|both] [--runs 5] [--skip-build]
+// Usage: bun tools/performance/contract/measure-web.ts --out <absolute dir> [--fixture 30-track|devices|both] [--runs N] [--sets N] [--set-name before] [--skip-build]
 //   PERF_BROWSER=<executable> overrides the browser; PERF_SETTLE_SECONDS and PERF_WINDOW_SECONDS shorten a smoke run only.
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -9,12 +9,10 @@ import { z } from "zod"
 import { evaluate } from "../profile/cdp"
 import { withProductionBrowserServer } from "../browser-harness"
 import { launch } from "./launch"
-import { runFixture, type Adapter } from "./measure-core"
-import { writeSummary } from "./report"
-import { argumentValue, root, selectedFixtures, type FixtureName, type RunResult } from "./spec"
+import { recordTarget, type Adapter } from "./measure-core"
+import { argumentValue, recordingOptions, root } from "./spec"
 
 const out = argumentValue("--out", "")
-const runs = Number(argumentValue("--runs", "5"))
 const browser = Bun.env.PERF_BROWSER ?? "/Applications/Helium.app/Contents/MacOS/Helium"
 
 if (!path.isAbsolute(out)) throw new Error("--out must be an absolute directory.")
@@ -99,10 +97,7 @@ const main = async () => {
         },
       }
 
-      const results = new Map<FixtureName, RunResult[]>()
-
-      for (const fixture of selectedFixtures()) results.set(fixture, await runFixture(adapter, fixture, { runs, outDirectory: out }))
-      await writeSummary(out, "web", results)
+      await recordTarget(adapter, recordingOptions(out))
     })
   } finally {
     await rm(runtimeDirectory, { recursive: true, force: true })

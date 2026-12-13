@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { compareSummaries } from "./gate"
 import type { SummaryFile } from "./spec"
 
-const metric = (median: number) => ({ values: [median], median, min: median, max: median, spread: 0, valid: true })
+const metric = (median: number) => ({ values: [median], median, min: median, max: median, spread: 0, iqr: 0, valid: true })
 
 const summary = (values: { ready: number; memory: number; cpu: number; misses?: number; drift?: number }): SummaryFile => ({
   measuredAtEpochMs: 0,
@@ -14,6 +14,10 @@ const summary = (values: { ready: number; memory: number; cpu: number; misses?: 
     target: "mac",
     fixture: "30-track",
     runs: 1,
+    foreignCpuLimitPercent: 100,
+    keptOverForeignLimit: 0,
+    discarded: [],
+    openToReadyMedianByIndex: [],
     loadAverage1m: [0.5],
     metrics: { openToReadyMs: metric(values.ready), footprintPlayingTotalMb: metric(values.memory), cpuPlayingTotalPercent: metric(values.cpu), audioClockDriftMs: metric(values.drift ?? 0) },
     zeroGates: { deadlineMisses: values.misses ?? 0, rejectedBlocks: 0, workletFaults: 0 },
@@ -44,6 +48,15 @@ describe("compareSummaries", () => {
 
   test("rejects smoke output", () => {
     expect(compareSummaries([before], [{ ...summary({ ready: 100, memory: 100, cpu: 5 }), smoke: true }]).pass).toBe(false)
+  })
+
+  test("fails when the after set is not valid", () => {
+    const [set] = summary({ ready: 100, memory: 100, cpu: 5 }).sets
+    const invalid = { ...summary({ ready: 100, memory: 100, cpu: 5 }), sets: set ? [{ ...set, valid: false }] : [] }
+    const result = compareSummaries([before], [invalid])
+
+    expect(result.pass).toBe(false)
+    expect(result.failures[0]).toContain("interquartile range")
   })
 
   test("fails when no stored before exists", () => {

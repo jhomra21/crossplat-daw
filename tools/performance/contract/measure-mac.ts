@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // macOS contract run: the packaged Electron app with a private profile; transport and diagnostics through the control CLI.
-// Usage: bun tools/performance/contract/measure-mac.ts --out <absolute dir> [--fixture 30-track|devices|both] [--runs 5]
+// Usage: bun tools/performance/contract/measure-mac.ts --out <absolute dir> [--fixture 30-track|devices|both] [--runs N] [--sets N] [--set-name before]
 // Build first: VST3_SDK_PATH=<sdk> bun run package (apps/desktop) and bun run build (packages/control-cli).
 // The devices fixture also adds ValhallaSupermassive through the Effects browser, so that VST3 must be installed and trusted-scannable.
 import path from "node:path"
@@ -9,13 +9,11 @@ import { z } from "zod"
 import { evaluate } from "../profile/cdp"
 import { addValhallaSupermassive, marksNamed, readMarks } from "./drive"
 import { launch } from "./launch"
-import { runFixture, type Adapter } from "./measure-core"
+import { recordTarget, type Adapter } from "./measure-core"
 import { dashboardCommitStamp, readyStamp, sessionCommitStamps, waitForStamp } from "./ready-stamp"
-import { writeSummary } from "./report"
-import { argumentValue, root, selectedFixtures, type FixtureName, type RunResult } from "./spec"
+import { argumentValue, recordingOptions, root } from "./spec"
 
 const out = argumentValue("--out", "")
-const runs = Number(argumentValue("--runs", "5"))
 const executable = Bun.env.PERF_MAC_APP ?? path.join(root, "apps/desktop/out/Crossplat DAW-darwin-arm64/Crossplat DAW.app/Contents/MacOS/Crossplat-DAW")
 const cli = path.join(root, "packages/control-cli/dist/daw-control.js")
 
@@ -111,10 +109,7 @@ const main = async () => {
     },
   }
 
-  const results = new Map<FixtureName, RunResult[]>()
-
-  for (const fixture of selectedFixtures()) results.set(fixture, await runFixture(adapter, fixture, { runs, outDirectory: out }))
-  await writeSummary(out, "mac", results)
+  await recordTarget(adapter, recordingOptions(out))
 }
 
 await main()

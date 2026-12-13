@@ -17,10 +17,10 @@ export const assertQuietMachine = (oneMinuteLoad: number) => {
 // PERF_SMOKE=1 skips the refusal so the harness itself can be debugged on a busy machine; such output is marked smoke and the gate rejects it.
 export const smokeRun = Bun.env.PERF_SMOKE === "1"
 
-const currentLoad = () => loadavg()[0] ?? Number.POSITIVE_INFINITY
+export const currentLoad = () => loadavg()[0] ?? Number.POSITIVE_INFINITY
 
-// The previous run's own processes keep the 1-minute average up for a minute or two, so a run waits (harness polling) up to
-// maxWaitMs for the average to fall to the limit, then refuses and says what the load was.
+// Once at the start of a target's recording: waits (harness polling) up to maxWaitMs for the 1-minute average to fall to the
+// limit, then refuses and says what the load was. Runs after that are judged by their foreign CPU instead.
 export const quietLoadAverage = async (maxWaitMs = 600_000) => {
   const startedAt = performance.now()
 
@@ -37,6 +37,14 @@ export const readProcessRows = async (): Promise<ProcessRow[]> => {
 
     return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), rssKb: Number(match[3]), cpuSeconds: cpuSeconds(match[4] ?? ""), command: match[5] ?? "" }] : []
   })
+}
+
+// CPU time delta of every process outside the tree rooted at rootPid (read from the end rows), as a percent of one core.
+export const foreignCpuPercent = (start: readonly ProcessRow[], end: readonly ProcessRow[], rootPid: number, windowSeconds: number) => {
+  const owned = new Set(ownedTree(end, rootPid).map((row) => row.pid))
+  const before = new Map(start.map((row) => [row.pid, row.cpuSeconds]))
+
+  return end.filter((row) => !owned.has(row.pid)).reduce((total, row) => total + Math.max(0, row.cpuSeconds - (before.get(row.pid) ?? 0)) / windowSeconds * 100, 0)
 }
 
 export type ProcessFootprint = { pid: number; type: string; footprintMb: number }

@@ -28,7 +28,7 @@ export const compareSummaries = (before: readonly SummaryFile[], after: readonly
       continue
     }
 
-    if (!current.valid) failures.push(`${label}: after set is not valid (spread above 15% of a primary median)`)
+    if (!current.valid) failures.push(`${label}: after set is not valid (interquartile range above 15% of a primary median, or a kept run above the foreign CPU limit)`)
 
     for (const metric of primaryMetrics[current.target]) {
       const was = medianOf(reference, metric)
