@@ -15,6 +15,12 @@ test("stamps the committed-session stage with wall-clock time when asked", () =>
   expect(received).toEqual(["[benchmark-startup] session-committed epochMs=1700000000123"])
 })
 
+test("appends the committed session's track count to the commit stamp", () => {
+  const received: string[] = []
+  benchmarkStartupStage("1", "session-committed", (line) => received.push(line), 1_700_000_000_123, { tracks: 31 })
+  expect(received).toEqual(["[benchmark-startup] session-committed epochMs=1700000000123 tracks=31"])
+})
+
 test("reports only bounded navigation failure code without URL disclosure", () => {
   const received: string[] = []
   benchmarkLoadFailure("1", -6, "private://secret", (line) => received.push(line))

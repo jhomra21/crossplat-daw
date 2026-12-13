@@ -10,8 +10,8 @@ import { evaluate } from "../profile/cdp"
 import { addValhallaSupermassive, marksNamed, readMarks } from "./drive"
 import { launch } from "./launch"
 import { recordTarget, type Adapter } from "./measure-core"
-import { dashboardCommitStamp, readyStamp, sessionCommitStamps, waitForStamp } from "./ready-stamp"
-import { argumentValue, recordingOptions, root } from "./spec"
+import { commitsAfterOpen, dashboardCommitStamp, readyStamp, sessionCommitStamps, waitForStamp } from "./ready-stamp"
+import { argumentValue, fixtures, recordingOptions, root } from "./spec"
 
 const out = argumentValue("--out", "")
 const executable = Bun.env.PERF_MAC_APP ?? path.join(root, "apps/desktop/out/Crossplat DAW-darwin-arm64/Crossplat DAW.app/Contents/MacOS/Crossplat-DAW")
@@ -80,8 +80,9 @@ const main = async () => {
           const label = z.string().parse(await evaluate(cdp, "document.querySelector('[aria-label^=\"Select track \"]')?.getAttribute('aria-label')"))
           await addValhallaSupermassive(cdp, label)
         },
-        // The first native session commit after the open mark: the graph is published to the audio host and the paused preview is prepared.
-        readyEpochMs: async (_cdp, openStartEpochMs) => readySchema.parse(await waitForStamp(() => readyStamp(sessionCommitStamps(launched.output()), openStartEpochMs), { timeoutMs: 120_000, message: "The native session never committed after the project opened." })),
+        // The first native session commit after the open mark that holds all of the fixture's tracks: the whole graph is published to the audio host and the paused preview is prepared.
+        readyEpochMs: async (_cdp, openStartEpochMs) => readySchema.parse(await waitForStamp(() => readyStamp(sessionCommitStamps(launched.output()), openStartEpochMs, fixtures[fixture].tracks), { timeoutMs: 120_000, message: "The native session never committed all of the project's tracks after it opened." })),
+        commitsAfterOpen: (openStartEpochMs) => commitsAfterOpen(sessionCommitStamps(launched.output()), openStartEpochMs),
         // The dashboard commits its own session about 40-80 ms after landing-ready. Opening before that commit lands would let it be taken for the project's ready stamp.
         awaitDashboardCommit: async (cdp) => {
           const landing = marksNamed(await readMarks(cdp), "daw:landing-ready").at(-1)

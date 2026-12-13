@@ -4,8 +4,12 @@ export const benchmarkStartupStage = (
   log: (line: string) => void,
   // Wall-clock stamp for stages the harness lines up with renderer marks (performance.timeOrigin + mark time).
   epochMs?: number,
+  // What the committed native session holds, so the harness can tell a partial commit from the one with the whole project.
+  session?: { tracks: number },
 ) => {
-  if (enabled === "1") log(epochMs === undefined ? `[benchmark-startup] ${stage}` : `[benchmark-startup] ${stage} epochMs=${epochMs}`)
+  if (enabled !== "1") return
+  const stamp = epochMs === undefined ? "" : ` epochMs=${epochMs}`
+  log(`[benchmark-startup] ${stage}${stamp}${session === undefined ? "" : ` tracks=${session.tracks}`}`)
 }
 
 export const benchmarkLoadFailure = (

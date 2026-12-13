@@ -26,6 +26,8 @@ export type Session = {
   readonly afterImport: (cdp: Cdp, projectId: string) => Promise<void>
   // Wall-clock time at which the project's audio was ready to play, for an open that started at openStartEpochMs.
   readonly readyEpochMs: (cdp: Cdp, openStartEpochMs: number) => Promise<number>
+  // Every native commit from the open mark on with the tracks it held, so a partial commit before the ready one shows in the run detail. Optional like the native log.
+  readonly commitsAfterOpen?: (openStartEpochMs: number) => readonly { epochMs: number; tracks: number | undefined }[]
   // Waits for the dashboard's own native commit before the timed open. Optional: only the macOS target has a native log.
   readonly awaitDashboardCommit?: (cdp: Cdp) => Promise<void>
   // Snapshots taken outside DevTools around the playing window; the macOS adapter reads host diagnostics here.
@@ -97,7 +99,7 @@ export const timingRun = async (adapter: Adapter, fixture: FixtureName, run: num
       const readyEpochMs = await session.readyEpochMs(cdp, openStart.epochMs)
       await waitForLoadedProject(cdp, spec)
       opens.push({ openIndex, openToReadyMs: readyEpochMs - openStart.epochMs })
-      openDetails.push({ openIndex, marks: await readMarks(cdp), openStartEpochMs: openStart.epochMs, readyEpochMs })
+      openDetails.push({ openIndex, marks: await readMarks(cdp), openStartEpochMs: openStart.epochMs, readyEpochMs, commits: session.commitsAfterOpen?.(openStart.epochMs) })
     }
 
     // Secondary: a fresh document load of the opened project to an interactive editor, from navigation start.
