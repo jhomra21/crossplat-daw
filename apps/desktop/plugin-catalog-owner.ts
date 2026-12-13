@@ -6,29 +6,39 @@ import { createVst3ScannerSupervisor } from "./vst3-scanner"
 export const createPluginCatalogOwner = (options: {
   userData: string
   home: string
-  scannerPath: string | undefined
-  workerPath: string | undefined
 }) => {
-  const { scannerPath } = options
-
-  const scanner = scannerPath ? createVst3ScannerSupervisor({
-    platform: process.platform,
-    arch: process.arch,
-    scannerPath,
-  }) : undefined
+  let scanner: ReturnType<typeof createVst3ScannerSupervisor> | undefined
+  let workerPath: string | undefined
 
   const store = createPluginCatalogStore({ filePath: path.join(options.userData, "plugin-catalog-v1.json") })
 
+  // Artifacts resolve beside the window load. Readers of scanner and workerPath wait for native startup first.
+  const attachArtifacts = (artifacts: { scannerPath: string | undefined; workerPath: string | undefined }) => {
+    workerPath = artifacts.workerPath
+    scanner = artifacts.scannerPath ? createVst3ScannerSupervisor({
+      platform: process.platform,
+      arch: process.arch,
+      scannerPath: artifacts.scannerPath,
+    }) : undefined
+  }
+
   const initialize = async () => {
     if (process.platform !== "darwin") return
+    const activeScanner = scanner
 
     await store.initialize(
       canonicalVst3SearchPaths(options.home),
-      scanner
-        ? (entry, directories) => scanner.scan(entry, directories)
+      activeScanner
+        ? (entry, directories) => activeScanner.scan(entry, directories)
         : undefined,
     )
   }
 
-  return { store, scanner, workerPath: options.workerPath, initialize }
+  return {
+    store,
+    attachArtifacts,
+    initialize,
+    get scanner() { return scanner },
+    get workerPath() { return workerPath },
+  }
 }

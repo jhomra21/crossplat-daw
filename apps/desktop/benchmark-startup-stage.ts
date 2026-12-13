@@ -1,6 +1,6 @@
 export const benchmarkStartupStage = (
   enabled: string | undefined,
-  stage: "before-native-helper" | "after-native-helper" | "before-socket" | "after-socket" | "window-created" | "window-loaded" | "unexpected-window-loaded" | "session-committed",
+  stage: "before-native-helper" | "after-native-helper" | "before-socket" | "after-socket" | "window-created" | "native-ready" | "window-loaded" | "unexpected-window-loaded" | "session-committed",
   log: (line: string) => void,
   // Wall-clock stamp for stages the harness lines up with renderer marks (performance.timeOrigin + mark time).
   epochMs?: number,

@@ -103,6 +103,7 @@ describe("desktop close flow", () => {
       waitForRecording: async () => true,
       onError: () => { events.push("error") },
       prepare: () => prepareForClose({
+        rendererLoaded: () => true,
         flushRenderer: async () => { throw new Error("Renderer deadline exceeded.") },
         captureEditors: async () => { events.push("capture") },
       }),
@@ -124,6 +125,7 @@ describe("desktop close flow", () => {
       waitForRecording: async () => true,
       onError: () => { events.push("error") },
       prepare: () => prepareForClose({
+        rendererLoaded: () => true,
         flushRenderer: async () => true,
         captureEditors: async () => { throw new Error("capture failed") },
       }),
@@ -142,6 +144,7 @@ describe("desktop close flow", () => {
     const events: string[] = []
 
     const prepared = await prepareForClose({
+      rendererLoaded: () => true,
       flushRenderer: async () => false,
       captureEditors: async () => { events.push("capture") },
     })
@@ -187,5 +190,115 @@ describe("desktop close flow", () => {
 
     await close()
     expect(events).toEqual(["error"])
+  })
+})
+
+describe("quit before the renderer has loaded", () => {
+  const unavailable = async () => { throw new Error("Renderer unavailable.") }
+
+  test("quit with no renderer proceeds without a flush, the dialog, or a close error", async () => {
+    const events: string[] = []
+
+    const close = createCloseHandler({
+      waitForRecording: async () => true,
+      onError: () => { events.push("error") },
+      prepareQuit: async () => { events.push("prepareQuit") },
+      prepare: () => prepareForClose({
+        rendererLoaded: () => false,
+        flushRenderer: unavailable,
+        captureEditors: async () => { events.push("capture") },
+      }),
+      confirmDiscard: async () => {
+        events.push("discard")
+
+        return false
+      },
+      beginQuit: () => { events.push("beginQuit") },
+      destroy: () => { events.push("destroy") },
+      finishQuit: async () => { events.push("finishQuit") },
+    })
+
+    await close()
+    expect(events).toEqual(["capture", "prepareQuit", "beginQuit", "destroy", "finishQuit"])
+  })
+
+  test("quit while the renderer is still loading never asks the renderer to flush", async () => {
+    let flushes = 0
+
+    const prepared = await prepareForClose({
+      rendererLoaded: () => false,
+      flushRenderer: async () => {
+        flushes += 1
+
+        return true
+      },
+      captureEditors: async () => {},
+    })
+
+    expect(prepared).toBe(true)
+    expect(flushes).toBe(0)
+  })
+
+  test("a loaded renderer that flushes successfully quits without the dialog", async () => {
+    const prepared = await prepareForClose({
+      rendererLoaded: () => true,
+      flushRenderer: async () => true,
+      captureEditors: async () => {},
+    })
+
+    expect(prepared).toBe(true)
+  })
+
+  test("a loaded renderer whose flush fails still offers Quit and Discard", async () => {
+    const events: string[] = []
+
+    const close = createCloseHandler({
+      onError: () => { events.push("error") },
+      prepare: () => prepareForClose({
+        rendererLoaded: () => true,
+        flushRenderer: unavailable,
+        captureEditors: async () => {},
+      }),
+      confirmDiscard: async () => {
+        events.push("discard")
+
+        return false
+      },
+      beginQuit: () => { events.push("beginQuit") },
+      destroy: () => { events.push("destroy") },
+      finishQuit: async () => { events.push("finishQuit") },
+    })
+
+    await close()
+    expect(events).toEqual(["discard"])
+  })
+
+  test("repeated quit requests during startup finish the quit once and show no dialog", async () => {
+    const events: string[] = []
+    let startupDone: () => void = () => {}
+    const startup = new Promise<void>((resolve) => { startupDone = resolve })
+
+    const close = createCloseHandler({
+      waitForRecording: async () => true,
+      onError: () => { events.push("error") },
+      prepareQuit: async () => { await startup; events.push("prepareQuit") },
+      prepare: () => prepareForClose({ rendererLoaded: () => false, flushRenderer: unavailable, captureEditors: async () => {} }),
+      confirmDiscard: async () => {
+        events.push("discard")
+
+        return false
+      },
+      beginQuit: () => { events.push("beginQuit") },
+      destroy: () => { events.push("destroy") },
+      finishQuit: async () => { events.push("finishQuit") },
+    })
+
+    const first = close()
+    const repeats = [close(), close(), close()]
+    await Promise.resolve()
+    expect(events).toEqual([])
+    startupDone()
+    await Promise.all([first, ...repeats])
+    expect(events).toEqual(["prepareQuit", "beginQuit", "destroy", "finishQuit"])
   })
 })

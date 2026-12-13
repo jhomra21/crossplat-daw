@@ -12,6 +12,8 @@ type RendererLifecycleOwner = {
   confirmMainFrameNavigation(): boolean
   invalidateAfterCrash(): RendererLifecycleInvalidation | undefined
   acceptsPrivilegedRequests(): boolean
+  /** True once any main-frame document has committed, including one since invalidated or crashed. */
+  hasLoadedDocument(): boolean
 }
 
 const MAX_RETIRED_NAVIGATION_IDENTITIES = 128
@@ -274,5 +276,6 @@ export const createRendererLifecycleOwner = (initialGeneration = 0): RendererLif
       return { previousGeneration, generation: currentGeneration }
     },
     acceptsPrivilegedRequests: () => activeGeneration === currentGeneration,
+    hasLoadedDocument: () => hasCommittedDocument,
   }
 }

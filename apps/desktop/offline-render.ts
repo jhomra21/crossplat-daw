@@ -1,4 +1,4 @@
-import type { IpcMain } from "electron"
+import type { GatedIpc } from "./native-startup"
 import { createHash } from "node:crypto"
 import { z } from "zod"
 import { requestIdSchema } from "@daw-browser/desktop-protocol/wire-patterns"
@@ -60,12 +60,12 @@ export const createOfflineRender = (rendererSession: RendererSession) => {
   }
 
   const register = (options: {
-    ipcMain: IpcMain
+    ipcMain: GatedIpc
     allowed: (event: NativeSessionEvent) => boolean
     pluginCatalog: ReturnType<typeof createPluginCatalogOwner>
-    hostPath: string | undefined
+    hostPath: () => string | undefined
   }) => {
-    const { ipcMain, allowed, pluginCatalog, hostPath } = options
+    const { ipcMain, allowed, pluginCatalog } = options
 
   ipcMain.on(offlinePcmAckChannel, (event, value) => {
     if (!allowed(event)) return
@@ -124,6 +124,8 @@ export const createOfflineRender = (rendererSession: RendererSession) => {
   }
 
   ipcMain.handle(offlineRenderChannel, async (event, value) => {
+    const hostPath = options.hostPath()
+
     if (!allowed(event) || !hostPath) {
       return { ok: false as const, error: "The native offline renderer is unavailable." }
     }
@@ -191,7 +193,7 @@ export const createOfflineRender = (rendererSession: RendererSession) => {
       }
 
       await renderNativeOffline({
-        hostPath: hostPath,
+        hostPath,
         jobId,
         plan,
         vstAttachments,
