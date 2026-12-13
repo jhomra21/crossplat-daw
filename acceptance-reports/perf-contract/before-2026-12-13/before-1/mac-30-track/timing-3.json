@@ -1,0 +1,161 @@
+{
+  "target": "mac",
+  "fixture": "30-track",
+  "kind": "timing",
+  "run": 3,
+  "loadAverage1m": 7.91064453125,
+  "foreignCpuPercent": 54.16207672185314,
+  "metrics": {
+    "pageLoadToEditorInteractiveMs": 58.099999994039536
+  },
+  "opens": [
+    {
+      "openIndex": 0,
+      "openToReadyMs": 226.199951171875
+    },
+    {
+      "openIndex": 1,
+      "openToReadyMs": 137.2998046875
+    },
+    {
+      "openIndex": 2,
+      "openToReadyMs": 228.39990234375
+    }
+  ],
+  "detail": {
+    "startupTrace": [
+      "[benchmark-startup] before-native-helper",
+      "[benchmark-startup] after-native-helper",
+      "[benchmark-startup] before-socket",
+      "[benchmark-startup] after-socket",
+      "[benchmark-startup] window-created",
+      "[benchmark-startup] window-loaded",
+      "[benchmark-startup] session-committed epochMs=1797139432451 tracks=0",
+      "[benchmark-startup] session-committed epochMs=1797139432695 tracks=1",
+      "[benchmark-startup] session-committed epochMs=1797139433460 tracks=31",
+      "[benchmark-startup] window-loaded",
+      "[benchmark-startup] session-committed epochMs=1797139438420 tracks=0",
+      "[benchmark-startup] session-committed epochMs=1797139438671 tracks=31",
+      "[benchmark-startup] window-loaded",
+      "[benchmark-startup] session-committed epochMs=1797139438823 tracks=0",
+      "[benchmark-startup] session-committed epochMs=1797139438976 tracks=31",
+      "[benchmark-startup] window-loaded",
+      "[benchmark-startup] session-committed epochMs=1797139439077 tracks=0",
+      "[benchmark-startup] session-committed epochMs=1797139439323 tracks=31",
+      "[benchmark-startup] window-loaded"
+    ],
+    "opens": [
+      {
+        "openIndex": 0,
+        "marks": [
+          {
+            "name": "daw:landing-ready",
+            "startTime": 81,
+            "epochMs": 1797139438378.8
+          },
+          {
+            "name": "daw:editor-interactive",
+            "startTime": 82.80000001192093,
+            "epochMs": 1797139438380.6
+          },
+          {
+            "name": "daw:project-open-start",
+            "startTime": 147,
+            "epochMs": 1797139438444.8
+          }
+        ],
+        "openStartEpochMs": 1797139438444.8,
+        "readyEpochMs": 1797139438671,
+        "commits": [
+          {
+            "epochMs": 1797139438671,
+            "tracks": 31
+          }
+        ]
+      },
+      {
+        "openIndex": 1,
+        "marks": [
+          {
+            "name": "daw:landing-ready",
+            "startTime": 57.099999994039536,
+            "epochMs": 1797139438795.2002
+          },
+          {
+            "name": "daw:editor-interactive",
+            "startTime": 59,
+            "epochMs": 1797139438797.1
+          },
+          {
+            "name": "daw:project-open-start",
+            "startTime": 100.59999999403954,
+            "epochMs": 1797139438838.7002
+          }
+        ],
+        "openStartEpochMs": 1797139438838.7002,
+        "readyEpochMs": 1797139438976,
+        "commits": [
+          {
+            "epochMs": 1797139438976,
+            "tracks": 31
+          }
+        ]
+      },
+      {
+        "openIndex": 2,
+        "marks": [
+          {
+            "name": "daw:landing-ready",
+            "startTime": 60.89999997615814,
+            "epochMs": 1797139439053.7
+          },
+          {
+            "name": "daw:editor-interactive",
+            "startTime": 62.599999994039536,
+            "epochMs": 1797139439055.4001
+          },
+          {
+            "name": "daw:project-open-start",
+            "startTime": 101.7999999821186,
+            "epochMs": 1797139439094.6
+          }
+        ],
+        "openStartEpochMs": 1797139439094.6,
+        "readyEpochMs": 1797139439323,
+        "commits": [
+          {
+            "epochMs": 1797139439323,
+            "tracks": 31
+          }
+        ]
+      }
+    ],
+    "reloadMark": {
+      "name": "daw:editor-interactive",
+      "startTime": 58.099999994039536,
+      "epochMs": 1797139439420.8
+    },
+    "foreignTop": [
+      {
+        "name": "LocalSend",
+        "cpuPercent": 11.826954718434441
+      },
+      {
+        "name": "corespeechd",
+        "cpuPercent": 7.123052273603117
+      },
+      {
+        "name": "droid exec",
+        "cpuPercent": 4.972696870245078
+      },
+      {
+        "name": "T3 Code (Beta)",
+        "cpuPercent": 2.9567386796147224
+      },
+      {
+        "name": "Activity Monitor",
+        "cpuPercent": 1.8815609779227513
+      }
+    ]
+  }
+}

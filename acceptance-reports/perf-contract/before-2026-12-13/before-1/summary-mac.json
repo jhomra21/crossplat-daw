@@ -1,0 +1,628 @@
+{
+  "measuredAtEpochMs": 1797141577458,
+  "smoke": false,
+  "commit": "b35cf5f77123b834b7f4585c2bbbe9a55279e5f8",
+  "machine": "Apple M3 Pro, 12 CPUs, 18 GB RAM, darwin 27.2.0, load average at recording start 1.98 5.24 6.25",
+  "fixtureSha256": {
+    "30-track": "45bc5a435236cd93e4f74b9c888a13dd7255ba79a988446601dcbc9fa2cde331",
+    "devices": "0c65814ac6c30241c30a09d917f28d1535d72de7476cd5c86a65f6baf5dc96ba"
+  },
+  "sets": [
+    {
+      "target": "mac",
+      "fixture": "30-track",
+      "runs": 9,
+      "loadAverage1m": [
+        2.20068359375,
+        6.83154296875,
+        7.91064453125,
+        6.6435546875,
+        7.31396484375,
+        5.39990234375,
+        2.5703125,
+        3.73974609375,
+        3.16162109375
+      ],
+      "metrics": {
+        "pageLoadToEditorInteractiveMs": {
+          "values": [
+            56.599999994039536,
+            59.900000005960464,
+            58.099999994039536,
+            66.19999998807907,
+            61.400000005960464
+          ],
+          "median": 59.900000005960464,
+          "min": 56.599999994039536,
+          "max": 66.19999998807907,
+          "spread": 0.1602671117376339,
+          "iqr": 3.300000011920929,
+          "valid": true
+        },
+        "footprintIdleTotalMb": {
+          "values": [
+            1143.0634765625,
+            1247.0634765625,
+            1335.0947265625
+          ],
+          "median": 1247.0634765625,
+          "min": 1143.0634765625,
+          "max": 1335.0947265625,
+          "spread": 0.15398674855696154,
+          "iqr": 96.015625,
+          "valid": true
+        },
+        "footprintPlayingTotalMb": {
+          "values": [
+            1284.7978515625,
+            1399.7978515625,
+            1417.3291015625
+          ],
+          "median": 1399.7978515625,
+          "min": 1284.7978515625,
+          "max": 1417.3291015625,
+          "spread": 0.09467884941533829,
+          "iqr": 66.265625,
+          "valid": true
+        },
+        "footprintPlayingRendererMb": {
+          "values": [
+            410.5,
+            529,
+            543
+          ],
+          "median": 529,
+          "min": 410.5,
+          "max": 543,
+          "spread": 0.2504725897920605,
+          "iqr": 66.25,
+          "valid": true
+        },
+        "footprintPlayingGpuMb": {
+          "values": [
+            540.5,
+            544.5,
+            538.5
+          ],
+          "median": 540.5,
+          "min": 538.5,
+          "max": 544.5,
+          "spread": 0.011100832562442183,
+          "iqr": 3,
+          "valid": true
+        },
+        "cpuPlayingTotalPercent": {
+          "values": [
+            67.31330223710012,
+            69.52085922068264,
+            68.6905095711715
+          ],
+          "median": 68.6905095711715,
+          "min": 67.31330223710012,
+          "max": 69.52085922068264,
+          "spread": 0.03213772903075104,
+          "iqr": 1.1037784917912603,
+          "valid": true
+        },
+        "cpuPlayingRendererPercent": {
+          "values": [
+            36.59671492573842,
+            38.966999692589674,
+            36.92697859342561
+          ],
+          "median": 36.92697859342561,
+          "min": 36.59671492573842,
+          "max": 38.966999692589674,
+          "spread": 0.06418842962887995,
+          "iqr": 1.185142383425628,
+          "valid": true
+        },
+        "cpuPlayingRendererGpuPercent": {
+          "values": [
+            41.99377256612952,
+            44.91450669996655,
+            42.6733961011982
+          ],
+          "median": 42.6733961011982,
+          "min": 41.99377256612952,
+          "max": 44.91450669996655,
+          "spread": 0.0684439112113465,
+          "iqr": 1.4603670669185078,
+          "valid": true
+        },
+        "windowSeconds": {
+          "values": [
+            60.032710707999996,
+            60.02514995899995,
+            60.037405833000086
+          ],
+          "median": 60.032710707999996,
+          "min": 60.02514995899995,
+          "max": 60.037405833000086,
+          "spread": 0.00020415326670408495,
+          "iqr": 0.0061279370000733024,
+          "valid": true
+        },
+        "deadlineMisses": {
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "rejectedBlocks": {
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "workletFaults": {
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "callbackP50Ns": {
+          "values": [
+            1048576,
+            1048576,
+            1048576
+          ],
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "callbackMaxNs": {
+          "values": [
+            3066125,
+            2981750,
+            3013250
+          ],
+          "median": 3013250,
+          "min": 2981750,
+          "max": 3066125,
+          "spread": 0.028001327470339333,
+          "iqr": 42187.5,
+          "valid": true
+        },
+        "callbackObservations": {
+          "values": [
+            8449,
+            8449,
+            8450
+          ],
+          "median": 8449,
+          "min": 8449,
+          "max": 8450,
+          "spread": 0.00011835720203574388,
+          "iqr": 0.5,
+          "valid": true
+        },
+        "jsHeapUsedAfterGcMb": {
+          "values": [
+            29.302268981933594
+          ],
+          "median": 29.302268981933594,
+          "min": 29.302268981933594,
+          "max": 29.302268981933594,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "jsHeapTotalAfterGcMb": {
+          "values": [
+            31.25
+          ],
+          "median": 31.25,
+          "min": 31.25,
+          "max": 31.25,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "openToReadyMs": {
+          "values": [
+            126.5,
+            222.800048828125,
+            226.199951171875,
+            221.39990234375,
+            130.300048828125
+          ],
+          "median": 221.39990234375,
+          "min": 126.5,
+          "max": 226.199951171875,
+          "spread": 0.4503161479135561,
+          "iqr": 92.5,
+          "valid": false
+        },
+        "openToReadyRepeatMs": {
+          "values": [
+            229.60009765625,
+            228.300048828125,
+            213.699951171875,
+            232.2001953125,
+            137.2998046875,
+            228.39990234375,
+            136.10009765625,
+            223.39990234375,
+            243.60009765625,
+            239.60009765625
+          ],
+          "median": 228.3499755859375,
+          "min": 136.10009765625,
+          "max": 243.60009765625,
+          "spread": 0.4707686073719037,
+          "iqr": 15.42523193359375,
+          "valid": true
+        }
+      },
+      "openToReadyMedianByIndex": [
+        221.39990234375,
+        213.699951171875,
+        228.39990234375
+      ],
+      "foreignCpuLimitPercent": 100,
+      "keptOverForeignLimit": 1,
+      "discarded": [
+        {
+          "file": "discarded-timing-1.json",
+          "kind": "timing",
+          "run": 0,
+          "reason": "warm-up"
+        },
+        {
+          "file": "discarded-timing-2.json",
+          "kind": "timing",
+          "run": 2,
+          "reason": "foreign CPU 182% is above 100%"
+        },
+        {
+          "file": "discarded-timing-3.json",
+          "kind": "timing",
+          "run": 5,
+          "reason": "foreign CPU 224% is above 100%"
+        },
+        {
+          "file": "discarded-timing-4.json",
+          "kind": "timing",
+          "run": 5,
+          "reason": "foreign CPU 141% is above 100%"
+        }
+      ],
+      "zeroGates": {
+        "deadlineMisses": 0,
+        "rejectedBlocks": 0,
+        "workletFaults": 0
+      },
+      "valid": false
+    },
+    {
+      "target": "mac",
+      "fixture": "devices",
+      "runs": 9,
+      "loadAverage1m": [
+        3.45703125,
+        3.1669921875,
+        3.20263671875,
+        3.10986328125,
+        6.666015625,
+        5.541015625,
+        2.2802734375,
+        3.47802734375,
+        3.1181640625
+      ],
+      "metrics": {
+        "pageLoadToEditorInteractiveMs": {
+          "values": [
+            67.39999997615814,
+            60,
+            70,
+            65.19999998807907,
+            69.39999997615814
+          ],
+          "median": 67.39999997615814,
+          "min": 60,
+          "max": 70,
+          "spread": 0.1483679525747384,
+          "iqr": 4.199999988079071,
+          "valid": true
+        },
+        "footprintIdleTotalMb": {
+          "values": [
+            1792.2197265625,
+            1796.0322265625,
+            1562.1259765625
+          ],
+          "median": 1792.2197265625,
+          "min": 1562.1259765625,
+          "max": 1796.0322265625,
+          "spread": 0.13051203852589835,
+          "iqr": 116.953125,
+          "valid": true
+        },
+        "footprintPlayingTotalMb": {
+          "values": [
+            1719.8759765625,
+            1703.3134765625,
+            1694.4228515625
+          ],
+          "median": 1703.3134765625,
+          "min": 1694.4228515625,
+          "max": 1719.8759765625,
+          "spread": 0.014943300426042302,
+          "iqr": 12.7265625,
+          "valid": true
+        },
+        "footprintPlayingRendererMb": {
+          "values": [
+            505,
+            514.5,
+            468.5
+          ],
+          "median": 505,
+          "min": 468.5,
+          "max": 514.5,
+          "spread": 0.09108910891089109,
+          "iqr": 23,
+          "valid": true
+        },
+        "footprintPlayingGpuMb": {
+          "values": [
+            548.5,
+            546,
+            548.5
+          ],
+          "median": 548.5,
+          "min": 546,
+          "max": 548.5,
+          "spread": 0.004557885141294439,
+          "iqr": 1.25,
+          "valid": true
+        },
+        "cpuPlayingTotalPercent": {
+          "values": [
+            80.35342927238518,
+            73.97198162265788,
+            83.73423338195556
+          ],
+          "median": 80.35342927238518,
+          "min": 73.97198162265788,
+          "max": 83.73423338195556,
+          "spread": 0.12149141421463447,
+          "iqr": 4.881125879648849,
+          "valid": true
+        },
+        "cpuPlayingRendererPercent": {
+          "values": [
+            46.00666908174292,
+            41.800833759290235,
+            47.45550644622864
+          ],
+          "median": 46.00666908174292,
+          "min": 41.800833759290235,
+          "max": 47.45550644622864,
+          "spread": 0.12290984763298979,
+          "iqr": 2.827336343469206,
+          "valid": true
+        },
+        "cpuPlayingRendererGpuPercent": {
+          "values": [
+            51.936565603502686,
+            47.73192057407992,
+            53.76847132622887
+          ],
+          "median": 51.936565603502686,
+          "min": 47.73192057407992,
+          "max": 53.76847132622887,
+          "spread": 0.1162293016876309,
+          "iqr": 3.0182753760744774,
+          "valid": true
+        },
+        "windowSeconds": {
+          "values": [
+            60.034774416999895,
+            60.02272620799998,
+            60.03518270799983
+          ],
+          "median": 60.034774416999895,
+          "min": 60.02272620799998,
+          "max": 60.03518270799983,
+          "spread": 0.000207488078714634,
+          "iqr": 0.0062282499999213314,
+          "valid": true
+        },
+        "deadlineMisses": {
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "rejectedBlocks": {
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "workletFaults": {
+          "values": [
+            0,
+            0,
+            0
+          ],
+          "median": 0,
+          "min": 0,
+          "max": 0,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "callbackP50Ns": {
+          "values": [
+            1048576,
+            1048576,
+            1048576
+          ],
+          "median": 1048576,
+          "min": 1048576,
+          "max": 1048576,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "callbackMaxNs": {
+          "values": [
+            3753791,
+            3534291,
+            3387541
+          ],
+          "median": 3534291,
+          "min": 3387541,
+          "max": 3753791,
+          "spread": 0.10362757339449412,
+          "iqr": 183125,
+          "valid": true
+        },
+        "callbackObservations": {
+          "values": [
+            8452,
+            8449,
+            8450
+          ],
+          "median": 8450,
+          "min": 8449,
+          "max": 8452,
+          "spread": 0.00035502958579881655,
+          "iqr": 1.5,
+          "valid": true
+        },
+        "jsHeapUsedAfterGcMb": {
+          "values": [
+            32.150917053222656
+          ],
+          "median": 32.150917053222656,
+          "min": 32.150917053222656,
+          "max": 32.150917053222656,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "jsHeapTotalAfterGcMb": {
+          "values": [
+            36.109375
+          ],
+          "median": 36.109375,
+          "min": 36.109375,
+          "max": 36.109375,
+          "spread": 0,
+          "iqr": 0,
+          "valid": true
+        },
+        "openToReadyMs": {
+          "values": [
+            326.199951171875,
+            341.699951171875,
+            334,
+            332.10009765625,
+            328
+          ],
+          "median": 332.10009765625,
+          "min": 326.199951171875,
+          "max": 341.699951171875,
+          "spread": 0.04667267522469606,
+          "iqr": 6,
+          "valid": true
+        },
+        "openToReadyRepeatMs": {
+          "values": [
+            370.699951171875,
+            371.699951171875,
+            368.199951171875,
+            386.7001953125,
+            369.7998046875,
+            449.099853515625,
+            370.900146484375,
+            379.300048828125,
+            369.199951171875,
+            424.5
+          ],
+          "median": 371.300048828125,
+          "min": 368.199951171875,
+          "max": 449.099853515625,
+          "spread": 0.21788282172081969,
+          "iqr": 14.8253173828125,
+          "valid": true
+        }
+      },
+      "openToReadyMedianByIndex": [
+        332.10009765625,
+        369.7998046875,
+        386.7001953125
+      ],
+      "foreignCpuLimitPercent": 100,
+      "keptOverForeignLimit": 0,
+      "discarded": [
+        {
+          "file": "discarded-timing-1.json",
+          "kind": "timing",
+          "run": 0,
+          "reason": "warm-up"
+        },
+        {
+          "file": "discarded-timing-2.json",
+          "kind": "timing",
+          "run": 5,
+          "reason": "foreign CPU 147% is above 100%"
+        },
+        {
+          "file": "discarded-window-3.json",
+          "kind": "window",
+          "run": 1,
+          "reason": "foreign CPU 128% is above 100%"
+        }
+      ],
+      "zeroGates": {
+        "deadlineMisses": 0,
+        "rejectedBlocks": 0,
+        "workletFaults": 0
+      },
+      "valid": true
+    }
+  ]
+}
