@@ -20,6 +20,7 @@ Share a cloud project and edit it with friends in real time. The Mac app adds VS
   <a href="https://www.convex.dev"><img src="https://shieldcn.dev/badge/Convex-realtime.svg?logo=convex&amp;variant=secondary&amp;mode=dark" alt="Convex" /></a>
   <a href="https://workers.cloudflare.com"><img src="https://shieldcn.dev/badge/Cloudflare-Workers.svg?logo=cloudflare&amp;variant=secondary&amp;mode=dark" alt="Cloudflare Workers" /></a>
   <a href="https://www.electronjs.org"><img src="https://shieldcn.dev/badge/Electron-desktop.svg?logo=electron&amp;variant=secondary&amp;mode=dark" alt="Electron" /></a>
+  <a href="./docs/native-vst3.md"><img src="https://shieldcn.dev/badge/C%2B%2B-native%20audio.svg?logo=cplusplus&amp;variant=secondary&amp;mode=dark" alt="C++ native audio" /></a>
   <a href="https://developer.mozilla.org/docs/Web/API/Web_Audio_API"><img src="https://shieldcn.dev/badge/Web%20Audio-API.svg?logo=lu:AudioWaveform&amp;variant=secondary&amp;mode=dark" alt="Web Audio API" /></a>
 </p>
 
