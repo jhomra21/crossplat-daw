@@ -401,6 +401,17 @@ if(BUILD_TESTING)
     DAW_CORE_SIZE_REPORT_DEFAULT_PATH="${CMAKE_BINARY_DIR}/core-size-report.json")
   add_test(NAME daw-core-size-report COMMAND daw-core-size-report)
 
+  # Lifecycle of the spectral storage prepare allocates: sizing, hand-over, retirement and failure paths.
+  add_executable(daw-spectral-pool-test tests/spectral_pool_test.cpp)
+  target_compile_features(daw-spectral-pool-test PRIVATE cxx_std_20)
+  if(MSVC)
+    target_compile_options(daw-spectral-pool-test PRIVATE /W4 /WX /EHs-c- /GR-)
+  else()
+    target_compile_options(daw-spectral-pool-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
+  endif()
+  target_link_libraries(daw-spectral-pool-test PRIVATE daw-audio-core)
+  add_test(NAME daw-spectral-pool COMMAND daw-spectral-pool-test)
+
   # Not a test: prints the cost of one Reverb per frame from graph fixtures (tools/reverb-bench-fixtures.ts).
   add_executable(daw-reverb-bench tools/reverb_bench.cpp tests/graph_fixture.cpp)
   target_compile_features(daw-reverb-bench PRIVATE cxx_std_20)
