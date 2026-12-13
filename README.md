@@ -108,12 +108,14 @@ bun run ci                        # lint, typecheck, wasm build, tests and nativ
 
 <br />
 
-"Crossplat DAW" is a placeholder name and lives in one file, [`apps/desktop/product.ts`](apps/desktop/product.ts). Two things keep their older names so a rename cannot change the app's identity or hide existing projects.
+The project used to be called DAW Browser Convex. These identifiers keep the old name, because changing them would change the app's identity, hide stored data or break tokens.
 
-- The macOS bundle id is `dev.jhomra21.browserdaw`.
-- The user data folder is `~/Library/Application Support/daw-browser`.
+- The macOS bundle id `dev.jhomra21.browserdaw`.
+- The user data folder `~/Library/Application Support/daw-browser`.
+- The `@daw-browser/*` workspace package names.
+- The Convex JWT audience `daw-browser-convex`, used by `api/convex-auth.ts` and `convex/auth.config.ts`.
 
-The workspace packages use the `@daw-browser/` scope for the same reason. See [docs/desktop-release.md](docs/desktop-release.md).
+The display name lives in [`apps/desktop/product.ts`](apps/desktop/product.ts). See [docs/desktop-release.md](docs/desktop-release.md).
 
 </details>
 
@@ -148,7 +150,7 @@ project discovery -> capabilities -> snapshot -> preview
   -> commit with an idempotency key -> fresh snapshot or history
 ```
 
-If a commit returns `revision-conflict`, fetch a new snapshot and rebuild the request. Do not retry the stale one. Capabilities and snapshots use the V2 representation, and mutation, approval, history and recovery requests keep their V1 envelope. The capabilities object decides what a client may do, not the UI labels. Cloud capabilities currently advertise 39 project action kinds.
+If a commit returns `revision-conflict`, fetch a new snapshot and rebuild the request. Do not retry the stale one. Capabilities and snapshots use the V2 representation, and mutation, approval, history and recovery requests keep their V1 envelope. The capabilities object decides what a client may do, not the UI labels. Cloud capabilities currently advertise 49 project action kinds; desktop adds `external-plugin.parameters.set`.
 
 Public entry points:
 
