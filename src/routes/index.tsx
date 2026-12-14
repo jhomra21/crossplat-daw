@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/solid-router'
 import { createSignal, onSettled } from 'solid-js'
-import { Dashboard } from '~/components/dashboard/dashboard'
+import { Dashboard, preloadDashboardViews } from '~/components/dashboard/dashboard'
+import { preloadTimelinePanelViews } from '~/components/timeline/timeline-panels'
+import { preloadWhenIdle } from '~/lib/idle-preload'
 import Timeline from '~/components/Timeline'
 import { isLocalId } from '@daw-browser/shared'
 import { publishLocationSearchParams, readLocationSearchParam, subscribeLocationSearch } from '~/lib/location-search-param'
@@ -31,6 +33,12 @@ function Index() {
 
     syncLocationState()
     perfMark('daw:landing-ready')
+    preloadWhenIdle([
+      preloadTimelinePanelViews,
+      preloadDashboardViews,
+      () => import('~/lib/export/run-export-job'),
+      () => import('mediabunny'),
+    ])
 
     return subscribeLocationSearch(syncLocationState)
   })

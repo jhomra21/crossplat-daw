@@ -5,8 +5,7 @@ import { getExportAudioFormatMetadata, isLocalId } from '@daw-browser/shared'
 import { isAbortError } from '~/lib/dom-errors'
 import { createUniqueStemFileName } from '~/lib/export/stem-file-names'
 import { saveLocalExportMetadataBatch, type LocalExportMetadataInput } from '~/lib/local-export-metadata'
-import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
-import { isRenderableExportTrack } from '~/lib/export/export-settings'
+import { collectStemTracks } from '~/lib/export/collect-stem-tracks'
 import { processNativeOfflinePcmSpool } from '~/lib/export/process-native-offline-pcm-spool'
 import { createPortableSpoolWriter } from '~/lib/export/export-render'
 import { encodeProcessedPcm } from '~/lib/export/export-encode'
@@ -26,7 +25,7 @@ import { nativeInstrumentExportMemory, portableInstrumentExportMemory } from '~/
 import type { NativeTimelinePageManager } from '~/lib/desktop/native-timeline-page-manager'
 import { ExportSupersededError } from '~/lib/export/export-superseded-error'
 import { prepareNativeMappedSources } from '~/lib/export/export-native-sources'
-import { type ExportFileCommit, type TimelineExportRequest, type StemExportSelection, type StemExportRequest, type ExportOutput, type ExportOutcome, NATIVE_EXPORT_UNAVAILABLE_MESSAGE } from '~/lib/export/export-job-types'
+import { type ExportFileCommit, type TimelineExportRequest, type StemExportRequest, type ExportOutput, type ExportOutcome, NATIVE_EXPORT_UNAVAILABLE_MESSAGE } from '~/lib/export/export-job-types'
 import { userFacingError } from '~/lib/user-facing-error'
 import { throwIfExportAborted, filterTracksToExportRange, ensureNativeStretchBuffers, loadInstrumentExportBuffers } from '~/lib/export/export-preparation'
 import { createExportSeed, createEncodingProgressReporter, requireExportFormats, createMixdownFileName, createSaveTypes, reportFormatProgress, reportStemFormatProgress } from '~/lib/export/export-output-formats'
@@ -40,16 +39,6 @@ import { createExportSeed, createEncodingProgressReporter, requireExportFormats,
 
 
 
-export const collectStemTracks = (input: StemExportSelection & { tracks: RuntimeTrack[] }): RuntimeTrack[] => {
-  const matchesMode = (track: RuntimeTrack) => input.stemMode === 'channel-output'
-    ? track.channelRole === 'group' || track.channelRole === 'return'
-    : isRenderableExportTrack(track)
-
-  if (input.stemSelection === 'all-tracks') return input.tracks.filter(matchesMode)
-  const selectedIds = new Set(input.selectedTrackIds)
-
-  return input.tracks.filter((track) => selectedIds.has(track.id) && matchesMode(track))
-}
 
 
 export async function runTimelineExport(input: TimelineExportRequest): Promise<ExportOutcome> {

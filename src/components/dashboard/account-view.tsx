@@ -1,8 +1,7 @@
 import { Show } from "solid-js";
 import { Button } from "~/components/ui/button";
-import { authClient } from "~/lib/auth-client";
 import { queryClient } from "~/lib/query-client";
-import { useSessionQuery } from "~/lib/session";
+import { signOut as endSession, useSessionQuery } from "~/lib/session";
 import { DashboardRow, DashboardScrollView, DashboardSection } from "./dashboard-shared";
 
 export function DashboardAccountView() {
@@ -10,7 +9,7 @@ export function DashboardAccountView() {
 
   const signOut = async () => {
     try {
-      await authClient.signOut();
+      await endSession();
     } finally {
       queryClient.setQueryData(["session"], null);
     }
