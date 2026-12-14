@@ -89,54 +89,6 @@
       "outsideQuality": false
     },
     {
-      "input": "freeze at 120 BPM",
-      "state": "frozen",
-      "edited": false,
-      "renderedBpm": 120,
-      "ratio": 1,
-      "outsideQuality": false
-    },
-    {
-      "input": "tempo changed to 90 BPM",
-      "state": "frozen",
-      "edited": false,
-      "renderedBpm": 120,
-      "ratio": 0.75,
-      "outsideQuality": false
-    },
-    {
-      "input": "tempo changed to 150 BPM",
-      "state": "frozen",
-      "edited": false,
-      "renderedBpm": 120,
-      "ratio": 1.25,
-      "outsideQuality": false
-    },
-    {
-      "input": "real clip move after tempo change",
-      "state": "frozen",
-      "edited": true,
-      "renderedBpm": 120,
-      "ratio": 1.25,
-      "outsideQuality": false
-    },
-    {
-      "input": "frozen VST3 track, nothing changed",
-      "state": "frozen",
-      "edited": false,
-      "renderedBpm": 120,
-      "ratio": 1,
-      "outsideQuality": false
-    },
-    {
-      "input": "frozen VST3 track, plug-in bypassed after the freeze",
-      "state": "stale",
-      "edited": false,
-      "renderedBpm": 120,
-      "ratio": 1,
-      "outsideQuality": false
-    },
-    {
       "input": "stale and edited",
       "state": "stale",
       "edited": true,

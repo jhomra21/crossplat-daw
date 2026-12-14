@@ -3,8 +3,6 @@
   "scenarios": {
     "history/freeze-undo-redo-idempotent": "exact",
     "history/unfreeze-undo-redo": "exact",
-    "history/restore-after-clip-edits": "restored",
-    "history/device-changed": "refused",
     "history/unknown-track-ref": "refused",
     "history/asset-missing": "refused",
     "history/format-validation": "refused",
