@@ -48,6 +48,32 @@ describe('clip create snapshots', () => {
     })
   })
 
+  test('a drag duplicate with no decoded buffer anywhere keeps the file reference and persisted source metadata', () => {
+    const sourceClip = clip({
+      id: 'clip-1',
+      name: 'Clip 1',
+      startSec: 1,
+      duration: 2,
+      color: '#ff00aa',
+      sourceAssetKey: 'asset-1',
+      sourceKind: 'upload',
+      sourceDurationSec: 20,
+      sourceSampleRate: 48_000,
+      sourceChannelCount: 2,
+    })
+
+    const [item] = buildDuplicateClipCreateItems(
+      [{ trackId: 'track-1', originalClip: sourceClip, startSec: 4 }],
+      { getBuffer: () => undefined, getMediaStatus: () => undefined },
+    )
+
+    expect(item?.buffer).toBeNull()
+    expect(item?.clip).toMatchObject({
+      sourceAssetKey: 'asset-1',
+      source: { durationSec: 20, sampleRate: 48_000, channelCount: 2 },
+    })
+  })
+
   test('preserves explicit clip colors for drag duplicate create items', () => {
     const sourceClip = clip({
       id: 'clip-1',

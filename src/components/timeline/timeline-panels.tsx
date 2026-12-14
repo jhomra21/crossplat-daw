@@ -114,7 +114,6 @@ export type TimelinePanelsProps = {
     projectBpm: number
     audioEngine: AudioEngine
     bpmDetection: BpmDetectionService
-    ensureClipBuffer: (clipId: string, sampleUrl?: string) => Promise<void>
     resolveAudioSource: AudioPcmSourceResolver
     canWriteClip: (clipId: string) => boolean
     onChange: (clip: Clip, audioWarp: NonNullable<Clip['audioWarp']>) => Promise<boolean> | boolean | void
@@ -272,7 +271,6 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
             projectBpm={panels().sampleDetailPanel.projectBpm}
             audioEngine={panels().sampleDetailPanel.audioEngine}
             bpmDetection={panels().sampleDetailPanel.bpmDetection}
-            ensureClipBuffer={panels().sampleDetailPanel.ensureClipBuffer}
             resolveAudioSource={panels().sampleDetailPanel.resolveAudioSource}
             canWriteClip={panels().sampleDetailPanel.canWriteClip}
             lockedReason={frozenClipLockReason(panels().effectsPanel.tracks, clip().id)}

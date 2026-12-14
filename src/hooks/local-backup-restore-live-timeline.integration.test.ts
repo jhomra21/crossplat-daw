@@ -63,7 +63,7 @@ const openProjectWithBackup = async () => {
       renderTracks: () => [],
       audioEngine: new AudioEngine(),
       audioBufferCache: { storeBuffer: () => undefined, storeBuffers: () => undefined, removeBuffer: () => undefined },
-      getClipBuffer: () => undefined,
+      hasClipMedia: () => false,
       preloadClipBuffer: async () => undefined,
       removeClip: async () => false,
       projection,

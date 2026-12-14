@@ -13,7 +13,6 @@ type SampleDetailPanelProps = {
   projectBpm: number;
   audioEngine: AudioEngine;
   bpmDetection: BpmDetectionService;
-  ensureClipBuffer: (clipId: string, sampleUrl?: string) => Promise<void>;
   resolveAudioSource: AudioPcmSourceResolver;
   canWriteClip: (clipId: string) => boolean;
   // Why the clip cannot be edited, when its track is frozen.
@@ -57,7 +56,7 @@ const SampleDetailPanel: Component<SampleDetailPanelProps> = (props) => {
             clip: props.clip,
             projectBpm: props.projectBpm,
             bpmDetection: props.bpmDetection,
-            ensureClipBuffer: props.ensureClipBuffer,
+            resolveAudioSource: props.resolveAudioSource,
             canWrite: canWrite(),
             lockedReason: props.lockedReason,
             onWarpChange: (clip, audioWarp) => props.onWarpChange(clip, audioWarp),

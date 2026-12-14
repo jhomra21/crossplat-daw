@@ -645,7 +645,7 @@ const mountRecovery = async name => {
       userId: () => undefined, renderTracks: tracks,
       audioEngine: { decodeAudioData: data => new OfflineAudioContext(1, 1, 44100).decodeAudioData(data) },
       audioBufferCache: { storeBuffer() {}, storeBuffers() {}, removeBuffer() {} },
-      preloadClipBuffer: async () => {}, getClipBuffer: () => undefined,
+      preloadClipBuffer: async () => {}, hasClipMedia: () => false,
       removeClip: input => removeClip(input),
       projection: {
         insertLocalClip: (trackId, next) => setTracks(current => current.map(entry => entry.id === trackId ? { ...entry, clips: [...entry.clips, next] } : entry)),

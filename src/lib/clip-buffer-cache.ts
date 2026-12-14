@@ -14,6 +14,9 @@ type ClipBufferCache = {
   readonly size: number
   getBuffer: (clipId: string) => AudioBuffer | undefined
   hasBuffer: (clipId: string) => boolean
+  // Media is usable from its file even when no decoded buffer is retained.
+  hasMedia: (clipId: string) => boolean
+  markMediaReady: (clipIds: Iterable<string>) => void
   storeBuffer: (clipId: string, buffer: AudioBuffer) => void
   storeBuffers: (entries: Iterable<readonly [string, AudioBuffer]>) => void
   storeSharedBuffer: (clipIds: Iterable<string>, buffer: AudioBuffer) => void
@@ -44,8 +47,11 @@ type ClipMediaStatusCache = {
 export function createClipBufferCache(input: {
   mediaStatus: ClipMediaStatusCache
   onChange: () => void
+  // False when playback reads the file: a stored buffer then only marks its clip ready and is not kept.
+  retainBuffers: boolean
 }): ClipBufferCache {
   const buffers = new Map<string, AudioBuffer>()
+  const readyMedia = new Set<string>()
 
   const clearMediaStatus = (clipId: string) => input.mediaStatus.delete(clipId)
 
@@ -53,7 +59,24 @@ export function createClipBufferCache(input: {
     if (didChange) input.onChange()
   }
 
+  const markReady = (clipIds: Iterable<string>) => {
+    let didChange = false
+
+    for (const clipId of clipIds) {
+      didChange = clearMediaStatus(clipId) || !readyMedia.has(clipId) || didChange
+      readyMedia.add(clipId)
+    }
+
+    return didChange
+  }
+
   const setEntries = (entries: Iterable<readonly [string, AudioBuffer]>) => {
+    if (!input.retainBuffers) {
+      notifyIfChanged(markReady(Array.from(entries, ([clipId]) => clipId)))
+
+      return
+    }
+
     let didChange = false
 
     for (const [clipId, buffer] of entries) {
@@ -70,6 +93,10 @@ export function createClipBufferCache(input: {
     },
     getBuffer: (clipId) => buffers.get(clipId),
     hasBuffer: (clipId) => buffers.has(clipId),
+    hasMedia: (clipId) => buffers.has(clipId) || readyMedia.has(clipId),
+    markMediaReady: (clipIds) => {
+      notifyIfChanged(markReady(clipIds))
+    },
     storeBuffer: (clipId, buffer) => {
       setEntries([[clipId, buffer]])
     },
@@ -81,14 +108,15 @@ export function createClipBufferCache(input: {
     },
     removeBuffer: (clipId) => {
       const hadMediaStatus = input.mediaStatus.delete(clipId)
-      notifyIfChanged(buffers.delete(clipId) || hadMediaStatus)
+      notifyIfChanged(buffers.delete(clipId) || readyMedia.delete(clipId) || hadMediaStatus)
     },
     clear: () => {
-      const hadBuffers = buffers.size > 0
+      const hadMedia = buffers.size > 0 || readyMedia.size > 0
       const hadMediaStatus = input.mediaStatus.size > 0
 
-      if (!hadBuffers && !hadMediaStatus) return
+      if (!hadMedia && !hadMediaStatus) return
       buffers.clear()
+      readyMedia.clear()
       input.mediaStatus.clear()
       notifyIfChanged(true)
     },

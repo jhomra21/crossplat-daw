@@ -1,6 +1,7 @@
 import { type Accessor, untrack } from 'solid-js'
 
 import { clearWaveformAssetCache } from '@daw-browser/waveforms/asset-store'
+import { inspectAudioSourceMetadata } from '@daw-browser/audio-engine/media-pages'
 import { audioCoreContractVersion, type AudioAssetRef, type PlanarPcm } from '../../packages/audio-core-contract/src/index'
 import { resolveClipSampleUrl } from '@daw-browser/shared'
 import { createClipBufferCache, type ClipBuffers, type ClipBufferWriter, type EnsureClipBuffer } from '~/lib/clip-buffer-cache'
@@ -9,7 +10,7 @@ import {
   resolveSamplePlaybackUrlForRuntime,
 } from '~/lib/renderer-api-url'
 import { createSampleBufferLoader } from '~/lib/sample-buffer-loader'
-import { clearRemoteAudioBlobCache, fetchRemoteAudio } from '~/lib/remote-audio-blob-cache'
+import { clearRemoteAudioBlobCache, fetchRemoteAudio, readRemoteAudioBlob } from '~/lib/remote-audio-blob-cache'
 import {
   createAudioPcmSourceResolver,
 } from '~/lib/audio-pcm-source-resolver'
@@ -125,15 +126,70 @@ export const createCapturedClipMediaLoader = (dependencies: CapturedClipMediaLoa
   return { load, clear: () => loads.clear() }
 }
 
+export type MediaProbeDependencies = {
+  readAsset: CapturedClipMediaLoaderDependencies['readAsset']
+  readUrl: (url: string) => Promise<Blob>
+  inspect: (source: Blob, signal?: AbortSignal) => Promise<void>
+}
+
+const defaultMediaProbe: MediaProbeDependencies = {
+  readAsset: readLocalOrCloudAssetFile,
+  readUrl: readRemoteAudioBlob,
+  inspect: async (source, signal) => {
+    await inspectAudioSourceMetadata(source, { signal })
+  },
+}
+
+// Checks that a clip's file can be read and parsed without decoding it, for renderers that play from the file.
+export const probeClipMedia = async (
+  dependencies: MediaProbeDependencies,
+  reference: { projectId?: string; sourceAssetKey?: string; url?: string },
+  signal?: AbortSignal,
+): Promise<'ready' | ClipMediaStatus> => {
+  let failure: ClipMediaStatus = 'missing'
+
+  try {
+    if (reference.projectId && reference.sourceAssetKey) {
+      const asset = await awaitWithSignal(dependencies.readAsset(reference.projectId, reference.sourceAssetKey), signal)
+
+      if (asset.status === 'ready') {
+        await awaitWithSignal(dependencies.inspect(asset.file, signal), signal)
+
+        return 'ready'
+      }
+
+      failure = asset.status
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error
+  }
+
+  try {
+    if (reference.url) {
+      await awaitWithSignal(dependencies.inspect(await awaitWithSignal(dependencies.readUrl(reference.url), signal), signal), signal)
+
+      return 'ready'
+    }
+  } catch (error) {
+    if (signal?.aborted) throw error
+  }
+
+  return failure
+}
+
 type ClipBufferOptions = {
   audioEngine: AudioEngine
   projectId: Accessor<string>
   tracks: Accessor<Track[]>
   onBufferChange: () => void
   resolveAudioSource?: AudioPcmSourceResolver
+  // False where playback reads the file (desktop native host): clips are verified and marked ready, never decoded.
+  retainDecodedAudio?: boolean
+  mediaProbe?: MediaProbeDependencies
 }
 
 type ClipBufferControls = ClipBuffers & {
+  hasMedia: (clipId: string) => boolean
   uploadToR2: UploadToR2
   clearClipBufferCaches: () => void
   loadCapturedMedia: (reference: CapturedClipMediaReference, signal?: AbortSignal) => Promise<CapturedClipBufferLoadResult>
@@ -155,6 +211,7 @@ const createPlanarPcm = (buffer: AudioBuffer): PlanarPcm => ({
 
 export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
   const { audioEngine, tracks } = options
+  const retainDecodedAudio = options.retainDecodedAudio ?? true
   const clipMediaStatus = new Map<string, ClipMediaStatus>()
   const loadingClipLoads = new Map<string, Promise<void>>()
   const sampleBufferLoader = createSampleBufferLoader({ fetchImpl: fetchRemoteAudio })
@@ -182,6 +239,7 @@ export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
   const audioBufferCache = createClipBufferCache({
     mediaStatus: clipMediaStatus,
     onChange: publishBufferUpdate,
+    retainBuffers: retainDecodedAudio,
   })
 
   const setMediaStatus = (clipId: string, status: 'missing' | 'permission-denied') => {
@@ -224,7 +282,7 @@ export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
     const loadGeneration = cacheGeneration
     const isStaleLoad = () => loadGeneration !== cacheGeneration
 
-    if (audioBufferCache.hasBuffer(clipId)) return
+    if (audioBufferCache.hasMedia(clipId)) return
 
     const findClip = (targetClipId: string) => {
       const snapshot = untrack(() => tracks())
@@ -283,6 +341,45 @@ export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
       )
 
       if (result.status === 'registered') registeredAssetIds.add(sourceAssetKey)
+    }
+
+    const probeMedia = async () => {
+      const existing = findClip(clipId)
+      const sourceAssetKey = existing?.sourceAssetKey ?? sourceAssetKeyOverride
+      const rawUrl = sampleUrl ?? (existing ? resolveClipSampleUrl(existing) : undefined)
+      const url = rawUrl ? resolveSampleUrl(rawUrl) ?? undefined : undefined
+
+      try {
+        const status = await probeClipMedia(options.mediaProbe ?? defaultMediaProbe, {
+          projectId: options.projectId(),
+          sourceAssetKey,
+          url,
+        }, signal)
+
+        if (isStaleLoad()) return
+
+        if (status !== 'ready') {
+          setMediaStatus(clipId, status)
+
+          return
+        }
+
+        const match = matchingClipIdsForCurrentClip((clip) => sourceAssetKey !== undefined
+          ? clip.sourceAssetKey === sourceAssetKey
+          : url !== undefined && resolveSampleUrl(resolveClipSampleUrl(clip) ?? '') === url)
+
+        audioBufferCache.markMediaReady([clipId, ...match.clipIds])
+      } catch (error) {
+        if (signal?.aborted) throw error
+
+        if (!isStaleLoad()) setMediaStatus(clipId, 'missing')
+      }
+    }
+
+    if (!retainDecodedAudio) {
+      await probeMedia()
+
+      return
     }
 
     if (sampleUrl) {
@@ -375,7 +472,7 @@ export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
   ) => {
     signal?.throwIfAborted()
 
-    if (audioBufferCache.hasBuffer(clipId)) return
+    if (audioBufferCache.hasMedia(clipId)) return
     const loadKey = `${clipId}\u0000${sampleUrl ?? ""}\u0000${sourceAssetKeyOverride ?? ""}\u0000${sourceSampleRateOverride ?? "canonical"}`
     const existing = loadingClipLoads.get(loadKey)
 
@@ -423,6 +520,7 @@ export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
   return {
     writer,
     getBuffer: (clipId) => audioBufferCache.getBuffer(clipId),
+    hasMedia: audioBufferCache.hasMedia,
     getMediaStatus: (clipId) => clipMediaStatus.get(clipId),
     preload: ensureClipBuffer,
     loadCapturedMedia,

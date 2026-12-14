@@ -40,7 +40,7 @@ type Input = {
   audioEngine: AudioEngine;
   audioBufferCache: ClipBufferWriter;
   preloadClipBuffer: EnsureClipBuffer;
-  getClipBuffer: (clipId: string) => AudioBuffer | undefined;
+  hasClipMedia: (clipId: string) => boolean;
   removeClip: (input: { trackId: Track["id"]; clipId: string }) => Promise<boolean>;
   projection: ProjectionActions;
   selection: SelectionActions;
@@ -138,7 +138,7 @@ export const useMissingMediaRecovery = (input: Input) => {
 
     if (!isCurrent()) return false;
 
-    return pending.every((clip) => input.getClipBuffer(clip.id) !== undefined);
+    return pending.every((clip) => input.hasClipMedia(clip.id));
   };
 
   onCleanup(() => {
