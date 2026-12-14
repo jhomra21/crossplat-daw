@@ -1,0 +1,11 @@
+# vmmap -v regions of App-Specific tags with dirty+swap >= 4 MB (columns: VSIZE RSDNT DIRTY SWAP)
+App-Specific Tag 16         157640000-15f400000    [125.8M  6480K  5840K     0K] rwx/rwx SM=ZER  
+App-Specific Tag 16      213bf5410000-213bf648c000 [ 16.5M  16.5M  16.5M    16K] rw-/rwx SM=PRV  
+App-Specific Tag 16      213bf6610000-213bf768c000 [ 16.5M  16.5M  16.5M     0K] rw-/rwx SM=PRV  
+App-Specific Tag 14      213bfda00000-213bfde00000 [ 4096K     0K     0K  4096K] rw-/rwx SM=PRV  
+App-Specific Tag 14      213bfde00000-213bfe200000 [ 4096K     0K     0K  4096K] rw-/rwx SM=PRV  
+App-Specific Tag 14      213bfe200000-213bfe600000 [ 4096K     0K     0K  4096K] rw-/rwx SM=PRV  
+App-Specific Tag 14      213bfea00000-213bfee00000 [ 4096K  1856K  1856K  2240K] rw-/rwx SM=PRV  
+App-Specific Tag 14      213bfee00000-213bff200000 [ 4096K     0K     0K  4096K] rw-/rwx SM=PRV  
+App-Specific Tag 14      213bff200000-213bff600000 [ 4096K     0K     0K  4096K] rw-/rwx SM=PRV  
+App-Specific Tag 16      213c00000000-213c08000000 [128.0M 105.0M 105.0M     0K] rw-/rwx SM=PRV  

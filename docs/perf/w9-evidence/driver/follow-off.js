@@ -1,0 +1,1 @@
+(async()=>{const b=[...document.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')==='Follow');if(b.getAttribute('aria-pressed')==='true')b.click();await new Promise(r=>setTimeout(r,500));return b.getAttribute('aria-pressed')})()
