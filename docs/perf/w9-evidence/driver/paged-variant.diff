@@ -1,0 +1,13 @@
+diff --git a/src/lib/portable-playback-assets.ts b/src/lib/portable-playback-assets.ts
+index 7d04c4c70..b1819db8e 100644
+--- a/src/lib/portable-playback-assets.ts
++++ b/src/lib/portable-playback-assets.ts
+@@ -163,7 +163,7 @@ export const resolveOrdinaryDescriptors = async (
+     const clips = clipsByAsset.get(asset.assetId)
+     const clip = clips?.[0]
+ 
+-    if (asset.buffer || !clips || !clip) continue
++    if (!clips || !clip) continue
+     const resolved = known.get(asset.assetId)
+ 
+     if (resolved) {
