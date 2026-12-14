@@ -354,6 +354,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     tracks: renderTracks,
     onBufferChange: () => setBufferVersion((current) => current + 1),
     resolveAudioSource,
+    retainDecodedAudio: !requiresNativeAudio,
   });
 
   const currentLocalProjectMode = createMemo(
@@ -386,7 +387,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     audioEngine,
     audioBufferCache: clipBuffers.writer,
     preloadClipBuffer: clipBuffers.preload,
-    getClipBuffer: clipBuffers.getBuffer,
+    hasClipMedia: clipBuffers.hasMedia,
     localProject,
     projection,
     selection,
@@ -1339,6 +1340,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     onDecodedClipCreated: (clip) => {
       void audioWarpController.bpmDetection.analyzeClip({
         clip,
+        resolveAudioSource,
         canWrite: canWriteClip(clip.id),
         autoApply: (audioWarp) =>
           audioWarpController.changeAudioWarp(clip, audioWarp),
@@ -2751,7 +2753,6 @@ const Timeline: Component<TimelineProps> = (props) => {
       projectBpm: bpm(),
       audioEngine,
       bpmDetection: audioWarpController.bpmDetection,
-      ensureClipBuffer: clipBuffers.preload,
       resolveAudioSource,
       canWriteClip,
       onChange: sampleDetail.changeWarp,

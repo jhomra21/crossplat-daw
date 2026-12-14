@@ -946,6 +946,7 @@ test("rejects when effects flushing switches projects before capturing remaining
 test("hydrates queued clips from captured media identity after live replacement", async () => {
   const renderedBuffer = new TestAudioBuffer()
   let renderedTracks: RuntimeTrack[] | undefined
+  let bufferDuringRender: AudioBuffer | null | undefined
 
   let tracks: RuntimeTrack[] = [{
     id: "track-captured",
@@ -981,6 +982,8 @@ test("hydrates queued clips from captured media identity after live replacement"
           if (!clip.midi && !clip.buffer) await input.loadCapturedClipBuffer(clip, input.signal)
         }
       }
+
+      bufferDuringRender = renderedTracks[0]?.clips[0]?.buffer
 
       return { type: "success", outputs: [] }
     },
@@ -1039,7 +1042,7 @@ test("hydrates queued clips from captured media identity after live replacement"
     sourceAssetKey: "asset:captured",
   }])
   expect(renderedTracks?.[0]?.clips[0]?.name).toBe("Captured clip")
-  expect(renderedTracks?.[0]?.clips[0]?.buffer).toBe(renderedBuffer)
+  expect(bufferDuringRender).toBe(renderedBuffer)
   queue.dispose()
 })
 

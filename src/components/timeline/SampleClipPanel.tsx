@@ -4,6 +4,7 @@ import type { AudioWarp, Clip } from '@daw-browser/timeline-core/types'
 import { dbToLinearGain, linearGainToDb } from '@daw-browser/shared'
 import type { BpmDetectionService, BpmSuggestionState } from '~/lib/bpm-detection-service'
 import { buildNextAudioWarp } from '~/lib/audio-warp-patch'
+import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 
 type SampleClipPanelProps = {
   audioEngine: AudioEngine
@@ -11,7 +12,7 @@ type SampleClipPanelProps = {
     clip: Clip
     projectBpm: number
     bpmDetection: BpmDetectionService
-    ensureClipBuffer: (clipId: string, sampleUrl?: string) => Promise<void>
+    resolveAudioSource: AudioPcmSourceResolver
     canWrite: boolean
     // Why the panel cannot edit this clip, when its track is frozen.
     lockedReason?: string
@@ -229,11 +230,12 @@ const SampleClipPanel: Component<SampleClipPanelProps> = (props) => {
               const sample = props.sample
               const clip = sample.clip
               const bpmDetection = sample.bpmDetection
-              void sample.ensureClipBuffer(clip.id, clip.sampleUrl).then(() => bpmDetection.analyzeClip({
+              void bpmDetection.analyzeClip({
                 clip,
+                resolveAudioSource: sample.resolveAudioSource,
                 canWrite: sample.canWrite,
                 autoApply: (audioWarp) => Promise.resolve(sample.onWarpChange(clip, audioWarp)).then((value) => value !== false),
-              }))
+              })
             }}
           >
             Analyze

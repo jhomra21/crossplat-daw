@@ -1,6 +1,7 @@
 import { detectLoopBpm, getBpmAnalysisFrameCount, type BpmDetectionResult } from '@daw-browser/audio-engine/bpm-detection'
-import { normalizeAudioWarp } from '@daw-browser/shared'
+import { normalizeAudioWarp, type AudioPcmSourceDescriptor } from '@daw-browser/shared'
 import type { AudioWarp, Clip } from '@daw-browser/timeline-core/types'
+import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 
 export type BpmSuggestionState =
   | { status: 'idle' }
@@ -10,7 +11,8 @@ export type BpmSuggestionState =
   | { status: 'failed'; message: string }
 
 type AnalyzeClipInput = {
-  clip: Pick<Clip<AudioBuffer>, 'id' | 'audioWarp' | 'buffer'>
+  clip: Parameters<AudioPcmSourceResolver>[0] & Pick<Clip<AudioBuffer>, 'audioWarp'>
+  resolveAudioSource: AudioPcmSourceResolver
   canWrite: boolean
   autoApply: (audioWarp: AudioWarp) => Promise<boolean>
 }
@@ -19,12 +21,17 @@ type BpmSuggestionListener = () => void
 
 const HIGH_CONFIDENCE = 0.62
 
-const readChannels = (buffer: AudioBuffer) => {
-  const analysisFrames = getBpmAnalysisFrameCount(buffer.length, buffer.sampleRate)
-  const channels: Float32Array[] = []
+// Only the prefix the detector looks at is read, so a long file is never held whole.
+const readAnalysisChannels = async (source: AudioPcmSourceDescriptor) => {
+  const analysisFrames = getBpmAnalysisFrameCount(source.frameCount, source.sampleRate)
+  const channels = Array.from({ length: source.channelCount }, () => new Float32Array(analysisFrames))
 
-  for (let channelIndex = 0; channelIndex < buffer.numberOfChannels; channelIndex++) {
-    channels.push(buffer.getChannelData(channelIndex).subarray(0, analysisFrames))
+  for await (const page of source.readPages({ startFrame: 0, endFrame: analysisFrames })) {
+    const frames = Math.min(page.frameCount, analysisFrames - page.startFrame)
+
+    for (let channelIndex = 0; channelIndex < channels.length; channelIndex++) {
+      channels[channelIndex]?.set(page.planes[channelIndex]?.subarray(0, frames) ?? [], page.startFrame)
+    }
   }
 
   return channels
@@ -46,24 +53,25 @@ export function createBpmDetectionService() {
   }
 
   const analyzeClip = async (input: AnalyzeClipInput) => {
-    const buffer = input.clip.buffer
-
-    if (!buffer) {
-      setState(input.clip.id, { status: 'failed', message: 'Audio buffer is not loaded.' })
-
-      return null
-    }
-
     const token = nextToken
     nextToken += 1
     tokens.set(input.clip.id, token)
     setState(input.clip.id, { status: 'analyzing' })
 
-    await Promise.resolve()
+    const source = await input.resolveAudioSource(input.clip).then(
+      async (descriptor) => ({ descriptor, channels: await readAnalysisChannels(descriptor) }),
+      () => undefined,
+    )
+
+    if (!source) {
+      if (tokens.get(input.clip.id) === token) setState(input.clip.id, { status: 'failed', message: 'The audio could not be read.' })
+
+      return null
+    }
 
     const result = detectLoopBpm({
-      channels: readChannels(buffer),
-      sampleRate: buffer.sampleRate,
+      channels: source.channels,
+      sampleRate: source.descriptor.sampleRate,
     })
 
     if (tokens.get(input.clip.id) !== token) return result

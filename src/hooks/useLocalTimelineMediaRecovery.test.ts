@@ -97,7 +97,7 @@ test("reconciliation reloads the canonical local repository snapshot", async () 
         storeBuffers: () => undefined,
         removeBuffer: () => undefined,
       },
-      getClipBuffer: () => undefined,
+      hasClipMedia: () => false,
       preloadClipBuffer: async () => undefined,
       removeClip: async () => false,
       projection: {
@@ -232,7 +232,7 @@ test("mount hydration restores persisted local media through the canonical asset
           storeBuffers: () => undefined,
           removeBuffer: () => undefined,
         },
-        getClipBuffer: clipBuffers.getBuffer,
+        hasClipMedia: clipBuffers.hasMedia,
         preloadClipBuffer: clipBuffers.preload,
         removeClip: async () => false,
         projection: {
@@ -316,7 +316,7 @@ test("mount hydration aborts stale project work before loading the next generati
         storeBuffers: () => undefined,
         removeBuffer: () => undefined,
       },
-      getClipBuffer: () => undefined,
+      hasClipMedia: () => false,
       preloadClipBuffer: async (clipId, _sampleUrl, signal) => {
         if (clipId === firstClip.id) {
           await gate.promise
@@ -395,7 +395,6 @@ test("mount hydration bounds concurrent media loads", async () => {
     const [projectId] = createSignal(project.id)
     const [generation] = createSignal(1)
     const [reloadVersion] = createSignal(0)
-    const buffer = new TestAudioBuffer()
 
     const recovery = useMissingMediaRecovery({
       projectId,
@@ -410,7 +409,7 @@ test("mount hydration bounds concurrent media loads", async () => {
         storeBuffers: () => undefined,
         removeBuffer: () => undefined,
       },
-      getClipBuffer: () => buffer,
+      hasClipMedia: () => true,
       preloadClipBuffer: async () => {
         activeLoads += 1
         maximumActiveLoads = Math.max(maximumActiveLoads, activeLoads)
@@ -457,7 +456,7 @@ test("a newer same-generation reload supersedes an older queued local snapshot",
       remoteTimelineAvailable: () => false, localTimelineReloadVersion: () => 0,
       userId: () => undefined, renderTracks: () => [], audioEngine: new AudioEngine(),
       audioBufferCache: { storeBuffer: () => {}, storeBuffers: () => {}, removeBuffer: () => {} },
-      getClipBuffer: () => new TestAudioBuffer(),
+      hasClipMedia: () => true,
       preloadClipBuffer: async () => { hydrationLoads++ },
       removeClip: async () => false,
       projection: { insertLocalClip: () => {}, removeLocalClips: () => {} },
@@ -484,7 +483,7 @@ test("a reload for an unmounted generation does not supersede the mounted genera
       remoteTimelineAvailable: () => false, localTimelineReloadVersion: () => 0,
       userId: () => undefined, renderTracks: () => [], audioEngine: new AudioEngine(),
       audioBufferCache: { storeBuffer: () => {}, storeBuffers: () => {}, removeBuffer: () => {} },
-      getClipBuffer: () => new TestAudioBuffer(),
+      hasClipMedia: () => true,
       preloadClipBuffer: async () => undefined,
       removeClip: async () => false,
       projection: { insertLocalClip: () => {}, removeLocalClips: () => {} },
@@ -501,6 +500,88 @@ test("a reload for an unmounted generation does not supersede the mounted genera
     void recovery.reloadLocalTimeline({ projectId: project.id, mountedProjectGeneration: 1 })
     await mounted
     expect(recovery.localTimelineSnapshot()?.clips[0]?.id).toBe(clip.id)
+    dispose()
+  })
+})
+
+test("native hydration finishes without decoding or retaining any clip buffer", async () => {
+  const project = await createLocalProject(`Native hydration ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+  const track = (await repository.loadSnapshot()).tracks[0]
+
+  if (!track) throw new Error("Expected default track.")
+
+  const clip = await repository.createClip({
+    trackId: track.id,
+    name: "imported.wav",
+    startSec: 0,
+    duration: 1,
+    sourceAssetKey: "asset:native",
+    sourceKind: "upload",
+    sourceDurationSec: 1,
+    sourceSampleRate: 44_100,
+    sourceChannelCount: 1,
+  })
+
+  await createRoot(async (dispose) => {
+    const [projectId] = createSignal(project.id)
+    const [generation] = createSignal(5)
+    const [reloadVersion] = createSignal(0)
+    const audioEngine = new AudioEngine()
+    let decodes = 0
+
+    audioEngine.decodeAudioData = async () => {
+      decodes += 1
+
+      return new TestAudioBuffer()
+    }
+
+    const clipBuffers = useClipBuffers({
+      audioEngine,
+      projectId,
+      tracks: () => [],
+      onBufferChange: () => undefined,
+      retainDecodedAudio: false,
+      mediaProbe: {
+        readAsset: async () => ({ status: "ready", file: new File(["wav"], "imported.wav"), source: "local" }),
+        readUrl: async () => new Blob(),
+        inspect: async () => undefined,
+      },
+    })
+
+    const recovery = useMissingMediaRecovery({
+      projectId,
+      mountedProjectGeneration: generation,
+      remoteTimelineAvailable: () => false,
+      localTimelineReloadVersion: reloadVersion,
+      userId: () => undefined,
+      renderTracks: () => [],
+      audioEngine,
+      audioBufferCache: clipBuffers.writer,
+      hasClipMedia: clipBuffers.hasMedia,
+      preloadClipBuffer: clipBuffers.preload,
+      removeClip: async () => false,
+      projection: {
+        insertLocalClip: () => undefined,
+        removeLocalClips: () => undefined,
+      },
+      selection: {
+        selectedClip: () => null,
+        setSelectedClip: () => undefined,
+        setSelectedClipIds: () => undefined,
+        selectTrackTarget: () => undefined,
+      },
+    })
+
+    await recovery.reloadLocalTimeline({
+      projectId: project.id,
+      mountedProjectGeneration: 5,
+      signal: new AbortController().signal,
+    })
+    expect(decodes).toBe(0)
+    expect(clipBuffers.getBuffer(clip.id)).toBeUndefined()
+    expect(clipBuffers.getMediaStatus(clip.id)).toBeUndefined()
+    expect(recovery.mountedLocalMediaReady()).toBe(true)
     dispose()
   })
 })

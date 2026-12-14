@@ -40,7 +40,7 @@ type Input = {
   audioEngine: AudioEngine;
   audioBufferCache: ClipBufferWriter;
   preloadClipBuffer: EnsureClipBuffer;
-  getClipBuffer: (clipId: string) => AudioBuffer | undefined;
+  hasClipMedia: (clipId: string) => boolean;
   localProject: LocalProjectActions;
   projection: ProjectionActions;
   selection: SelectionActions;
@@ -58,7 +58,7 @@ export const useTimelinePersistenceController = (input: Input) => {
     audioEngine: input.audioEngine,
     audioBufferCache: input.audioBufferCache,
     preloadClipBuffer: input.preloadClipBuffer,
-    getClipBuffer: input.getClipBuffer,
+    hasClipMedia: input.hasClipMedia,
     removeClip: async ({ clipId }) => {
       const projectId = input.projectId();
 

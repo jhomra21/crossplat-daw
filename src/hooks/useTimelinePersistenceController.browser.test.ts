@@ -78,7 +78,7 @@ window.syncProbe = {
         audioEngine: {},
         audioBufferCache: {},
         preloadClipBuffer: async () => {},
-        getClipBuffer: () => undefined,
+        hasClipMedia: () => false,
         localProject,
         projection: { insertLocalClip: () => {}, removeLocalClips: () => {} },
         selection: {

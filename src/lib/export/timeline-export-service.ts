@@ -204,6 +204,8 @@ export type TimelineExportService = {
 export const createTimelineExportService = (dependencies: TimelineExportDependencies): TimelineExportService => {
   const jobs = new Map<string, TimelineExportJobStatus>()
   const preparedScopes = new WeakMap<object, SampledInstrumentRegionBudgetScope>()
+  // Weak so a prepared export that is never submitted does not keep its decoded audio alive.
+  const decodedForExport = new WeakMap<ExportRequestSnapshot, RuntimeTrack["clips"][number][]>()
 
   const collectSampledInstrumentBuffers = (renderState: ExportRenderStateSnapshot): { sampled: SampledInstrumentBuffer; mirrors: number }[] => {
     const buffers: { sampled: SampledInstrumentBuffer; mirrors: number }[] = []
@@ -475,6 +477,7 @@ export const createTimelineExportService = (dependencies: TimelineExportDependen
 
       if (result.status !== "ready") throw new Error(`Audio media for clip "${clip.id}" is ${result.status}.`)
       detached.buffer = result.buffer
+      decodedForExport.set(snapshot, [...decodedForExport.get(snapshot) ?? [], detached])
     },
     resolveAudioSource: async (clip: AudioStretchRuntimeClip, loadSignal?: AbortSignal) => {
       const detached = snapshot.snapshotClips.get(clip.id)
@@ -491,6 +494,12 @@ export const createTimelineExportService = (dependencies: TimelineExportDependen
     signal,
     onProgress,
     }
+  }
+
+  // Clips decoded for one export keep their audio only until that export ends.
+  const releaseDecodedAudio = (snapshot: ExportRequestSnapshot) => {
+    for (const clip of decodedForExport.get(snapshot) ?? []) clip.buffer = null
+    decodedForExport.delete(snapshot)
   }
 
   const takeScope = (prepared: PreparedTimelineExport | PreparedStemExport) => {
@@ -594,11 +603,16 @@ export const createTimelineExportService = (dependencies: TimelineExportDependen
 
     const scope = takeScope(prepared)
 
-    return submit(prepared.name, scope, async (signal, onProgress) =>
-      (dependencies.runTimelineExport ?? (await loadExportJobs()).runTimelineExport)({
-        ...baseRequest(prepared.snapshot, scope, signal, onProgress),
-        outputTargets,
-      }))
+    return submit(prepared.name, scope, async (signal, onProgress) => {
+      try {
+        return await (dependencies.runTimelineExport ?? (await loadExportJobs()).runTimelineExport)({
+          ...baseRequest(prepared.snapshot, scope, signal, onProgress),
+          outputTargets,
+        })
+      } finally {
+        releaseDecodedAudio(prepared.snapshot)
+      }
+    })
   }
 
   const submitPreparedStemExport = (prepared: PreparedStemExport, outputTargets: ExportOutputTargetFactory) => {
@@ -613,11 +627,15 @@ export const createTimelineExportService = (dependencies: TimelineExportDependen
     const scope = takeScope(prepared)
 
     return submit(prepared.name, scope, async (signal, onProgress) => {
-      const { runStemExport } = await loadExportJobs()
+      try {
+        const { runStemExport } = await loadExportJobs()
 
-      return input.stemSelection === "all-tracks"
-        ? runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "all-tracks", stemMode: input.stemMode, outputTargets })
-        : runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "selected-tracks", stemMode: input.stemMode, selectedTrackIds: [...input.selectedTrackIds], outputTargets })
+        return await (input.stemSelection === "all-tracks"
+          ? runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "all-tracks", stemMode: input.stemMode, outputTargets })
+          : runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "selected-tracks", stemMode: input.stemMode, selectedTrackIds: [...input.selectedTrackIds], outputTargets }))
+      } finally {
+        releaseDecodedAudio(prepared.snapshot)
+      }
     })
   }
 
