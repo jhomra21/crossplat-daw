@@ -15,7 +15,9 @@ if (reportIndex !== -1) await writeFile(path.resolve(Bun.argv[reportIndex + 1] ?
 const kb = (bytes: number) => `${(bytes / 1000).toFixed(1)} kB`
 
 console.log(`entry ${report.entry.file}: ${kb(report.entry.bytes)} raw, ${kb(report.entry.gzipBytes)} gzip`)
+
 console.log(`entry graph (${report.entryGraph.files.length} files): ${kb(report.entryGraph.bytes)} raw, ${kb(report.entryGraph.gzipBytes)} gzip`)
+
 console.log(`all assets (${report.total.files} files): ${kb(report.total.bytes)} raw, ${kb(report.total.gzipBytes)} gzip`)
 
 const failure = budgetFailure(report, budget)

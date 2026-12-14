@@ -8,6 +8,7 @@ import { buildProduction, builtAssets, serveBuild } from "./production-build"
 // not precache fails here. Run: AGENT_BROWSER_EXECUTABLE_PATH=/Applications/Helium.app/Contents/MacOS/Helium bun test tools/performance/offline-chunks.browser.test.ts
 const audioEffects = ["Utility", "EQ", "Auto Filter", "Gate", "Compressor", "Saturator", "Limiter", "LoFi", "Chorus", "Flanger", "Phaser", "Tremolo", "Auto Pan", "Ensemble", "Delay", "Reverb", "Spectral", "Spectrum"]
 const instruments = ["Synth", "Drum Rack", "Sampler", "Granular"]
+const dashboardViews = ["general", "account", "audio", "files", "samples", "timeline", "keyboard", "export"]
 
 const leftBrowserRow = (label: string) => `[...document.querySelectorAll('[data-timeline-left-browser="1"] button')].find((b)=>b.textContent.trim()===${JSON.stringify(label)})`
 const headerCount = "document.querySelectorAll('[data-effect-shell-header=\"true\"]').length"
@@ -65,6 +66,15 @@ test("the editor, every device panel, the MIDI editor and export open offline af
     await run("press", "Meta+Shift+e")
     await until("document.body.innerText.includes('Export Audio')")
     await run("eval", "[...document.querySelectorAll('[role=dialog] button')].find((b)=>b.textContent.trim()==='Close')?.click();1")
+
+    // Each dashboard view is its own chunk; the section's text must change as every one mounts.
+    let previousSection = ""
+
+    for (const view of dashboardViews) {
+      await run("eval", `(()=>{const url=new URL(location.href);url.searchParams.set('dashboard',${JSON.stringify(view)});history.pushState(null,'',url);window.dispatchEvent(new PopStateEvent('popstate'));return 1})()`)
+      await until(`(document.querySelector('[role=dialog] section')?.textContent??'').trim().length>0&&document.querySelector('[role=dialog] section').textContent!==${JSON.stringify(previousSection)}`)
+      previousSection = z.string().parse(await evaluate("document.querySelector('[role=dialog] section').textContent"))
+    }
 
     // Every lazy chunk resolves from the cache, whichever path reaches it.
     const failed = z.array(z.string()).parse(await evaluate(`Promise.all(${JSON.stringify(assets)}.map(async (url)=>(await fetch(url)).ok?null:url)).then((urls)=>urls.filter(Boolean))`))
