@@ -38,6 +38,7 @@ function Index() {
       preloadDashboardViews,
       () => import('~/lib/export/run-export-job'),
       () => import('mediabunny'),
+      () => import('@daw-browser/audio-engine/recording-encode-wav'),
     ])
 
     return subscribeLocationSearch(syncLocationState)
