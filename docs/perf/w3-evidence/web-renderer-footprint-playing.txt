@@ -1,0 +1,7 @@
+Helium Helper (Aperitif Renderer) [83616]: 64-bit    Footprint: 355 MB (16384 bytes per page)
+  Dirty      Clean  Reclaimable    Regions    Category
+ 202 MB        0 B        12 MB      12756    App-Specific Tag 16
+ 142 MB        0 B       121 MB      12343    App-Specific Tag 14
+  80 KB        0 B          0 B          2    App-Specific Tag 2
+    0 B        0 B          0 B          1    App-Specific Tag 1
+ 355 MB     103 MB       133 MB      33750    TOTAL

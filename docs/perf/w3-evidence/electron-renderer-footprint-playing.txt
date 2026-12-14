@@ -1,0 +1,6 @@
+Crossplat DAW Helper (Renderer) [71260]: 64-bit    Footprint: 309 MB (16384 bytes per page)
+ 185 MB        0 B        19 MB      12872    App-Specific Tag 16
+ 110 MB        0 B       346 MB      12140    App-Specific Tag 14
+  80 KB        0 B          0 B          3    App-Specific Tag 2
+    0 B        0 B          0 B          1    App-Specific Tag 1
+ 309 MB      84 MB       365 MB      33724    TOTAL

@@ -1,0 +1,37 @@
+reachable total 77.04 MB, nodes 744796
+-- shallow size by constructor/type
+   39.79 MB      208 native:system / JSArrayBufferData
+    9.31 MB   127457 code
+    8.21 MB      662 native:system / ExternalStringData
+    3.48 MB    80842 object:Object
+    3.19 MB   121548 closure
+    2.70 MB    42860 array
+    0.99 MB    94146 string
+    0.61 MB    15820 object shape:system / Map
+    0.47 MB     4974 object shape:system / DescriptorArray
+    0.36 MB    16071 native:system / PropertyArray
+    0.29 MB     4675 native:system / FunctionTemplateInfo
+    0.23 MB    15008 object:Array
+-- biggest retained (dominator) objects
+-- array buffer backing stores by owner chain
+   32.96 MB     2 native:ArrayBuffer < native:Float32Array < native:AudioBuffer
+    5.84 MB    56 ArrayBuffer < Float32Array
+    0.98 MB   126 ArrayBuffer < Float32Array < Map
+    0.01 MB    11 ArrayBuffer < Uint32Array
+    0.00 MB     8 ArrayBuffer < Float64Array
+    0.00 MB     1 ArrayBuffer < Uint32Array < native:Modulator
+    0.00 MB     1 ArrayBuffer < Uint8ClampedArray
+    0.00 MB     2 ArrayBuffer < Uint8Array < Map
+    0.00 MB     1 (unowned)
+   77.04 MB  synthetic:(GC roots)  (shallow 0.00, dominator synthetic:)
+   32.96 MB  native:AudioBuffer  (shallow 0.00, dominator synthetic:(GC roots))
+   32.96 MB  native:blink::HeapVectorBacking<cppgc::internal::BasicMember<blink::DOMTypedArray<float, v8::Floa  (shallow 0.00, dominator native:AudioBuffer)
+   16.48 MB  native:Float32Array  (shallow 0.00, dominator native:blink::HeapVectorBacking<cppgc::internal)
+   16.48 MB  native:Float32Array  (shallow 0.00, dominator native:blink::HeapVectorBacking<cppgc::internal)
+   16.48 MB  native:ArrayBuffer  (shallow 0.00, dominator native:Float32Array)
+   16.48 MB  native:ArrayBuffer  (shallow 0.00, dominator native:Float32Array)
+   16.48 MB  native:system / JSArrayBufferData  (shallow 16.48, dominator native:ArrayBuffer)
+   16.48 MB  native:system / JSArrayBufferData  (shallow 16.48, dominator native:ArrayBuffer)
+    6.17 MB  code:system / Script / http://127.0.0.1:50165/assets/index-HkG2cWcH.js  (shallow 0.00, dominator synthetic:(GC roots))
+    6.05 MB  string:const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/project-archive-DBuXOAUM.  (shallow 0.00, dominator code:system / Script / http://127.0.0.1:50165)
+    6.05 MB  native:system / ExternalStringData  (shallow 6.05, dominator string:const __vite__mapDeps=(i,m=__vite__mapDe)
