@@ -1,19 +1,21 @@
-import { For, Match, Show, Switch } from "solid-js";
+import { For, Loading, Match, Show, Switch, lazy } from "solid-js";
 import { Dialog, DialogContent } from "~/components/ui/dialog";
 import type { DashboardTimelineModel } from "./types";
 import type { DashboardView } from "~/lib/dashboard-view";
 import { DashboardSidebarItem } from "./dashboard-sidebar";
-import { DashboardGeneralView } from "./general-view";
-import { DashboardAccountView } from "./account-view";
 import { DashboardProjectsView } from "./projects-view";
-import { DashboardFilesView } from "./files-view";
-import { DashboardSamplesView } from "./samples-view";
-import { DashboardTimelineView } from "./timeline-view";
-import { DashboardKeyboardView } from "./keyboard-view";
-import { DashboardExportView } from "./export-view";
-import { DashboardAudioView } from "./audio-view";
-import { DashboardPluginsView } from "./plugins-view";
 import { desktopBridge } from "~/lib/runtime";
+
+// The projects list is the first screen; every other view loads when it is opened.
+const DashboardGeneralView = lazy(() => import("./general-view"), { export: "DashboardGeneralView" });
+const DashboardAccountView = lazy(() => import("./account-view"), { export: "DashboardAccountView" });
+const DashboardFilesView = lazy(() => import("./files-view"), { export: "DashboardFilesView" });
+const DashboardSamplesView = lazy(() => import("./samples-view"), { export: "DashboardSamplesView" });
+const DashboardTimelineView = lazy(() => import("./timeline-view"), { export: "DashboardTimelineView" });
+const DashboardKeyboardView = lazy(() => import("./keyboard-view"), { export: "DashboardKeyboardView" });
+const DashboardExportView = lazy(() => import("./export-view"), { export: "DashboardExportView" });
+const DashboardAudioView = lazy(() => import("./audio-view"), { export: "DashboardAudioView" });
+const DashboardPluginsView = lazy(() => import("./plugins-view"), { export: "DashboardPluginsView" });
 
 const items: readonly { view: DashboardView; label: string }[] = [
   { view: "general", label: "General" },
@@ -33,6 +35,8 @@ type DashboardProps = {
   model?: DashboardTimelineModel;
   onOpenProject?: (projectId: string) => void;
 };
+
+export const preloadDashboardViews = () => Promise.all([DashboardGeneralView.preload(), DashboardAccountView.preload(), DashboardFilesView.preload(), DashboardSamplesView.preload(), DashboardTimelineView.preload(), DashboardKeyboardView.preload(), DashboardExportView.preload(), DashboardAudioView.preload(), DashboardPluginsView.preload()]);
 
 export function Dashboard(props: DashboardProps) {
   const selectedView = () => props.view;
@@ -89,6 +93,7 @@ export function Dashboard(props: DashboardProps) {
               />
             </aside>
             <section class="flex min-w-0 flex-1 flex-col">
+              <Loading fallback={null}>
               <Switch>
                 <Match when={selectedView() === "general"}>
                   <DashboardGeneralView />
@@ -121,6 +126,7 @@ export function Dashboard(props: DashboardProps) {
                   <DashboardPluginsView />
                 </Match>
               </Switch>
+              </Loading>
             </section>
           </div>
         </DialogContent>

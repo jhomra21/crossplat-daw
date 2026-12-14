@@ -1,4 +1,3 @@
-import { encodePlanarFloat32Wav } from '@daw-browser/audio-engine/recording-encode-wav'
 import { BLOCK_HEADER_BYTES, PCM_FILE, RECORDING_DIRECTORY } from './recording-session-layout'
 
 type RecordingPcmDescriptor = {
@@ -99,6 +98,8 @@ export const encodeRecordingWav = async (
   }
 
   try {
+    const { encodePlanarFloat32Wav } = await import('@daw-browser/audio-engine/recording-encode-wav')
+
     await encodePlanarFloat32Wav({
       sampleRate: descriptor.sampleRate,
       channelCount: descriptor.channelCount,

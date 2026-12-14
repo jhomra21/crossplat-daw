@@ -2,7 +2,6 @@ import type { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
 import type { JsonValue } from '@daw-browser/shared'
 import { publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
 import type { Track } from '@daw-browser/timeline-core/types'
-import { supportsPlanarFloat32WavEncoding } from '@daw-browser/audio-engine/recording-encode-wav'
 import { isRecordingTempStorageSupported } from '~/lib/recording/recording-temp-storage'
 import { z } from 'zod'
 
@@ -37,13 +36,14 @@ export type RecordingContext = {
   recordingOffsetFrames: number
 }
 
-export function getProductionRecordingSupport(): boolean {
+export async function getProductionRecordingSupport(): Promise<boolean> {
+  // The WAV encoder pulls in the media demuxers, so it loads on the first record press, not at startup.
   return 'window' in globalThis
     && 'AudioWorkletNode' in globalThis
     && 'Worker' in globalThis
     && 'navigator' in globalThis
     && isRecordingTempStorageSupported()
-    && supportsPlanarFloat32WavEncoding()
+    && (await import('@daw-browser/audio-engine/recording-encode-wav')).supportsPlanarFloat32WavEncoding()
 }
 
 export function ensureRecordingAudioContext(audioEngine: AudioEngine): void {

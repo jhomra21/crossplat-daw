@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/solid-query'
 import { withSettledData } from '~/lib/settled-query'
-import { authClient } from '~/lib/auth-client'
 import { isJsonObject, isJsonString, type JsonObject } from '@daw-browser/shared'
 import { z } from 'zod'
 import { serializeJsonValue } from '~/lib/json'
@@ -36,9 +35,14 @@ export const normalizeClientSession = <Value>(value: Value): ClientSession => {
   return { user, session }
 }
 
+// The auth client is a separate chunk so the sign-in library stays off the startup path.
+const loadAuthClient = async () => (await import('~/lib/auth-client')).authClient
+
+export const signOut = async () => (await loadAuthClient()).signOut()
+
 // Fetcher used by both the route guard and components
 async function fetchSession(): Promise<ClientSession> {
-  const res = await authClient.getSession()
+  const res = await (await loadAuthClient()).getSession()
 
   return normalizeClientSession(serializeJsonValue(res?.data))
 }

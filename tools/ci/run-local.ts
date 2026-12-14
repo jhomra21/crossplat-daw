@@ -14,6 +14,8 @@ const steps: { name: string, command: string[] }[] = [
   { name: "lint", command: ["bun", "run", "lint"] },
   { name: "typecheck", command: ["bun", "run", "typecheck"] },
   { name: "wasm build", command: ["sh", "native/audio-core/scripts/build-wasm.sh"] },
+  // The static entry graph budget; the first-open JS budget is a browser test (tools/performance/first-open-js.browser.test.ts).
+  { name: "bundle budget", command: ["sh", "-c", "bun run build && bun run perf:bundle"] },
   ...["packages", "src/lib", "src/hooks", "src/components", "apps/desktop", "convex", "api"].map((directory) => ({ name: `test ${directory}`, command: testDirectory(directory) })),
   { name: "native core", command: ["sh", "native/audio-core/scripts/test-native.sh"] },
 ]

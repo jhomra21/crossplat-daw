@@ -1,23 +1,5 @@
-import { type Component, Show, Match, Switch } from "solid-js";
+import { type Component, Loading, Show, Match, Switch } from "solid-js";
 import { AUDIO_EFFECT_CONTRACTS, automationTargetKey, isJsonObject, normalizeCompressorParams, normalizeDelayParams, normalizeEqParams, normalizeGateParamsEnvelope, normalizeLimiterParamsEnvelope, normalizeReverbParams, normalizeSaturatorParams, normalizeSpectralParamsEnvelope, normalizeUtilityParamsEnvelope, type AudioEffectInstance, type AudioEffectKind, type JsonObject } from "@daw-browser/shared";
-import Delay from "~/components/effects/Delay";
-import Compressor from "~/components/effects/Compressor";
-import Eq from "~/components/effects/Eq";
-import Reverb from "~/components/effects/Reverb";
-import Saturator from "~/components/effects/Saturator";
-import Utility from "~/components/effects/Utility";
-import Gate from "~/components/effects/Gate";
-import Limiter from "~/components/effects/Limiter";
-import LoFi from "~/components/effects/LoFi";
-import AutoFilter from "~/components/effects/AutoFilter";
-import AutoPan from "~/components/effects/AutoPan";
-import Chorus from "~/components/effects/Chorus";
-import Ensemble from "~/components/effects/Ensemble";
-import Flanger from "~/components/effects/Flanger";
-import Phaser from "~/components/effects/Phaser";
-import Tremolo from "~/components/effects/Tremolo";
-import Spectral from "~/components/effects/Spectral";
-import Spectrum from "~/components/effects/Spectrum";
 import type { SpectrumFrame } from "@daw-browser/audio-engine/audio-engine";
 import type { ExternalSidechainRoute, Track } from "@daw-browser/timeline-core/types";
 import type { EffectsPanelAudioEffects } from "~/components/timeline/create-effects-panel-controller";
@@ -27,6 +9,7 @@ import type { TimelineContextMenuItem } from "~/components/timeline/context-menu
 import { getAudioEffectDeviceCatalogEntry } from "~/lib/device-catalog";
 import { settleReportedAction } from "~/components/timeline/reported-action-outcome";
 import { ParameterGestureProvider } from "~/components/effects/effect-parameter-interaction";
+import { Delay, Compressor, Eq, Reverb, Saturator, Utility, Gate, Limiter, LoFi, AutoFilter, AutoPan, Chorus, Ensemble, Flanger, Phaser, Tremolo, Spectral, Spectrum } from "~/components/effects/lazy-device-views";
 
 type EffectsPanelAudioEffectCardProps = {
   effect: AudioEffectInstance;
@@ -235,6 +218,7 @@ export const EffectsPanelAudioEffectCard: Component<EffectsPanelAudioEffectCardP
 
   return (
     <ParameterGestureProvider owner={props.audioEffects.gestureOwner(props.effect.id, props.effect.kind, props.targetId)}>
+    <Loading fallback={null}>
     <Switch>
       <Match when={props.effect.kind === "utility"}>
         <Show when={displayedParams()}>{(value) => <Utility
@@ -329,6 +313,7 @@ export const EffectsPanelAudioEffectCard: Component<EffectsPanelAudioEffectCardP
         </Show>
       </Match>
     </Switch>
+    </Loading>
     </ParameterGestureProvider>
   );
 };

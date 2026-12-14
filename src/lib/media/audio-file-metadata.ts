@@ -1,5 +1,4 @@
 import { readGaplessWindow } from '@daw-browser/audio-engine/gapless-window'
-import { ALL_FORMATS, BlobSource, Input } from 'mediabunny'
 
 import type { AudioSourceMetadata } from '~/lib/audio-source'
 
@@ -30,6 +29,8 @@ export const readAudioFileMetadata = async (
   signal?.throwIfAborted()
 
   if (file.size < 1) fail('Audio file is empty.')
+
+  const { ALL_FORMATS, BlobSource, Input } = await import('mediabunny')
 
   const input = new Input({
     source: new BlobSource(file, { maxCacheSize: metadataReadCacheBytes }),

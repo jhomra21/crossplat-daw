@@ -84,7 +84,7 @@ import { useTimelineIdentity } from "~/hooks/useTimelineIdentity";
 import { useTimelineLocalMix } from "~/hooks/useTimelineLocalMix";
 import { useTimelineMasterVolume } from "~/hooks/useTimelineMasterVolume";
 import { useTimelineProjectMix } from "~/hooks/useTimelineProjectMix";
-import { authClient } from "~/lib/auth-client";
+import { signOut } from "~/lib/session";
 import { queryClient } from "~/lib/query-client";
 import { useDesktopApplicationMenu } from "~/hooks/useDesktopApplicationMenu";
 import { useDocumentTitle } from "~/hooks/useDocumentTitle";
@@ -2482,7 +2482,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onSignIn: () => navigate({ to: "/Login" }),
       onLogout: async () => {
         try {
-          await authClient.signOut();
+          await signOut();
         } finally {
           queryClient.setQueryData(["session"], null);
           navigate({ to: "/Login" });

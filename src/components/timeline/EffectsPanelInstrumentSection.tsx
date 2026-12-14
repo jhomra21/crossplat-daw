@@ -1,14 +1,10 @@
-import { Show, type Component } from "solid-js";
+import { Loading, Show, type Component } from "solid-js";
 import { granularAutomationKey, instrumentAutomationKey, type SynthParams, type TrackInstrumentParams } from "@daw-browser/shared";
-import Arpeggiator from "~/components/effects/Arpeggiator";
-import Synth from "~/components/effects/Synth";
-import DrumRack from "~/components/effects/DrumRack";
-import Sampler from "~/components/effects/Sampler";
-import Granular from "~/components/effects/Granular";
 import type { EffectsPanelInstrumentDevice } from "~/components/timeline/create-effects-panel-controller";
 import { deviceCollapseIdentity, type createEffectsPanelDeviceCollapse } from "~/components/timeline/create-effects-panel-device-collapse";
 import { EffectsPanelDeviceBoundary } from "~/components/timeline/EffectsPanelDeviceBoundary";
 import { ParameterGestureProvider } from "~/components/effects/effect-parameter-interaction";
+import { Arpeggiator, DrumRack, Granular, Sampler, Synth } from "~/components/effects/lazy-device-views";
 
 type EffectsPanelInstrumentSectionProps = {
   instrument: {
@@ -35,6 +31,7 @@ export const EffectsPanelInstrumentSection: Component<EffectsPanelInstrumentSect
     class="flex h-full shrink-0 items-stretch gap-3"
     data-timeline-keyboard-local="true"
   >
+    <Loading fallback={null}>
     <Show when={props.instrument.state.arp.params()}>
       {(params) => (
         <EffectsPanelDeviceBoundary
@@ -212,5 +209,6 @@ export const EffectsPanelInstrumentSection: Component<EffectsPanelInstrumentSect
         </EffectsPanelDeviceBoundary>
       )}
     </Show>
+    </Loading>
   </div>
 );

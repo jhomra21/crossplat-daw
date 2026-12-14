@@ -7,7 +7,7 @@ import type { ExportEncodingSettings, ExportRenderSettings } from "~/lib/export/
 import type { ExportOutputTargetFactory } from "~/lib/export/export-output-targets"
 import { createExportRenderStateSnapshot } from "~/lib/export/export-render-state"
 import { NATIVE_EXPORT_UNAVAILABLE_MESSAGE, type ExportOutcome, type ExportProgress } from "~/lib/export/export-job-types"
-import { runStemExport, runTimelineExport } from "~/lib/export/run-export-job"
+import type { runTimelineExport } from "~/lib/export/run-export-job"
 import { cloneExportEffectsProjection, snapshotCloudRenderRows, type ExportAutomationPatch, type ExportCloudRenderRowsSnapshot, type ExportRenderStateSnapshot } from "~/lib/desired-playback-state"
 import type { ExportQueue } from "~/lib/export/export-queue"
 import type { CapturedClipBufferLoadResult, CapturedClipMediaReference } from "~/lib/clip-media-types"
@@ -30,6 +30,9 @@ import {
   sampledInstrumentRetainedBytes,
   type SampledInstrumentBuffer,
 } from "@daw-browser/audio-engine/sampled-instrument-region"
+
+// The render and encode pipeline loads when the first export is submitted.
+const loadExportJobs = () => import("~/lib/export/run-export-job")
 
 type TimelineExportDependencies = {
   queue: ExportQueue
@@ -591,8 +594,8 @@ export const createTimelineExportService = (dependencies: TimelineExportDependen
 
     const scope = takeScope(prepared)
 
-    return submit(prepared.name, scope, (signal, onProgress) =>
-      (dependencies.runTimelineExport ?? runTimelineExport)({
+    return submit(prepared.name, scope, async (signal, onProgress) =>
+      (dependencies.runTimelineExport ?? (await loadExportJobs()).runTimelineExport)({
         ...baseRequest(prepared.snapshot, scope, signal, onProgress),
         outputTargets,
       }))
@@ -609,10 +612,13 @@ export const createTimelineExportService = (dependencies: TimelineExportDependen
     const input = prepared.input
     const scope = takeScope(prepared)
 
-    return submit(prepared.name, scope, (signal, onProgress) =>
-      input.stemSelection === "all-tracks"
+    return submit(prepared.name, scope, async (signal, onProgress) => {
+      const { runStemExport } = await loadExportJobs()
+
+      return input.stemSelection === "all-tracks"
         ? runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "all-tracks", stemMode: input.stemMode, outputTargets })
-        : runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "selected-tracks", stemMode: input.stemMode, selectedTrackIds: [...input.selectedTrackIds], outputTargets }))
+        : runStemExport({ ...baseRequest(prepared.snapshot, scope, signal, onProgress), stemSelection: "selected-tracks", stemMode: input.stemMode, selectedTrackIds: [...input.selectedTrackIds], outputTargets })
+    })
   }
 
   const submitTimelineExport = async (input: TimelineExportInput, outputTargets: ExportOutputTargetFactory) => {

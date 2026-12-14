@@ -58,7 +58,7 @@ export type {
 import { createDesktopCapabilityExportOutputTargetFactory, desktopExportResourceLimits } from "~/lib/desktop/capability-export-output-targets"
 import { CapabilityFile } from "~/lib/capability-file"
 import { preflightExportResources } from "~/lib/export/export-resource-preflight"
-import { collectStemTracks } from "~/lib/export/run-export-job"
+import { collectStemTracks } from "~/lib/export/collect-stem-tracks"
 import type { PreparedStemExport, PreparedTimelineExport, TimelineExportInput, TimelineExportService } from "~/lib/export/timeline-export-service"
 import { desktopBridge } from "~/lib/runtime"
 import type { DesktopBridge } from "~/types/desktop-bridge"

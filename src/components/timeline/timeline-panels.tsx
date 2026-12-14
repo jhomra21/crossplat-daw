@@ -5,15 +5,14 @@ import { Button } from '~/components/ui/button'
 import type { DeviceTapSource } from '~/components/effects/device-signal'
 import type { AudioEngine, EngineDisposition, SpectrumFrame } from '@daw-browser/audio-engine/audio-engine'
 import { isLocalId, type AutomationEnvelope, type SpectrumSettings, type TrackInstrumentParams } from '@daw-browser/shared'
+import { preloadDeviceViews } from '~/components/effects/lazy-device-views'
 import { ExportProvider } from '~/context/export'
 import ExportProgressOverlay from '~/components/export/ExportProgressOverlay'
-import MidiClipEditor from '~/components/midi/MidiClipEditor'
 import type { MidiEditorNote } from '~/lib/midi-editor-grid'
 import EffectsPanel from '~/components/timeline/EffectsPanel'
 import SampleDetailPanel from '~/components/timeline/SampleDetailPanel'
 import TimelineBottomPanelFooter from '~/components/timeline/TimelineBottomPanelFooter'
 import TimelineBottomPanelShell, { type TimelineBottomPanelShellControls } from '~/components/timeline/TimelineBottomPanelShell'
-import ExportDialog from '~/components/timeline/ExportDialog'
 import { frozenClipLockReason } from '~/lib/freeze/frozen-clip-lock'
 import type { OptimisticGrantWrite } from '~/lib/optimistic-grant-scope'
 import type { DeviceRef, EffectParamsCommitOptions, EffectParamsCommitPayload, EffectType } from '~/lib/undo/types'
@@ -32,6 +31,10 @@ import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import type { NativeVstParameterQueue } from '~/lib/desktop/native-vst-parameter-queue'
 
 const SharedChat = lazy(() => import('~/components/SharedChat'))
+const MidiClipEditor = lazy(() => import('~/components/midi/MidiClipEditor'))
+const ExportDialog = lazy(() => import('~/components/timeline/ExportDialog'))
+
+export const preloadTimelinePanelViews = () => Promise.all([MidiClipEditor.preload(), ExportDialog.preload(), preloadDeviceViews()])
 
 export type TimelinePanelsProps = {
   exportQueue: ExportQueue
@@ -297,6 +300,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
               />
             }
           >
+            <Loading fallback={null}>
             <Show
               when={frozenClipLockReason(panels().effectsPanel.tracks, clip().id)}
               fallback={
@@ -323,11 +327,13 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
                 <div data-frozen-clip-lock class="flex h-full items-center justify-center bg-timeline-background/70 px-3 text-xs text-muted-foreground">{reason()}</div>
               )}
             </Show>
+            </Loading>
           </TimelineBottomPanelShell>
         )}
       </Show>
 
       <Show when={panels().exportDialog.isOpen}>
+        <Loading fallback={null}>
         <ExportDialog
           isOpen={panels().exportDialog.isOpen}
           onClose={panels().exportDialog.onClose}
@@ -343,6 +349,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
           sidechainRoutes={panels().exportDialog.sidechainRoutes}
           ensureClipBuffer={panels().exportDialog.ensureClipBuffer}
         />
+        </Loading>
       </Show>
       <Show when={!panels().exportDialog.isOpen}>
         <ExportProgressOverlay />
