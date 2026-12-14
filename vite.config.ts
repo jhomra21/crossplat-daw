@@ -10,7 +10,7 @@ import { productName } from './apps/desktop/product'
 export default defineConfig({
   plugins: [tanstackRouter({
     target: 'solid',
-    autoCodeSplitting: false,
+    autoCodeSplitting: true,
   }), solidPlugin(), tailwindcss(), VitePWA({
     registerType: 'autoUpdate',
     manifest: {

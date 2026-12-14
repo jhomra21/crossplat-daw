@@ -9,7 +9,7 @@ import {
   type DecodedAudioPage,
   type RemoteMediaOperation,
 } from '@daw-browser/shared'
-import { ALL_FORMATS, AudioSampleSink, BlobSource, Input, MP3, OGG, UrlSource, type InputFormat } from 'mediabunny'
+import type { Input, InputFormat } from 'mediabunny'
 import { yieldToEventLoop } from './event-loop-yield'
 import { readGaplessWindow, type GaplessWindow } from './gapless-window'
 
@@ -411,7 +411,12 @@ const createDeadlineFetch = (
   return fetchWithDeadline
 }
 
-const createInputSource = (source: DecodeAudioPageSource, options: DecodeAudioPagesOptions) => {
+// The demuxers are the largest dependency of the first screen and only a decode needs them.
+const loadMediabunny = () => import('mediabunny')
+
+const createInputSource = async (source: DecodeAudioPageSource, options: DecodeAudioPagesOptions) => {
+  const { BlobSource, UrlSource } = await loadMediabunny()
+
   if (source instanceof Blob) return new BlobSource(source, { maxCacheSize: sourceCacheBytes })
   const timeoutMs = options.remoteRequestTimeoutMs ?? defaultRemoteMediaRequestTimeoutMs
   const operationDeadlineMs = options.remoteOperationDeadlineMs ?? defaultRemoteMediaOperationDeadlineMs
@@ -519,8 +524,10 @@ export const inspectAudioSourceMetadata = async (
       )
   )
 
+  const { ALL_FORMATS, Input, MP3, OGG } = await loadMediabunny()
+
   const input = new Input({
-    source: createInputSource(source, { ...options, remoteOperation }),
+    source: await createInputSource(source, { ...options, remoteOperation }),
     formats: ALL_FORMATS,
   })
 
@@ -605,8 +612,10 @@ export async function* decodeAudioPages(
       )
   )
 
+  const { ALL_FORMATS, AudioSampleSink, Input, MP3 } = await loadMediabunny()
+
   const input = new Input({
-    source: createInputSource(source, { ...options, remoteOperation: ownedRemoteOperation }),
+    source: await createInputSource(source, { ...options, remoteOperation: ownedRemoteOperation }),
     formats: ALL_FORMATS,
   })
 

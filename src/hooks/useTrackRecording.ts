@@ -807,7 +807,7 @@ export function useTrackRecording(options: UseTrackRecordingOptions): UseTrackRe
       return { ok: false, reason: 'Recording storage unsupported' }
     }
 
-    const productionSupported = getProductionRecordingSupport()
+    const productionSupported = await getProductionRecordingSupport()
 
     let nativeRequested = requiresNativeAudio || isNativeRecordingLifecycleEligible(
       audioLifecycleState,

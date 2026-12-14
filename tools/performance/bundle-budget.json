@@ -1,3 +1,4 @@
 {
-  "maxEntryGraphGzipBytes": 1130000
+  "maxEntryGraphGzipBytes": 1130000,
+  "maxFirstOpenJsGzipBytes": 2000000
 }

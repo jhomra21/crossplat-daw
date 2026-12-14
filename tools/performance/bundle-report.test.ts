@@ -15,6 +15,6 @@ test("the budget fails only above the limit", () => {
   const file = { file: "x", bytes: 1, gzipBytes: 100 }
   const report = { entry: file, entryGraph: { files: [file], bytes: 1, gzipBytes: 100 }, total: { files: 1, bytes: 1, gzipBytes: 100 } }
 
-  expect(budgetFailure(report, { maxEntryGraphGzipBytes: 100 })).toBeUndefined()
-  expect(budgetFailure(report, { maxEntryGraphGzipBytes: 99 })).toContain("over the 99 budget")
+  expect(budgetFailure(report, { maxEntryGraphGzipBytes: 100, maxFirstOpenJsGzipBytes: 1 })).toBeUndefined()
+  expect(budgetFailure(report, { maxEntryGraphGzipBytes: 99, maxFirstOpenJsGzipBytes: 1 })).toContain("over the 99 budget")
 })

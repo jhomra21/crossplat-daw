@@ -52,7 +52,7 @@ export const buildBundleReport = async (clientDirectory: string): Promise<Bundle
   }
 }
 
-export const budgetSchema = z.object({ maxEntryGraphGzipBytes: z.number().int().positive() })
+export const budgetSchema = z.object({ maxEntryGraphGzipBytes: z.number().int().positive(), maxFirstOpenJsGzipBytes: z.number().int().positive() })
 
 export const budgetFailure = (report: BundleReport, budget: z.infer<typeof budgetSchema>) =>
   report.entryGraph.gzipBytes > budget.maxEntryGraphGzipBytes
