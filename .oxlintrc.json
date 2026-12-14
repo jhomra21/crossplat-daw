@@ -24,6 +24,7 @@
   ],
   "ignorePatterns": [
     "acceptance-reports/**",
+    "docs/perf/**/driver/**",
     ".agent/**",
     ".agents/**",
     ".claude/**",
