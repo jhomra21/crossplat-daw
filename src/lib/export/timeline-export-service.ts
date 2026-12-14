@@ -204,7 +204,8 @@ export type TimelineExportService = {
 export const createTimelineExportService = (dependencies: TimelineExportDependencies): TimelineExportService => {
   const jobs = new Map<string, TimelineExportJobStatus>()
   const preparedScopes = new WeakMap<object, SampledInstrumentRegionBudgetScope>()
-  const decodedForExport = new Map<ExportRequestSnapshot, RuntimeTrack["clips"][number][]>()
+  // Weak so a prepared export that is never submitted does not keep its decoded audio alive.
+  const decodedForExport = new WeakMap<ExportRequestSnapshot, RuntimeTrack["clips"][number][]>()
 
   const collectSampledInstrumentBuffers = (renderState: ExportRenderStateSnapshot): { sampled: SampledInstrumentBuffer; mirrors: number }[] => {
     const buffers: { sampled: SampledInstrumentBuffer; mirrors: number }[] = []
