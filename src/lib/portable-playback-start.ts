@@ -1,6 +1,7 @@
 import { selectPortableWasmAudioWorkletBackend, WasmAudioWorkletBackend } from "@daw-browser/audio-engine/wasm-audio-worklet-backend"
 import { LIVE_SCHEDULE_HORIZON_SEC } from "@daw-browser/audio-engine/audio-engine"
 import {
+  portableRenderBlockCapacity,
   portableWasmPagedMaxChannels,
   portableWasmPagedPageFrames,
   portableWasmPagedSlotCount,
@@ -125,7 +126,7 @@ const prepareRuntime = async (
         return undefined
       }
 
-      const playbackSession = await backend.createPlaybackSession(context, selection.capability, 8_192)
+      const playbackSession = await backend.createPlaybackSession(context, selection.capability, portableRenderBlockCapacity(context))
       session = playbackSession
       unsubscribeSessionFault = playbackSession.onFault((error: Error) => {
         if (playback.active !== playbackSession) {

@@ -14,8 +14,8 @@
 #include <new>
 #include <vector>
 
-#if !defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS) || !defined(DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH)
-#error "build the size report with the native Core layout (the daw-audio-core target defines both)"
+#if !defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
+#error "build the size report with the native Core layout (the daw-audio-core target defines it)"
 #endif
 
 namespace {
@@ -177,7 +177,7 @@ constexpr std::array kCoreMembers{
   CORE_MEMBER(instrument_config_slots),
   CORE_MEMBER(prepared_instrument_configs),
   CORE_MEMBER(published_instrument_configs),
-  CORE_MEMBER(proposed_instruments),
+  CORE_MEMBER(instrument_validation_storage),
 };
 #undef CORE_MEMBER
 
@@ -191,6 +191,7 @@ const char *owner_of(const std::size_t bytes) {
   if (bytes == 2 * sizeof(core_internal::GraphRevision)) return "graph_prepare_scratch (GraphRevision[2])";
   if (bytes == 2 * sizeof(core_internal::Core::StagedProcessorStatePatch)) return "staged_processor_state_patches";
   if (bytes == stage_buffer_bytes(kFramesPerBlock)) return "graph_stage_buffers";
+  if (bytes == sizeof(core_internal::InstrumentNodeState) * core_internal::kMaximumLiveNodes) return "instrument_validation_storage (untouched until a node gets events)";
   if (bytes == kSpectralHistoryBytes) return "spectral_histories (one per spectral processor)";
   if (bytes == kSpectralInputBytes) return "spectral_inputs (one per spectral processor)";
   return "unattributed (see phase)";

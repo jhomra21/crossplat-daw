@@ -141,6 +141,24 @@ struct Rig {
     }
     return out;
   }
+
+  // One block through the strict or the individually-validating entry point. `rejected` is filled only by the latter.
+  Output block_of(const std::vector<Event> &events, std::array<uint8_t, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS> *rejected,
+    daw_audio_core_result *result) {
+    std::vector<daw_audio_instrument_event> block_events;
+    for (const Event &event : events) {
+      block_events.push_back({.node_id = event.node, .note_id = event.note_id, .sequence = ++sequence, .epoch = epoch,
+        .frame_offset = event.frame, .type = event.type, .note = event.note, .value = event.value});
+    }
+    std::array<float, kBlock> left{}, right{};
+    float *outputs[]{left.data(), right.data()};
+    const daw_audio_core_process_block block{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .frame_count = kBlock, .channel_count = 2,
+      .outputs = outputs, .graph_revision = 1, .transport_epoch = epoch, .instrument_event_count = static_cast<uint32_t>(block_events.size()),
+      .instrument_events = block_events.empty() ? nullptr : block_events.data()};
+    *result = rejected == nullptr ? daw_audio_core_process(core, &block)
+      : daw_audio_core_process_valid_instrument_events(core, &block, rejected->data());
+    return {{left.begin(), left.end()}, {right.begin(), right.end()}};
+  }
 };
 
 double rms(const std::vector<float> &signal, uint32_t from, uint32_t to) {
@@ -376,6 +394,87 @@ void validation() {
     "a synth declares all 23 lanes", static_cast<double>(every_synth_lane.size()), 23.0);
 }
 
+// Events for several nodes in one block are each checked against their own node: the block's output is the sum of the
+// outputs the same events give one node at a time, and a later block (which validates against the published state again)
+// goes on the same way.
+void nodes_in_one_block() {
+  const std::vector<uint32_t> targets = synth_targets();
+  const std::vector<Event> first{note_on(3, 0), note_on(1, 0), note_on(2, 4), set(1, 8, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 0.25F),
+    set(3, 8, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 0.5F), set(2, 100, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 0.75F)};
+  const std::vector<Event> second{{2, 20, DAW_AUDIO_INSTRUMENT_EVENT_NOTE_OFF, 1, 60, 0.0F}, set(3, 20, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 1.0F)};
+  Rig together(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 3, targets);
+  daw_audio_core_result result = DAW_AUDIO_CORE_OK;
+  std::array<uint8_t, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS> rejected{};
+  Output sum = together.block_of(first, &rejected, &result);
+  expect_ok(result, "the block with events for three nodes is accepted");
+  check(std::all_of(rejected.begin(), rejected.end(), [](uint8_t flag) { return flag == 0; }), "none of them is refused");
+  Output later = together.block_of(second, &rejected, &result);
+  expect_ok(result, "the next block is accepted");
+  check(std::all_of(rejected.begin(), rejected.end(), [](uint8_t flag) { return flag == 0; }), "none of its events is refused");
+  sum.left.insert(sum.left.end(), later.left.begin(), later.left.end());
+  sum.right.insert(sum.right.end(), later.right.begin(), later.right.end());
+  Output expected{std::vector<float>(2 * kBlock), std::vector<float>(2 * kBlock)};
+  for (uint64_t node = 1; node <= 3; ++node) {
+    const auto mine = [node](const std::vector<Event> &events) {
+      std::vector<Event> kept;
+      std::copy_if(events.begin(), events.end(), std::back_inserter(kept), [node](const Event &event) { return event.node == node; });
+      return kept;
+    };
+    Rig alone(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 3, targets);
+    Output part = alone.block_of(mine(first), &rejected, &result);
+    const Output part_later = alone.block_of(mine(second), &rejected, &result);
+    part.left.insert(part.left.end(), part_later.left.begin(), part_later.left.end());
+    part.right.insert(part.right.end(), part_later.right.begin(), part_later.right.end());
+    for (uint32_t index = 0; index < expected.left.size(); ++index) {
+      expected.left[index] += part.left[index];
+      expected.right[index] += part.right[index];
+    }
+  }
+  double worst = 0.0;
+  for (uint32_t index = 0; index < expected.left.size(); ++index) {
+    worst = std::max({worst, std::fabs(static_cast<double>(sum.left[index]) - expected.left[index]),
+      std::fabs(static_cast<double>(sum.right[index]) - expected.right[index])});
+  }
+  check(rms(expected.left, 0, 2 * kBlock) > 0.01, "the three notes sound", rms(expected.left, 0, 2 * kBlock), 0.01);
+  check(worst < 1e-5, "each node's events act on that node only", worst, 0.0);
+}
+
+// A refused event changes nothing: not its own node, and not the events after it, whether the refusal excludes just that event
+// (the accepted subset renders as if the refused one were never sent) or the whole block (the next block starts from the
+// published state, so nothing the block's earlier events proposed has begun).
+void refusal_changes_nothing() {
+  const std::vector<uint32_t> targets = synth_targets();
+  const Event bad = set(1, 2, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 40.0F);
+  const std::vector<Event> mixed{note_on(1, 0), bad, note_on(2, 4), set(1, 8, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 0.5F)};
+  const std::vector<Event> accepted{note_on(1, 0), note_on(2, 4), set(1, 8, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 0.5F)};
+  Rig with_bad(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 2, targets);
+  Rig without(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 2, targets);
+  daw_audio_core_result result = DAW_AUDIO_CORE_OK;
+  daw_audio_core_result expected_result = DAW_AUDIO_CORE_OK;
+  std::array<uint8_t, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS> rejected{};
+  std::array<uint8_t, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS> none{};
+  const Output got = with_bad.block_of(mixed, &rejected, &result);
+  const Output want = without.block_of(accepted, &none, &expected_result);
+  expect_ok(result, "a block with one refused event is accepted");
+  check(rejected[0] == 0 && rejected[1] == 1 && rejected[2] == 0 && rejected[3] == 0, "only the out-of-range event is refused");
+  check(got.left == want.left && got.right == want.right, "the rest renders as if the refused event were never sent");
+  // The refused event was the node's first: the event after it starts from the published state, not from what it proposed.
+  Rig first_refused(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 1, targets);
+  Rig plain(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 1, targets);
+  const Output after_refusal = first_refused.block_of({set(1, 0, DAW_AUDIO_SYNTH_PARAMETER_OUTPUT_GAIN, 40.0F), note_on(1, 1)}, &rejected, &result);
+  const Output direct = plain.block_of({note_on(1, 1)}, &none, &expected_result);
+  check(rejected[0] == 1 && rejected[1] == 0, "a refused first event leaves the next one accepted");
+  check(after_refusal.left == direct.left && after_refusal.right == direct.right, "and rendering as if it were alone");
+  // The strict entry point refuses the block; the note the block's first event would have started has not begun.
+  Rig strict(DAW_AUDIO_INSTRUMENT_KIND_SYNTH, 1, targets);
+  strict.block_of({note_on(1, 0), bad}, nullptr, &result);
+  check(result != DAW_AUDIO_CORE_OK, "the strict entry point refuses a block with an out-of-range event");
+  check(daw_audio_core_rejected_instrument_event_index(strict.core) == 1, "and names the event", daw_audio_core_rejected_instrument_event_index(strict.core), 1);
+  const Output silent = strict.block_of({}, nullptr, &result);
+  expect_ok(result, "the next block without events is accepted");
+  check(rms(silent.left, 0, kBlock) == 0.0 && rms(silent.right, 0, kBlock) == 0.0, "and is silent: the refused block started nothing");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -386,6 +485,8 @@ int main(int argc, char **argv) {
   else if (is("granular")) granular_lanes();
   else if (is("instances")) instances_are_independent();
   else if (is("validation")) validation();
+  else if (is("nodes-in-one-block")) nodes_in_one_block();
+  else if (is("refusal")) refusal_changes_nothing();
   else if (is("release-synth")) release_synth();
   else if (is("release-sampler")) release_sampler();
   else if (is("release-granular")) release_granular();

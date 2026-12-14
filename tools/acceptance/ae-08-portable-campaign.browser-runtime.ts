@@ -5,6 +5,7 @@
 import { resolveLiveMixerGraph } from "@daw-browser/audio-engine/live-mixer-runtime"
 import { WasmAudioWorkletBackend, detectPortableWasmCapability } from "@daw-browser/audio-engine/wasm-audio-worklet-backend"
 import { encodeUtilityProcessorState, mixerParameterRegistry, type AudioCoreGraphEdgeDto, type AudioCoreGraphSnapshot, type AudioCoreSampleSourceEventDto } from "@daw-browser/audio-core-contract"
+import { portableRenderBlockCapacity } from "@daw-browser/audio-engine/portable-wasm-protocol"
 import { processorContractHash } from "../../packages/audio-core-contract/src/generated/processor-contract-metadata"
 import type { PortableFrameSchedule } from "@daw-browser/audio-engine/portable-frame-scheduling"
 import { createDefaultSpectralParams, createDefaultSynthParams, createDefaultUtilityParams, getSpectralLatencyFrames, type SynthParams, type TrackInstrumentParams } from "@daw-browser/shared"
@@ -583,7 +584,7 @@ const renderStall = async (adoptions: number) => {
   const bare = Date.now()
   await new Promise<void>((resolve) => { const source = new ConstantSourceNode(context); source.connect(tap.node); source.onended = () => resolve(); source.start(); source.stop(context.currentTime + 2) })
   marks.push({ phase: "tap-only", from: bare, to: Date.now() })
-  const session = await new WasmAudioWorkletBackend().createPlaybackSession(context, capability, 8_192, tap.node)
+  const session = await new WasmAudioWorkletBackend().createPlaybackSession(context, capability, portableRenderBlockCapacity(context), tap.node)
   const faults: string[] = []
   session.onFault((error) => faults.push(error.message))
   const reports: (() => void)[] = []

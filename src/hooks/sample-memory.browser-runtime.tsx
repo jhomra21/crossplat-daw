@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { detectPortableWasmCapability, WasmAudioWorkletBackend } from '@daw-browser/audio-engine/wasm-audio-worklet-backend'
 import { LIVE_SCHEDULE_HORIZON_SEC } from '@daw-browser/audio-engine/audio-engine'
+import { portableRenderBlockCapacity } from '@daw-browser/audio-engine/portable-wasm-protocol'
 import { createDefaultSamplerParams, type SamplerZone } from '@daw-browser/shared'
 import type { AudioAssetRef } from '@daw-browser/audio-core-contract'
 import { compileLivePlaybackSnapshot } from '~/lib/live-playback-snapshot'
@@ -108,7 +109,7 @@ const openSession = async (rig: Rig) => {
 
   if (!capability.available) throw new Error(capability.reason)
 
-  return backend.createPlaybackSession(rig.context, capability, 8_192, rig.node)
+  return backend.createPlaybackSession(rig.context, capability, portableRenderBlockCapacity(rig.context), rig.node)
 }
 
 type Session = Awaited<ReturnType<typeof openSession>>
