@@ -369,7 +369,9 @@ daw_audio_core_result prepare_spectral_replacement(Core &core, const GraphRevisi
   // samples that arrived while this immutable revision was in flight.
   auto &input = core.spectral_inputs[current.processors[previous].spectral_slot];
   auto &history = core.spectral_histories[owned];
-  const bool valid_snapshot = input.read(core.spectral_state_snapshot, current.processors[previous].spectral);
+  std::unique_ptr<SpectralHistory> snapshot(new (std::nothrow) SpectralHistory());
+  if (!snapshot) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+  const bool valid_snapshot = input.read(*snapshot, current.processors[previous].spectral);
   const uint64_t end = input.end.load(std::memory_order_acquire);
   const uint64_t begin = end - std::min<uint64_t>(end,
     spectral_warm_frames(processor.spectral) + processor.spectral_compensation);
@@ -388,14 +390,14 @@ daw_audio_core_result prepare_spectral_replacement(Core &core, const GraphRevisi
   }
   processor.parameter_count = parameters;
   if (valid_snapshot)
-    transfer_spectral_persistent(core.spectral_state_snapshot, current.processors[previous].spectral,
+    transfer_spectral_persistent(*snapshot, current.processors[previous].spectral,
       history, processor.spectral);
   else history.replacement.transfer_map = prepare_spectral_transfer(current.processors[previous].spectral.fft_size,
     processor.spectral.fft_size);
   // Serial zero means no analysis frame has been published yet. In
   // particular, an unobserved Gate starts at unity, not snapshot zeros.
-  history.replacement.prepared_state_serial = core.spectral_state_snapshot.state_serial == 0
-    ? UINT64_MAX : core.spectral_state_snapshot.state_serial;
+  history.replacement.prepared_state_serial = snapshot->state_serial == 0
+    ? UINT64_MAX : snapshot->state_serial;
   history.replacement.prepared_state_mode = valid_snapshot ? current.processors[previous].spectral.mode : UINT32_MAX;
   history.replacement.prepared_state_fft_size = valid_snapshot ? current.processors[previous].spectral.fft_size : 0;
   // A preempted preparation may have lost its oldest samples. Do not

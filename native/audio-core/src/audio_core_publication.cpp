@@ -661,11 +661,11 @@ daw_audio_core_result prepare_runtime_ownership(Core &core) {
       processor.spectral_slot = static_cast<uint32_t>(owned);
       {
         PrepareScope reset_scope(core, "spectral-reset");
-        std::destroy_at(&core.spectral_histories[owned]);
-        std::construct_at(&core.spectral_histories[owned]);
+        // A failed prepare returns the owner, and with it these blocks, through release_prepared_runtime.
+        if (!core.spectral_histories.allocate(owned) || !core.spectral_inputs.allocate(owned)) {
+          return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+        }
         reset_spectral_history(core.spectral_histories[owned], processor.spectral);
-        std::destroy_at(&core.spectral_inputs[owned]);
-        std::construct_at(&core.spectral_inputs[owned]);
         core.spectral_inputs[owned].initialize_samples();
       }
       if (previous >= 0 && current.processors[previous].kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) {
@@ -774,12 +774,14 @@ extern "C" daw_audio_core_result daw_audio_core_publish(
     }
     // This is the same block-boundary/reader-epoch handoff as runtime slots.
     // Delayed ghosts keep their reserved histories; only fresh live owners reset.
+    adopt_tap_rings(*core, *core->prepared_graph);
     for (uint32_t node = 0; node < core->prepared_graph->node_count; ++node) {
       for (uint32_t tap = 0; tap < kGraphStageCount; ++tap) {
         if (!core->prepared_graph->reset_tap_histories[node][tap]) continue;
         auto &history = core->graph_tap_histories[core->prepared_graph->tap_history_slots[node][tap]];
-        history.first_frame = core->graph_write_frame;
-        history.end_frame = core->graph_write_frame;
+        history.live.first_frame = core->graph_write_frame;
+        history.live.end_frame = core->graph_write_frame;
+        history.prior = {};
       }
     }
     core->prepared_runtime_held = false;

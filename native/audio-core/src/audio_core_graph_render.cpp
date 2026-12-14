@@ -10,22 +10,6 @@ bool allocate_graph_stage_buffers(Core &core) {
     * core.config.max_frames_per_block;
   std::unique_ptr<float[]> buffers(new (std::nothrow) float[graph_stage_samples]());
   if (!buffers) return false;
-#if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
-  if (!core.graph_tap_storage) {
-    const std::size_t history_samples = static_cast<std::size_t>(Core::kTapHistorySlots) * 2u
-      * kMaximumGraphLatencyFrames;
-    core.graph_tap_storage.reset(new (std::nothrow) float[history_samples]());
-    if (!core.graph_tap_storage) return false;
-    // A zero-filled allocation may still be backed by shared zero pages.
-    // Touch every 4 KiB off-thread, covering native and Wasm page sizes.
-    volatile float *pages = core.graph_tap_storage.get();
-    for (std::size_t sample = 0; sample < history_samples; sample += 1024u) pages[sample] = 0.0F;
-    for (uint32_t slot = 0; slot < Core::kTapHistorySlots; ++slot) {
-      core.graph_tap_histories[slot].offset = static_cast<std::size_t>(slot) * 2u * kMaximumGraphLatencyFrames;
-      core.graph_tap_histories[slot].capacity = kMaximumGraphLatencyFrames;
-    }
-  }
-#endif
   core.graph_stage_buffers = std::move(buffers);
   return true;
 }
@@ -101,6 +85,12 @@ float edge_join_gain(const Core &core, const GraphRevision &graph, uint32_t edge
   return 1.0F - deletion_fade_gain(core.node_fade_start[join - 1] + frame, graph.fade_frames);
 }
 
+// The sample of `ring` at an absolute frame, or null when the ring does not hold that frame.
+const float *tap_ring_sample(const TapRing &ring, uint32_t channel, uint64_t frame) {
+  if (frame < ring.first_frame || frame >= ring.end_frame || ring.end_frame - frame > ring.capacity) return nullptr;
+  return ring.samples + static_cast<std::size_t>(channel) * ring.capacity + (frame & (ring.capacity - 1u));
+}
+
 float graph_tap_sample(
   Core &core,
   const GraphRevision &graph,
@@ -110,21 +100,17 @@ float graph_tap_sample(
   uint32_t delay) {
   const daw_audio_graph_edge_descriptor &edge = graph.edges[edge_index];
   const uint32_t source_index = graph.edge_source_indices[edge_index];
-  const uint32_t stage = edge.tap == DAW_AUDIO_GRAPH_EDGE_PRE_FX ? kGraphPreFxStage
-    : edge.tap == DAW_AUDIO_GRAPH_EDGE_PRE_FADER ? kGraphPreFaderStage : kGraphOutputStage;
+  const uint32_t stage = graph_tap_stage(edge.tap);
   float source = 0.0F;
   if (delay <= frame) {
     source = *graph_stage_sample(core, stage, source_index, channel, frame - delay);
   } else if (core.graph_write_frame + frame >= delay) {
     const uint64_t read_frame = core.graph_write_frame + frame - delay;
-    const uint32_t slot = graph.tap_history_slots[source_index][stage];
-    const auto &history = core.graph_tap_histories[slot];
-    if (read_frame >= history.first_frame && read_frame < history.end_frame
-      && history.end_frame - read_frame <= history.capacity) {
-      const std::size_t offset = history.offset + static_cast<std::size_t>(channel) * history.capacity
-        + (read_frame & (history.capacity - 1u));
-      source = core.graph_tap_storage[offset];
-    }
+    const auto &history = core.graph_tap_histories[graph.tap_history_slots[source_index][stage]];
+    // A frame older than the live ring began is still in the ring a hand-over displaced.
+    const float *held = tap_ring_sample(history.live, channel, read_frame);
+    if (held == nullptr) held = tap_ring_sample(history.prior, channel, read_frame);
+    if (held != nullptr) source = *held;
   }
   return source;
 }
@@ -873,19 +859,23 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
     for (uint32_t stage = 0; stage < kGraphStageCount; ++stage) {
       if (node >= graph.node_count && !graph.ghost_history_writers[node][stage]) continue;
       const uint32_t slot = graph.tap_history_slots[node][stage];
-      auto &history = core.graph_tap_histories[slot];
+      auto &tap = core.graph_tap_histories[slot];
+      auto &history = tap.live;
       if (history.capacity == 0) continue;
       if (history.end_frame != core.graph_write_frame) history.first_frame = core.graph_write_frame;
       for (uint32_t channel = 0; channel < 2; ++channel) {
-        const std::size_t base = history.offset + static_cast<std::size_t>(channel) * history.capacity;
+        float *base = history.samples + static_cast<std::size_t>(channel) * history.capacity;
         for (uint32_t frame = 0; frame < block.frame_count; ++frame) {
-          core.graph_tap_storage[base + ((core.graph_write_frame + frame) & (history.capacity - 1u))]
+          base[(core.graph_write_frame + frame) & (history.capacity - 1u)]
             = *graph_stage_sample(core, stage, node, channel, frame);
         }
       }
       history.end_frame = core.graph_write_frame + block.frame_count;
       history.first_frame = std::max(history.first_frame,
         history.end_frame > history.capacity ? history.end_frame - history.capacity : 0);
+      // No read reaches further back than the ring's capacity, so once the ring has filled the displaced one is dead
+      // and control may free it.
+      if (tap.prior.samples != nullptr && history.end_frame >= tap.prior_until) tap.prior = {};
     }
   }
   advance_deletion_fades(core, graph, block.frame_count);

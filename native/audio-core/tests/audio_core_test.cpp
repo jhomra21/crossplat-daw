@@ -1251,15 +1251,16 @@ void test_phase4_full_history_and_fanout(uint32_t frames, bool measure = false, 
     edges[0].pdc_delay_frames -= 4096;
     edges[1].pdc_delay_frames -= 4096;
   }
-  const auto before_prepare = allocation_count;
   const daw_audio_graph_prepare_request request{
     .abi_version = DAW_AUDIO_CORE_ABI_VERSION, .graph_revision = 1,
     .node_count = nodes.size(), .edge_count = edges.size(), .processor_count = spectral ? 1u : 0u,
     .nodes = nodes.data(), .edges = edges.data(), .processors = spectral ? &processor : nullptr,
   };
+  // Prepare allocates the rings the graph reads; publication, which runs in the callback, allocates nothing.
   expect(daw_audio_core_prepare_graph(core, &request), DAW_AUDIO_CORE_OK);
+  const auto before_publish = allocation_count;
   expect(daw_audio_core_publish(core, 1), DAW_AUDIO_CORE_OK);
-  assert(allocation_count == before_prepare);
+  assert(allocation_count == before_publish);
   std::array<float, 8192> input{};
   std::array<float, 8192> input_right{};
   std::array<float, 8192> zero{};
