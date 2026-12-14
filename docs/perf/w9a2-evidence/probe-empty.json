@@ -1,0 +1,2330 @@
+{
+ "scenario": "empty",
+ "order": "asset-first",
+ "wasmPath": "/tmp/w9a2-build/wasm/audio-core/daw-audio-core-wasm.wasm",
+ "renderBlocks": 1875,
+ "maxFrames": 8192,
+ "faults": [],
+ "rejected": [],
+ "snaps": [
+  {
+   "label": "after-initialize",
+   "residentBytes": 69124096,
+   "nonZeroBytes": 2120014,
+   "nonZeroPages": 2284,
+   "mallocInUse": 90182224,
+   "sbrkTop": 99401728,
+   "owners": [
+    {
+     "kind": "core",
+     "name": "Core (whole object)",
+     "bytes": 40446760,
+     "residentBytes": 40446760,
+     "nonZeroBytes": 1978329,
+     "nonZeroPages": 2078,
+     "nonZeroPages4k": 6849
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 25165824,
+     "count": 1,
+     "bytes": 25165824,
+     "residentBytes": 25165824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_runtime",
+     "bytes": 17455104,
+     "residentBytes": 17455104,
+     "nonZeroBytes": 751680,
+     "nonZeroPages": 1065,
+     "nonZeroPages4k": 3335
+    },
+    {
+     "kind": "core-member",
+     "name": "limiter_histories",
+     "bytes": 4588288,
+     "residentBytes": 4588288,
+     "nonZeroBytes": 1056,
+     "nonZeroPages": 89,
+     "nonZeroPages4k": 129
+    },
+    {
+     "kind": "core-member",
+     "name": "eq_histories",
+     "bytes": 4203520,
+     "residentBytes": 4203520,
+     "nonZeroBytes": 403200,
+     "nonZeroPages": 257,
+     "nonZeroPages4k": 1027
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 3164720,
+     "count": 1,
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 24194,
+     "nonZeroPages": 185,
+     "nonZeroPages4k": 732
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_slots",
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 24194,
+     "nonZeroPages": 185,
+     "nonZeroPages4k": 732
+    },
+    {
+     "kind": "core-member",
+     "name": "autofilter_histories",
+     "bytes": 1909760,
+     "residentBytes": 1909760,
+     "nonZeroBytes": 229120,
+     "nonZeroPages": 118,
+     "nonZeroPages4k": 467
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_config_slots",
+     "bytes": 1766400,
+     "residentBytes": 1766400,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "modulation_histories",
+     "bytes": 1571840,
+     "residentBytes": 1571840,
+     "nonZeroBytes": 230400,
+     "nonZeroPages": 97,
+     "nonZeroPages4k": 385
+    },
+    {
+     "kind": "core-member",
+     "name": "saturator_histories",
+     "bytes": 1377280,
+     "residentBytes": 1377280,
+     "nonZeroBytes": 94080,
+     "nonZeroPages": 85,
+     "nonZeroPages4k": 337
+    },
+    {
+     "kind": "core-member",
+     "name": "gate_histories",
+     "bytes": 1320960,
+     "residentBytes": 1320960,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 66,
+     "nonZeroPages4k": 67
+    },
+    {
+     "kind": "core-member",
+     "name": "compressor_histories",
+     "bytes": 544768,
+     "residentBytes": 544768,
+     "nonZeroBytes": 2464,
+     "nonZeroPages": 34,
+     "nonZeroPages4k": 37
+    },
+    {
+     "kind": "core-member",
+     "name": "lofi_histories",
+     "bytes": 445440,
+     "residentBytes": 445440,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 28,
+     "nonZeroPages4k": 110
+    },
+    {
+     "kind": "core-member",
+     "name": "utility_histories",
+     "bytes": 404480,
+     "residentBytes": 404480,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 26,
+     "nonZeroPages4k": 100
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_overrides",
+     "bytes": 330240,
+     "residentBytes": 330240,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "sample_source_tables",
+     "bytes": 188416,
+     "residentBytes": 188416,
+     "nonZeroBytes": 4096,
+     "nonZeroPages": 13,
+     "nonZeroPages4k": 47
+    },
+    {
+     "kind": "core-member",
+     "name": "event_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "resolved_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "override_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "reverb_histories",
+     "bytes": 143616,
+     "residentBytes": 143616,
+     "nonZeroBytes": 6112,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 36
+    },
+    {
+     "kind": "core-member",
+     "name": "granular_windows",
+     "bytes": 135432,
+     "residentBytes": 135432,
+     "nonZeroBytes": 134623,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 34
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 49168,
+     "count": 1,
+     "bytes": 49168,
+     "residentBytes": 49168,
+     "nonZeroBytes": 48980,
+     "nonZeroPages": 4,
+     "nonZeroPages4k": 13
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 36872,
+     "count": 1,
+     "bytes": 36872,
+     "residentBytes": 36872,
+     "nonZeroBytes": 30081,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 35840,
+     "count": 1,
+     "bytes": 35840,
+     "residentBytes": 35840,
+     "nonZeroBytes": 64,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 82120,
+     "count": 1,
+     "bytes": 82120,
+     "residentBytes": 32968,
+     "nonZeroBytes": 17,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "core-member",
+     "name": "delay_histories",
+     "bytes": 18944,
+     "residentBytes": 18944,
+     "nonZeroBytes": 3040,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 6
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 4260360,
+     "count": 1,
+     "bytes": 4260360,
+     "residentBytes": 16904,
+     "nonZeroBytes": 260,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 131080,
+     "count": 1,
+     "bytes": 131080,
+     "residentBytes": 16392,
+     "nonZeroBytes": 9,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 16777216,
+     "count": 1,
+     "bytes": 16777216,
+     "residentBytes": 16384,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_slots",
+     "bytes": 15360,
+     "residentBytes": 15360,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 4
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_tap_histories",
+     "bytes": 13824,
+     "residentBytes": 13824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 12292,
+     "count": 1,
+     "bytes": 12292,
+     "residentBytes": 12292,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "assets",
+     "bytes": 8192,
+     "residentBytes": 8192,
+     "nonZeroBytes": 256,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 5120,
+     "count": 1,
+     "bytes": 5120,
+     "residentBytes": 5120,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "node_slots",
+     "bytes": 4608,
+     "residentBytes": 4608,
+     "nonZeroBytes": 384,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 4448,
+     "count": 1,
+     "bytes": 4448,
+     "residentBytes": 4448,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "device_tap",
+     "bytes": 1888,
+     "residentBytes": 1888,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "meter",
+     "bytes": 1552,
+     "residentBytes": 1552,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "sinc_kernels",
+     "bytes": 32,
+     "residentBytes": 32,
+     "nonZeroBytes": 23,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "paged_slots",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 4,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "active_events",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    }
+   ]
+  },
+  {
+   "label": "after-prepare-graph",
+   "residentBytes": 69877760,
+   "nonZeroBytes": 2125902,
+   "nonZeroPages": 2306,
+   "mallocInUse": 90378880,
+   "sbrkTop": 99602432,
+   "owners": [
+    {
+     "kind": "core",
+     "name": "Core (whole object)",
+     "bytes": 40446760,
+     "residentBytes": 40446760,
+     "nonZeroBytes": 1980021,
+     "nonZeroPages": 2081,
+     "nonZeroPages4k": 6856
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 25165824,
+     "count": 1,
+     "bytes": 25165824,
+     "residentBytes": 25165824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_runtime",
+     "bytes": 17455104,
+     "residentBytes": 17455104,
+     "nonZeroBytes": 751680,
+     "nonZeroPages": 1065,
+     "nonZeroPages4k": 3335
+    },
+    {
+     "kind": "core-member",
+     "name": "limiter_histories",
+     "bytes": 4588288,
+     "residentBytes": 4588288,
+     "nonZeroBytes": 1056,
+     "nonZeroPages": 89,
+     "nonZeroPages4k": 129
+    },
+    {
+     "kind": "core-member",
+     "name": "eq_histories",
+     "bytes": 4203520,
+     "residentBytes": 4203520,
+     "nonZeroBytes": 403200,
+     "nonZeroPages": 257,
+     "nonZeroPages4k": 1027
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 3164720,
+     "count": 1,
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 24328,
+     "nonZeroPages": 191,
+     "nonZeroPages4k": 741
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_slots",
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 25592,
+     "nonZeroPages": 188,
+     "nonZeroPages4k": 737
+    },
+    {
+     "kind": "core-member",
+     "name": "autofilter_histories",
+     "bytes": 1909760,
+     "residentBytes": 1909760,
+     "nonZeroBytes": 229120,
+     "nonZeroPages": 118,
+     "nonZeroPages4k": 467
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_config_slots",
+     "bytes": 1766400,
+     "residentBytes": 1766400,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "modulation_histories",
+     "bytes": 1571840,
+     "residentBytes": 1571840,
+     "nonZeroBytes": 230400,
+     "nonZeroPages": 97,
+     "nonZeroPages4k": 385
+    },
+    {
+     "kind": "core-member",
+     "name": "saturator_histories",
+     "bytes": 1377280,
+     "residentBytes": 1377280,
+     "nonZeroBytes": 94080,
+     "nonZeroPages": 85,
+     "nonZeroPages4k": 337
+    },
+    {
+     "kind": "core-member",
+     "name": "gate_histories",
+     "bytes": 1320960,
+     "residentBytes": 1320960,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 66,
+     "nonZeroPages4k": 67
+    },
+    {
+     "kind": "core-member",
+     "name": "compressor_histories",
+     "bytes": 544768,
+     "residentBytes": 544768,
+     "nonZeroBytes": 2464,
+     "nonZeroPages": 34,
+     "nonZeroPages4k": 37
+    },
+    {
+     "kind": "core-member",
+     "name": "lofi_histories",
+     "bytes": 445440,
+     "residentBytes": 445440,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 28,
+     "nonZeroPages4k": 110
+    },
+    {
+     "kind": "core-member",
+     "name": "utility_histories",
+     "bytes": 404480,
+     "residentBytes": 404480,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 26,
+     "nonZeroPages4k": 100
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_overrides",
+     "bytes": 330240,
+     "residentBytes": 330240,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "prepare-graph",
+     "each": 32768,
+     "count": 6,
+     "bytes": 196608,
+     "residentBytes": 196608,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 12
+    },
+    {
+     "kind": "core-member",
+     "name": "sample_source_tables",
+     "bytes": 188416,
+     "residentBytes": 188416,
+     "nonZeroBytes": 4096,
+     "nonZeroPages": 13,
+     "nonZeroPages4k": 47
+    },
+    {
+     "kind": "core-member",
+     "name": "event_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "resolved_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "override_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "reverb_histories",
+     "bytes": 143616,
+     "residentBytes": 143616,
+     "nonZeroBytes": 6112,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 36
+    },
+    {
+     "kind": "core-member",
+     "name": "granular_windows",
+     "bytes": 135432,
+     "residentBytes": 135432,
+     "nonZeroBytes": 134623,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 34
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 49168,
+     "count": 1,
+     "bytes": 49168,
+     "residentBytes": 49168,
+     "nonZeroBytes": 48980,
+     "nonZeroPages": 4,
+     "nonZeroPages4k": 13
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 36872,
+     "count": 1,
+     "bytes": 36872,
+     "residentBytes": 36872,
+     "nonZeroBytes": 30081,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 35840,
+     "count": 1,
+     "bytes": 35840,
+     "residentBytes": 35840,
+     "nonZeroBytes": 64,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 82120,
+     "count": 1,
+     "bytes": 82120,
+     "residentBytes": 32968,
+     "nonZeroBytes": 17,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "core-member",
+     "name": "delay_histories",
+     "bytes": 18944,
+     "residentBytes": 18944,
+     "nonZeroBytes": 3040,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 6
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 4260360,
+     "count": 1,
+     "bytes": 4260360,
+     "residentBytes": 16904,
+     "nonZeroBytes": 260,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 131080,
+     "count": 1,
+     "bytes": 131080,
+     "residentBytes": 16392,
+     "nonZeroBytes": 9,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 16777216,
+     "count": 1,
+     "bytes": 16777216,
+     "residentBytes": 16384,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_slots",
+     "bytes": 15360,
+     "residentBytes": 15360,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 4
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_tap_histories",
+     "bytes": 13824,
+     "residentBytes": 13824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 12292,
+     "count": 1,
+     "bytes": 12292,
+     "residentBytes": 12292,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "assets",
+     "bytes": 8192,
+     "residentBytes": 8192,
+     "nonZeroBytes": 256,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 5120,
+     "count": 1,
+     "bytes": 5120,
+     "residentBytes": 5120,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "node_slots",
+     "bytes": 4608,
+     "residentBytes": 4608,
+     "nonZeroBytes": 384,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 4448,
+     "count": 1,
+     "bytes": 4448,
+     "residentBytes": 4448,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "device_tap",
+     "bytes": 1888,
+     "residentBytes": 1888,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "meter",
+     "bytes": 1552,
+     "residentBytes": 1552,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "sinc_kernels",
+     "bytes": 32,
+     "residentBytes": 32,
+     "nonZeroBytes": 23,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "paged_slots",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 4,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "active_events",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    }
+   ]
+  },
+  {
+   "label": "after-publish",
+   "residentBytes": 69877760,
+   "nonZeroBytes": 2125966,
+   "nonZeroPages": 2306,
+   "mallocInUse": 90378896,
+   "sbrkTop": 99602432,
+   "owners": [
+    {
+     "kind": "core",
+     "name": "Core (whole object)",
+     "bytes": 40446760,
+     "residentBytes": 40446760,
+     "nonZeroBytes": 1980066,
+     "nonZeroPages": 2081,
+     "nonZeroPages4k": 6857
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 25165824,
+     "count": 1,
+     "bytes": 25165824,
+     "residentBytes": 25165824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_runtime",
+     "bytes": 17455104,
+     "residentBytes": 17455104,
+     "nonZeroBytes": 751680,
+     "nonZeroPages": 1065,
+     "nonZeroPages4k": 3335
+    },
+    {
+     "kind": "core-member",
+     "name": "limiter_histories",
+     "bytes": 4588288,
+     "residentBytes": 4588288,
+     "nonZeroBytes": 1056,
+     "nonZeroPages": 89,
+     "nonZeroPages4k": 129
+    },
+    {
+     "kind": "core-member",
+     "name": "eq_histories",
+     "bytes": 4203520,
+     "residentBytes": 4203520,
+     "nonZeroBytes": 403200,
+     "nonZeroPages": 257,
+     "nonZeroPages4k": 1027
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 3164720,
+     "count": 1,
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 24328,
+     "nonZeroPages": 191,
+     "nonZeroPages4k": 741
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_slots",
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 25592,
+     "nonZeroPages": 188,
+     "nonZeroPages4k": 737
+    },
+    {
+     "kind": "core-member",
+     "name": "autofilter_histories",
+     "bytes": 1909760,
+     "residentBytes": 1909760,
+     "nonZeroBytes": 229120,
+     "nonZeroPages": 118,
+     "nonZeroPages4k": 467
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_config_slots",
+     "bytes": 1766400,
+     "residentBytes": 1766400,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "modulation_histories",
+     "bytes": 1571840,
+     "residentBytes": 1571840,
+     "nonZeroBytes": 230400,
+     "nonZeroPages": 97,
+     "nonZeroPages4k": 385
+    },
+    {
+     "kind": "core-member",
+     "name": "saturator_histories",
+     "bytes": 1377280,
+     "residentBytes": 1377280,
+     "nonZeroBytes": 94080,
+     "nonZeroPages": 85,
+     "nonZeroPages4k": 337
+    },
+    {
+     "kind": "core-member",
+     "name": "gate_histories",
+     "bytes": 1320960,
+     "residentBytes": 1320960,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 66,
+     "nonZeroPages4k": 67
+    },
+    {
+     "kind": "core-member",
+     "name": "compressor_histories",
+     "bytes": 544768,
+     "residentBytes": 544768,
+     "nonZeroBytes": 2464,
+     "nonZeroPages": 34,
+     "nonZeroPages4k": 37
+    },
+    {
+     "kind": "core-member",
+     "name": "lofi_histories",
+     "bytes": 445440,
+     "residentBytes": 445440,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 28,
+     "nonZeroPages4k": 110
+    },
+    {
+     "kind": "core-member",
+     "name": "utility_histories",
+     "bytes": 404480,
+     "residentBytes": 404480,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 26,
+     "nonZeroPages4k": 100
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_overrides",
+     "bytes": 330240,
+     "residentBytes": 330240,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "alloc",
+     "phase": "prepare-graph",
+     "each": 32768,
+     "count": 6,
+     "bytes": 196608,
+     "residentBytes": 196608,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 12
+    },
+    {
+     "kind": "core-member",
+     "name": "sample_source_tables",
+     "bytes": 188416,
+     "residentBytes": 188416,
+     "nonZeroBytes": 4096,
+     "nonZeroPages": 13,
+     "nonZeroPages4k": 47
+    },
+    {
+     "kind": "core-member",
+     "name": "event_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "resolved_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "override_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "reverb_histories",
+     "bytes": 143616,
+     "residentBytes": 143616,
+     "nonZeroBytes": 6112,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 36
+    },
+    {
+     "kind": "core-member",
+     "name": "granular_windows",
+     "bytes": 135432,
+     "residentBytes": 135432,
+     "nonZeroBytes": 134623,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 34
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 49168,
+     "count": 1,
+     "bytes": 49168,
+     "residentBytes": 49168,
+     "nonZeroBytes": 48980,
+     "nonZeroPages": 4,
+     "nonZeroPages4k": 13
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 36872,
+     "count": 1,
+     "bytes": 36872,
+     "residentBytes": 36872,
+     "nonZeroBytes": 30081,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 35840,
+     "count": 1,
+     "bytes": 35840,
+     "residentBytes": 35840,
+     "nonZeroBytes": 64,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 82120,
+     "count": 1,
+     "bytes": 82120,
+     "residentBytes": 32968,
+     "nonZeroBytes": 17,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "core-member",
+     "name": "delay_histories",
+     "bytes": 18944,
+     "residentBytes": 18944,
+     "nonZeroBytes": 3040,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 6
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 4260360,
+     "count": 1,
+     "bytes": 4260360,
+     "residentBytes": 16904,
+     "nonZeroBytes": 260,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 131080,
+     "count": 1,
+     "bytes": 131080,
+     "residentBytes": 16392,
+     "nonZeroBytes": 9,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 16777216,
+     "count": 1,
+     "bytes": 16777216,
+     "residentBytes": 16384,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_slots",
+     "bytes": 15360,
+     "residentBytes": 15360,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 4
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_tap_histories",
+     "bytes": 13824,
+     "residentBytes": 13824,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 12292,
+     "count": 1,
+     "bytes": 12292,
+     "residentBytes": 12292,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "assets",
+     "bytes": 8192,
+     "residentBytes": 8192,
+     "nonZeroBytes": 256,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 5120,
+     "count": 1,
+     "bytes": 5120,
+     "residentBytes": 5120,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "node_slots",
+     "bytes": 4608,
+     "residentBytes": 4608,
+     "nonZeroBytes": 384,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 4448,
+     "count": 1,
+     "bytes": 4448,
+     "residentBytes": 4448,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "device_tap",
+     "bytes": 1888,
+     "residentBytes": 1888,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "meter",
+     "bytes": 1552,
+     "residentBytes": 1552,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "sinc_kernels",
+     "bytes": 32,
+     "residentBytes": 32,
+     "nonZeroBytes": 23,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "paged_slots",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 4,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "active_events",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    }
+   ]
+  },
+  {
+   "label": "after-transport-sources",
+   "residentBytes": 69877760,
+   "nonZeroBytes": 2126497,
+   "nonZeroPages": 2306,
+   "mallocInUse": 90378896,
+   "sbrkTop": 99602432,
+   "owners": [
+    {
+     "kind": "core",
+     "name": "Core (whole object)",
+     "bytes": 40446760,
+     "residentBytes": 40446760,
+     "nonZeroBytes": 1980073,
+     "nonZeroPages": 2081,
+     "nonZeroPages4k": 6857
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 25165824,
+     "count": 1,
+     "bytes": 25165824,
+     "residentBytes": 25165824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_runtime",
+     "bytes": 17455104,
+     "residentBytes": 17455104,
+     "nonZeroBytes": 751680,
+     "nonZeroPages": 1065,
+     "nonZeroPages4k": 3335
+    },
+    {
+     "kind": "core-member",
+     "name": "limiter_histories",
+     "bytes": 4588288,
+     "residentBytes": 4588288,
+     "nonZeroBytes": 1056,
+     "nonZeroPages": 89,
+     "nonZeroPages4k": 129
+    },
+    {
+     "kind": "core-member",
+     "name": "eq_histories",
+     "bytes": 4203520,
+     "residentBytes": 4203520,
+     "nonZeroBytes": 403200,
+     "nonZeroPages": 257,
+     "nonZeroPages4k": 1027
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 3164720,
+     "count": 1,
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 24328,
+     "nonZeroPages": 191,
+     "nonZeroPages4k": 741
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_slots",
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 25592,
+     "nonZeroPages": 188,
+     "nonZeroPages4k": 737
+    },
+    {
+     "kind": "core-member",
+     "name": "autofilter_histories",
+     "bytes": 1909760,
+     "residentBytes": 1909760,
+     "nonZeroBytes": 229120,
+     "nonZeroPages": 118,
+     "nonZeroPages4k": 467
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_config_slots",
+     "bytes": 1766400,
+     "residentBytes": 1766400,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "modulation_histories",
+     "bytes": 1571840,
+     "residentBytes": 1571840,
+     "nonZeroBytes": 230400,
+     "nonZeroPages": 97,
+     "nonZeroPages4k": 385
+    },
+    {
+     "kind": "core-member",
+     "name": "saturator_histories",
+     "bytes": 1377280,
+     "residentBytes": 1377280,
+     "nonZeroBytes": 94080,
+     "nonZeroPages": 85,
+     "nonZeroPages4k": 337
+    },
+    {
+     "kind": "core-member",
+     "name": "gate_histories",
+     "bytes": 1320960,
+     "residentBytes": 1320960,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 66,
+     "nonZeroPages4k": 67
+    },
+    {
+     "kind": "core-member",
+     "name": "compressor_histories",
+     "bytes": 544768,
+     "residentBytes": 544768,
+     "nonZeroBytes": 2464,
+     "nonZeroPages": 34,
+     "nonZeroPages4k": 37
+    },
+    {
+     "kind": "core-member",
+     "name": "lofi_histories",
+     "bytes": 445440,
+     "residentBytes": 445440,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 28,
+     "nonZeroPages4k": 110
+    },
+    {
+     "kind": "core-member",
+     "name": "utility_histories",
+     "bytes": 404480,
+     "residentBytes": 404480,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 26,
+     "nonZeroPages4k": 100
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_overrides",
+     "bytes": 330240,
+     "residentBytes": 330240,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "alloc",
+     "phase": "prepare-graph",
+     "each": 32768,
+     "count": 6,
+     "bytes": 196608,
+     "residentBytes": 196608,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 12
+    },
+    {
+     "kind": "core-member",
+     "name": "sample_source_tables",
+     "bytes": 188416,
+     "residentBytes": 188416,
+     "nonZeroBytes": 4096,
+     "nonZeroPages": 13,
+     "nonZeroPages4k": 47
+    },
+    {
+     "kind": "core-member",
+     "name": "event_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "resolved_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "override_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "reverb_histories",
+     "bytes": 143616,
+     "residentBytes": 143616,
+     "nonZeroBytes": 6112,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 36
+    },
+    {
+     "kind": "core-member",
+     "name": "granular_windows",
+     "bytes": 135432,
+     "residentBytes": 135432,
+     "nonZeroBytes": 134623,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 34
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 49168,
+     "count": 1,
+     "bytes": 49168,
+     "residentBytes": 49168,
+     "nonZeroBytes": 48980,
+     "nonZeroPages": 4,
+     "nonZeroPages4k": 13
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 36872,
+     "count": 1,
+     "bytes": 36872,
+     "residentBytes": 36872,
+     "nonZeroBytes": 30081,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 35840,
+     "count": 1,
+     "bytes": 35840,
+     "residentBytes": 35840,
+     "nonZeroBytes": 64,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 82120,
+     "count": 1,
+     "bytes": 82120,
+     "residentBytes": 32968,
+     "nonZeroBytes": 17,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "core-member",
+     "name": "delay_histories",
+     "bytes": 18944,
+     "residentBytes": 18944,
+     "nonZeroBytes": 3040,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 6
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 4260360,
+     "count": 1,
+     "bytes": 4260360,
+     "residentBytes": 16904,
+     "nonZeroBytes": 260,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 131080,
+     "count": 1,
+     "bytes": 131080,
+     "residentBytes": 16392,
+     "nonZeroBytes": 9,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 16777216,
+     "count": 1,
+     "bytes": 16777216,
+     "residentBytes": 16384,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_slots",
+     "bytes": 15360,
+     "residentBytes": 15360,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 4
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_tap_histories",
+     "bytes": 13824,
+     "residentBytes": 13824,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 12292,
+     "count": 1,
+     "bytes": 12292,
+     "residentBytes": 12292,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "assets",
+     "bytes": 8192,
+     "residentBytes": 8192,
+     "nonZeroBytes": 256,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 5120,
+     "count": 1,
+     "bytes": 5120,
+     "residentBytes": 5120,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "node_slots",
+     "bytes": 4608,
+     "residentBytes": 4608,
+     "nonZeroBytes": 384,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 4448,
+     "count": 1,
+     "bytes": 4448,
+     "residentBytes": 4448,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "device_tap",
+     "bytes": 1888,
+     "residentBytes": 1888,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "meter",
+     "bytes": 1552,
+     "residentBytes": 1552,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "sinc_kernels",
+     "bytes": 32,
+     "residentBytes": 32,
+     "nonZeroBytes": 23,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "paged_slots",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 4,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "active_events",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    }
+   ]
+  },
+  {
+   "label": "after-render-1875-blocks",
+   "residentBytes": 69926912,
+   "nonZeroBytes": 2125986,
+   "nonZeroPages": 2309,
+   "mallocInUse": 90378896,
+   "sbrkTop": 99602432,
+   "owners": [
+    {
+     "kind": "core",
+     "name": "Core (whole object)",
+     "bytes": 40446760,
+     "residentBytes": 40446760,
+     "nonZeroBytes": 1980133,
+     "nonZeroPages": 2084,
+     "nonZeroPages4k": 6861
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 25165824,
+     "count": 1,
+     "bytes": 25165824,
+     "residentBytes": 25165824,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_runtime",
+     "bytes": 17455104,
+     "residentBytes": 17455104,
+     "nonZeroBytes": 751680,
+     "nonZeroPages": 1065,
+     "nonZeroPages4k": 3335
+    },
+    {
+     "kind": "core-member",
+     "name": "limiter_histories",
+     "bytes": 4588288,
+     "residentBytes": 4588288,
+     "nonZeroBytes": 1056,
+     "nonZeroPages": 89,
+     "nonZeroPages4k": 129
+    },
+    {
+     "kind": "core-member",
+     "name": "eq_histories",
+     "bytes": 4203520,
+     "residentBytes": 4203520,
+     "nonZeroBytes": 403200,
+     "nonZeroPages": 257,
+     "nonZeroPages4k": 1027
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 3164720,
+     "count": 1,
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 24328,
+     "nonZeroPages": 191,
+     "nonZeroPages4k": 741
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_slots",
+     "bytes": 3164720,
+     "residentBytes": 3164720,
+     "nonZeroBytes": 25592,
+     "nonZeroPages": 188,
+     "nonZeroPages4k": 737
+    },
+    {
+     "kind": "core-member",
+     "name": "autofilter_histories",
+     "bytes": 1909760,
+     "residentBytes": 1909760,
+     "nonZeroBytes": 229120,
+     "nonZeroPages": 118,
+     "nonZeroPages4k": 467
+    },
+    {
+     "kind": "core-member",
+     "name": "instrument_config_slots",
+     "bytes": 1766400,
+     "residentBytes": 1766400,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "modulation_histories",
+     "bytes": 1571840,
+     "residentBytes": 1571840,
+     "nonZeroBytes": 230400,
+     "nonZeroPages": 97,
+     "nonZeroPages4k": 385
+    },
+    {
+     "kind": "core-member",
+     "name": "saturator_histories",
+     "bytes": 1377280,
+     "residentBytes": 1377280,
+     "nonZeroBytes": 94080,
+     "nonZeroPages": 85,
+     "nonZeroPages4k": 337
+    },
+    {
+     "kind": "core-member",
+     "name": "gate_histories",
+     "bytes": 1320960,
+     "residentBytes": 1320960,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 66,
+     "nonZeroPages4k": 67
+    },
+    {
+     "kind": "core-member",
+     "name": "compressor_histories",
+     "bytes": 544768,
+     "residentBytes": 544768,
+     "nonZeroBytes": 2464,
+     "nonZeroPages": 34,
+     "nonZeroPages4k": 37
+    },
+    {
+     "kind": "core-member",
+     "name": "lofi_histories",
+     "bytes": 445440,
+     "residentBytes": 445440,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 28,
+     "nonZeroPages4k": 110
+    },
+    {
+     "kind": "core-member",
+     "name": "utility_histories",
+     "bytes": 404480,
+     "residentBytes": 404480,
+     "nonZeroBytes": 45440,
+     "nonZeroPages": 26,
+     "nonZeroPages4k": 100
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_overrides",
+     "bytes": 330240,
+     "residentBytes": 330240,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "prepare-graph",
+     "each": 32768,
+     "count": 6,
+     "bytes": 196608,
+     "residentBytes": 196608,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 12
+    },
+    {
+     "kind": "core-member",
+     "name": "sample_source_tables",
+     "bytes": 188416,
+     "residentBytes": 188416,
+     "nonZeroBytes": 4096,
+     "nonZeroPages": 13,
+     "nonZeroPages4k": 47
+    },
+    {
+     "kind": "core-member",
+     "name": "event_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "resolved_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "override_parameter_values",
+     "bytes": 163840,
+     "residentBytes": 163840,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    },
+    {
+     "kind": "core-member",
+     "name": "reverb_histories",
+     "bytes": 143616,
+     "residentBytes": 143616,
+     "nonZeroBytes": 6112,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 36
+    },
+    {
+     "kind": "core-member",
+     "name": "granular_windows",
+     "bytes": 135432,
+     "residentBytes": 135432,
+     "nonZeroBytes": 134623,
+     "nonZeroPages": 10,
+     "nonZeroPages4k": 34
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 4260360,
+     "count": 1,
+     "bytes": 4260360,
+     "residentBytes": 49672,
+     "nonZeroBytes": 260,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 49168,
+     "count": 1,
+     "bytes": 49168,
+     "residentBytes": 49168,
+     "nonZeroBytes": 48980,
+     "nonZeroPages": 4,
+     "nonZeroPages4k": 13
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 36872,
+     "count": 1,
+     "bytes": 36872,
+     "residentBytes": 36872,
+     "nonZeroBytes": 30081,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 35840,
+     "count": 1,
+     "bytes": 35840,
+     "residentBytes": 35840,
+     "nonZeroBytes": 64,
+     "nonZeroPages": 3,
+     "nonZeroPages4k": 10
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 82120,
+     "count": 1,
+     "bytes": 82120,
+     "residentBytes": 32968,
+     "nonZeroBytes": 17,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "core-member",
+     "name": "delay_histories",
+     "bytes": 18944,
+     "residentBytes": 18944,
+     "nonZeroBytes": 3040,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 6
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 131080,
+     "count": 1,
+     "bytes": 131080,
+     "residentBytes": 16392,
+     "nonZeroBytes": 9,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 16777216,
+     "count": 1,
+     "bytes": 16777216,
+     "residentBytes": 16384,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "processor_slots",
+     "bytes": 15360,
+     "residentBytes": 15360,
+     "nonZeroBytes": 1280,
+     "nonZeroPages": 2,
+     "nonZeroPages4k": 4
+    },
+    {
+     "kind": "core-member",
+     "name": "graph_tap_histories",
+     "bytes": 13824,
+     "residentBytes": 13824,
+     "nonZeroBytes": 72,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 12292,
+     "count": 1,
+     "bytes": 12292,
+     "residentBytes": 12292,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "assets",
+     "bytes": 8192,
+     "residentBytes": 8192,
+     "nonZeroBytes": 256,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "host-malloc",
+     "phase": "initialize",
+     "each": 5124,
+     "count": 1,
+     "bytes": 5124,
+     "residentBytes": 5124,
+     "nonZeroBytes": 1,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 5120,
+     "count": 1,
+     "bytes": 5120,
+     "residentBytes": 5120,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "node_slots",
+     "bytes": 4608,
+     "residentBytes": 4608,
+     "nonZeroBytes": 384,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 3
+    },
+    {
+     "kind": "alloc",
+     "phase": "initialize",
+     "each": 4448,
+     "count": 1,
+     "bytes": 4448,
+     "residentBytes": 4448,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "device_tap",
+     "bytes": 1888,
+     "residentBytes": 1888,
+     "nonZeroBytes": 36,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 2
+    },
+    {
+     "kind": "core-member",
+     "name": "meter",
+     "bytes": 1552,
+     "residentBytes": 1552,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "sinc_kernels",
+     "bytes": 32,
+     "residentBytes": 32,
+     "nonZeroBytes": 23,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "paged_slots",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 4,
+     "nonZeroPages": 1,
+     "nonZeroPages4k": 1
+    },
+    {
+     "kind": "core-member",
+     "name": "active_events",
+     "bytes": 4,
+     "residentBytes": 4,
+     "nonZeroBytes": 0,
+     "nonZeroPages": 0,
+     "nonZeroPages4k": 0
+    }
+   ]
+  }
+ ],
+ "renderGrowth": [
+  {
+   "name": "host malloc initialize 4260360",
+   "bytes": 32768
+  },
+  {
+   "name": "no logged owner (static data / stack / allocator / small blocks)",
+   "bytes": 16384
+  },
+  {
+   "name": "unlogged growth address range 3358720..3375104; lowest logged heap block 9219064",
+   "bytes": 0
+  }
+ ],
+ "hostMallocs": [
+  {
+   "ptr": 9219064,
+   "size": 4260360,
+   "phase": 1
+  },
+  {
+   "ptr": 99165472,
+   "size": 131080,
+   "phase": 1
+  },
+  {
+   "ptr": 99296560,
+   "size": 16,
+   "phase": 1
+  },
+  {
+   "ptr": 99296584,
+   "size": 5124,
+   "phase": 1
+  },
+  {
+   "ptr": 99301712,
+   "size": 82120,
+   "phase": 1
+  },
+  {
+   "ptr": 99383840,
+   "size": 5124,
+   "phase": 1
+  },
+  {
+   "ptr": 99388968,
+   "size": 12292,
+   "phase": 1
+  },
+  {
+   "ptr": 99401264,
+   "size": 16,
+   "phase": 1
+  },
+  {
+   "ptr": 99401264,
+   "size": 464,
+   "phase": 3
+  },
+  {
+   "ptr": 99401264,
+   "size": 16,
+   "phase": 3
+  },
+  {
+   "ptr": 99401264,
+   "size": 4,
+   "phase": 4
+  },
+  {
+   "ptr": 99401280,
+   "size": 16,
+   "phase": 4
+  },
+  {
+   "ptr": 99401280,
+   "size": 4,
+   "phase": 5
+  },
+  {
+   "ptr": 99401296,
+   "size": 16,
+   "phase": 5
+  },
+  {
+   "ptr": 99401296,
+   "size": 16,
+   "phase": 6
+  }
+ ],
+ "vmmapRegionLines": [
+  "App-Specific Tag 1          10cf4c000-10d330000    [ 3984K     0K     0K     0K] ---/rwx SM=NUL  ",
+  "App-Specific Tag 1          10d340000-10d36c000    [  176K     0K     0K     0K] ---/rwx SM=NUL  ",
+  "App-Specific Tag 1          108950000-108960000    [   64K    48K    48K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1          108960000-108970000    [   64K    16K    16K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1          108984000-108994000    [   64K    16K    16K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1          10cf2c000-10cf30000    [   16K    16K    16K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1          10cf30000-10cf4c000    [  112K    16K    16K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1          10d330000-10d340000    [   64K    16K    16K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1        48b63800000-48b6b800000  [128.0M  43.8M  35.1M     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1        48b6b800000-48b73800000  [128.0M  11.2M  8976K     0K] rw-/rwx SM=COW  ",
+  "App-Specific Tag 1 (rese  48b73800000-48b7b800000  [128.0M     0K     0K     0K] rw-/rwx SM=NUL          reserved VM address space (unallocated)",
+  "App-Specific Tag 1 (rese  48b7b800000-48b83800000  [128.0M     0K     0K     0K] rw-/rwx SM=NUL          reserved VM address space (unallocated)"
+ ]
+}

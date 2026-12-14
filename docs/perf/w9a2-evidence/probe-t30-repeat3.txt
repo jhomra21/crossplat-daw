@@ -1,0 +1,8 @@
+graphPrepareResult 0
+after-initialize                   resident   65.92 MiB  nonzero    2.02 MiB  nz-pages   35.69 MiB malloc-in-use 86.00
+after-register-asset               resident   98.89 MiB  nonzero   34.98 MiB  nz-pages   68.66 MiB malloc-in-use 118.96
+after-prepare-graph                resident  102.41 MiB  nonzero   35.00 MiB  nz-pages   70.48 MiB malloc-in-use 121.96
+after-publish                      resident  102.41 MiB  nonzero   35.00 MiB  nz-pages   70.53 MiB malloc-in-use 121.96
+after-transport-sources            resident  102.41 MiB  nonzero   35.00 MiB  nz-pages   70.53 MiB malloc-in-use 121.96
+after-render-1875-blocks           resident  107.52 MiB  nonzero   38.33 MiB  nz-pages   80.52 MiB malloc-in-use 121.96
+faults 0 rejected 0

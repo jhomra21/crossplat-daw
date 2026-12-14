@@ -1,0 +1,43 @@
+core object: 47657696 bytes (45.450 MiB), frames per block 512
+== Core members, sorted by size (sizeof) ==
+       bytes        MiB  member
+    17455104     16.646  instrument_runtime
+     5818368      5.549  proposed_instruments
+     4588288      4.376  limiter_histories
+     4203520      4.009  eq_histories
+     3168560      3.022  graph_slots
+     1909760      1.821  autofilter_histories
+     1766400      1.685  instrument_config_slots
+     1617920      1.543  modulation_histories
+     1377280      1.313  saturator_histories
+     1320960      1.260  gate_histories
+      786432      0.750  native_instrument_events
+      544768      0.520  compressor_histories
+      533824      0.509  native_hook_banks
+      445440      0.425  lofi_histories
+      404480      0.386  utility_histories
+      330240      0.315  processor_overrides
+      196608      0.188  sample_source_tables
+      163840      0.156  event_parameter_values
+      163840      0.156  resolved_parameter_values
+      163840      0.156  override_parameter_values
+      145408      0.139  reverb_histories
+      135432      0.129  granular_windows
+      417341      0.398  (90 members under 64 KiB)
+unlisted or padding bytes inside Core: 43
+== Heap blocks >= 64 KiB, sorted by size ==
+       bytes        KiB        MiB  phase          owner
+    47657696      46540     45.450  create         Core object (new Core)
+     3168560       3094      3.022  create         graph_prepare_scratch (GraphRevision[2])
+     2097152       2048      2.000  prepare_delay  unattributed (see phase)
+     1572864       1536      1.500  create         graph_stage_buffers
+      770048        752      0.734  prepare_reverb unattributed (see phase)
+== Tap history rings (old build: 100663296 bytes 96.000 MiB, reserved at create) ==
+empty                       98304 bytes      0.094 MiB
+typical_30_tracks         3047424 bytes      2.906 MiB
+maximum                  97714176 bytes     93.188 MiB
+== Spectral storage prepare allocates ==
+ 0 spectral processors:            0 bytes      0.000 MiB
+ 3 spectral processors:     12758352 bytes     12.167 MiB
+32 spectral processors:    136089088 bytes    129.785 MiB
+wrote /Users/juan/.t3/worktrees/daw-browser-convex/t3-9f87b14a-825e5a1adc673f33/docs/perf/w9a2-evidence/core-size-report.json
