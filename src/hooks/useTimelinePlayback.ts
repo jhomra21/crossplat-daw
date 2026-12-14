@@ -7,6 +7,7 @@ import { nativeControllerObserver } from '~/lib/desktop/acceptance-observer'
 import { createNativePlaybackController, nativePlaybackFaultText } from '~/lib/desktop/native-playback-controller'
 import { createPortableBrowserPlaybackController } from '~/lib/portable-browser-playback-controller'
 import type { LivePlaybackCompileContext, LivePlaybackTransport } from '~/lib/live-playback-snapshot'
+import { subscribeFrame } from '~/lib/frame-loop'
 import { createAudioLifecycle } from './playback-audio-lifecycle'
 import { createScheduleReconciliation } from './playback-session-reconciliation'
 import { createSpectrumFrameDelivery } from './spectrum-frame-delivery'
@@ -120,7 +121,7 @@ export function useTimelinePlayback(
     publishBackend(next)
   }
 
-  let rafId: number | null = null
+  let unsubscribeTick: (() => void) | undefined
   let lastTracks: Track[] = []
   let lastPlayheadUiUpdateMs = 0
   let lastPublishedPlayheadSec = 0
@@ -144,15 +145,13 @@ export function useTimelinePlayback(
     return { state: "paused", playheadSec: lastPublishedPlayheadSec, loopEnabled: isActive, loopStartSec: start, loopEndSec: end }
   }
 
-  const cancelRaf = () => {
-    if (rafId !== null) {
-      cancelAnimationFrame(rafId)
-      rafId = null
-    }
+  const stopTick = () => {
+    unsubscribeTick?.()
+    unsubscribeTick = undefined
   }
 
-  // The playhead follows the audio clock once per frame; cancelRaf is the matching stop.
-  const requestTick = () => { rafId = requestAnimationFrame(tick) }
+  // The playhead follows the audio clock on the page's shared frame loop; stopTick is the matching stop.
+  const startTick = () => { unsubscribeTick ??= subscribeFrame(tick) }
 
   const desktopAudioHostBridge = globalThis.window?.dawDesktop?.audioHost
 
@@ -288,7 +287,7 @@ export function useTimelinePlayback(
       }
 
       setIsPlaying(false)
-      cancelRaf()
+      stopTick()
       nativeOptions?.reportFault?.(fault)
     },
   })
@@ -313,7 +312,7 @@ export function useTimelinePlayback(
       transportIntentToken += 1
       invalidatePlayAttempt()
       void nativePlayback.cancelPendingStart()
-      cancelRaf()
+      stopTick()
       setActiveBackend('idle')
       reportNativeStopped(message ?? "Native playback host connection was lost.")
       clearRebuildHostLoss()
@@ -403,7 +402,7 @@ export function useTimelinePlayback(
 
       if (playing) {
         setIsPlaying(false)
-        cancelRaf()
+        stopTick()
       }
 
       portableBrowserOptions?.reportFault?.(message)
@@ -493,7 +492,11 @@ export function useTimelinePlayback(
   }
 
   const tick = () => {
-    if (!playing) return
+    if (!playing) {
+      stopTick()
+
+      return
+    }
 
     if (nativePlayback.isActive() || portableBrowserPlayback.isActive()) {
       const sec = nativePlayback.isActive()
@@ -507,14 +510,13 @@ export function useTimelinePlayback(
         nowMs - lastPlayheadUiUpdateMs >= PLAYHEAD_UI_UPDATE_INTERVAL_MS
         || Math.abs(sec - lastPublishedPlayheadSec) >= PLAYHEAD_PUBLISH_JUMP_SEC
       ) publishPlayhead(sec)
-      requestTick()
 
       return
     }
 
     // No session is left to play: a portable fault has already stopped the transport and said why.
     setIsPlaying(false)
-    cancelRaf()
+    stopTick()
     setActiveBackend("idle")
 
     if (requiresNativeAudio) reportNativeStopped("Native audio playback stopped because the native graph is no longer active.")
@@ -722,7 +724,7 @@ export function useTimelinePlayback(
         lastPlayheadUiUpdateMs = 0
 
         if (backend === 'portable-browser') audioEngine.onTransportStart(lastPublishedPlayheadSec)
-        requestTick()
+        startTick()
 
         // A locate made before the start committed had no graph to seek: apply it to the running one.
         if (seekSequence !== nativeSeekSequence) setPlayhead(lastPublishedPlayheadSec, tracks)
@@ -1040,7 +1042,7 @@ export function useTimelinePlayback(
 
       publishPlayhead(sec)
       setIsPlaying(false)
-      cancelRaf()
+      stopTick()
       const ownerToken = backendOwnerToken
 
       const pausePromise = requiresNativeAudio
@@ -1080,7 +1082,7 @@ export function useTimelinePlayback(
     }
 
     setIsPlaying(false)
-    cancelRaf()
+    stopTick()
     setActiveBackend('idle')
   }
 
@@ -1320,7 +1322,7 @@ export function useTimelinePlayback(
 
     if (nativePlayback.isPrepared() || portableBrowserPlayback.isPrepared()) {
       setIsPlaying(false)
-      cancelRaf()
+      stopTick()
       void disposePreparedBackends(undefined, "playhead-changed").catch(reportNativeStateCaptureFailure)
       disposePortableBrowserPlayback()
       setActiveBackend('idle')
@@ -1400,7 +1402,7 @@ export function useTimelinePlayback(
       lastNativeFault: () => lastNativeFault,
       setLastNativeFault: (message) => { lastNativeFault = message },
       advanceTransportIntent: () => { transportIntentToken += 1 },
-      cancelRaf,
+      stopTick,
       clearRebuildHostLoss,
       invalidatePlayAttempt,
       publishPlayhead,
@@ -1558,7 +1560,7 @@ export function useTimelinePlayback(
 
       if (isPlaying()) {
         setIsPlaying(false)
-        cancelRaf()
+        stopTick()
       }
 
       await pendingPlay.promise.catch(() => undefined)
@@ -1581,7 +1583,7 @@ export function useTimelinePlayback(
         && (playing || nativePlayback.isActive() || portableBrowserPlayback.isActive())
       ) {
         setIsPlaying(false)
-        cancelRaf()
+        stopTick()
         await disposePreparedBackends({
           onStoppedPosition: (seconds) => {
             if (!isSuperseded() && isCurrentRequestedProject()) publishPlayhead(seconds)
@@ -1913,7 +1915,7 @@ export function useTimelinePlayback(
 
     invalidatePlayAttempt()
     setIsPlaying(false)
-    cancelRaf()
+    stopTick()
     nativePreviewRequested = false
     // The paused-preview effect re-runs on the generation only; when the project id moves after it and the tracks keep
     // their fingerprint, nothing else brings the browser's paused session back.
@@ -2071,7 +2073,7 @@ export function useTimelinePlayback(
     releaseLifecycle()
     removeAudioLifecycle?.()
     clearRebuildHostLoss()
-    cancelRaf()
+    stopTick()
     const destroy = pendingNativeDispose.then(() => nativePlayback.destroy())
     pendingNativeDispose = destroy.catch(() => undefined)
     void destroy.catch(() => undefined)

@@ -10,10 +10,13 @@ type CloseFlow = {
 }
 
 // A renderer that cannot flush is a failed preparation, which the user may discard; it is not a close error.
-export const prepareForClose = async (steps: { flushRenderer: () => Promise<boolean>; captureEditors: () => Promise<void> }) => {
-  let flushed: boolean
+// Before the first document has loaded there is no project state to flush, so that is not a failed save.
+export const prepareForClose = async (steps: { rendererLoaded: () => boolean; flushRenderer: () => Promise<boolean>; captureEditors: () => Promise<void> }) => {
+  let flushed = true
 
-  try { flushed = await steps.flushRenderer() } catch { return false }
+  if (steps.rendererLoaded()) {
+    try { flushed = await steps.flushRenderer() } catch { return false }
+  }
 
   await steps.captureEditors()
 

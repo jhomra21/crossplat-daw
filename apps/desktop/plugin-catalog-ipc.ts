@@ -1,4 +1,5 @@
-import { dialog, type BrowserWindow, type IpcMain } from "electron"
+import { dialog, type BrowserWindow } from "electron"
+import type { GatedIpc } from "./native-startup"
 import { z } from "zod"
 import { pluginCatalogChooseDirectoryChannel, pluginCatalogPreflightInsertionChannel, pluginCatalogReadChannel, pluginCatalogRemoveDirectoryChannel, pluginCatalogScanChannel } from "@daw-browser/desktop-protocol/ipc-channels"
 import { catalogViewForRenderer } from "./vst3-attachment"
@@ -14,17 +15,17 @@ const pluginDirectorySchema = z.object({ directory: z.string() }).passthrough()
 
 /** The renderer's plug-in catalog requests: reading and editing the scanned directories, scanning, and preflighting an insertion. */
 export const registerPluginCatalogIpc = (options: {
-  ipcMain: IpcMain
+  ipcMain: GatedIpc
   catalog: ReturnType<typeof createPluginCatalogOwner>
   senderAllowed: (event: RendererSenderEvent, options: { privileged: boolean; mainFrameOnly: boolean }) => boolean
   audioHostAllowed: (event: Electron.IpcMainInvokeEvent) => boolean
   getWindow: () => BrowserWindow | undefined
-  hostPath: string | undefined
+  hostPath: () => string | undefined
   attachmentLedger: ReturnType<typeof createNativeVst3SessionLedger>
   ae08Evidence: ReturnType<typeof createAe08Evidence>
   ae08WorkerEnvironment: NodeJS.ProcessEnv
 }) => {
-  const { ipcMain, catalog, senderAllowed, audioHostAllowed, getWindow, hostPath, attachmentLedger, ae08Evidence, ae08WorkerEnvironment } = options
+  const { ipcMain, catalog, senderAllowed, audioHostAllowed, getWindow, attachmentLedger, ae08Evidence, ae08WorkerEnvironment } = options
 
   const catalogAllowed = (event: Electron.IpcMainInvokeEvent) => (
     process.platform === "darwin"
@@ -93,6 +94,7 @@ export const registerPluginCatalogIpc = (options: {
     const store = catalogStoreFor(event)
     const request = nativeVst3InsertionPreflightRequestSchema.safeParse(value)
     const workerPath = catalog.workerPath
+    const hostPath = options.hostPath()
 
     if (!store || !request.success) {
       return { ok: false as const, code: "untrusted-catalog" as const, message: "The native VST3 insertion request is invalid." }

@@ -421,7 +421,7 @@ const TransportControls: Component<TransportControlsProps> = (props) => {
 
       <div class="justify-self-center flex items-center gap-2">
         <ArrangementPosition
-          playheadSec={props.playback.playheadSec}
+          playheadSec={props.playback.playheadSec()}
           bpm={props.timeline.bpm}
           timeSignature={props.timeline.timeSignature}
           onLocate={props.playback.onLocate}

@@ -84,12 +84,17 @@ const runFixture = async (runtime: URL, options: FixtureOptions) => {
       server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => {
         const path = new URL(request.url).pathname
 
+        // The browser's first AudioContext starts its audio service (about 0.7 s). Paying that here keeps it out of a fixture's first measurement.
+        if (path === '/prime') return new Response('<!doctype html><script>(async()=>{const c=new AudioContext();await c.resume();await c.close();window.__primed=true})()</script>', { headers: { 'content-type': 'text/html' } })
+
         if (path === '/') return new Response(page, { headers: { 'content-type': 'text/html' } })
 
         if (path.startsWith('/audio-worklets/') || path.startsWith('/audio-workers/') || path.startsWith('/audio-core/')) return new Response(Bun.file(`${repositoryRoot}public${path}`))
 
         return new Response('not found', { status: 404 })
       } })
+      await browser('open', `http://127.0.0.1:${server.port}/prime`)
+      await browser('wait', '--fn', '!!window.__primed')
       await browser('open', `http://127.0.0.1:${server.port}/`)
     } else {
       await Bun.write(`${directory}/index.html`, page)

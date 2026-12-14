@@ -128,6 +128,7 @@ export const createMainWindow = (options: {
     },
     prepareQuit,
     prepare: () => prepareForClose({
+      rendererLoaded: rendererSession.lifecycle.hasLoadedDocument,
       flushRenderer: async () => closePreparationResultSchema.safeParse((await rendererSession.request("lifecycle.prepareToClose", {}, randomUUID(), 10_000)).result).success,
       captureEditors: async () => { await options.audio.editorSessions?.captureAll() },
     }),

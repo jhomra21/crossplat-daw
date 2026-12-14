@@ -1,6 +1,6 @@
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery, PublicationJoin } from "~/lib/live-processor-control";
 import type { PlaybackAcceptanceObserver } from "~/lib/desktop/acceptance-observer"
-import { type Component, Show, Loading, createEffect, lazy } from 'solid-js'
+import { type Accessor, type Component, Show, Loading, createEffect, lazy } from 'solid-js'
 import { Button } from '~/components/ui/button'
 import type { DeviceTapSource } from '~/components/effects/device-signal'
 import type { AudioEngine, EngineDisposition, SpectrumFrame } from '@daw-browser/audio-engine/audio-engine'
@@ -56,7 +56,7 @@ export type TimelinePanelsProps = {
     selectedFXTarget: Track['id'] | 'master'
     tracks: Track[]
     sidechainRoutes: ExternalSidechainRoute[]
-    playheadSec: number
+    playheadSec: Accessor<number>
     projectId?: string
     userId?: string
     audioEngine: AudioEngine

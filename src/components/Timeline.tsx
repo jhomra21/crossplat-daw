@@ -101,6 +101,7 @@ import { useTimelineBrowserController } from "~/hooks/useTimelineBrowserControll
 import { useTimelineAutomationController } from "~/hooks/useTimelineAutomationController";
 import { MidiMapModeContext } from "~/context/midi-map-mode";
 import { useTimelineFollow } from "~/hooks/useTimelineFollow";
+import { countEvaluations } from "~/lib/performance-benchmark-telemetry";
 import { BrowserDragOverlay } from "./timeline/browser/browser-drag-overlay";
 import {
   browserDropTargetTrackId as getBrowserDropTargetTrackId,
@@ -1454,7 +1455,6 @@ const Timeline: Component<TimelineProps> = (props) => {
     gestureActive: () => clipDrag.isDragging() || clipResize.isResizing(),
     followPaused,
     setFollowPaused,
-    scrollElement: () => scrollRef,
     pixelsPerSecond,
   });
 
@@ -2434,12 +2434,14 @@ const Timeline: Component<TimelineProps> = (props) => {
     return selection.selectedTrackId() !== "";
   });
 
-  const transportProps = () => ({
+  // countEvaluations returns the accessor; the lint rule cannot see through it.
+  // oxlint-disable-next-line solid/reactivity
+  const transportProps = countEvaluations("timeline.transport-props", () => ({
     locators: locators.transport(),
     playback: {
       isPlaying: isPlaying(),
       isPlayPending: isPlayPending(),
-      playheadSec: playheadSec(),
+      playheadSec,
       onLocate: locatePlayhead,
       onPlay: recordingTransport.play,
       onPause: handleTransportPause,
@@ -2571,7 +2573,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onSelectAllClips: selectAllTimelineClips,
       freeze: freezeCommands.forTrack(selection.selectedTrackId() || undefined),
     },
-  });
+  }));
 
   useDesktopApplicationMenu(transportProps, timelineExtensionHost.menu);
 
@@ -2622,7 +2624,8 @@ const Timeline: Component<TimelineProps> = (props) => {
   // resubscribes whenever it is handed a different source.
   const deviceTap = { subscribeChain: subscribeDeviceChainLevels, subscribeActivity: subscribeInstrumentActivity };
 
-  const panelsProps = () => ({
+  // oxlint-disable-next-line solid/reactivity
+  const panelsProps = countEvaluations("timeline.panels-props", () => ({
     exportQueue,
     exportService,
     chat: {
@@ -2653,7 +2656,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       selectedFXTarget: selection.selectedFXTarget(),
       tracks: renderTracks(),
       sidechainRoutes: sidechainRoutes(),
-      playheadSec: playheadSec(),
+      playheadSec,
       projectId: projectId(),
       userId: userId(),
       audioEngine,
@@ -2806,7 +2809,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       ensureClipBuffer: clipBuffers.preload,
       onClose: () => setExportOpen(false),
     },
-  });
+  }));
 
   return (
     <MidiMapModeContext value={midiMapping.map}>

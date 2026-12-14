@@ -1,4 +1,5 @@
-import { BrowserWindow, type IpcMain } from "electron"
+import { BrowserWindow } from "electron"
+import type { GatedIpc } from "../native-startup"
 import { createHash } from "node:crypto"
 import { z } from "zod"
 import { nativeEditorCommandSchema, nativeSessionEnvelopeSchema, positiveUnsigned32Schema } from "../native-session-schemas"
@@ -60,7 +61,7 @@ const nativeConfigurationEnvelopeSchema = nativeSessionEnvelopeSchema(nativeSess
 
 /** The renderer's native audio session requests: lifecycle recovery, devices, transactions, assets, plug-in attachments and editors, graph revisions and the recording spool. */
 export const registerNativeAudioSessionIpc = (options: {
-  ipcMain: IpcMain
+  ipcMain: GatedIpc
   audio: NativeAudioSession
   rendererSession: RendererSession
   pluginCatalog: ReturnType<typeof createPluginCatalogOwner>

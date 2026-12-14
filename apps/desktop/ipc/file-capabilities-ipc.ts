@@ -1,4 +1,4 @@
-import type { IpcMain } from "electron"
+import type { GatedIpc } from "../native-startup"
 import {
   capabilityAbortChannel,
   capabilityBeginWriteChannel,
@@ -16,7 +16,7 @@ import type { createFileCapabilityManager } from "../file-capabilities"
 type FileCapabilities = ReturnType<typeof createFileCapabilityManager>
 
 export const registerFileCapabilitiesIpc = (dependencies: {
-  ipcMain: IpcMain
+  ipcMain: GatedIpc
   scopeAllowed: (event: Electron.IpcMainInvokeEvent) => boolean
   scopeFor: (event: Electron.IpcMainInvokeEvent, requestId: string) => { requestId: string; rendererGeneration: number } | undefined
   fileCapabilities: FileCapabilities

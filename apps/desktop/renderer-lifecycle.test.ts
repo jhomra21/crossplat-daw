@@ -243,3 +243,19 @@ test("same-document and subframe lifecycle events do not affect ownership", () =
   lifecycle.failMainFrameNavigation("https://app.test/frame")
   expect(lifecycle.acceptsPrivilegedRequests()).toBe(true)
 })
+
+test("no document is loaded until the first main-frame navigation commits", () => {
+  const lifecycle = createRendererLifecycleOwner()
+  expect(lifecycle.hasLoadedDocument()).toBe(false)
+  lifecycle.beginMainFrameNavigation("https://app.test/initial")
+  expect(lifecycle.hasLoadedDocument()).toBe(false)
+  lifecycle.commitMainFrameNavigation("https://app.test/initial")
+  expect(lifecycle.hasLoadedDocument()).toBe(true)
+})
+
+test("a document that was loaded stays loaded across invalidation and a crash", () => {
+  const lifecycle = createRendererLifecycleOwner()
+  lifecycle.commitMainFrameNavigation("https://app.test/initial")
+  lifecycle.invalidateAfterCrash()
+  expect(lifecycle.hasLoadedDocument()).toBe(true)
+})
