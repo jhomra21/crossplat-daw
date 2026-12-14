@@ -75,7 +75,7 @@ type Subscriber = {
   onAbort?: () => void
 }
 
-const dataBytes = (data: WaveformSourceData) => data.channels.reduce(
+export const dataBytes = (data: WaveformSourceData) => data.channels.reduce(
   (total, channel) => total + channel.byteLength,
   0,
 )

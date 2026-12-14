@@ -11,6 +11,7 @@ import {
   type WaveformRequestPlans,
 } from '~/lib/retained-waveform'
 import { getPersistableAudioSourceMetadata } from '~/lib/audio-source'
+import { retainedWaveformBudget, type RetainedWaveformBudget } from '~/lib/retained-waveform-budget'
 import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import type { RuntimeClip } from '~/lib/timeline-runtime-types'
 import { requestWaveformData } from '~/lib/waveform-scheduler-request'
@@ -28,6 +29,7 @@ type ClipWaveformViewModelOptions = {
   readonly priorityRange?: Accessor<{ startSec: number; endSec: number }>
   readonly waveformVisible?: Accessor<boolean>
   readonly backingPixelsPerCssPixel?: Accessor<number>
+  readonly retainedBudget?: RetainedWaveformBudget
 }
 
 type ClipWaveformSegment = {
@@ -68,7 +70,7 @@ const sourceIdentityFor = (assetKey: string, clip: RuntimeClip) => [
   assetKey,
 ].join('|')
 
-const MAX_RETAINED_REQUESTS = 32
+const generationKeys = (generation: Generation | null) => generation?.entries.keys() ?? []
 
 const timingSignatureFor = (clip: RuntimeClip, bpm: number, duration: number) => JSON.stringify([
   clip.startSec,
@@ -112,7 +114,13 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
   let dataRequest = 0
   let sourceCleanup: (() => void) | undefined
   let dataCleanup: (() => void) | undefined
-  const retainedEntries = new Map<string, Retained>()
+  const retained = (options.retainedBudget ?? retainedWaveformBudget).createStore()
+
+  // Pinned keys are the current generation (and the tiles a replacement is loading): they back what is on screen.
+  const publish = (next: WaveformState, loadingKeys: readonly string[] = []) => {
+    retained.pin([...generationKeys(next.visible), ...generationKeys(next.replacement), ...loadingKeys])
+    setGeneration(next)
+  }
 
   const view = createMemo(() => measurePerformanceBenchmark('waveform.geometry', () => {
     incrementPerformanceBenchmarkCounter('waveform.view-computations')
@@ -172,11 +180,11 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
       dataRequest += 1
       sourceCleanup?.()
       dataCleanup?.()
-      retainedEntries.clear()
+      retained.clear()
 
       if (options.waveformVisible?.() === false) {
         setSource(null)
-        setGeneration({ visible: null, replacement: null })
+        publish({ visible: null, replacement: null })
         setLoading(false)
         setError(undefined)
 
@@ -186,7 +194,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
       const controller = new AbortController()
       sourceCleanup = () => controller.abort()
       setSource(null)
-      setGeneration({ visible: null, replacement: null })
+      publish({ visible: null, replacement: null })
       setLoading(false)
       setError(undefined)
       const resolver = options.resolveAudioSource()
@@ -219,7 +227,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         dataCleanup?.()
         dataCleanup = undefined
 
-        if (plan.requests.length === 0) setGeneration({ visible: null, replacement: null })
+        if (plan.requests.length === 0) publish({ visible: null, replacement: null })
         setLoading(false)
 
         return
@@ -228,16 +236,13 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
       const previousState = untrack(generation)
       const visible = previousState.visible
 
-      const seed = visible?.sourceIdentity === nextSource.identity
-        ? new Map([...retainedEntries, ...visible.entries])
-        : retainedEntries
-
+      const sameSource = visible?.sourceIdentity === nextSource.identity
       const targetEntries = new Map<string, Retained>()
 
       for (const request of plan.requests) {
-        const retained = seed.get(request.key)
+        const reused = (sameSource ? visible.entries.get(request.key) : undefined) ?? retained.get(request.key)
 
-        if (retained) targetEntries.set(request.key, retained)
+        if (reused) targetEntries.set(request.key, reused)
       }
 
       const target: Generation = {
@@ -254,7 +259,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         dataRequest += 1
         dataCleanup?.()
         dataCleanup = undefined
-        setGeneration({ visible: target, replacement: null })
+        publish({ visible: target, replacement: null })
         setLoading(false)
 
         return
@@ -267,10 +272,10 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
       incrementPerformanceBenchmarkCounter('waveform.requests-pending', missing.length)
       setLoading(true)
       setError(undefined)
-      setGeneration({
-        visible: visible?.sourceIdentity === nextSource.identity ? visible : null,
+      publish({
+        visible: sameSource ? visible : null,
         replacement: target,
-      })
+      }, missing.map((request) => request.key))
       void Promise.all(missing.map(async (request) => {
         incrementPerformanceBenchmarkCounter('waveform.requests-started')
 
@@ -299,20 +304,10 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         for (const result of results) {
           if (!result) continue
 
-          const retained = {
-            ...retainWaveformData(result.data),
-          }
+          const completed = retainWaveformData(result.data)
 
-          additions.set(result.key, retained)
-          retainedEntries.delete(result.key)
-          retainedEntries.set(result.key, retained)
-
-          while (retainedEntries.size > MAX_RETAINED_REQUESTS) {
-            const oldest = retainedEntries.keys().next().value
-
-            if (oldest === undefined) break
-            retainedEntries.delete(oldest)
-          }
+          additions.set(result.key, completed)
+          retained.set(result.key, completed)
         }
 
         if (additions.size === 0) {
@@ -331,7 +326,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         const latest = untrack(source)
 
         if (!latest || latest.identity !== nextSource.identity) return
-        setGeneration({
+        publish({
           visible: {
             entries: additions,
             sourceIdentity: nextSource.identity,
@@ -359,6 +354,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
     dataRequest += 1
     sourceCleanup?.()
     dataCleanup?.()
+    retained.clear()
   })
 
   const segments = createMemo<ClipWaveformSegment[]>(() => {

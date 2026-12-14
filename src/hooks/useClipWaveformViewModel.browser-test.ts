@@ -6,6 +6,7 @@ import { arrangementWaveformScheduler } from '@daw-browser/waveforms/arrangement
 import { clearWaveformAssetCache } from '@daw-browser/waveforms/asset-store'
 import { drawWaveformSignal } from '@daw-browser/waveforms/draw-waveform-signal'
 import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
+import { createRetainedWaveformBudget } from '~/lib/retained-waveform-budget'
 import type { RuntimeClip } from '~/lib/timeline-runtime-types'
 import { useClipWaveformViewModel } from './useClipWaveformViewModel'
 import { useSampleDetailWaveformOverview } from './useSampleDetailWaveformOverview'
@@ -504,5 +505,211 @@ describe('useClipWaveformViewModel unified generation publication', () => {
         reject(cause instanceof Error ? cause : new Error('waveform visibility test failed'))
       })
     }))
+  })
+})
+
+describe('useClipWaveformViewModel retained byte budget', () => {
+  const longSeconds = 120
+  const windowSec = 2
+  const pixelsPerSec = 100
+
+  const createLongSource = (): AudioPcmSourceDescriptor => ({
+    identity: 'long-source',
+    durationSec: longSeconds,
+    frameCount: 48_000 * longSeconds,
+    sampleRate: 48_000,
+    channelCount: 1,
+    readPages: async function* (options = {}) {
+      const startFrame = options.startFrame ?? 0
+      const frameCount = Math.max(1, (options.endFrame ?? 48_000) - startFrame)
+
+      yield {
+        startFrame,
+        frameCount,
+        sampleRate: 48_000,
+        channelCount: 1,
+        planes: [new Float32Array(frameCount).fill(0.25)],
+      }
+    },
+  })
+
+  const longClip = (id: string): RuntimeClip => ({
+    ...createClip(),
+    id,
+    duration: longSeconds,
+    sourceDurationSec: longSeconds,
+  })
+
+  const createScrolling = (
+    id: string,
+    budget: ReturnType<typeof createRetainedWaveformBudget>,
+    start: () => number,
+  ) => useClipWaveformViewModel({
+    clip: () => longClip(id),
+    cssWidthPx: () => longSeconds * pixelsPerSec,
+    projectBpm: () => 120,
+    resolveAudioSource: () => resolveWhen(new Map([['asset-a', createLongSource()]])),
+    visibleRange: () => ({ startSec: start(), endSec: start() + windowSec }),
+    retainedBudget: budget,
+  })
+
+  const counters = new Map<string, number>()
+
+  const missCount = () => counters.get('waveform.cache-misses') ?? 0
+
+  const withBudget = async (
+    maxBytes: number,
+    scenario: (budget: ReturnType<typeof createRetainedWaveformBudget>, dispose: () => void) => Promise<void>,
+  ) => {
+    counters.clear()
+    Object.assign(globalThis, {
+      __dawPerformanceBenchmark: {
+        increment: (owner: string, amount = 1) => counters.set(owner, (counters.get(owner) ?? 0) + amount),
+        duration: () => {},
+        gauge: () => {},
+        mark: () => {},
+        phase: () => {},
+      },
+    })
+
+    await new Promise<void>((resolve, reject) => createRoot((dispose) => {
+      void scenario(createRetainedWaveformBudget({ maxBytes }), dispose).then(
+        () => { dispose(); resolve() },
+        (cause: unknown) => { dispose(); reject(cause instanceof Error ? cause : new Error('budget scenario failed')) },
+      )
+    }))
+    Reflect.deleteProperty(globalThis, '__dawPerformanceBenchmark')
+  }
+
+  const settleAt = async (waveform: ReturnType<typeof useClipWaveformViewModel>) => {
+    await flush()
+    await settle(waveform)
+    await flush()
+  }
+
+  test('keeps the visible tiles even when one view alone exceeds the budget', async () => {
+    await withBudget(1, async (budget) => {
+      const waveform = createScrolling('visible', budget, () => 10)
+
+      await settleAt(waveform)
+      expect(waveform.segments()).not.toHaveLength(0)
+      expect(budget.stats().bytes).toBeGreaterThan(0)
+      expect(budget.stats().pinnedBytes).toBe(budget.stats().bytes)
+    })
+  })
+
+  test('keeps unpinned bytes within the budget while scrolling', async () => {
+    let viewBytes = 0
+
+    await withBudget(Number.MAX_SAFE_INTEGER, async (probe) => {
+      const waveform = createScrolling('probe', probe, () => 40)
+
+      await settleAt(waveform)
+      viewBytes = probe.stats().bytes
+    })
+
+    const budgetBytes = viewBytes * 2
+
+    await withBudget(budgetBytes, async (budget) => {
+      const [start, setStart] = createSignal(0)
+      const waveform = createScrolling('scroll', budget, start)
+
+      for (let position = 0; position < 20; position += 1) {
+        setStart(position * 5)
+        await settleAt(waveform)
+        expect(waveform.segments()).not.toHaveLength(0)
+
+        const { bytes, pinnedBytes } = budget.stats()
+
+        expect(bytes - pinnedBytes).toBeLessThanOrEqual(budgetBytes)
+      }
+    })
+  })
+
+  test('releases the clip\'s bytes and pins when it unmounts', async () => {
+    await withBudget(1_000_000, async (budget) => {
+      await new Promise<void>((resolve, reject) => createRoot((dispose) => {
+        const waveform = createScrolling('mounted', budget, () => 10)
+
+        void settleAt(waveform).then(() => {
+          expect(budget.stats().bytes).toBeGreaterThan(0)
+          dispose()
+          expect(budget.stats()).toEqual({ bytes: 0, pinnedBytes: 0 })
+          resolve()
+        }, reject)
+      }))
+    })
+  })
+
+  test('re-pins retained tiles on scroll back without new waveform requests', async () => {
+    await withBudget(Number.MAX_SAFE_INTEGER, async (budget) => {
+      const [start, setStart] = createSignal(0)
+      const waveform = createScrolling('back', budget, start)
+
+      await settleAt(waveform)
+      setStart(40)
+      await settleAt(waveform)
+      const missesBefore = missCount()
+
+      setStart(0)
+      await settleAt(waveform)
+      expect(waveform.segments()).not.toHaveLength(0)
+      expect(missCount()).toBe(missesBefore)
+    })
+  })
+
+  test('evicts the least recently used region first', async () => {
+    let viewBytes = 0
+
+    await withBudget(Number.MAX_SAFE_INTEGER, async (probe) => {
+      const waveform = createScrolling('probe', probe, () => 40)
+
+      await settleAt(waveform)
+      viewBytes = probe.stats().bytes
+    })
+
+    await withBudget(Math.floor(viewBytes * 1.5), async (budget) => {
+      const [start, setStart] = createSignal(0)
+      const waveform = createScrolling('lru', budget, start)
+
+      for (const position of [0, 40, 80]) {
+        setStart(position)
+        await settleAt(waveform)
+      }
+
+      const missesBefore = missCount()
+
+      setStart(40)
+      await settleAt(waveform)
+      expect(missCount()).toBe(missesBefore)
+
+      setStart(0)
+      await settleAt(waveform)
+      expect(missCount()).toBeGreaterThan(missesBefore)
+    })
+  })
+
+  test('two clips on one source keep their own tiles when one unmounts', async () => {
+    await withBudget(Number.MAX_SAFE_INTEGER, async (budget) => {
+      let disposeFirst = () => {}
+      let first: ReturnType<typeof useClipWaveformViewModel> | undefined
+
+      createRoot((dispose) => {
+        disposeFirst = dispose
+        first = createScrolling('first', budget, () => 10)
+      })
+
+      const second = createScrolling('second', budget, () => 10)
+
+      if (!first) throw new Error('first view model was not created')
+      await settleAt(first)
+      await settleAt(second)
+      const both = budget.stats()
+
+      disposeFirst()
+      expect(budget.stats().bytes).toBe(both.bytes / 2)
+      expect(budget.stats().pinnedBytes).toBe(both.pinnedBytes / 2)
+      expect(second.segments()).not.toHaveLength(0)
+    })
   })
 })
