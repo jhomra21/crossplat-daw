@@ -1,5 +1,6 @@
 import { createEffect, createMemo, type Accessor, type Setter } from "solid-js";
 import type { useTimelineViewport } from "~/hooks/useTimelineViewport";
+import { incrementPerformanceBenchmarkCounter } from "~/lib/performance-benchmark-telemetry";
 
 export const useTimelineFollow = (input: {
   preferences: {
@@ -41,7 +42,10 @@ export const useTimelineFollow = (input: {
 
   // The apply runs once per crossing, so it reads the playhead and the duration as they are now.
   createEffect(playheadOutsideView, (outside) => {
-    if (outside) input.viewport.setVisibleStart(Math.max(0, input.playback.playheadSec() - input.viewport.visibleDurationSec() * 0.1));
+    if (!outside) return;
+
+    incrementPerformanceBenchmarkCounter("timeline.follow-page-turns");
+    input.viewport.setVisibleStart(Math.max(0, input.playback.playheadSec() - input.viewport.visibleDurationSec() * 0.1));
   });
 
   return {
