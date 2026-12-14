@@ -292,6 +292,7 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     commitVisibleRange: (range: TimelineRange) => applyVisibleRange(range, true),
     setVisibleStart,
     usableWidth: viewportWidth,
+    visibleDurationSec,
     physicalRunwayWidth,
     zoomIn,
     zoomOut,

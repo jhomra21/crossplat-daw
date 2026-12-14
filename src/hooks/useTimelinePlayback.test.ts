@@ -5,7 +5,7 @@ import { resolveDesiredPlaybackFx } from "~/lib/desired-playback-state";
 import type { ExportEffectsProjection } from "~/lib/export/export-effect-rows";
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { readFile } from 'node:fs/promises'
-import { createMemo, createSignal, untrack, createRenderEffect, flush } from 'solid-js';
+import { createMemo, createSignal, untrack, createRenderEffect, flush, getOwner, runWithOwner } from 'solid-js';
 import { createRecordingTransportPolicy } from '~/hooks/recording-dispatch';
 import { createFlushedRoot as createRoot } from '~/test-support/create-flushed-root';
 import { isServer } from '@solidjs/web'
@@ -279,6 +279,8 @@ test.each(["announce", "unsupported", "announce+sample"])("3B1 r2 actual playbac
   try {
     await withFakeRaf(async () => {
       await createRoot(async dispose => {
+        // The hook is built after an await; its cleanup, which leaves the shared frame loop, needs this root as its owner.
+        const root = getOwner()
         let compiled = 0, saved = false, announcing = false
         const sampledWork = createPendingWorkOwner()
         let releaseDecode = () => {}, enterDecode = () => {}
@@ -310,7 +312,7 @@ test.each(["announce", "unsupported", "announce+sample"])("3B1 r2 actual playbac
           await enteredDecode
         }
 
-        const playback = useTimelinePlayback(
+        const playback = runWithOwner(root, () => useTimelinePlayback(
           createFakeEngine().engine, undefined, {
             requiresNativeAudio: true, enabled: () => true, projectId: () => "project",
             compileSnapshot: async (transport, context) => {
@@ -327,7 +329,9 @@ test.each(["announce", "unsupported", "announce+sample"])("3B1 r2 actual playbac
               return nativeRequiredSnapshot(transport)
             },
           },
-        )
+        ))
+
+        if (!playback) throw new Error("Missing playback")
 
         const wiring = {
           isNativePlaybackPrepared: playback.isNativePlaybackPrepared, isPortableBrowserPlaybackPrepared: () => false,

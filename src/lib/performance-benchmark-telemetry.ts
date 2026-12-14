@@ -15,6 +15,13 @@ export const incrementPerformanceBenchmarkCounter = (owner: string, amount = 1) 
   globalThis.__dawPerformanceBenchmark?.increment(owner, amount)
 }
 
+// Wraps a derived-props function so each re-evaluation shows in the counter; a function that re-runs every frame is the cost it exposes.
+export const countEvaluations = <Value>(owner: string, evaluate: () => Value) => (): Value => {
+  incrementPerformanceBenchmarkCounter(owner)
+
+  return evaluate()
+}
+
 export const measurePerformanceBenchmark = <Value>(
   owner: string,
   work: () => Value,

@@ -1,4 +1,4 @@
-import { createEffect, type Accessor, type Setter } from "solid-js";
+import { createEffect, createMemo, type Accessor, type Setter } from "solid-js";
 import type { useTimelineViewport } from "~/hooks/useTimelineViewport";
 
 export const useTimelineFollow = (input: {
@@ -14,7 +14,6 @@ export const useTimelineFollow = (input: {
   gestureActive: Accessor<boolean>;
   followPaused: Accessor<boolean>;
   setFollowPaused: Setter<boolean>;
-  scrollElement: Accessor<HTMLDivElement | undefined>;
   pixelsPerSecond: Accessor<number>;
 }) => {
   createEffect(
@@ -29,31 +28,21 @@ export const useTimelineFollow = (input: {
       if (!isPlaying) input.setFollowPaused(false);
     },
   );
-  createEffect(
-    () => {
-      const playhead = input.playback.playheadSec();
 
-      if (!input.preferences.follow() || input.followPaused() || !input.playback.isPlaying()) return undefined;
-      const scroll = input.scrollElement();
+  // The view's right edge is the start plus the usable width over the scale; visibleRange clamps it to the project's end.
+  const playheadOutsideView = createMemo(() => {
+    if (!input.preferences.follow() || input.followPaused() || !input.playback.isPlaying()) return false;
+    const startSec = input.viewport.visibleRange().startSec;
+    const endSec = startSec + input.viewport.usableWidth() / Math.max(1e-9, input.pixelsPerSecond());
+    const playhead = input.playback.playheadSec();
 
-      if (!scroll) return undefined;
-      const visibleStart = input.viewport.visibleRange().startSec;
-      const visibleDuration = scroll.clientWidth / Math.max(1e-9, input.pixelsPerSecond());
+    return endSec > startSec && (playhead < startSec || playhead >= endSec);
+  });
 
-      if (!(visibleDuration > 0)) return undefined;
-
-      return { playhead, visibleStart, visibleDuration };
-    },
-    (follow) => {
-      if (!follow) return;
-      const { playhead, visibleStart, visibleDuration } = follow;
-      const visibleEnd = visibleStart + visibleDuration;
-
-      if (playhead < visibleStart || playhead >= visibleEnd) {
-        input.viewport.setVisibleStart(Math.max(0, playhead - visibleDuration * 0.1));
-      }
-    },
-  );
+  // The apply runs once per crossing, so it reads the playhead and the duration as they are now.
+  createEffect(playheadOutsideView, (outside) => {
+    if (outside) input.viewport.setVisibleStart(Math.max(0, input.playback.playheadSec() - input.viewport.visibleDurationSec() * 0.1));
+  });
 
   return {
     toggle: () => {

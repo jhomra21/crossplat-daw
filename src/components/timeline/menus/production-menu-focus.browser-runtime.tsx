@@ -12,7 +12,7 @@ const record = (name: string) => () => { calls.push(name); };
 const toolbar: TransportControlsProps = {
   playback: {
     isPlaying: false,
-    playheadSec: 0,
+    playheadSec: () => 0,
     onLocate: record("transport:locate"),
     onPlay: record("transport:play"),
     onPause: record("transport:pause"),

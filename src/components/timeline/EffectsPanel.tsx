@@ -1,7 +1,7 @@
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery, PublicationJoin } from "~/lib/live-processor-control";
 import { FrozenDeviceLock } from "./FrozenDeviceLock";
 import { emptyDevicesMessage } from "./empty-devices-message";
-import { type Component, Show, Match, Switch, For, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "solid-js";
+import { type Accessor, type Component, Show, Match, Switch, For, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack } from "solid-js";
 import type { ExternalProcessor } from "@daw-browser/external-plugins";
 import { automationEnvelopeValueRange, isLocalId, type AudioEffectInstance, type AutomationEnvelope, type SpectrumSettings, type TrackInstrumentParams } from "@daw-browser/shared";
 import type { AudioEngine, EngineDisposition, SpectrumFrame } from "@daw-browser/audio-engine/audio-engine";
@@ -63,7 +63,7 @@ type EffectsPanelProps = {
   canWriteTrackRouting?: (trackId: Track["id"]) => boolean;
   grantClipWrite?: OptimisticGrantWrite;
   // Timeline context
-  playheadSec?: number;
+  playheadSec?: Accessor<number>;
   onSelectClip?: (trackId: Track["id"], clipId: string, startSec: number) => void;
   insertLocalClip?: (trackId: Track["id"], clip: Clip) => void;
   onEffectParamsCommitted?: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void;
@@ -675,7 +675,7 @@ const EffectsPanel: Component<EffectsPanelProps> = (props) => {
     audioEngine: () => props.audioEngine,
     projectId: () => props.projectId,
     userId: () => props.userId,
-    playheadSec: () => props.playheadSec,
+    playheadSec: () => props.playheadSec?.(),
     canWriteTrackRouting: (trackId) => props.canWriteTrackRouting?.(trackId) ?? true,
     grantClipWrite: (id, scope) => props.grantClipWrite?.(id, scope),
     onClose: () => props.onClose(),
