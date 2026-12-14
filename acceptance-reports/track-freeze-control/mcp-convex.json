@@ -53,7 +53,11 @@
           "midi.mapping.restore",
           "midi.mapping.remove",
           "track.freeze.set",
-          "track.freeze.clear"
+          "track.freeze.clear",
+          "locator.add",
+          "locator.update",
+          "locator.restore",
+          "locator.remove"
         ],
         "approvals": {
           "requiredForDestructiveActions": true,
@@ -73,7 +77,8 @@
             "track.ungroup",
             "timeline.range.delete",
             "track.freeze.set",
-            "track.freeze.clear"
+            "track.freeze.clear",
+            "locator.remove"
           ],
           "unavailableKinds": [],
           "expiresInSeconds": 604800
@@ -128,7 +133,7 @@
             "endSec": 8
           },
           "masterVolume": 1,
-          "updatedAt": 1796269996044
+          "updatedAt": 1797223315973
         },
         "tracks": [
           {
@@ -141,7 +146,8 @@
             "muted": false,
             "soloed": false,
             "sends": [],
-            "collapsed": false
+            "collapsed": false,
+            "pan": 0
           }
         ],
         "clips": [
@@ -183,7 +189,8 @@
         ],
         "assetFolders": [],
         "midiMappings": [],
-        "trackFreezes": []
+        "trackFreezes": [],
+        "locators": []
       }
     },
     {
@@ -240,7 +247,7 @@
               }
             },
             "fingerprints": {
-              "clips": "aed3df8220e636508aed9bf0adbae044b97a57b843ba53369effa53d035b6c3e",
+              "clips": "9cfbcb01d0c6410bd536fac46afe6e11825a4fec5a207b5e9861ae4d5a49b784",
               "lockedInputs": "a32260b440198d126ae76adf04da4c0c7bb90b890f9d346ee0098a469d738883"
             }
           }
@@ -250,7 +257,7 @@
         "version": "v1",
         "projectId": "project-1",
         "priorRevision": 0,
-        "requestDigest": "17fa3e118df8cf0f2edcf79e84b2ebd0d8d27609e5c9748dc9a5172712e9ce95",
+        "requestDigest": "6fb528d09fd1ffefcf615328f4983cc46b6908dd7aa15fd4b254f30a7dde0c9f",
         "resolvedRefs": [],
         "warnings": [],
         "changeSummary": {
@@ -278,7 +285,7 @@
             "assets": 0,
             "routingChanges": 0
           },
-          "requestDigest": "17fa3e118df8cf0f2edcf79e84b2ebd0d8d27609e5c9748dc9a5172712e9ce95",
+          "requestDigest": "6fb528d09fd1ffefcf615328f4983cc46b6908dd7aa15fd4b254f30a7dde0c9f",
           "baseRevision": 0,
           "expiresInSeconds": 600
         }
@@ -339,7 +346,7 @@
               }
             },
             "fingerprints": {
-              "clips": "aed3df8220e636508aed9bf0adbae044b97a57b843ba53369effa53d035b6c3e",
+              "clips": "9cfbcb01d0c6410bd536fac46afe6e11825a4fec5a207b5e9861ae4d5a49b784",
               "lockedInputs": "a32260b440198d126ae76adf04da4c0c7bb90b890f9d346ee0098a469d738883"
             }
           }
@@ -349,7 +356,7 @@
         "version": "v1",
         "projectId": "project-1",
         "priorRevision": 0,
-        "requestDigest": "17fa3e118df8cf0f2edcf79e84b2ebd0d8d27609e5c9748dc9a5172712e9ce95",
+        "requestDigest": "6fb528d09fd1ffefcf615328f4983cc46b6908dd7aa15fd4b254f30a7dde0c9f",
         "resolvedRefs": [],
         "warnings": [],
         "changeSummary": {
@@ -391,7 +398,7 @@
             "endSec": 8
           },
           "masterVolume": 1,
-          "updatedAt": 1796269996081
+          "updatedAt": 1797223315986
         },
         "tracks": [
           {
@@ -404,7 +411,8 @@
             "muted": false,
             "soloed": false,
             "sends": [],
-            "collapsed": false
+            "collapsed": false,
+            "pan": 0
           }
         ],
         "clips": [
@@ -489,10 +497,11 @@
             },
             "fingerprints": {
               "lockedInputs": "a32260b440198d126ae76adf04da4c0c7bb90b890f9d346ee0098a469d738883",
-              "clips": "aed3df8220e636508aed9bf0adbae044b97a57b843ba53369effa53d035b6c3e"
+              "clips": "9cfbcb01d0c6410bd536fac46afe6e11825a4fec5a207b5e9861ae4d5a49b784"
             }
           }
-        ]
+        ],
+        "locators": []
       }
     },
     {
@@ -591,7 +600,7 @@
             "actionIndex": 0,
             "id": "000000000010011controlRecoveries",
             "kind": "track.freeze.clear",
-            "expiresAt": 1796874796092
+            "expiresAt": 1797828115991
           }
         ],
         "restored": []
@@ -619,7 +628,7 @@
             "endSec": 8
           },
           "masterVolume": 1,
-          "updatedAt": 1796269996092
+          "updatedAt": 1797223315991
         },
         "tracks": [
           {
@@ -632,7 +641,8 @@
             "muted": false,
             "soloed": false,
             "sends": [],
-            "collapsed": false
+            "collapsed": false,
+            "pan": 0
           }
         ],
         "clips": [
@@ -674,7 +684,8 @@
         ],
         "assetFolders": [],
         "midiMappings": [],
-        "trackFreezes": []
+        "trackFreezes": [],
+        "locators": []
       }
     }
   ]

@@ -25,7 +25,7 @@
       "step": "b device edit on the frozen track",
       "outcome": "refused",
       "code": "validation",
-      "message": "This track is frozen. Unfreeze it to edit its devices."
+      "message": "This track is frozen. Unfreeze it to change its devices."
     },
     {
       "step": "upload fails on part 2, cancel, expire sessions",
@@ -86,9 +86,9 @@
   ],
   "facts": {
     "lease": {
-      "leaseMs": 899991,
+      "leaseMs": 899998,
       "lockedInputsFingerprint": "fb360ea7769afaaf7068f4adb360075c6c874b8792046ee2f3709b7f4ccf4169",
-      "clipsFingerprint": "64ebe279fe1deb2e40d2a0ea76f24f967ce85ed646bed4663374487d5c679ddc"
+      "clipsFingerprint": "964006dfcf8ae1e14363efb699764b716d5773c94706e7aa9ac54183cda26089"
     },
     "queue": {
       "segments": 5,
