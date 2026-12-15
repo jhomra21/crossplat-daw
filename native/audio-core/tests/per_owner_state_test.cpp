@@ -470,6 +470,31 @@ void test_undo_redo_cycles_are_stable() {
   CHECK(owner_bytes() == expected_bytes(a));
 }
 
+// Failure mode: an instrument's runtime allocation fails while its configuration is set on a prepared plan. The plan
+// then names a node slot that holds no runtime, so it must not publish; a published plan would hand the callback a
+// missing block.
+void test_failed_runtime_on_prepared_plan_refuses_publish() {
+  Rig rig;
+  CHECK(rig.prepare(Spec::of({}, true)) == DAW_AUDIO_CORE_OK);
+  const daw_audio_synth_state synth{
+    .version = 1, .seed = 19,
+    .oscillators = {{.enabled = 1, .waveform = DAW_AUDIO_SYNTH_WAVEFORM_SINE, .level = 0.5F}},
+    .filter_cutoff_hz = 1000.0F, .filter_resonance = 0.0F,
+    .filter_sustain = 0.5F, .amp_sustain = 1.0F, .amp_release_ms = 1.0F,
+    .lfo_rate_hz = 1.0F, .output_gain = 0.75F,
+  };
+  constexpr uint64_t kSynthNode = 4;
+  g_owner_allocations_left = 0;
+  const auto configured = daw_audio_core_configure_synth(rig.core, kSynthNode, &synth);
+  g_owner_allocations_left = SIZE_MAX;
+  CHECK(configured == DAW_AUDIO_CORE_CAPACITY_EXCEEDED);
+  CHECK(rig.publish() != DAW_AUDIO_CORE_OK);
+  CHECK(rig.published == 0);
+  // The same revision prepares again and publishes; the callback then renders the new plan.
+  CHECK(rig.commit(Spec::of({}, true)));
+  rig.render(8);
+}
+
 }  // namespace
 
 int main() {
@@ -483,6 +508,7 @@ int main() {
   test_destroy_releases_every_owner();
   test_replaced_instrument_keeps_both_runtimes_until_the_fade_ends();
   test_undo_redo_cycles_are_stable();
+  test_failed_runtime_on_prepared_plan_refuses_publish();
   if (g_failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", g_failures);
     return 1;

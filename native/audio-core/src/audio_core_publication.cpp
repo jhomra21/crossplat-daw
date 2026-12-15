@@ -704,8 +704,8 @@ daw_audio_core_result prepare_runtime_ownership(Core &core) {
 
 namespace {
 
-// Callback side of publish, integers only: every slot the plan names must still be
-// prepared or active at the generation the plan recorded.
+// Callback side of publish, integers and pointers only: every slot the plan names must still be
+// prepared or active at the generation the plan recorded, and an instrument node must hold its runtime block.
 bool prepared_runtime_current(const Core &core, const GraphRevision &plan) {
   const auto current = [](const RuntimeSlot &slot, uint32_t generation) {
     const uint32_t state = slot.state.load(std::memory_order_acquire);
@@ -719,6 +719,9 @@ bool prepared_runtime_current(const Core &core, const GraphRevision &plan) {
   }
   for (uint32_t index = 0; index < plan.node_count; ++index) {
     if (!current(core.node_slots[plan.node_slots[index]], plan.node_generations[index])) return false;
+    if (plan.nodes[index].kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT && core.instrument_runtime.find(plan.node_slots[index]) == nullptr) {
+      return false;
+    }
   }
   return true;
 }

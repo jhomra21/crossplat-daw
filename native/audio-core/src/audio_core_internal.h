@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -769,7 +770,11 @@ class OwnedSlots {
   OwnedSlots(const OwnedSlots &) = delete;
   OwnedSlots &operator=(const OwnedSlots &) = delete;
   ~OwnedSlots() { for (auto &slot : slots_) delete slot.load(std::memory_order_relaxed); }
-  T &operator[](std::size_t index) const { return *slots_[index].load(std::memory_order_relaxed); }
+  T &operator[](std::size_t index) const {
+    T *slot = slots_[index].load(std::memory_order_relaxed);
+    assert(slot != nullptr);
+    return *slot;
+  }
   T *find(std::size_t index) const { return slots_[index].load(std::memory_order_relaxed); }
   // Control thread. False when the heap has no room, which prepare reports as CAPACITY_EXCEEDED.
   bool allocate(std::size_t index) {
