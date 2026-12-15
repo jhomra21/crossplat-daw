@@ -10,6 +10,7 @@ import {
   isAudioCoreGraphProcessor,
   isAudioCoreInstrumentState,
 } from '../../audio-core-contract/src/index'
+import { z } from 'zod'
 import { defaultDecodedAudioPageFrames } from '@daw-browser/shared'
 import { audioCoreWasmAbiVersion } from '../../audio-core-wasm/src/index'
 import {
@@ -36,6 +37,21 @@ export const portableWasmPagedMaxChannels = 2
 export const portableWasmPagedSlotCount = 128
 export const portableWasmPagedPreparationCount = 64
 export const portableWasmMaxFramesPerBlock = 8_192
+
+// Web Audio renders in quanta of 128 frames. A context renders more only when it is created with a larger renderSizeHint
+// (nothing here does), and then reports it as renderQuantumSize.
+export const portableRenderQuantumFrames = 128
+
+const renderQuantumReport = z.object({ renderQuantumSize: z.number().int().positive() })
+
+// The block capacity a core playing into `context` needs. The host silences any block larger than the capacity it was
+// initialised with, and the core's stage buffers grow with it, so a live session asks for what its context renders, not
+// for portableWasmMaxFramesPerBlock.
+export const portableRenderBlockCapacity = (context: BaseAudioContext) => {
+  const reported = renderQuantumReport.safeParse(context)
+
+  return Math.min(portableWasmMaxFramesPerBlock, Math.max(portableRenderQuantumFrames, reported.success ? reported.data.renderQuantumSize : 0))
+}
 
 export type PortableWasmParameterBlock = {
   processorInstanceId: number

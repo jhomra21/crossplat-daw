@@ -84,12 +84,7 @@ add_library(daw-audio-core STATIC ${DAW_AUDIO_CORE_SOURCES})
 target_compile_features(daw-audio-core PUBLIC cxx_std_20)
 target_include_directories(daw-audio-core PUBLIC include generated)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")
-  target_compile_definitions(
-    daw-audio-core
-    PUBLIC
-      DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS=1
-      DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH=1
-  )
+  target_compile_definitions(daw-audio-core PUBLIC DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS=1)
 endif()
 
 if(MSVC)
@@ -125,7 +120,7 @@ if(BUILD_TESTING)
   target_compile_features(daw-audio-core-voice-state-test PRIVATE cxx_std_20)
   target_include_directories(daw-audio-core-voice-state-test PRIVATE include generated)
   target_compile_definitions(daw-audio-core-voice-state-test PRIVATE
-    DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS=1 DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH=1
+    DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS=1
     DAW_AUDIO_CORE_TEST_SPECTRAL_INTERNALS=1)
   add_test(NAME daw-phase6i-replacement-leaves-no-voice-on-a-missing-zone
     COMMAND daw-audio-core-voice-state-test --phase-6i-contract zones-gone)
@@ -198,7 +193,7 @@ if(BUILD_TESTING)
   add_executable(daw-instrument-parameter-test tests/instrument_parameter_test.cpp)
   target_compile_features(daw-instrument-parameter-test PRIVATE cxx_std_20)
   target_link_libraries(daw-instrument-parameter-test PRIVATE daw-audio-core)
-  foreach(group synth sampler granular instances validation restart-synth restart-sampler restart-granular release-synth release-sampler release-granular)
+  foreach(group synth sampler granular instances validation nodes-in-one-block refusal restart-synth restart-sampler restart-granular release-synth release-sampler release-granular)
     add_test(NAME daw-instrument-parameter-${group} COMMAND daw-instrument-parameter-test ${group})
   endforeach()
   # Synth expression (S8): one ctest per group, through the public C API.
@@ -422,6 +417,18 @@ if(BUILD_TESTING)
   endif()
   target_link_libraries(daw-tap-ring-test PRIVATE daw-audio-core)
   add_test(NAME daw-tap-ring COMMAND daw-tap-ring-test)
+
+  # Lifecycle of the processor history and instrument runtime prepare allocates per owner: sizing, retirement, kept
+  # state, failure paths and the render thread's heap silence.
+  add_executable(daw-per-owner-state-test tests/per_owner_state_test.cpp)
+  target_compile_features(daw-per-owner-state-test PRIVATE cxx_std_20)
+  if(MSVC)
+    target_compile_options(daw-per-owner-state-test PRIVATE /W4 /WX /EHs-c- /GR-)
+  else()
+    target_compile_options(daw-per-owner-state-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
+  endif()
+  target_link_libraries(daw-per-owner-state-test PRIVATE daw-audio-core)
+  add_test(NAME daw-per-owner-state COMMAND daw-per-owner-state-test)
 
   # Not a test: prints the cost of one Reverb per frame from graph fixtures (tools/reverb-bench-fixtures.ts).
   add_executable(daw-reverb-bench tools/reverb_bench.cpp tests/graph_fixture.cpp)

@@ -46,7 +46,7 @@
    "tools/acceptance/device-control-cost.browser-runtime.tsx": "a8a9861f9a3786ecb198fb33a0adb2aa620f398c0dda5d8833ed01abc8de0d7d",
    "tools/acceptance/device-control-cost.ts": "ab97ddaff19cee82638c77af7393e6a3ddc914ce4b636de730fee18b57257bd0",
    "src/hooks/useEffectsPanelAudioSync.test.ts": "a25fe1396f872e925d453b88945463ef1ee73d4b9f7d34a1b2fe4a4c6b243c5f",
-   "src/lib/portable-browser-playback-controller.test.ts": "ced0da95bd2cecde9938f3a2387f480f1ca01a8c0eab464e292803c2e9e92a25",
+   "src/lib/portable-browser-playback-controller.test.ts": "98fc6a027cee6560d326c99b160def246c0fc7fb2d874fec6c7edd0fa71c08a3",
    "src/components/timeline/create-persisted-effect-state.test.ts": "4015e82cc121cb819afb990b2078c06ca996e0732fcb9184592f324682c5eead",
    "src/components/timeline/create-effects-panel-audio-effects-state.test.ts": "b273de73915011fd7ad2e5703658077e835ac3319eea71db68963c8590421c01",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
@@ -56,12 +56,12 @@
    "native/audio-core/tests/audio_core_test.cpp": "efa4f2fad878c969a8247ef6e349625ca000f7000bfb1642e857a5cc76b3f283",
    "native/audio-host-macos/tests/audio_host_test.cpp": "ffdd1f147038c74421a1da9f95da0a9571e3a845e6b4ff676d30a80241f52fab",
    "native/audio-host-macos/tests/realtime_callback_guard.test.ts": "de262d58142afc5e94bd95cd1ab06de3478465434cc92455b74a024ea69ea075",
-   "public/audio-core/daw-audio-core.wasm": "dc2334f8ceff410183e5464668386f22f9d4bb96df7290cae75552bf4e06c630",
-   "public/audio-core/daw-audio-core.manifest.json": "621b27ca161baa14adca5afe30c47e34cf61fb1786691828af5a42c79a0367db",
+   "public/audio-core/daw-audio-core.wasm": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3",
+   "public/audio-core/daw-audio-core.manifest.json": "3c0cdb046de6bdba3220da60c3ddab6798f866dd2850d1b88d56ad712b33b38e",
    "public/audio-worklets/daw-portable-graph-envelope-v3.js": "1d08c60952958db91a2dfc7fabec764da6bc42a85bf132a79fc7e932b76a55a5",
    "public/audio-worklets/daw-portable-audio-core-host-v2.js": "0fcf577cbd7ae245236d774c7cb2ec9cfa9c1c7b6952886707fd7b892e38972e",
    "public/audio-worklets/daw-portable-audio-core-processor-v2.js": "0c597b80b1c295c0ac739c613ae98ad3b5c6f92fcab99b3dbec088aefc4085b3",
-   "packages/audio-engine/src/portable-wasm-protocol.ts": "db516baadf074aa271b604c0fc1b136e2a4aa38cf91056af38aa39c82a42cba9",
+   "packages/audio-engine/src/portable-wasm-protocol.ts": "72685e316abaf4979211aa3b2d379941fabe605fe8f22d9bf8ca38aef14f3674",
    "packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts": "1c839b9e38c97cdcdd742a39aa143b47c23c46d71f50f9b1b70758e5abde1687",
    "packages/audio-engine/src/native-host-wire.ts": "6a15514533093fbb451b4fb12ac7e3cbf95666518569c04a99f5049c8a455cac",
    "packages/audio-engine/src/native-host-wire.test.ts": "80cdca102cea2a057399a16fb4ca506737e14b7ccc425b85c80911f35d04d524",
@@ -1227,7 +1227,7 @@
    "judge": {
     "kind": "ctest",
     "exit": 0,
-    "total": 236
+    "total": 239
    }
   },
   {
@@ -2071,7 +2071,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 226,
+     "pass": 229,
      "skip": 0,
      "fail": 0
     },
@@ -2748,6 +2748,11 @@
       "pass": 8,
       "skip": 0,
       "fail": 0
+     },
+     "packages/audio-engine/src/portable-render-capacity.test.ts": {
+      "pass": 4,
+      "skip": 0,
+      "fail": 0
      }
     }
    }
@@ -2947,7 +2952,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 584,
+     "pass": 587,
      "skip": 3,
      "fail": 0
     },
@@ -3692,6 +3697,11 @@
       "pass": 8,
       "skip": 0,
       "fail": 0
+     },
+     "packages/audio-engine/src/portable-render-capacity.test.ts": {
+      "pass": 4,
+      "skip": 0,
+      "fail": 0
      }
     }
    }
@@ -3825,11 +3835,11 @@
    "judge": {
     "kind": "stdout",
     "exit": 0,
-    "value": "7d0bf568b88e4eb2e18b79b626ef022d250a5a5f19c13d22032fb963b8888823",
+    "value": "f0c9008d7c53a5aa801c77a558c1ab31cb38f8dd490e3225a336ca461613e5ed",
     "files": {
-     "public/audio-core/daw-audio-core.wasm": "dc2334f8ceff410183e5464668386f22f9d4bb96df7290cae75552bf4e06c630",
-     "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm": "dc2334f8ceff410183e5464668386f22f9d4bb96df7290cae75552bf4e06c630",
-     "public/audio-core/daw-audio-core.manifest.json": "621b27ca161baa14adca5afe30c47e34cf61fb1786691828af5a42c79a0367db"
+     "public/audio-core/daw-audio-core.wasm": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3",
+     "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3",
+     "public/audio-core/daw-audio-core.manifest.json": "3c0cdb046de6bdba3220da60c3ddab6798f866dd2850d1b88d56ad712b33b38e"
     }
    }
   },
@@ -35232,7 +35242,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -35413,7 +35423,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 223,
+      "pass": 226,
       "skip": 0,
       "fail": 3
      },
@@ -41512,7 +41522,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -41644,7 +41654,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 211,
+      "pass": 214,
       "skip": 0,
       "fail": 15
      },
@@ -41776,7 +41786,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -41911,7 +41921,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 204,
+      "pass": 207,
       "skip": 0,
       "fail": 22
      },
@@ -42050,7 +42060,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -42181,7 +42191,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 224,
+      "pass": 227,
       "skip": 0,
       "fail": 2
      },
@@ -42424,7 +42434,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -42556,7 +42566,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 218,
+      "pass": 221,
       "skip": 0,
       "fail": 8
      },
@@ -46716,7 +46726,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -46902,7 +46912,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 220,
+      "pass": 223,
       "skip": 0,
       "fail": 6
      },
@@ -47092,7 +47102,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -47219,7 +47229,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 224,
+      "pass": 227,
       "skip": 0,
       "fail": 2
      },
@@ -47334,7 +47344,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -47531,7 +47541,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 180,
+      "pass": 183,
       "skip": 0,
       "fail": 46
      },
@@ -47792,7 +47802,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -47918,7 +47928,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 225,
+      "pass": 228,
       "skip": 0,
       "fail": 1
      },
@@ -49848,7 +49858,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -49975,7 +49985,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 220,
+      "pass": 223,
       "skip": 0,
       "fail": 6
      },
@@ -50094,7 +50104,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 226,
+      "pass": 229,
       "skip": 0,
       "fail": 0
      },
@@ -50221,7 +50231,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 207,
+      "pass": 210,
       "skip": 0,
       "fail": 19
      },

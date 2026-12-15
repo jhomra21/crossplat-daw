@@ -78,19 +78,12 @@ bool bind_process_transport(Core &core, const daw_audio_core_process_block &bloc
     find_processor((*core.published_graph), previous_processor, &previous_index);
     core.event_ends[previous_index] = block.event_count;
   }
-  // The wasm scratch below is a stack array of every node's instrument state: building it for each block that carries
-  // automation, as the host sends, cost more than a whole EQ.
   if (block.instrument_event_count == 0) {
     for (auto &indices : core.instrument_event_indices) indices.fill(0);
     core.rejected_instrument_event_index = UINT32_MAX;
     return true;
   }
   // Validation applies events to a scratch copy of only the nodes they touch.
-#if defined(DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH)
-  auto &proposed_instruments = core.proposed_instruments;
-#else
-  std::array<InstrumentNodeState, kMaximumLiveNodes> proposed_instruments;
-#endif
   for (auto &indices : core.instrument_event_indices) indices.fill(0);
   core.instrument_event_counts.fill(0);
   uint32_t previous_instrument_offset = 0;
@@ -132,19 +125,22 @@ bool bind_process_transport(Core &core, const daw_audio_core_process_block &bloc
       continue;
     }
     const uint32_t index = static_cast<uint32_t>(node_index);
-    if (core.instrument_event_counts[index] == 0) proposed_instruments[index] = published_instrument(core, index);
+    // A node's first event, or its first after the ones before it were refused, starts from the published state.
+    InstrumentNodeState &proposed = core.instrument_event_counts[index] == 0
+      ? copy_published_instrument_for_validation(core, index)
+      : instrument_validation_copy(core, index);
     bool accepted = true;
     if (is_native_transport_release(event.type)) {
-      release_instrument_state(proposed_instruments[index]);
+      release_instrument_state(proposed);
     } else if (is_native_all_sound_off(event.type)) {
-      sound_off_instrument_state(proposed_instruments[index]);
+      sound_off_instrument_state(proposed);
     } else if ((*core.published_graph).nodes[index].instrument.kind == DAW_AUDIO_INSTRUMENT_KIND_SYNTH) {
-      accepted = apply_instrument_event(proposed_instruments[index], (*core.published_graph).nodes[index].instrument, event);
+      accepted = apply_instrument_event(proposed, (*core.published_graph).nodes[index].instrument, event);
     } else if ((*core.published_graph).nodes[index].instrument.kind == DAW_AUDIO_INSTRUMENT_KIND_GRANULAR) {
       accepted = apply_granular_instrument_event(
-        proposed_instruments[index], (*core.published_graph).nodes[index].instrument, event);
+        proposed, (*core.published_graph).nodes[index].instrument, event);
     } else {
-      accepted = apply_sample_instrument_event(core, proposed_instruments[index], (*core.published_graph).nodes[index].instrument, event);
+      accepted = apply_sample_instrument_event(core, proposed, (*core.published_graph).nodes[index].instrument, event);
     }
     if (!accepted) {
       if (rejected_events == nullptr) return false;
@@ -166,7 +162,7 @@ bool bind_process_transport(Core &core, const daw_audio_core_process_block &bloc
   for (uint32_t node_index = 0; node_index < (*core.published_graph).node_count; ++node_index) {
     const uint16_t count = core.instrument_event_counts[node_index];
     for (uint16_t event_index = 0; event_index < count; ++event_index) {
-      core.native_instrument_events[node_index][event_index] =
+      core.native_instrument_events[(*core.published_graph).node_slots[node_index]][event_index] =
         core.active_instrument_events[core.instrument_event_indices[node_index][event_index]];
     }
   }
@@ -487,7 +483,14 @@ extern "C" daw_audio_core_result daw_audio_core_set_transport(
       // require the previous transport to be stopped, preserving its estimate.
       // Keep musical tails and bypass ramps intact.
       core->utility_history.kernel.reset_dc();
-      for (auto &history : core->utility_histories) history.kernel.reset_dc();
+      // Only a slot the published plan still renders: a retired one may be freed by reclaim at any time.
+      for (uint32_t index = 0; index < core->published_graph->total_processor_count(); ++index) {
+        const auto &processor = core->published_graph->processors[index];
+        if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_UTILITY
+          && core->processor_slots[processor.history_slot].state.load(std::memory_order_acquire) == kSlotActive) {
+          core->utility_histories[processor.history_slot].kernel.reset_dc();
+        }
+      }
     }
 #endif
     clear_sample_sources(*core);
