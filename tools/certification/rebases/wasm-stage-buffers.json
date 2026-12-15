@@ -1,0 +1,433 @@
+{
+ "name": "wasm-stage-buffers",
+ "sequence": 225,
+ "createdAt": "2026-12-15T15:18:58.225Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "packages/audio-engine/src/portable-wasm-protocol.ts",
+   "from": "db516baadf074aa271b604c0fc1b136e2a4aa38cf91056af38aa39c82a42cba9",
+   "to": "72685e316abaf4979211aa3b2d379941fabe605fe8f22d9bf8ca38aef14f3674"
+  },
+  {
+   "file": "public/audio-core/daw-audio-core.manifest.json",
+   "from": "621b27ca161baa14adca5afe30c47e34cf61fb1786691828af5a42c79a0367db",
+   "to": "78a15505df39837e7815eebdabf861989463e4ad49131d04df9b35f866e2f65e"
+  },
+  {
+   "file": "public/audio-core/daw-audio-core.wasm",
+   "from": "dc2334f8ceff410183e5464668386f22f9d4bb96df7290cae75552bf4e06c630",
+   "to": "18958b5b2dadf49cce1c16e7258d8bf5936de9ad38c69f931953cbcd8a81b6a3"
+  },
+  {
+   "file": "src/lib/portable-browser-playback-controller.test.ts",
+   "from": "ced0da95bd2cecde9938f3a2387f480f1ca01a8c0eab464e292803c2e9e92a25",
+   "to": "98fc6a027cee6560d326c99b160def246c0fc7fb2d874fec6c7edd0fa71c08a3"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "gates",
+    "name=rc1-i4-consumers",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 584,
+   "new": 587
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-portable",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:499:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:490:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:489:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:490:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 180,
+   "new": 183
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:476:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:474:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:491:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:474:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 224,
+   "new": 227
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:491:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 225,
+   "new": 228
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:476:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 218,
+   "new": 221
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:499:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 207,
+   "new": 210
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:489:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 224,
+   "new": 227
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:498:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:473:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 220,
+   "new": 223
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:498:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 220,
+   "new": 223
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 223,
+   "new": 226
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:473:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 204,
+   "new": 207
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:472:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:472:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 211,
+   "new": 214
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "value"
+   ],
+   "old": "7d0bf568b88e4eb2e18b79b626ef022d250a5a5f19c13d22032fb963b8888823",
+   "new": "b7b485cef0385fe74a2b59ae52e68727c58fb9a7be1421832a07dbbf2e68e3ed"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "public/audio-core/daw-audio-core.wasm"
+   ],
+   "old": "dc2334f8ceff410183e5464668386f22f9d4bb96df7290cae75552bf4e06c630",
+   "new": "18958b5b2dadf49cce1c16e7258d8bf5936de9ad38c69f931953cbcd8a81b6a3"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm"
+   ],
+   "old": "dc2334f8ceff410183e5464668386f22f9d4bb96df7290cae75552bf4e06c630",
+   "new": "18958b5b2dadf49cce1c16e7258d8bf5936de9ad38c69f931953cbcd8a81b6a3"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "public/audio-core/daw-audio-core.manifest.json"
+   ],
+   "old": "621b27ca161baa14adca5afe30c47e34cf61fb1786691828af5a42c79a0367db",
+   "new": "78a15505df39837e7815eebdabf861989463e4ad49131d04df9b35f866e2f65e"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-test-native",
+    "judge",
+    "total"
+   ],
+   "old": 236,
+   "new": 238
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/portable-render-capacity.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 4,
+    "skip": 0,
+    "fail": 0
+   }
+  },
+  {
+   "path": [
+    "gates",
+    "name=last-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/portable-render-capacity.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 4,
+    "skip": 0,
+    "fail": 0
+   }
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "eed6384357688c349102734bf230e4d37c677b10",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "84feb411983afc7775e4ef092b5b98b5423a7d3b581eff49384902af875c5ac9",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "84feb411983afc7775e4ef092b5b98b5423a7d3b581eff49384902af875c5ac9",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-wasm-stage-buffers-2026-12-15T14-39-18.822Z/live",
+   "resultSha256": "2374c70cb3279b9350f2d559f6b5f1422291210a2a9504d9ef9cf54c5f77e419",
+   "seconds": 2379.321464625,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
