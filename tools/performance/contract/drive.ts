@@ -53,8 +53,11 @@ export const openProjectByName = (cdp: Cdp, name: string) => evaluate(cdp, `(()=
 
 export const waitForProjectRow = (cdp: Cdp, name: string) => waitUntil(cdp, `[...document.querySelectorAll('button')].some((b)=>b.querySelector('div[title]')?.getAttribute('title')===${JSON.stringify(name)})`)
 
-export const waitForLoadedProject = (cdp: Cdp, input: { tracks: number; clips: number }) =>
-  waitUntil(cdp, `${countsMatch(input.tracks, input.clips)} && document.querySelector("button[aria-label='Play']") !== null`, 120_000)
+// Pause counts as loaded: the armed auto play presses Play as the project completes, and a healthy engine then keeps playing.
+export const loadedProjectExpression = (input: { tracks: number; clips: number }) =>
+  `${countsMatch(input.tracks, input.clips)} && document.querySelector("button[aria-label='Play'], button[aria-label='Pause']") !== null`
+
+export const waitForLoadedProject = (cdp: Cdp, input: { tracks: number; clips: number }) => waitUntil(cdp, loadedProjectExpression(input), 120_000)
 
 // Presses Play inside the page the moment the opened project is complete, so no harness polling enters the timing. A browser needs
 // a Play press before audio can start; the paused project alone never reaches ready-to-play.
