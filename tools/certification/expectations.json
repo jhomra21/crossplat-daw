@@ -46,7 +46,7 @@
    "tools/acceptance/device-control-cost.browser-runtime.tsx": "a8a9861f9a3786ecb198fb33a0adb2aa620f398c0dda5d8833ed01abc8de0d7d",
    "tools/acceptance/device-control-cost.ts": "ab97ddaff19cee82638c77af7393e6a3ddc914ce4b636de730fee18b57257bd0",
    "src/hooks/useEffectsPanelAudioSync.test.ts": "a25fe1396f872e925d453b88945463ef1ee73d4b9f7d34a1b2fe4a4c6b243c5f",
-   "src/lib/portable-browser-playback-controller.test.ts": "98fc6a027cee6560d326c99b160def246c0fc7fb2d874fec6c7edd0fa71c08a3",
+   "src/lib/portable-browser-playback-controller.test.ts": "e3038ab340366968a9060e5edb5e26c6bc3712901473e0f1c6b26e7a99dda4a0",
    "src/components/timeline/create-persisted-effect-state.test.ts": "4015e82cc121cb819afb990b2078c06ca996e0732fcb9184592f324682c5eead",
    "src/components/timeline/create-effects-panel-audio-effects-state.test.ts": "b273de73915011fd7ad2e5703658077e835ac3319eea71db68963c8590421c01",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
@@ -2285,7 +2285,7 @@
       "fail": 0
      },
      "packages/audio-engine/src/loop-frame-schedule.test.ts": {
-      "pass": 3,
+      "pass": 4,
       "skip": 0,
       "fail": 0
      },
@@ -2420,7 +2420,7 @@
       "fail": 0
      },
      "packages/audio-engine/src/media-pages.test.ts": {
-      "pass": 14,
+      "pass": 15,
       "skip": 0,
       "fail": 0
      },
@@ -2751,6 +2751,11 @@
      },
      "packages/audio-engine/src/portable-render-capacity.test.ts": {
       "pass": 4,
+      "skip": 0,
+      "fail": 0
+     },
+     "packages/audio-engine/src/portable-automation-schedule.test.ts": {
+      "pass": 1,
       "skip": 0,
       "fail": 0
      }
@@ -3234,7 +3239,7 @@
       "fail": 0
      },
      "packages/audio-engine/src/loop-frame-schedule.test.ts": {
-      "pass": 3,
+      "pass": 4,
       "skip": 0,
       "fail": 0
      },
@@ -3369,7 +3374,7 @@
       "fail": 0
      },
      "packages/audio-engine/src/media-pages.test.ts": {
-      "pass": 14,
+      "pass": 15,
       "skip": 0,
       "fail": 0
      },
@@ -3700,6 +3705,11 @@
      },
      "packages/audio-engine/src/portable-render-capacity.test.ts": {
       "pass": 4,
+      "skip": 0,
+      "fail": 0
+     },
+     "packages/audio-engine/src/portable-automation-schedule.test.ts": {
+      "pass": 1,
       "skip": 0,
       "fail": 0
      }

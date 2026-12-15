@@ -417,7 +417,9 @@ const loadMediabunny = () => import('mediabunny')
 const createInputSource = async (source: DecodeAudioPageSource, options: DecodeAudioPagesOptions) => {
   const { BlobSource, UrlSource } = await loadMediabunny()
 
-  if (source instanceof Blob) return new BlobSource(source, { maxCacheSize: sourceCacheBytes })
+  // Stream readers on idle or evicted workers are never cancelled in this mediabunny version, and an open blob stream
+  // holds a browser-side data pipe that fills until GC, so every page read would grow both processes.
+  if (source instanceof Blob) return new BlobSource(source, { maxCacheSize: sourceCacheBytes, useStreamReader: false })
   const timeoutMs = options.remoteRequestTimeoutMs ?? defaultRemoteMediaRequestTimeoutMs
   const operationDeadlineMs = options.remoteOperationDeadlineMs ?? defaultRemoteMediaOperationDeadlineMs
   const maximumBytes = options.remoteMaximumBytes ?? defaultRemoteMediaMaximumBytes

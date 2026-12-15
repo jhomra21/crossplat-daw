@@ -57,6 +57,14 @@ export const arrangementFrameForLoop = (
   return loop.startFrame + ((frame - loop.startFrame) % loop.lengthFrames + loop.lengthFrames) % loop.lengthFrames
 }
 
+// The first frame after the one given at which the schedule changes slice: the loop's start while the run is before it, else
+// the end of the loop pass the frame is in.
+export const nextLoopBoundaryFrame = (frame: number, loop: LoopFrames | undefined) => {
+  if (!loop) return undefined
+
+  return frame < loop.startFrame ? loop.startFrame : frame + loop.endFrame - arrangementFrameForLoop(frame, loop)
+}
+
 export type LoopScheduleSlice = {
   nativeStartFrame: number
   nativeEndFrame: number
@@ -84,11 +92,7 @@ export const splitLoopScheduleRange = (
     const beforeLoop = cursor < loop.startFrame
     const arrangementStartFrame = beforeLoop ? cursor : arrangementFrameForLoop(cursor, loop)
 
-    const boundary = beforeLoop
-      ? loop.startFrame
-      : cursor + loop.endFrame - arrangementStartFrame
-
-    const nativeEndFrame = Math.min(endFrame, boundary)
+    const nativeEndFrame = Math.min(endFrame, nextLoopBoundaryFrame(cursor, loop) ?? endFrame)
     slices.push({
       nativeStartFrame: cursor,
       nativeEndFrame,

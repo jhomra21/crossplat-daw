@@ -23,6 +23,8 @@ import {
   withPreparations,
   ordinarySourcesOf,
   fitPagedWindow,
+  pagedWindowRoom,
+  loopWindowBoundaries,
   replaceSourcesAtomically,
 } from "~/lib/portable-paged-sources"
 import { type PortableStartResult, type PortableAdoptionResult, type PortableAdoptionAttemptResult, positionSegmentIndex, arrangementFrameAt, type AdoptionLoop, maxAdoptionResubmits, portablePagedPreparationCapacity, type AdoptionCache, type PortableControllerContext, safeProjectGeneration, retryWaitReports, arrangementFrame } from "~/lib/portable-playback-state"
@@ -68,6 +70,9 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
     if (!playback.playing || !playback.active || playback.refreshPromise || playback.adopting || playback.pendingSeeks > 0) return playback.refreshPromise ?? Promise.resolve<PortableStartResult>("started")
 
     if (playback.refreshFaultedIntent === playback.transportIntent) return Promise.resolve("started")
+    const blocked = playback.refreshBlockedUntil
+
+    if (blocked && blocked.schedule === playback.activeFrameSchedule && playback.positionFrame < blocked.frame) return Promise.resolve("started")
     const context = input.getAudioContext()
 
     if (!context) return Promise.resolve("started")
@@ -191,6 +196,7 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
           pageSec,
           maxSources: portableWasmMaxPendingEvents - baselineOrdinarySources.length - baselinePreparedSources.length,
           minEndFrame: extensionStartFrame,
+          boundaries: loopWindowBoundaries(extensionStartFrame, currentFrame, loopFramesForTransport(windowTransport, context.sampleRate), context.sampleRate),
           isNew: (source) => source.startFrame >= extensionStartFrame && !held.has(`${source.sourceNodeId}:${source.startFrame}`),
           compile: (candidateHorizonSec) => {
             const candidate = compileWindow(candidateHorizonSec)
@@ -203,6 +209,12 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
               && !candidate.graph.assets.some((asset) => !playback.activeGraph?.assets.some((current) => current.assetId === asset.assetId))
               ? candidate : undefined
           },
+          room: pagedWindowRoom({
+            session: previousSession,
+            preparedStretchAssets: playback.activePreparedStretchAssets,
+            ordinaryDescriptors: playback.activeOrdinaryDescriptors,
+            preparationCapacity: previousSession.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
+          }),
           prepare: (sources) => preparePagedSources({
             session: previousSession,
             sources,
@@ -221,7 +233,14 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
 
         // Nothing was installed: the next tick tries again, with the pages released since, until the old window is within
         // the rollover margin and an extension could no longer land before it ends.
-        if (fit === "no-extension" && baselineEndFrame - currentFrame > adoptionSeamLeadFrames(context.sampleRate, playback.seamRoundTripsMs)) return "started"
+        if (fit === "no-extension" && baselineEndFrame - currentFrame > adoptionSeamLeadFrames(context.sampleRate, playback.seamRoundTripsMs)) {
+          const nextStopFrame = Math.min(...baselinePreparedSources.map((source) => source.stopFrame).filter((frame) => frame > currentFrame))
+
+          // A seek or an adoption installs another schedule, which lifts the block.
+          if (baselineSchedule && Number.isFinite(nextStopFrame)) playback.refreshBlockedUntil = { schedule: baselineSchedule, frame: nextStopFrame }
+
+          return "started"
+        }
 
         if (fit === "no-fit" || fit === "no-extension") throw new Error("Portable schedule refresh could not fit the pinned page horizon.")
         prepared = fit.candidate

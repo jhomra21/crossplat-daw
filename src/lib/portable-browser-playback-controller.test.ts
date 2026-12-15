@@ -1500,9 +1500,13 @@ test('fits metadata-only ordinary startup pages and refreshes from the bounded h
   const initialSession = sessions[0]
 
   if (!initialSession) throw new Error('Initial session is missing.')
-  expect(initialSession.writtenPages.size).toBe(portableWasmPagedSlotCount)
+  // Both clips play from 0, so the first window stops at half the page table and leaves the rest for the extension.
+  expect(initialSession.writtenPages.size).toBe(portableWasmPagedSlotCount / 2)
   expect(initialSession.preparations.size).toBeLessThanOrEqual(64)
-  expect(readCalls).toHaveLength(initialSession.writtenPages.size)
+  // A run of missing pages is one read, not one per page.
+  const readFrames = readCalls.reduce((sum, call) => sum + Number(call.split(':')[2]) - Number(call.split(':')[1]), 0)
+  expect(readCalls.length).toBeLessThan(initialSession.writtenPages.size)
+  expect(readFrames).toBe(initialSession.writtenPages.size * portableWasmPagedPageFrames)
   expect(pagedCompilation().snapshot.assets.every((asset) => !('buffer' in asset))).toBeTrue()
 
   initialSession.emitPosition(20 * context.sampleRate)
@@ -1513,10 +1517,9 @@ test('fits metadata-only ordinary startup pages and refreshes from the bounded h
   controller.dispose()
 })
 
-// Two long clips from 0 fill every page slot at startup and both stop at the window end, so the pages the extension needs
-// are not free until then. A shortage with headroom left to the end waits for the next tick; once the headroom is the
-// rollover margin the extension can no longer land in time, and the refresh fails visibly instead of leaving a gap.
-test('a refresh whose pages stay pinned past its headroom reports a fault and leaves the stop to the host', async () => {
+// Two long clips from 0 stop at the window end, and every page they hold stays pinned until then. The window stops at half the
+// page table, so the extension finds its pages free and lands before the old window ends.
+test('a refresh finds free pages because the first window left room for it', async () => {
   const calls: string[] = []
   const faults: string[] = []
   const session = createSession(calls, async () => undefined, undefined, true)
@@ -1544,13 +1547,12 @@ test('a refresh whose pages stay pinned past its headroom reports a fault and le
       results,
       faulted: faults.length > 0,
       running: session.transports.at(-1)?.running,
-    }).toEqual({ results: ['started', 'started', 'started', 'unavailable', 'started'], faulted: true, running: true })
+    }).toEqual({ results: ['started', 'started', 'started', 'started', 'started'], faulted: false, running: true })
   } finally { controller.dispose() }
 })
 
-// The first clip ends before the window does, so its pages free while the second clip's extension waits: the retry that
-// finds them installs the continuation at the old end, with no gap.
-test('a refresh that finds its pages pinned extends from the old end once an earlier clip frees them', async () => {
+// The refresh near the end of the window installs the continuation at the old end, with no gap.
+test('a refresh near the end of the window extends from the old end', async () => {
   const calls: string[] = []
   const faults: string[] = []
   const shipped: { startFrame: number; stopFrame: number }[][] = []
@@ -1582,8 +1584,8 @@ test('a refresh that finds its pages pinned extends from the old end once an ear
     const oldEnd = Math.max(...(shipped[0] ?? []).map((source) => source.stopFrame))
     const results: string[] = []
 
-    for (const [index, frame] of [900_000, 950_000, 970_000].entries()) {
-      session.emitPosition(frame, index + 1)
+    for (const [index, headroom] of [150_000, 130_000, 110_000].entries()) {
+      session.emitPosition(oldEnd - headroom, index + 1)
       results.push(await controller.refreshSchedule())
     }
 
@@ -1593,7 +1595,7 @@ test('a refresh that finds its pages pinned extends from the old end once an ear
       running: session.transports.at(-1)?.running,
       continuation: (shipped.at(-1) ?? []).filter((source) => source.startFrame >= oldEnd).map((source) => source.startFrame),
       shipments: shipped.length,
-    }).toEqual({ faults: [], results: ['started', 'started', 'started'], running: true, continuation: [oldEnd], shipments: 2 })
+    }).toEqual({ faults: [], results: ['started', 'started', 'started'], running: true, continuation: [oldEnd, oldEnd], shipments: 2 })
   } finally { controller.dispose() }
 })
 

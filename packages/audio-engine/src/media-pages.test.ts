@@ -74,6 +74,26 @@ test('splits decoded media into fixed-size pages without File.arrayBuffer()', as
   expect(pages.every((page) => page.planes.every((plane) => plane.length <= 2))).toBe(true)
 })
 
+// Failure modes: a stream reader opened and never cancelled (idle or evicted readers hold a browser-side data pipe until GC),
+// a whole-file read, or a ranged read that returns the wrong bytes.
+test('reads blob media in ranged slices without opening stream readers', async () => {
+  const opened: number[] = []
+  const stream = Blob.prototype.stream
+  // Mediabunny reads from `blob.slice()`, a plain Blob, so only the prototype sees every reader.
+  Blob.prototype.stream = function (this: Blob) {
+    opened.push(this.size)
+
+    return stream.call(this)
+  }
+
+  const pages = await collectPages(new WholeFileReadForbidden([wave()], 'paged.wav', { type: 'audio/wav' })).finally(() => {
+    Blob.prototype.stream = stream
+  })
+
+  expect(opened).toEqual([])
+  expect(pages.map((page) => page.frameCount)).toEqual([2, 2, 1])
+})
+
 test('decodes URL-backed media through the same bounded page path', async () => {
   const pages = await collectPages(dataUrl(wave()))
 
