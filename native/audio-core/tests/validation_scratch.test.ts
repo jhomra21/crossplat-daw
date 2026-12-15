@@ -11,7 +11,6 @@ test('Wasm build validates a same-filesystem directory before publication', asyn
   const buildScript = await Bun.file(wasmBuildScriptUrl).text()
   const publishScript = await Bun.file(publishWasmAssetsUrl).text()
 
-  expect(cmake).toContain('DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH=1')
   expect(cmake).toContain('if(NOT CMAKE_SYSTEM_NAME STREQUAL "Emscripten")')
   expect(buildScript).toContain('maximum_bytes=655360')
   expect(buildScript).toContain('bun native/audio-core/scripts/validate-wasm-artifact.ts "$artifact" "$artifact_manifest"')
@@ -27,6 +26,19 @@ test('Wasm build validates a same-filesystem directory before publication', asyn
   expect(publishScript).toContain('mv "$public_artifact_dir" "$backup_dir"')
   expect(publishScript).toContain('mv "$staging_dir" "$public_artifact_dir"')
   expect(publishScript).not.toMatch(/mv[^\n]*daw-audio-core\.(wasm|manifest\.json)/)
+})
+
+test('instrument validation copies live in heap storage, one slot per touched node, in every build', async () => {
+  const header = await Bun.file(coreHeaderUrl).text()
+  const process = await Bun.file(new URL('../src/audio_core_process.cpp', import.meta.url)).text()
+  const cmake = await Bun.file(cmakeUrl).text()
+
+  // The wasm build used to hold a 5.8 MB std::array of InstrumentNodeState on the render stack for every block with events.
+  expect(process).not.toContain('std::array<InstrumentNodeState')
+  expect(header).not.toContain('std::array<InstrumentNodeState, kMaximumLiveNodes>')
+  expect(header + process + cmake).not.toContain('PERSISTENT_VALIDATION_SCRATCH')
+  expect(header).toContain('std::unique_ptr<unsigned char[]> instrument_validation_storage')
+  expect(process).toContain('copy_published_instrument_for_validation(core, index)')
 })
 
 test('native graph stages cache built-in renderers outside the callback', async () => {

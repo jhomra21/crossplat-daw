@@ -243,7 +243,8 @@ const renderGrowth = () => {
   const lowestHeap = Math.min(...spans.map((x) => x.start))
   return [...grown].map(([name, bytes]) => ({ name, bytes })).sort((a, b) => b.bytes - a.bytes).concat([{ name: 'unlogged growth address range ' + unloggedMin + '..' + unloggedMax + '; lowest logged heap block ' + lowestHeap, bytes: 0 }])
 }
-const renderGrowthRows = renderGrowth()
+// Owner attribution needs the probe build; a product wasm has no w9_* exports and reports the snapshots only.
+const renderGrowthRows = (instance!.exports as any).w9_log_count ? renderGrowth() : []
 const vm = Bun.spawnSync(['vmmap', '-v', String(process.pid)]).stdout.toString().split('\n').filter((l) => /\b256\.0M\b|268435456|\[ 256M\]/.test(l) || /App-Specific|WebAssembly|WASM/i.test(l)).slice(0, 12)
 const result = { scenario, order, wasmPath, renderBlocks, maxFrames, faults: messages.filter((m) => m.type === 'fault'), rejected: messages.filter((m) => m.result === 'rejected'), snaps, renderGrowth: renderGrowthRows, hostMallocs, vmmapRegionLines: vm }
 const json = JSON.stringify(result, null, 1)

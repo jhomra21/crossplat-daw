@@ -897,6 +897,32 @@ test('a clip whose audio file the engine was not given is reported and the sessi
   controller.dispose()
 })
 
+// The host silences any block larger than the capacity its session was created with, so a live session is sized to its context's
+// render quantum (128 frames unless the context reports a larger one), not to the core's 8192 maximum.
+test.each([
+  { reported: {}, capacity: 128 },
+  { reported: { renderQuantumSize: 128 }, capacity: 128 },
+  { reported: { renderQuantumSize: 512 }, capacity: 512 },
+])('Play creates its session with room for the context render quantum $reported', async ({ reported, capacity }) => {
+  const capacities: number[] = []
+  const quantumContext: AudioContext = Object.assign(Object.create(null), { sampleRate: 48_000 }, reported)
+
+  const controller = createPortableBrowserPlaybackController({
+    compileSnapshot: async () => compilation(),
+    getAudioContext: () => quantumContext,
+    backend: { createPlaybackSession: async (_context, _capability, maxFramesPerBlock) => {
+      capacities.push(maxFramesPerBlock)
+
+      return createSession([], async () => undefined)
+    } },
+    select: async () => selected,
+  })
+
+  expect(await controller.start(compilation().snapshot.transport)).toBe('started')
+  expect(capacities).toEqual([capacity])
+  controller.dispose()
+})
+
 test('a Play with no audio context says why once instead of doing nothing', async () => {
   const faults: string[] = []
 

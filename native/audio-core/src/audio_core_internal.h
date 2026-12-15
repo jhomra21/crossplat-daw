@@ -1175,9 +1175,9 @@ struct Core {
   std::array<std::array<InstrumentConfiguration, kMaximumLiveNodes>, 2> instrument_config_slots{};
   std::array<InstrumentConfiguration, kMaximumLiveNodes> *prepared_instrument_configs = &instrument_config_slots[0];
   std::array<InstrumentConfiguration, kMaximumLiveNodes> *published_instrument_configs = &instrument_config_slots[1];
-#if defined(DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH)
-  std::array<InstrumentNodeState, kMaximumLiveNodes> proposed_instruments{};
-#endif
+  // One InstrumentNodeState slot per live node, left uninitialised: bind_process_transport constructs only the slots of
+  // nodes that receive events, so the pages of the others are never written.
+  std::unique_ptr<unsigned char[]> instrument_validation_storage{};
 };
 
 struct ProcessorContract {
@@ -1490,9 +1490,11 @@ bool mark_replaced_node(const Core &core, const GraphRevision &current, GraphRev
 inline bool initialize_core_storage(Core &core) {
   core.staged_processor_state_patches.reset(new (std::nothrow) Core::StagedProcessorStatePatch[2]);
   core.graph_prepare_scratch.reset(new (std::nothrow) GraphRevision[2]);
+  core.instrument_validation_storage.reset(new (std::nothrow) unsigned char[sizeof(InstrumentNodeState) * kMaximumLiveNodes]);
   daw::audio_core::dsp::build_granular_windows(core.granular_windows);
 
   return core.staged_processor_state_patches != nullptr && core.graph_prepare_scratch != nullptr
+    && core.instrument_validation_storage != nullptr
     && daw::audio_core::dsp::build_sinc_kernels(core.sinc_kernels);
 }
 
@@ -1591,6 +1593,18 @@ inline GraphRevision &configuration_graph(Core &core) {
 
 inline InstrumentNodeState &published_instrument(Core &core, uint32_t node_index) {
   return core.instrument_runtime[(*core.published_graph).node_slots[node_index]];
+}
+
+// The node's slot of instrument_validation_storage: the copy of its published instrument state that a block's events are
+// validated against. Valid only after copy_published_instrument_for_validation has built it in this block.
+inline InstrumentNodeState &instrument_validation_copy(Core &core, uint32_t node_index) {
+  static_assert(alignof(InstrumentNodeState) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
+  static_assert(std::is_trivially_destructible_v<InstrumentNodeState>);
+  return reinterpret_cast<InstrumentNodeState *>(core.instrument_validation_storage.get())[node_index];
+}
+
+inline InstrumentNodeState &copy_published_instrument_for_validation(Core &core, uint32_t node_index) {
+  return *std::construct_at(&instrument_validation_copy(core, node_index), published_instrument(core, node_index));
 }
 
 inline bool valid_mixer_state(const daw_audio_mixer_state &mixer) {
