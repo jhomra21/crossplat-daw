@@ -23,6 +23,8 @@ import {
   withPreparations,
   ordinarySourcesOf,
   fitPagedWindow,
+  pagedWindowRoom,
+  loopWindowBoundaries,
   replaceSourcesAtomically,
 } from "~/lib/portable-paged-sources"
 import { type PortableStartResult, type PortableAdoptionResult, type PortableAdoptionAttemptResult, positionSegmentIndex, arrangementFrameAt, type AdoptionLoop, maxAdoptionResubmits, portablePagedPreparationCapacity, type AdoptionCache, type PortableControllerContext, safeProjectGeneration, retryWaitReports, arrangementFrame } from "~/lib/portable-playback-state"
@@ -191,6 +193,7 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
           pageSec,
           maxSources: portableWasmMaxPendingEvents - baselineOrdinarySources.length - baselinePreparedSources.length,
           minEndFrame: extensionStartFrame,
+          boundaries: loopWindowBoundaries(extensionStartFrame, currentFrame, loopFramesForTransport(windowTransport, context.sampleRate), context.sampleRate),
           isNew: (source) => source.startFrame >= extensionStartFrame && !held.has(`${source.sourceNodeId}:${source.startFrame}`),
           compile: (candidateHorizonSec) => {
             const candidate = compileWindow(candidateHorizonSec)
@@ -203,6 +206,12 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
               && !candidate.graph.assets.some((asset) => !playback.activeGraph?.assets.some((current) => current.assetId === asset.assetId))
               ? candidate : undefined
           },
+          room: pagedWindowRoom({
+            session: previousSession,
+            preparedStretchAssets: playback.activePreparedStretchAssets,
+            ordinaryDescriptors: playback.activeOrdinaryDescriptors,
+            preparationCapacity: previousSession.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
+          }),
           prepare: (sources) => preparePagedSources({
             session: previousSession,
             sources,

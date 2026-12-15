@@ -354,7 +354,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     tracks: renderTracks,
     onBufferChange: () => setBufferVersion((current) => current + 1),
     resolveAudioSource,
-    retainDecodedAudio: !requiresNativeAudio,
+    retainDecodedAudio: false,
   });
 
   const currentLocalProjectMode = createMemo(

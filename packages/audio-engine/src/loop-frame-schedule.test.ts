@@ -2,8 +2,17 @@ import { expect, test } from 'bun:test'
 import {
   arrangementFrameForLoop,
   loopFramesForTransport,
+  nextLoopBoundaryFrame,
   splitLoopScheduleRange,
 } from './loop-frame-schedule'
+
+test('the next loop boundary is the loop start before the loop and the end of the current pass inside it', () => {
+  const loop = loopFramesForTransport({ loopEnabled: true, loopStartSec: 2, loopEndSec: 4.5 }, 48_000)
+
+  expect([0, 95_999, 96_000, 200_000, 216_000, 400_000].map((frame) => nextLoopBoundaryFrame(frame, loop)))
+    .toEqual([96_000, 96_000, 216_000, 216_000, 336_000, 456_000])
+  expect(nextLoopBoundaryFrame(10, undefined)).toBeUndefined()
+})
 
 test('maps transport loops to safe frame boundaries without duration-sized allocation', () => {
   const loop = loopFramesForTransport({

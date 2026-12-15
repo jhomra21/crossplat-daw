@@ -1,6 +1,7 @@
 import type { PortableWasmPlaybackSession } from "@daw-browser/audio-engine/wasm-audio-worklet-backend"
 import { audioCoreResamplerMarginFrames, type AudioAssetRef } from "@daw-browser/audio-core-contract"
 import type { PreparedPortableSession } from "@daw-browser/audio-engine/portable-session-compiler"
+import { nextLoopBoundaryFrame, type LoopFrames } from "@daw-browser/audio-engine/loop-frame-schedule"
 import { portableWasmPagedPageFrames, portableWasmPagedSlotCount, type PortableWasmPreparedSourceEvent } from "@daw-browser/audio-engine/portable-wasm-protocol"
 import type { LivePlaybackSnapshot } from "~/lib/live-playback-snapshot"
 import type { PreparedStretchArtifactRepository } from "@daw-browser/audio-engine/prepared-stretch-store"
@@ -125,6 +126,44 @@ export const requiredPagedPagePlan = (
   return { pageKeys: keys, preparationCount }
 }
 
+type PagePlan = NonNullable<ReturnType<typeof requiredPagedPagePlan>>
+
+type PreparedSource = Extract<PreparedPortableSession, { supported: true }>["sources"][number]
+
+// A window leaves room for the next one when the pages of both together (a window twice as long, since its own sources keep
+// their pages until they stop) fit the page table, and its preparations beside those of the sources that go on past its end
+// fit the preparation table. Where a plan cannot be made, nothing is known against the window.
+const leavesRoomForNextWindow = (
+  plan: (sources: readonly PreparedSource[]) => PagePlan | undefined,
+  own: { sources: readonly PreparedSource[]; endFrame: number },
+  doubledSources: readonly PreparedSource[],
+  capacity: { pageCount: number; preparationCount: number },
+) => {
+  const ownPlan = plan(own.sources)
+  const doubledPlan = plan(doubledSources)
+  const continuationPlan = plan(doubledSources.filter((source) => source.stopFrame > own.endFrame))
+
+  return !ownPlan || !doubledPlan || !continuationPlan || (
+    doubledPlan.pageKeys.size <= capacity.pageCount
+    && ownPlan.preparationCount + continuationPlan.preparationCount <= capacity.preparationCount
+  )
+}
+
+// What fitPagedWindow costs a window against: the session's page slots and its preparation table.
+export const pagedWindowRoom = (input: {
+  session: PortableSession
+  preparedStretchAssets: readonly PortablePreparedStretch[]
+  ordinaryDescriptors: ReadonlyMap<string, PortableOrdinaryDescriptor>
+  preparationCapacity: number
+}) => ({
+  plan: (sources: readonly Extract<PreparedPortableSession, { supported: true }>["sources"][number][]) =>
+    requiredPagedPagePlan(sources, input.preparedStretchAssets, input.ordinaryDescriptors),
+  capacity: {
+    pageCount: input.session.pagedCapabilities?.slotCount ?? portableWasmPagedSlotCount,
+    preparationCount: input.preparationCapacity,
+  },
+})
+
 export const pagedCapacityError = (input: {
   pageCount: number
   pageCapacity: number
@@ -175,41 +214,57 @@ export const fitPortableStartupHorizon = (input: {
   const pageFrames = portableWasmPagedPageFrames
   const requestedFrames = Math.round(input.requestedHorizonSec * input.sampleRateHz)
 
-  // A window the event limit cut below a page is tried as it is: it only holds fewer sources.
-  for (
-    let horizonFrames = requestedFrames;
-    horizonFrames >= pageFrames || horizonFrames === requestedFrames;
-    horizonFrames -= pageFrames
-  ) {
-    input.signal?.throwIfAborted()
-    const horizonSec = horizonFrames / input.sampleRateHz
+  const compileAt = (horizonFrames: number) => preparedSession(
+    input.snapshot,
+    input.sampleRateHz,
+    input.epoch,
+    input.projectGeneration,
+    horizonFrames / input.sampleRateHz,
+    input.sourceFirstSequence,
+    input.preparedStretchAssets,
+    undefined,
+    input.ordinaryDescriptors,
+  )
 
-    const prepared = preparedSession(
-      input.snapshot,
-      input.sampleRateHz,
-      input.epoch,
-      input.projectGeneration,
-      horizonSec,
-      input.sourceFirstSequence,
-      input.preparedStretchAssets,
-      undefined,
-      input.ordinaryDescriptors,
-    )
+  const capacity = { pageCount: input.pageSlotCapacity, preparationCount: input.preparationCapacity }
 
-    if (!prepared.supported) continue
+  const planOf = (sources: readonly PreparedSource[]) =>
+    requiredPagedPagePlan(sources, input.preparedStretchAssets, input.ordinaryDescriptors)
 
-    const plan = requiredPagedPagePlan(
-      prepared.sources,
-      input.preparedStretchAssets,
-      input.ordinaryDescriptors,
-    )
+  const doubledSourcesOf = (horizonFrames: number) => {
+    const doubled = compileAt(horizonFrames * 2)
 
-    if (!plan) throw new Error("Portable paged source range is outside its prepared asset.")
+    return doubled.supported ? doubled.sources : []
+  }
 
-    if (
-      plan.pageKeys.size <= input.pageSlotCapacity
-      && plan.preparationCount <= input.preparationCapacity
-    ) return prepared
+  // The longest window that leaves room for the next one comes first: a window that fills the page table would hold every
+  // page until its sources stop, and the extension that has to land before then would have none free. A window short of
+  // that is the fallback, as is a window the event limit cut below a page: it only holds fewer sources.
+  for (const reserveRoom of [true, false]) {
+    for (
+      let horizonFrames = requestedFrames;
+      horizonFrames >= pageFrames || horizonFrames === requestedFrames;
+      horizonFrames -= pageFrames
+    ) {
+      input.signal?.throwIfAborted()
+      const prepared = compileAt(horizonFrames)
+
+      if (!prepared.supported) continue
+
+      const plan = requiredPagedPagePlan(
+        prepared.sources,
+        input.preparedStretchAssets,
+        input.ordinaryDescriptors,
+      )
+
+      if (!plan) throw new Error("Portable paged source range is outside its prepared asset.")
+
+      if (
+        plan.pageKeys.size <= input.pageSlotCapacity
+        && plan.preparationCount <= input.preparationCapacity
+        && (!reserveRoom || leavesRoomForNextWindow(planOf, { sources: prepared.sources, endFrame: prepared.scheduleRange.endFrame }, doubledSourcesOf(horizonFrames), capacity))
+      ) return prepared
+    }
   }
 
   const minimumPrepared = preparedSession(
@@ -487,13 +542,18 @@ export const preparePagedSources = async (input: {
   try {
     input.signal?.throwIfAborted()
 
-    for (const [assetId, pages] of requiredPages) {
+    for (const [assetId, requiredIndexes] of requiredPages) {
       const asset = pagedAssets.get(assetId)
 
       if (!asset) continue
 
-      for (const pageIndex of pages) {
+      // One decoder reads a whole run of missing pages: opening one per page costs more memory and time than the pages do.
+      const written = new Set<number>()
+
+      for (const pageIndex of requiredIndexes) {
         input.signal?.throwIfAborted()
+
+        if (written.has(pageIndex)) continue
         const pageStart = pageIndex * asset.pageFrames
         const pageEnd = Math.min(asset.asset.frameCount, pageStart + asset.pageFrames)
 
@@ -519,7 +579,10 @@ export const preparePagedSources = async (input: {
         }
 
         const firstFrame = range.firstMissingPage * asset.pageFrames
-        const endFrame = Math.min(asset.asset.frameCount, firstFrame + asset.pageFrames)
+        let lastPage = range.firstMissingPage
+
+        while (requiredIndexes.has(lastPage + 1)) lastPage += 1
+        const endFrame = Math.min(asset.asset.frameCount, (lastPage + 1) * asset.pageFrames)
 
         const pages = asset.descriptor
           ? readPortableWasmPages({
@@ -554,6 +617,7 @@ export const preparePagedSources = async (input: {
           input.signal?.throwIfAborted()
 
           if (result.status !== "written") throw new Error(`Portable page ${pageIndex} was rejected (${result.status}).`)
+          written.add(pageIndex)
         }
       }
     }
@@ -636,7 +700,14 @@ export const ordinarySourcesOf = (
   && !ordinaryDescriptors.has(source.assetId)
 ))
 
-type PreparedSource = Extract<PreparedPortableSession, { supported: true }>["sources"][number]
+// The boundaries a window ends on, from the frame it starts at (`originFrame` is where its seconds count from).
+export const loopWindowBoundaries = (fromFrame: number, originFrame: number, loop: LoopFrames | undefined, sampleRate: number) => {
+  const firstFrame = nextLoopBoundaryFrame(fromFrame, loop)
+
+  return loop && firstFrame !== undefined
+    ? { firstSec: (firstFrame - originFrame) / sampleRate, periodSec: loop.lengthFrames / sampleRate }
+    : undefined
+}
 
 // Shrinks a window a page at a time until its paged sources fit the session's page and preparation capacity. `refused`
 // is a window that does not compile; `no-fit` is one that fits at no size; `no-extension` is one that only fits ending at
@@ -653,31 +724,66 @@ export const fitPagedWindow = async <Candidate extends { sources: readonly Prepa
   // A refresh keeps the sources it holds up to its old end: a window ending at or before it would list those frames again.
   minEndFrame?: number
   prepare: (sources: readonly PreparedSource[]) => ReturnType<typeof preparePagedSources>
+  // Where the schedule changes slice (a loop's start, then its end every period), in seconds from the horizon's origin. A
+  // window long enough to reach one ends on one, never inside a pass: a window that cuts a pass holds a source for both
+  // sides of every clip, and with the window before it still playing those are more preparations than the session takes.
+  boundaries?: { firstSec: number; periodSec: number }
+  // How a window's sources and a window twice as long are costed against the session's tables. A window that leaves room
+  // for the one after it is preferred; one that does not is the fallback.
+  room?: {
+    plan: (sources: readonly PreparedSource[]) => PagePlan | undefined
+    capacity: { pageCount: number; preparationCount: number }
+  }
 }): Promise<{
   candidate: Candidate
   sources: readonly PreparedSource[]
   paged: Awaited<ReturnType<typeof preparePagedSources>>
 } | "refused" | "no-fit" | "no-extension"> => {
-  const { isNew } = input
+  const { isNew, room, boundaries } = input
+
+  const upToBoundary = (windowSec: number) => !boundaries || windowSec < boundaries.firstSec
+    ? windowSec
+    : boundaries.firstSec + Math.floor((windowSec - boundaries.firstSec) / boundaries.periodSec + 1e-9) * boundaries.periodSec
+
   let short = false
 
-  for (let horizonSec = input.horizonSec; horizonSec >= input.pageSec || horizonSec === input.horizonSec; horizonSec -= input.pageSec) {
-    const candidate = input.compile(horizonSec)
+  for (const reserveRoom of room ? [true, false] : [false]) {
+    let previousWindowSec: number | undefined
 
-    if (!candidate) return "refused"
+    for (let horizonSec = input.horizonSec; horizonSec >= input.pageSec || horizonSec === input.horizonSec; horizonSec -= input.pageSec) {
+      const windowSec = upToBoundary(horizonSec)
 
-    if (candidate === "too-large") continue
+      if (windowSec === previousWindowSec) continue
+      previousWindowSec = windowSec
+      const candidate = input.compile(windowSec)
 
-    if (input.minEndFrame !== undefined && candidate.scheduleRange.endFrame <= input.minEndFrame) return "no-extension"
-    const sources = isNew ? candidate.sources.filter(isNew) : candidate.sources
+      if (!candidate) return "refused"
 
-    if (input.maxSources !== undefined && sources.length > input.maxSources) continue
+      if (candidate === "too-large") continue
 
-    try {
-      return { candidate, sources, paged: await input.prepare(sources) }
-    } catch (error) {
-      if (!(error instanceof Error) || !error.message.includes("requires ")) throw error
-      short = true
+      if (input.minEndFrame !== undefined && candidate.scheduleRange.endFrame <= input.minEndFrame) return "no-extension"
+      const sources = isNew ? candidate.sources.filter(isNew) : candidate.sources
+
+      if (input.maxSources !== undefined && sources.length > input.maxSources) continue
+
+      if (reserveRoom && room) {
+        const doubled = input.compile(windowSec * 2)
+
+        // A window twice as long that the engine cannot take whole says nothing about its pages.
+        if (doubled && doubled !== "too-large" && !leavesRoomForNextWindow(
+          room.plan,
+          { sources, endFrame: candidate.scheduleRange.endFrame },
+          isNew ? doubled.sources.filter(isNew) : doubled.sources,
+          room.capacity,
+        )) continue
+      }
+
+      try {
+        return { candidate, sources, paged: await input.prepare(sources) }
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.includes("requires ")) throw error
+        short = true
+      }
     }
   }
 

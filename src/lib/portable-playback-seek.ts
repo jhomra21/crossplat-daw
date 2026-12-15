@@ -1,8 +1,8 @@
 import { LIVE_SCHEDULE_HORIZON_SEC } from "@daw-browser/audio-engine/audio-engine"
 import { portableWasmPagedPageFrames } from "@daw-browser/audio-engine/portable-wasm-protocol"
-import { effectiveLoopForStart } from "@daw-browser/audio-engine/loop-frame-schedule"
+import { effectiveLoopForStart, loopFramesForTransport } from "@daw-browser/audio-engine/loop-frame-schedule"
 import { fitScheduleWindow, preparedSession, windowTooLarge } from "~/lib/portable-playback-assets"
-import { preparePagedSources, withPreparations, ordinarySourcesOf, fitPagedWindow, replaceSourcesAtomically } from "~/lib/portable-paged-sources"
+import { loopWindowBoundaries, pagedWindowRoom, preparePagedSources, withPreparations, ordinarySourcesOf, fitPagedWindow, replaceSourcesAtomically } from "~/lib/portable-paged-sources"
 import { type PortableSeekResult, initialPositionSegments, type AdoptionLoop, maxAdoptionResubmits, portablePagedPreparationCapacity, type PortableControllerContext, safeProjectGeneration, retryWaitReports, arrangementFrame } from "~/lib/portable-playback-state"
 import type { SessionLifecycle } from "~/lib/portable-playback-session"
 import { isPlaybackCancellation, plainEngineFaultText } from "~/lib/engine-fault-text"
@@ -72,6 +72,13 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
         horizonSec: fitted.horizonSec,
         pageSec: portableWasmPagedPageFrames / sampleRate,
         compile,
+        boundaries: loopWindowBoundaries(frame, frame, loopFramesForTransport(target, sampleRate), sampleRate),
+        room: pagedWindowRoom({
+          session,
+          preparedStretchAssets: playback.activePreparedStretchAssets,
+          ordinaryDescriptors: playback.activeOrdinaryDescriptors,
+          preparationCapacity: session.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
+        }),
         prepare: (sources) => preparePagedSources({
           session,
           sources,

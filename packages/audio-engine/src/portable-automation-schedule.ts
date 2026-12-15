@@ -107,7 +107,8 @@ export const compilePortableAutomationEvents = (
   return plan.map((point, index): PortableAutomationEvent => {
     const previous = plan[index - 1]
 
-    return point.kind === 'ramp' && previous
+    // A loop wrap can leave a ramp whose ends differ by float noise: it rounds to one frame, which the schedule refuses.
+    return point.kind === 'ramp' && previous && (point.timeSec - previous.timeSec) * window.sampleRateHz >= 1
       ? {
         timelineSec: previous.timeSec,
         payload: {
