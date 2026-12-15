@@ -1,0 +1,103 @@
+{
+ "name": "web-paged-playback",
+ "sequence": 227,
+ "createdAt": "2026-12-15T17:30:18.705Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "src/lib/portable-browser-playback-controller.test.ts",
+   "from": "98fc6a027cee6560d326c99b160def246c0fc7fb2d874fec6c7edd0fa71c08a3",
+   "to": "e3038ab340366968a9060e5edb5e26c6bc3712901473e0f1c6b26e7a99dda4a0"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "gates",
+    "name=f-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/loop-frame-schedule.test.ts",
+    "pass"
+   ],
+   "old": 3,
+   "new": 4
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/portable-automation-schedule.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 1,
+    "skip": 0,
+    "fail": 0
+   }
+  },
+  {
+   "path": [
+    "gates",
+    "name=last-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/loop-frame-schedule.test.ts",
+    "pass"
+   ],
+   "old": 3,
+   "new": 4
+  },
+  {
+   "path": [
+    "gates",
+    "name=last-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/portable-automation-schedule.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 1,
+    "skip": 0,
+    "fail": 0
+   }
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "ebcb71738dfd5ac26c62d4937129474be066f368",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "8d02c918766c5a40a7b8b5649d7125ee933303ba49fd04aeb74a1a59fa2e2200",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "8d02c918766c5a40a7b8b5649d7125ee933303ba49fd04aeb74a1a59fa2e2200",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-web-paged-playback-2026-12-15T17-01-31.961Z/live",
+   "resultSha256": "ea8d78e848628190a89d028312f51275c6780d757a9ebf1ac457b0317198671f",
+   "seconds": 1726.668003375,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
