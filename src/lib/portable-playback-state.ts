@@ -204,6 +204,8 @@ export type PortablePlaybackState = {
   transportIntent: number
   // The transport run whose refresh faulted: its Pause is under way, so no further refresh may start in that run.
   refreshFaultedIntent: number | undefined
+  // A refresh the page table could not take: the pages it needs are pinned until a source of this schedule stops.
+  refreshBlockedUntil: { schedule: Extract<PreparedPortableSession, { supported: true }>["schedule"]; frame: number } | undefined
   activeRevision: number | undefined
   activeGraph: AudioCoreGraphSnapshot | undefined
   activeSnapshot: LivePlaybackSnapshot | undefined
@@ -269,6 +271,7 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   refreshPromise: undefined,
   transportIntent: 0,
   refreshFaultedIntent: undefined,
+  refreshBlockedUntil: undefined,
   activeRevision: undefined,
   activeGraph: undefined,
   activeSnapshot: undefined,

@@ -228,9 +228,14 @@ const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
+  let compiles = 0
 
   const controller = createPortableBrowserPlaybackController({
-    compileSnapshot: async (transport) => thirtyTrackCompilation(transport, input.fileCount),
+    compileSnapshot: async (transport) => {
+      compiles += 1
+
+      return thirtyTrackCompilation(transport, input.fileCount)
+    },
     getAudioContext: () => context,
     scheduleHorizonSec: 30,
     resolveSource: async (clip) => descriptor(clip.sourceAssetKey ?? 'missing', []),
@@ -264,7 +269,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     sequence = 0
   }
 
-  return { session, faults, controller, play, seek }
+  return { session, faults, controller, play, seek, compiles: () => compiles }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -283,6 +288,18 @@ test('30 clips of one file keep playing past the first window because each windo
 
   try { expectContinuous(playing, await playing.play(0, 55)) } finally { playing.controller.dispose() }
 }, 30_000)
+
+// A window the page table cannot extend until a source stops frees nothing before then: a retry on every report would
+// compile the project again for the same refusal.
+test('a refresh the page table cannot take is not tried again until a source stops', async () => {
+  const playing = await startPlayback({ fileCount: 2, transport: { ...startTransport, loopEnabled: true, loopStartSec: 3, loopEndSec: 13 } })
+
+  try {
+    const compilesBefore = playing.compiles()
+    expectContinuous(playing, await playing.play(0, 55))
+    expect(playing.compiles() - compilesBefore).toBeLessThan(100)
+  } finally { playing.controller.dispose() }
+}, 60_000)
 
 test('30 clips spread over two files keep playing past the first window', async () => {
   const playing = await startPlayback({ fileCount: 2 })
