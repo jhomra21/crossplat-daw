@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -756,11 +757,12 @@ struct SpectralReplacement {
   uint32_t prepared_state_fft_size = 0;
 };
 
-// Storage for the spectral processors a graph uses, one block per owner slot. prepare allocates a slot on the control
-// thread when the owner is acquired and the owner's release frees it, which happens only after the callback finished
-// the block the processor retired in (reclaim) or when a plan that was never published is rolled back. The callback
-// only reads a block that its published plan already names: the store below is ordered before that plan's publication,
-// the same hand-over the plan's own fields rely on, so the read needs no ordering of its own.
+// Storage for the owners a graph uses (spectral processors, processor histories, instrument runtime), one block per owner
+// slot. prepare allocates a slot on the control thread when the owner is acquired and the owner's release frees it, which
+// happens only after the callback finished the block the owner retired in (reclaim) or when a plan that was never
+// published is rolled back. The callback only reads a block that its published plan already names: the store below is
+// ordered before that plan's publication, the same hand-over the plan's own fields rely on, so the read needs no ordering
+// of its own. A slot no owner holds is null; find is for the loops that visit slots without a plan to name them.
 template <typename T, std::size_t Count>
 class OwnedSlots {
  public:
@@ -768,7 +770,12 @@ class OwnedSlots {
   OwnedSlots(const OwnedSlots &) = delete;
   OwnedSlots &operator=(const OwnedSlots &) = delete;
   ~OwnedSlots() { for (auto &slot : slots_) delete slot.load(std::memory_order_relaxed); }
-  T &operator[](std::size_t index) const { return *slots_[index].load(std::memory_order_relaxed); }
+  T &operator[](std::size_t index) const {
+    T *slot = slots_[index].load(std::memory_order_relaxed);
+    assert(slot != nullptr);
+    return *slot;
+  }
+  T *find(std::size_t index) const { return slots_[index].load(std::memory_order_relaxed); }
   // Control thread. False when the heap has no room, which prepare reports as CAPACITY_EXCEEDED.
   bool allocate(std::size_t index) {
     if (slots_[index].load(std::memory_order_relaxed) != nullptr) return true;
@@ -954,15 +961,15 @@ struct Core {
   std::atomic<uint32_t> latency_shrunk_revision{0};
   std::unique_ptr<GraphRevision[]> graph_prepare_scratch{};
   std::array<ProcessorHistorySlot, kMaximumGraphProcessors> processor_history_slots{};
-  std::array<UtilityHistory, kMaximumGraphProcessors> utility_histories{};
-  std::array<SaturatorHistory, kMaximumGraphProcessors> saturator_histories{};
-  std::array<EqHistory, kMaximumGraphProcessors> eq_histories{};
-  std::array<ModulationHistory, kMaximumGraphProcessors> modulation_histories{};
-  std::array<DelayHistory, kMaximumDelayProcessors> delay_histories{};
-  std::array<ReverbHistory, kMaximumReverbProcessors> reverb_histories{};
-  std::array<LimiterHistory, kMaximumLimiterProcessors> limiter_histories{};
-  std::array<GateHistory, kMaximumGateProcessors> gate_histories{};
-  std::array<CompressorHistory, kMaximumCompressorProcessors> compressor_histories{};
+  OwnedSlots<UtilityHistory, kMaximumGraphProcessors> utility_histories{};
+  OwnedSlots<SaturatorHistory, kMaximumGraphProcessors> saturator_histories{};
+  OwnedSlots<EqHistory, kMaximumGraphProcessors> eq_histories{};
+  OwnedSlots<ModulationHistory, kMaximumGraphProcessors> modulation_histories{};
+  OwnedSlots<DelayHistory, kMaximumDelayProcessors> delay_histories{};
+  OwnedSlots<ReverbHistory, kMaximumReverbProcessors> reverb_histories{};
+  OwnedSlots<LimiterHistory, kMaximumLimiterProcessors> limiter_histories{};
+  OwnedSlots<GateHistory, kMaximumGateProcessors> gate_histories{};
+  OwnedSlots<CompressorHistory, kMaximumCompressorProcessors> compressor_histories{};
   OwnedSlots<SpectralHistory, kMaximumSpectralProcessors> spectral_histories{};
   // Callback-owned stage-input histories, including detector input. Separate
   // from algorithm storage, so preparing/resetting a spare never touches a
@@ -1041,8 +1048,8 @@ struct Core {
   static_assert(alignof(float) >= std::atomic_ref<float>::required_alignment);
   static_assert(std::atomic<uint64_t>::is_always_lock_free);
   OwnedSlots<SpectralInputHistory, kMaximumSpectralProcessors> spectral_inputs{};
-  std::array<AutoFilterHistory, kMaximumGraphProcessors> autofilter_histories{};
-  std::array<LoFiHistory, kMaximumGraphProcessors> lofi_histories{};
+  OwnedSlots<AutoFilterHistory, kMaximumGraphProcessors> autofilter_histories{};
+  OwnedSlots<LoFiHistory, kMaximumGraphProcessors> lofi_histories{};
   // Ownership ledgers. Processor slot i guards every history array at index i
   // plus the delay/reverb/limiter/gate/compressor/spectral history named by the owner tables below
   // (index + 1 of the owning processor slot, 0 when free; control-owned).
@@ -1063,7 +1070,7 @@ struct Core {
     std::array<uint32_t, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS> targets{};
     std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS> values{};
   };
-  std::array<ProcessorOverrides, kProcessorRuntimeSlots> processor_overrides{};
+  OwnedSlots<ProcessorOverrides, kProcessorRuntimeSlots> processor_overrides{};
   // Process calls that finished. A retired slot is reusable only after the
   // epoch it retired in has completed.
   std::atomic<uint64_t> render_epoch{0};
@@ -1098,8 +1105,9 @@ struct Core {
   std::array<std::array<uint16_t, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS>, kMaximumLiveNodes> instrument_event_indices{};
   std::array<uint16_t, kMaximumGraphNodes> instrument_event_counts{};
 #if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
-  std::array<std::array<daw_audio_instrument_event, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS>, kMaximumLiveNodes>
-    native_instrument_events{};
+  // The block's instrument events as the native stage hook sees them, per instrument node slot like instrument_runtime.
+  using NativeInstrumentEvents = std::array<daw_audio_instrument_event, DAW_AUDIO_CORE_MAX_INSTRUMENT_EVENTS>;
+  OwnedSlots<NativeInstrumentEvents, kNodeRuntimeSlots> native_instrument_events{};
 #endif
   std::array<uint16_t, kSampleSourceSlots> active_source_indices{};
   std::array<GraphRevision::Range, kMaximumGraphNodes> active_source_ranges{};
@@ -1171,10 +1179,13 @@ struct Core {
   // Per block, whether any fader is soloed at each frame (resolve_mixer_solo).
   std::array<uint8_t, kMaximumFramesPerBlock> mixer_solo_frames{};
   // Instrument runtime is indexed by node runtime slot, never by node position.
-  std::array<InstrumentNodeState, kNodeRuntimeSlots> instrument_runtime{};
-  std::array<std::array<InstrumentConfiguration, kMaximumLiveNodes>, 2> instrument_config_slots{};
-  std::array<InstrumentConfiguration, kMaximumLiveNodes> *prepared_instrument_configs = &instrument_config_slots[0];
-  std::array<InstrumentConfiguration, kMaximumLiveNodes> *published_instrument_configs = &instrument_config_slots[1];
+  OwnedSlots<InstrumentNodeState, kNodeRuntimeSlots> instrument_runtime{};
+  // Indexed by node position in a plan, and only instrument nodes hold one: prepare fills the prepared bank, publication
+  // swaps the banks, and the next prepare empties the one it takes over.
+  using InstrumentConfigurationBank = OwnedSlots<InstrumentConfiguration, kMaximumLiveNodes>;
+  std::array<InstrumentConfigurationBank, 2> instrument_config_slots{};
+  InstrumentConfigurationBank *prepared_instrument_configs = &instrument_config_slots[0];
+  InstrumentConfigurationBank *published_instrument_configs = &instrument_config_slots[1];
   // One InstrumentNodeState slot per live node, left uninitialised: bind_process_transport constructs only the slots of
   // nodes that receive events, so the pages of the others are never written.
   std::unique_ptr<unsigned char[]> instrument_validation_storage{};
@@ -1482,6 +1493,9 @@ bool assign_prepared_node(Core &core, uint32_t index);
 daw_audio_core_result prepare_spectral_replacement(Core &core, const GraphRevision &current, GraphRevision &next,
   GraphRevision::Processor &processor, uint32_t previous, uint32_t owned);
 daw_audio_core_result prepare_runtime_ownership(Core &core);
+// Control thread. The callback-owned runtime of an instrument node, held by its node slot from prepare until reclaim.
+bool allocate_instrument_node_runtime(Core &core, uint32_t slot);
+void release_instrument_node_runtime(Core &core, uint32_t slot);
 void release_asset_storage(Core *core, AssetSlot *slot, daw_audio_asset_handle asset);
 AssetSlot *find_asset(Core *core, daw_audio_asset_handle handle);
 daw_audio_core_result refresh_prepared_node(Core &core, uint32_t index);
@@ -1800,8 +1814,9 @@ inline float edge_ramp_gain(const Core::EdgeRamp &ramp, float gain, uint32_t at)
 
 inline void release_instrument_voices(Core &core) {
   for (uint32_t slot = 0; slot < kNodeRuntimeSlots; ++slot) {
-    if (core.node_slots[slot].state.load(std::memory_order_acquire) == kSlotActive) {
-      release_instrument_state(core.instrument_runtime[slot]);
+    InstrumentNodeState *runtime = core.instrument_runtime.find(slot);
+    if (runtime != nullptr && core.node_slots[slot].state.load(std::memory_order_acquire) == kSlotActive) {
+      release_instrument_state(*runtime);
     }
   }
 }

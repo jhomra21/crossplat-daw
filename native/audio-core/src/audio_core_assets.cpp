@@ -87,7 +87,9 @@ bool paged_asset_is_referenced(const Core &core, daw_audio_asset_handle asset) {
   for (uint32_t slot = 0; slot < kNodeRuntimeSlots; ++slot) {
     const uint32_t state = core.node_slots[slot].state.load(std::memory_order_acquire);
     if (state != kSlotPrepared && state != kSlotActive) continue;
-    const InstrumentNodeState &instrument = core.instrument_runtime[slot];
+    const InstrumentNodeState *runtime = core.instrument_runtime.find(slot);
+    if (runtime == nullptr) continue;
+    const InstrumentNodeState &instrument = *runtime;
     for (uint32_t index = 0; index < instrument.sampler.zone_count; ++index) {
       if (instrument.zones[index].asset == asset) return true;
     }

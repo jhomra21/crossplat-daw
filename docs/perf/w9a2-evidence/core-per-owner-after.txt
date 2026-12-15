@@ -1,0 +1,18 @@
+# measure.ts --order graph-first on the wasm built from this branch (public/audio-core/daw-audio-core.wasm), 8192 frames, 1875 blocks
+== empty
+after-initialize                   resident   31.55 MiB  nonzero    0.29 MiB  nz-pages    6.53 MiB 
+after-prepare-graph                resident   32.17 MiB  nonzero    0.29 MiB  nz-pages    6.80 MiB 
+after-publish                      resident   32.17 MiB  nonzero    0.29 MiB  nz-pages    6.81 MiB 
+after-transport-sources            resident   32.17 MiB  nonzero    0.29 MiB  nz-pages    6.81 MiB 
+after-render-1875-blocks           resident   32.20 MiB  nonzero    0.29 MiB  nz-pages    6.84 MiB 
+faults 0 rejected 0
+
+== t30
+after-initialize                   resident   31.55 MiB  nonzero    0.29 MiB  nz-pages    6.53 MiB 
+after-prepare-graph                resident   35.09 MiB  nonzero    0.31 MiB  nz-pages    8.41 MiB 
+after-publish                      resident   35.09 MiB  nonzero    0.31 MiB  nz-pages    8.42 MiB 
+after-register-asset               resident   68.05 MiB  nonzero   33.27 MiB  nz-pages   41.38 MiB 
+after-transport-sources            resident   68.05 MiB  nonzero   33.27 MiB  nz-pages   41.38 MiB 
+after-render-1875-blocks           resident   68.19 MiB  nonzero   36.37 MiB  nz-pages   46.08 MiB 
+faults 0 rejected 0
+

@@ -53,6 +53,7 @@ bool assign_prepared_node(Core &core, uint32_t index) {
   RuntimeSlot &previous_slot = core.node_slots[next.node_slots[index]];
   if (previous_slot.state.load(std::memory_order_relaxed) == kSlotPrepared
     && previous_slot.generation.load(std::memory_order_relaxed) == next.node_generations[index]) {
+    release_instrument_node_runtime(core, next.node_slots[index]);
     previous_slot.state.store(kSlotInitialized, std::memory_order_release);
   }
   const auto &node = next.nodes[index];
@@ -75,9 +76,10 @@ bool assign_prepared_node(Core &core, uint32_t index) {
   core.prepared_runtime_held = true;
   next.node_slots[index] = static_cast<uint16_t>(slot_index);
   next.node_generations[index] = core.node_slots[slot_index].generation.load(std::memory_order_relaxed);
-  InstrumentNodeState &runtime = core.instrument_runtime[slot_index];
-  runtime = {};
-  set_up_instrument(runtime, (*core.prepared_instrument_configs)[index]);
+  if (node.kind != DAW_AUDIO_GRAPH_NODE_INSTRUMENT) return true;
+  // A failed prepare returns the slot, and with it this block, through release_prepared_runtime.
+  if (!allocate_instrument_node_runtime(core, static_cast<uint32_t>(slot_index))) return false;
+  set_up_instrument(core.instrument_runtime[static_cast<uint32_t>(slot_index)], (*core.prepared_instrument_configs)[index]);
   return true;
 }
 }  // namespace daw::audio_core_internal
@@ -450,8 +452,10 @@ void begin_node_dips(Core &core, const GraphRevision &replaced, GraphRevision &p
         blend.elapsed = 0;
         blend.descriptor = replaced.nodes[old_index].instrument;
         blend.depth.store(core.node_blends[old_slot].depth.load(std::memory_order_acquire) + 1u, std::memory_order_release);
-        if (replaced.nodes[old_index].instrument.kind == plan.nodes[node].instrument.kind) {
-          seed_instrument_runtime(plan.nodes[node], core.instrument_runtime[old_slot], core.instrument_runtime[slot]);
+        InstrumentNodeState *from = core.instrument_runtime.find(old_slot);
+        InstrumentNodeState *to = core.instrument_runtime.find(slot);
+        if (from != nullptr && to != nullptr && replaced.nodes[old_index].instrument.kind == plan.nodes[node].instrument.kind) {
+          seed_instrument_runtime(plan.nodes[node], *from, *to);
         }
       }
     }
@@ -540,20 +544,21 @@ daw_audio_core_result prepare_runtime_ownership(Core &core) {
   const GraphRevision &current = *core.published_graph;
   const bool has_current = current.revision != 0 && core.published_revision != 0;
   core.prepared_instrument_previous_nodes.fill(-1);
+  for (uint32_t index = 0; index < kMaximumLiveNodes; ++index) core.prepared_instrument_configs->release(index);
   for (uint32_t index = 0; index < next.node_count; ++index) {
+    if (next.nodes[index].kind != DAW_AUDIO_GRAPH_NODE_INSTRUMENT) continue;
+    if (!core.prepared_instrument_configs->allocate(index)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
     auto &configuration = (*core.prepared_instrument_configs)[index];
-    configuration = {};
     const int32_t previous = has_current ? graph_node_index(current, next.nodes[index].id) : -1;
     if (previous >= 0) {
       const auto &current_node = current.nodes[static_cast<uint32_t>(previous)];
-      if (current_node.kind == next.nodes[index].kind
+      if (current_node.kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT
         && current_node.instrument.kind == next.nodes[index].instrument.kind) {
         core.prepared_instrument_previous_nodes[index] = previous;
         configuration = (*core.published_instrument_configs)[static_cast<uint32_t>(previous)];
       }
     }
-    if (next.nodes[index].kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT
-      && next.nodes[index].instrument.kind == DAW_AUDIO_INSTRUMENT_KIND_SYNTH
+    if (next.nodes[index].instrument.kind == DAW_AUDIO_INSTRUMENT_KIND_SYNTH
       && configuration.synth.version == 0) configuration.synth = default_synth_state();
   }
   next.fade_frames = deletion_fade_frames(core.config.sample_rate_hz);
@@ -607,53 +612,51 @@ daw_audio_core_result prepare_runtime_ownership(Core &core) {
     core.prepared_runtime_held = true;
     processor.history_slot = static_cast<uint32_t>(slot);
     processor.generation = core.processor_slots[slot].generation.load(std::memory_order_relaxed);
+    // Every block allocated below belongs to the slot: a failed prepare returns the slot, and with it these blocks,
+    // through release_prepared_runtime.
+    if (!core.processor_overrides.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
     if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_DELAY) {
       const int32_t owned = acquire_history_owner(core.delay_slot_owners, processor.history_slot);
-      if (owned < 0) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+      if (owned < 0 || !core.delay_histories.allocate(static_cast<uint32_t>(owned))) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       processor.delay_slot = static_cast<uint32_t>(owned);
-      std::destroy_at(&core.delay_histories[owned]);
-      std::construct_at(&core.delay_histories[owned]);
       if (!core.delay_histories[owned].kernel.prepare(static_cast<double>(core.config.sample_rate_hz))) {
         return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       }
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_REVERB) {
       const int32_t owned = acquire_history_owner(core.reverb_slot_owners, processor.history_slot);
-      if (owned < 0) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+      if (owned < 0 || !core.reverb_histories.allocate(static_cast<uint32_t>(owned))) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       processor.reverb_slot = static_cast<uint32_t>(owned);
-      std::destroy_at(&core.reverb_histories[owned]);
-      std::construct_at(&core.reverb_histories[owned]);
       if (!core.reverb_histories[owned].kernel.prepare(static_cast<double>(core.config.sample_rate_hz), processor.reverb.density)) {
         return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       }
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_LOFI) {
-      core.lofi_histories[processor.history_slot] = {};
+      if (!core.lofi_histories.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       core.lofi_histories[processor.history_slot].kernel.prepare(static_cast<double>(core.config.sample_rate_hz));
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_UTILITY) {
-      core.utility_histories[processor.history_slot] = {};
+      if (!core.utility_histories.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       core.utility_histories[processor.history_slot].kernel.prepare(static_cast<double>(core.config.sample_rate_hz));
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_SATURATOR) {
-      core.saturator_histories[processor.history_slot] = {};
+      if (!core.saturator_histories.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       core.saturator_histories[processor.history_slot].kernel.prepare(static_cast<double>(core.config.sample_rate_hz));
+    } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_EQ) {
+      if (!core.eq_histories.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+    } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_AUTOFILTER) {
+      if (!core.autofilter_histories.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
     } else if (is_modulation_kind(processor.kind)) {
+      if (!core.modulation_histories.allocate(processor.history_slot)) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       prepare_modulation_history(core.modulation_histories[processor.history_slot], processor.kind, core.config.sample_rate_hz);
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_LIMITER) {
       const int32_t owned = acquire_history_owner(core.limiter_slot_owners, processor.history_slot);
-      if (owned < 0) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+      if (owned < 0 || !core.limiter_histories.allocate(static_cast<uint32_t>(owned))) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       processor.limiter_slot = static_cast<uint32_t>(owned);
-      std::destroy_at(&core.limiter_histories[owned]);
-      std::construct_at(&core.limiter_histories[owned]);
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_GATE) {
       const int32_t owned = acquire_history_owner(core.gate_slot_owners, processor.history_slot);
-      if (owned < 0) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+      if (owned < 0 || !core.gate_histories.allocate(static_cast<uint32_t>(owned))) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       processor.gate_slot = static_cast<uint32_t>(owned);
-      std::destroy_at(&core.gate_histories[owned]);
-      std::construct_at(&core.gate_histories[owned]);
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR) {
       const int32_t owned = acquire_history_owner(core.compressor_slot_owners, processor.history_slot);
-      if (owned < 0) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+      if (owned < 0 || !core.compressor_histories.allocate(static_cast<uint32_t>(owned))) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
       processor.compressor_slot = static_cast<uint32_t>(owned);
-      std::destroy_at(&core.compressor_histories[owned]);
-      std::construct_at(&core.compressor_histories[owned]);
     } else if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) {
       PrepareScope setup_scope(core, "spectral-setup");
       const int32_t owned = acquire_history_owner(core.spectral_slot_owners, processor.history_slot);
@@ -701,8 +704,8 @@ daw_audio_core_result prepare_runtime_ownership(Core &core) {
 
 namespace {
 
-// Callback side of publish, integers only: every slot the plan names must still be
-// prepared or active at the generation the plan recorded.
+// Callback side of publish, integers and pointers only: every slot the plan names must still be
+// prepared or active at the generation the plan recorded, and an instrument node must hold its runtime block.
 bool prepared_runtime_current(const Core &core, const GraphRevision &plan) {
   const auto current = [](const RuntimeSlot &slot, uint32_t generation) {
     const uint32_t state = slot.state.load(std::memory_order_acquire);
@@ -716,6 +719,9 @@ bool prepared_runtime_current(const Core &core, const GraphRevision &plan) {
   }
   for (uint32_t index = 0; index < plan.node_count; ++index) {
     if (!current(core.node_slots[plan.node_slots[index]], plan.node_generations[index])) return false;
+    if (plan.nodes[index].kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT && core.instrument_runtime.find(plan.node_slots[index]) == nullptr) {
+      return false;
+    }
   }
   return true;
 }

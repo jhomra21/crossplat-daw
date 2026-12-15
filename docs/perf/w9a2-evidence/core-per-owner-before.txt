@@ -1,0 +1,16 @@
+# measure.ts --order graph-first on the wasm built from perf-wasm-stage-buffers (eed638435), 8192 frames, 1875 blocks
+== empty
+after-initialize                   resident   65.94 MiB  nonzero    2.02 MiB  nz-pages   35.66 MiB
+after-prepare-graph                resident   66.64 MiB  nonzero    2.03 MiB  nz-pages   36.00 MiB
+after-publish                      resident   66.64 MiB  nonzero    2.03 MiB  nz-pages   36.00 MiB
+after-transport-sources            resident   66.64 MiB  nonzero    2.03 MiB  nz-pages   36.00 MiB
+after-render-1875-blocks           resident   66.67 MiB  nonzero    2.03 MiB  nz-pages   36.05 MiB
+faults 0 rejected 0
+== t30
+after-initialize                   resident   65.94 MiB  nonzero    2.02 MiB  nz-pages   35.66 MiB
+after-prepare-graph                resident   69.45 MiB  nonzero    2.04 MiB  nz-pages   37.50 MiB
+after-publish                      resident   69.45 MiB  nonzero    2.04 MiB  nz-pages   37.55 MiB
+after-register-asset               resident  102.41 MiB  nonzero   35.00 MiB  nz-pages   70.50 MiB
+after-transport-sources            resident  102.41 MiB  nonzero   35.00 MiB  nz-pages   70.50 MiB
+after-render-1875-blocks           resident  102.55 MiB  nonzero   38.10 MiB  nz-pages   75.20 MiB
+faults 0 rejected 0

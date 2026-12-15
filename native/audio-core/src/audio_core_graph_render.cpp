@@ -509,7 +509,8 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
     const uint32_t node_slot = graph.node_slots[node_index];
     const bool tapped = !ghost_node && tap_selection != 0 && node.id == tap_selection;
     if (tapped) device_tap_begin(core.device_tap, node.id, node_index, block.frame_count);
-    InstrumentNodeState &instrument_state = core.instrument_runtime[node_slot];
+    InstrumentNodeState *const instrument_state = node.kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT
+      ? core.instrument_runtime.find(node_slot) : nullptr;
     // The instrument and, while it fades out, the one it replaced and the ones
     // that one replaced in turn. `elapsed` is the clock of the fade-in that link
     // owns against the next one; the oldest link has none.
@@ -521,7 +522,7 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
     std::array<InstrumentLink, kMaximumNodeBlends + 1> instrument_links;
     uint32_t instrument_link_count = 0;
     if (node.kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT) {
-      instrument_links[instrument_link_count++] = {&instrument_state, &node.instrument, 0};
+      instrument_links[instrument_link_count++] = {instrument_state, &node.instrument, 0};
       const Core::NodeBlend *blend = &core.node_blends[node_slot];
       while (blend->partner != 0 && instrument_link_count <= kMaximumNodeBlends) {
         const uint32_t partner = blend->partner - 1u;
@@ -561,15 +562,15 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
           } else if (is_native_all_sound_off(event.type)) {
             for (uint32_t link = 0; link < instrument_link_count; ++link) sound_off_instrument_state(*instrument_links[link].state);
           } else if (node.instrument.kind == DAW_AUDIO_INSTRUMENT_KIND_SYNTH) {
-            (void)apply_instrument_event(instrument_state, node.instrument, event);
+            (void)apply_instrument_event(*instrument_state, node.instrument, event);
           } else if (node.instrument.kind == DAW_AUDIO_INSTRUMENT_KIND_GRANULAR) {
-            (void)apply_granular_instrument_event(instrument_state, node.instrument, event);
+            (void)apply_granular_instrument_event(*instrument_state, node.instrument, event);
           } else {
-            (void)apply_sample_instrument_event(core, instrument_state, node.instrument, event);
+            (void)apply_sample_instrument_event(core, *instrument_state, node.instrument, event);
           }
         }
         if (instrument_link_count == 1) {
-          render_instrument_state(core, instrument_state, node.instrument, &left, &right);
+          render_instrument_state(core, *instrument_state, node.instrument, &left, &right);
         } else {
           // Complementary weights: each link takes its share of what the newer
           // links left, so the waveforms sum to one whole at every frame.
@@ -617,7 +618,7 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
       *graph_stage_sample(core, kGraphPreFaderStage, node_index, 1, frame) =
         *graph_stage_sample(core, kGraphPreFxStage, node_index, 1, frame);
     }
-    if (tapped && node.kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT) tap_instrument_activity(core, node, instrument_state);
+    if (tapped && node.kind == DAW_AUDIO_GRAPH_NODE_INSTRUMENT) tap_instrument_activity(core, node, *instrument_state);
 #if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
     const NativeGraphHooks &native_stages = *core.published_native_hooks;
 #endif
@@ -665,7 +666,7 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
           graph_stage_sample(core, kGraphPreFaderStage, node_index, 1, 0),
         },
         .instrument_events = std::span<const daw_audio_instrument_event>(
-          core.native_instrument_events[node_index].data(),
+          core.native_instrument_events[node_slot].data(),
           core.instrument_event_counts[node_index]),
         .attachment = source.attachment,
       };

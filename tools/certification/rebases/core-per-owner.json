@@ -1,0 +1,107 @@
+{
+ "name": "core-per-owner",
+ "sequence": 226,
+ "createdAt": "2026-12-15T16:48:19.443Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "public/audio-core/daw-audio-core.manifest.json",
+   "from": "78a15505df39837e7815eebdabf861989463e4ad49131d04df9b35f866e2f65e",
+   "to": "3c0cdb046de6bdba3220da60c3ddab6798f866dd2850d1b88d56ad712b33b38e"
+  },
+  {
+   "file": "public/audio-core/daw-audio-core.wasm",
+   "from": "18958b5b2dadf49cce1c16e7258d8bf5936de9ad38c69f931953cbcd8a81b6a3",
+   "to": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "value"
+   ],
+   "old": "b7b485cef0385fe74a2b59ae52e68727c58fb9a7be1421832a07dbbf2e68e3ed",
+   "new": "f0c9008d7c53a5aa801c77a558c1ab31cb38f8dd490e3225a336ca461613e5ed"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "public/audio-core/daw-audio-core.wasm"
+   ],
+   "old": "18958b5b2dadf49cce1c16e7258d8bf5936de9ad38c69f931953cbcd8a81b6a3",
+   "new": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm"
+   ],
+   "old": "18958b5b2dadf49cce1c16e7258d8bf5936de9ad38c69f931953cbcd8a81b6a3",
+   "new": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "public/audio-core/daw-audio-core.manifest.json"
+   ],
+   "old": "78a15505df39837e7815eebdabf861989463e4ad49131d04df9b35f866e2f65e",
+   "new": "3c0cdb046de6bdba3220da60c3ddab6798f866dd2850d1b88d56ad712b33b38e"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-test-native",
+    "judge",
+    "total"
+   ],
+   "old": 238,
+   "new": 239
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "9aa66c5e8bda6beba56a59a94b4f4a2649e77ce3",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "647c43c168ff9bda7c1a3d1f766ad4e1bea2851697a2095cb567245c778de8ae",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "647c43c168ff9bda7c1a3d1f766ad4e1bea2851697a2095cb567245c778de8ae",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-core-per-owner-2026-12-15T16-10-12.605Z/live",
+   "resultSha256": "13d0a8a8a2718091adc62370ef97cfefe9521d0b6f42ab6c250240d02232b651",
+   "seconds": 2286.776899667,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
