@@ -390,7 +390,9 @@ bool daw::audio_core::CompleteAssetReaders(daw_audio_core_handle handle, uint64_
     // Prepared configuration belongs to the control thread and is protected
     // by its host lease. Only active/fading runtimes are callback readers.
     if (core->node_slots[node].state.load(std::memory_order_acquire) != kSlotActive) continue;
-    const auto &instrument = core->instrument_runtime[node];
+    const InstrumentNodeState *runtime = core->instrument_runtime.find(node);
+    if (runtime == nullptr) continue;
+    const InstrumentNodeState &instrument = *runtime;
     for (uint32_t zone = 0; zone < instrument.sampler.zone_count; ++zone) retain(instrument.zones[zone].asset);
     for (const auto &voice : instrument.sample_voices) if (voice.active) retain(voice.asset);
     for (const auto &voice : instrument.dying_sample_voices) if (voice.active) retain(voice.asset);

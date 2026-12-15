@@ -162,7 +162,7 @@ bool bind_process_transport(Core &core, const daw_audio_core_process_block &bloc
   for (uint32_t node_index = 0; node_index < (*core.published_graph).node_count; ++node_index) {
     const uint16_t count = core.instrument_event_counts[node_index];
     for (uint16_t event_index = 0; event_index < count; ++event_index) {
-      core.native_instrument_events[node_index][event_index] =
+      core.native_instrument_events[(*core.published_graph).node_slots[node_index]][event_index] =
         core.active_instrument_events[core.instrument_event_indices[node_index][event_index]];
     }
   }
@@ -483,7 +483,14 @@ extern "C" daw_audio_core_result daw_audio_core_set_transport(
       // require the previous transport to be stopped, preserving its estimate.
       // Keep musical tails and bypass ramps intact.
       core->utility_history.kernel.reset_dc();
-      for (auto &history : core->utility_histories) history.kernel.reset_dc();
+      // Only a slot the published plan still renders: a retired one may be freed by reclaim at any time.
+      for (uint32_t index = 0; index < core->published_graph->total_processor_count(); ++index) {
+        const auto &processor = core->published_graph->processors[index];
+        if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_UTILITY
+          && core->processor_slots[processor.history_slot].state.load(std::memory_order_acquire) == kSlotActive) {
+          core->utility_histories[processor.history_slot].kernel.reset_dc();
+        }
+      }
     }
 #endif
     clear_sample_sources(*core);

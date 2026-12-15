@@ -28,8 +28,10 @@ constexpr std::size_t kReportedBlockBytes = 64u * 1024u;
 constexpr std::size_t kMaximumRecordedBlocks = 256;
 constexpr std::size_t kSpectralHistoryBytes = sizeof(core_internal::SpectralHistory);
 constexpr std::size_t kSpectralInputBytes = sizeof(core_internal::Core::SpectralInputHistory);
-// Core held 177.1 MiB while both spectral pools were fixed members of it; they are allocated per processor now.
-constexpr std::size_t kCoreBytesBudget = 64u * 1024u * 1024u;
+// Core held 177.1 MiB while both spectral pools were fixed members of it, and 39.9 MiB once those were allocated per
+// processor, because the histories of 640 processor slots and the runtime of 192 node slots were still members. Those
+// are allocated per owner now; what is left is the plan banks and per-block scratch.
+constexpr std::size_t kCoreBytesBudget = 8u * 1024u * 1024u;
 
 struct HeapBlock {
   std::size_t bytes;
@@ -491,7 +493,7 @@ int main() {
   expect(spectral[1].bytes == 3 * (kSpectralHistoryBytes + kSpectralInputBytes), "typical graph allocates three spectral units");
   expect(spectral[2].bytes == DAW_AUDIO_CORE_MAX_PROCESSORS_PER_NODE * (kSpectralHistoryBytes + kSpectralInputBytes),
     "maximum graph allocates the full spectral capacity");
-  expect(sizeof(core_internal::Core) < kCoreBytesBudget, "Core no longer holds the fixed spectral pools");
+  expect(sizeof(core_internal::Core) < kCoreBytesBudget, "Core holds neither the spectral pools nor the processor and instrument state of its maximum graph");
   // Empty (a master), typical (30 tracks, one slow plug-in) and maximum (every tap read at the largest delay).
   std::vector<TapPrepared> taps;
   bool taps_ok = true;

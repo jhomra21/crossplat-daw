@@ -108,6 +108,20 @@ Other large frames in the wasm build: `daw_audio_core_wasm_graph_prepare` 451,63
 
 `ablation-combined-frames512-b-t30` (A + B + 512 frames, graph first): after initialize **17.38 MiB** (was 65.92), after prepare 20.53, after 5 s of play **53.61 MiB (was 107.52, -53.9)**. 32.96 of the remaining 53.61 is the PCM. The engine without PCM goes from 74.6 to 20.6 MiB. These use the capacity ablation, so the real number depends on how far per-owner allocation goes.
 
+## Result: processor and instrument state per owner
+
+Section 1 landed without lowering any limit: each processor history, its override table and each instrument runtime is a block that prepare allocates when it acquires the slot and reclaim frees after the epoch the owner retired in (an `OwnedSlots` member of `Core`, the spectral pattern of 820fa9d7b). Instrument configurations (two banks of 64) hold a block for instrument nodes only, and on the native build so do the per-node instrument event copies. `native/audio-core/tests/per_owner_state_test.cpp` pins the lifecycle (what each kind holds, storage outliving the fade, kept history across a no-op edit, every owner allocation failing in turn, zero heap events on the callback, destroy, instrument replacement, undo and redo).
+
+| Dirty MiB, `measure.ts --order graph-first` | before | after |
+|---|---:|---:|
+| empty, after initialize | 65.94 | 31.55 |
+| empty, after 5 s | 66.67 | 32.20 |
+| t30, after initialize | 65.94 | 31.55 |
+| t30, after 5 s (with the 90 s PCM) | 102.55 | 68.19 |
+| native `sizeof(Core)` (`daw-core-size-report`) | 39.90 | 4.74 |
+
+Raw runs: [before](w9a2-evidence/core-per-owner-before.txt), [after](w9a2-evidence/core-per-owner-after.txt). What the 31.55 MiB still holds: the stage buffers at the harness's 8,192 frames (24.0), `graph_slots` (3.02) and `graph_prepare_scratch` (3.02). Those are plan-capacity arrays copied by value between plans, not per-owner state, so they need a different change. The native build also keeps `native_hook_banks` (0.51) and `instrument_validation_storage` (5.55, untouched until a node gets events).
+
 ## INITIAL_MEMORY and ALLOW_MEMORY_GROWTH
 
 The link flags are `-sINITIAL_MEMORY=268435456 -sALLOW_MEMORY_GROWTH=0 -sSTACK_SIZE=8388608` (`native/audio-core/CMakeLists.txt:505-507`).

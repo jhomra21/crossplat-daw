@@ -185,16 +185,6 @@ ProcessorContinuityMap build_processor_continuity_map(
 
 namespace {
 
-void initialize_processor_slot(Core &core, uint32_t slot) {
-  core.utility_histories[slot] = {};
-  core.saturator_histories[slot] = {};
-  core.eq_histories[slot] = {};
-  core.modulation_histories[slot] = {};
-  core.autofilter_histories[slot] = {};
-  core.lofi_histories[slot] = {};
-  core.processor_overrides[slot].count = 0;
-}
-
 // Everything the callback writes into a node slot besides the instrument voices
 // (which assign_prepared_node resets, along with the configuration, when it hands
 // the slot out): the reorder dip, the layout folds, the fader's latched values and
@@ -209,16 +199,34 @@ void initialize_node_slot(Core &core, uint32_t slot) {
   core.node_folds[slot] = {};
   core.mixer_latches[slot] = {};
   core.mixer_ramps[slot] = {};
+  release_instrument_node_runtime(core, slot);
 }
 
-// Delay, reverb, limiter, gate, compressor and spectral histories live in small pools that follow the
-// lifecycle of the processor slot that owns them. A spectral owner's blocks are freed with it.
+// A processor slot owns the blocks of its kind: the histories indexed by the slot itself, its override table, and the
+// ones in the small delay/reverb/limiter/gate/compressor/spectral pools that the owner tables below name. They are
+// allocated when prepare acquires the slot and all freed here.
+template <typename Pool, std::size_t Count>
+void free_pool_blocks(std::array<uint32_t, Count> &owners, Pool &blocks, uint32_t slot) {
+  for (uint32_t index = 0; index < Count; ++index) {
+    if (owners[index] != slot + 1) continue;
+    owners[index] = 0;
+    blocks.release(index);
+  }
+}
+
 void free_processor_slot_histories(Core &core, uint32_t slot) {
-  for (uint32_t &owner : core.delay_slot_owners) if (owner == slot + 1) owner = 0;
-  for (uint32_t &owner : core.reverb_slot_owners) if (owner == slot + 1) owner = 0;
-  for (uint32_t &owner : core.limiter_slot_owners) if (owner == slot + 1) owner = 0;
-  for (uint32_t &owner : core.gate_slot_owners) if (owner == slot + 1) owner = 0;
-  for (uint32_t &owner : core.compressor_slot_owners) if (owner == slot + 1) owner = 0;
+  core.utility_histories.release(slot);
+  core.saturator_histories.release(slot);
+  core.eq_histories.release(slot);
+  core.modulation_histories.release(slot);
+  core.autofilter_histories.release(slot);
+  core.lofi_histories.release(slot);
+  core.processor_overrides.release(slot);
+  free_pool_blocks(core.delay_slot_owners, core.delay_histories, slot);
+  free_pool_blocks(core.reverb_slot_owners, core.reverb_histories, slot);
+  free_pool_blocks(core.limiter_slot_owners, core.limiter_histories, slot);
+  free_pool_blocks(core.gate_slot_owners, core.gate_histories, slot);
+  free_pool_blocks(core.compressor_slot_owners, core.compressor_histories, slot);
   for (uint32_t index = 0; index < core.spectral_slot_owners.size(); ++index) {
     if (core.spectral_slot_owners[index] != slot + 1) continue;
     core.spectral_slot_owners[index] = 0;
@@ -229,6 +237,22 @@ void free_processor_slot_histories(Core &core, uint32_t slot) {
 }  // namespace
 
 namespace daw::audio_core_internal {
+
+bool allocate_instrument_node_runtime(Core &core, uint32_t slot) {
+  if (!core.instrument_runtime.allocate(slot)) return false;
+#if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
+  return core.native_instrument_events.allocate(slot);
+#else
+  return true;
+#endif
+}
+
+void release_instrument_node_runtime(Core &core, uint32_t slot) {
+  core.instrument_runtime.release(slot);
+#if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
+  core.native_instrument_events.release(slot);
+#endif
+}
 
 // Control thread only. A retired slot is reusable once the render epoch it
 // retired in has completed; the generation moves on before anything can name it again.
@@ -250,7 +274,6 @@ void reclaim_retired_slots(Core &core) {
     if (!reclaimable(slot)) continue;
     free_slot(slot);
     free_processor_slot_histories(core, index);
-    initialize_processor_slot(core, index);
     slot.state.store(kSlotInitialized, std::memory_order_release);
   }
   for (uint32_t index = 0; index < kNodeRuntimeSlots; ++index) {
@@ -280,6 +303,7 @@ void release_prepared_runtime(Core &core) {
     RuntimeSlot &slot = core.node_slots[plan.node_slots[index]];
     if (slot.state.load(std::memory_order_relaxed) == kSlotPrepared
       && slot.generation.load(std::memory_order_relaxed) == plan.node_generations[index]) {
+      release_instrument_node_runtime(core, plan.node_slots[index]);
       slot.state.store(kSlotInitialized, std::memory_order_release);
     }
   }

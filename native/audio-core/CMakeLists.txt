@@ -418,6 +418,18 @@ if(BUILD_TESTING)
   target_link_libraries(daw-tap-ring-test PRIVATE daw-audio-core)
   add_test(NAME daw-tap-ring COMMAND daw-tap-ring-test)
 
+  # Lifecycle of the processor history and instrument runtime prepare allocates per owner: sizing, retirement, kept
+  # state, failure paths and the render thread's heap silence.
+  add_executable(daw-per-owner-state-test tests/per_owner_state_test.cpp)
+  target_compile_features(daw-per-owner-state-test PRIVATE cxx_std_20)
+  if(MSVC)
+    target_compile_options(daw-per-owner-state-test PRIVATE /W4 /WX /EHs-c- /GR-)
+  else()
+    target_compile_options(daw-per-owner-state-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
+  endif()
+  target_link_libraries(daw-per-owner-state-test PRIVATE daw-audio-core)
+  add_test(NAME daw-per-owner-state COMMAND daw-per-owner-state-test)
+
   # Not a test: prints the cost of one Reverb per frame from graph fixtures (tools/reverb-bench-fixtures.ts).
   add_executable(daw-reverb-bench tools/reverb_bench.cpp tests/graph_fixture.cpp)
   target_compile_features(daw-reverb-bench PRIVATE cxx_std_20)
