@@ -1,0 +1,67 @@
+{
+ "name": "web-paged-playback-2",
+ "sequence": 228,
+ "createdAt": "2026-12-15T22:43:07.655Z",
+ "revert": [],
+ "watched": [],
+ "changes": [
+  {
+   "path": [
+    "gates",
+    "name=f-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/media-pages.test.ts",
+    "pass"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "gates",
+    "name=last-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/media-pages.test.ts",
+    "pass"
+   ],
+   "old": 14,
+   "new": 15
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "9bf2f730c8ccc450b61c780ac86d2367a9ad2431",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "72a6abbb2a6a0ea7433f43abf3aad203cf83bac14c7970ead0a3e45240209e5e",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "72a6abbb2a6a0ea7433f43abf3aad203cf83bac14c7970ead0a3e45240209e5e",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-web-paged-playback-2-2026-12-15T22-13-57.702Z/live",
+   "resultSha256": "882629c058f5d2ff24c2a745523a49a848a4b19c063b0f690c994981e55cb7f3",
+   "seconds": 1749.875248625,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
