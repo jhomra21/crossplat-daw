@@ -1,0 +1,21 @@
+diff --git a/native/audio-core/CMakeLists.txt b/native/audio-core/CMakeLists.txt
+index 62a92ed4e..79acf0d96 100644
+--- a/native/audio-core/CMakeLists.txt
++++ b/native/audio-core/CMakeLists.txt
+@@ -489,6 +489,7 @@ if(DAW_AUDIO_CORE_BUILD_WASM OR DAW_AUDIO_CORE_BUILD_WASM_HARNESS)
+     _daw_audio_core_wasm_recording_capture_finalize
+     _daw_audio_core_wasm_recording_capture_cancel
+     _daw_audio_core_wasm_recording_capture_get_diagnostics
++    _w9_set_phase _w9_log_ptr _w9_log_count _w9_small_ptr _w9_stats _w9_member_count _w9_member_name _w9_member_offset _w9_member_size
+   )
+ 
+   function(configure_audio_core_wasm_target target exports)
+@@ -513,7 +514,7 @@ if(DAW_AUDIO_CORE_BUILD_WASM OR DAW_AUDIO_CORE_BUILD_WASM_HARNESS)
+ endif()
+ 
+ if(DAW_AUDIO_CORE_BUILD_WASM)
+-  add_executable(daw-audio-core-wasm src/wasm_entry.cpp)
++  add_executable(daw-audio-core-wasm src/wasm_entry.cpp tests/w9a2_probe.cpp)
+   configure_audio_core_wasm_target(daw-audio-core-wasm "${DAW_AUDIO_CORE_WASM_EXPORTS}")
+   set_property(TARGET daw-audio-core daw-audio-core-wasm PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+ endif()

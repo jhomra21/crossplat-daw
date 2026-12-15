@@ -1,0 +1,4 @@
+wasm-ld: warning: <unknown>:0:0: stack frame size (5818384) exceeds limit (65536) in function '_ZN12_GLOBAL__N_122bind_process_transportERN3daw19audio_core_internal4CoreERK28daw_audio_core_process_blockPh'
+wasm-ld: warning: <unknown>:0:0: stack frame size (90912) exceeds limit (65536) in function '_ZN3daw19audio_core_internal20assign_prepared_nodeERNS0_4CoreEj'
+wasm-ld: warning: <unknown>:0:0: stack frame size (70928) exceeds limit (65536) in function '_ZN12_GLOBAL__N_124reconcile_sample_sourcesERN3daw19audio_core_internal4CoreENSt3__24spanIKNS1_12SampleSourceELm4294967295EEEx'
+wasm-ld: warning: <unknown>:0:0: stack frame size (451632) exceeds limit (65536) in function 'daw_audio_core_wasm_graph_prepare'

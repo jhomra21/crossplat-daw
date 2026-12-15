@@ -1,0 +1,49 @@
+diff --git a/native/audio-core/src/audio_core_internal.h b/native/audio-core/src/audio_core_internal.h
+index 0712a38a8..cb499873e 100644
+--- a/native/audio-core/src/audio_core_internal.h
++++ b/native/audio-core/src/audio_core_internal.h
+@@ -75,10 +75,10 @@ constexpr uint32_t kSampleSourceSlots = kMaximumSampleSources * 2;
+ // fails the prepare. A plan's arrays hold both.
+ constexpr uint32_t kMaximumLiveNodes = 64;
+ constexpr uint32_t kMaximumLiveEdges = 256;
+-constexpr uint32_t kMaximumLiveProcessors = 512;
++constexpr uint32_t kMaximumLiveProcessors = 32;
+ constexpr uint32_t kMaximumGhostNodes = 64;
+ constexpr uint32_t kMaximumGhostEdges = 256;
+-constexpr uint32_t kMaximumGhostProcessors = 128;
++constexpr uint32_t kMaximumGhostProcessors = 8;
+ constexpr uint32_t kMaximumGraphNodes = kMaximumLiveNodes + kMaximumGhostNodes;
+ constexpr uint32_t kMaximumGraphEdges = kMaximumLiveEdges + kMaximumGhostEdges;
+ // Transition nodes the core adds to carry a fade have ids no caller can name.
+@@ -94,7 +94,7 @@ constexpr uint32_t kMaximumCompressorProcessors = DAW_AUDIO_CORE_MAX_PROCESSORS_
+ // so node runtime (instrument voices, fade progress) has two plans' worth of
+ // slots. Processor slots equal one plan's capacity, live and transition entries
+ // together. Exhaustion is a failure that never touches an active slot.
+-constexpr uint32_t kNodeRuntimeSlots = kMaximumLiveNodes * 2 + kMaximumGhostNodes;
++constexpr uint32_t kNodeRuntimeSlots = 64;
+ // Fader values by DAW_AUDIO_MIXER_PARAMETER_* target: gain, pan, mute, solo.
+ constexpr uint32_t kMixerParameterCount = DAW_AUDIO_MIXER_PARAMETER_SOLO - DAW_AUDIO_MIXER_PARAMETER_GAIN + 1;
+ // Replaced instruments that may still be fading out beside a node's current one.
+diff --git a/native/audio-core/src/audio_core_process.cpp b/native/audio-core/src/audio_core_process.cpp
+index a62d93e72..7dbbfd20a 100644
+--- a/native/audio-core/src/audio_core_process.cpp
++++ b/native/audio-core/src/audio_core_process.cpp
+@@ -89,7 +89,8 @@ bool bind_process_transport(Core &core, const daw_audio_core_process_block &bloc
+ #if defined(DAW_AUDIO_CORE_USE_PERSISTENT_VALIDATION_SCRATCH)
+   auto &proposed_instruments = core.proposed_instruments;
+ #else
+-  std::array<InstrumentNodeState, kMaximumLiveNodes> proposed_instruments;
++  alignas(InstrumentNodeState) unsigned char proposed_instruments_storage[sizeof(InstrumentNodeState) * kMaximumLiveNodes];
++  InstrumentNodeState *const proposed_instruments = reinterpret_cast<InstrumentNodeState *>(proposed_instruments_storage);
+ #endif
+   for (auto &indices : core.instrument_event_indices) indices.fill(0);
+   core.instrument_event_counts.fill(0);
+@@ -132,7 +133,7 @@ bool bind_process_transport(Core &core, const daw_audio_core_process_block &bloc
+       continue;
+     }
+     const uint32_t index = static_cast<uint32_t>(node_index);
+-    if (core.instrument_event_counts[index] == 0) proposed_instruments[index] = published_instrument(core, index);
++    if (core.instrument_event_counts[index] == 0) new (&proposed_instruments[index]) InstrumentNodeState(published_instrument(core, index));
+     bool accepted = true;
+     if (is_native_transport_release(event.type)) {
+       release_instrument_state(proposed_instruments[index]);
