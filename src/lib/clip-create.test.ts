@@ -64,7 +64,7 @@ describe('clip create snapshots', () => {
 
     const [item] = buildDuplicateClipCreateItems(
       [{ trackId: 'track-1', originalClip: sourceClip, startSec: 4 }],
-      { getBuffer: () => undefined, getMediaStatus: () => undefined },
+      { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
     )
 
     expect(item?.buffer).toBeNull()
@@ -88,7 +88,7 @@ describe('clip create snapshots', () => {
         { trackId: 'track-1', originalClip: sourceClip, startSec: 4 },
       ], {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       })
     ).toMatchObject([
       {

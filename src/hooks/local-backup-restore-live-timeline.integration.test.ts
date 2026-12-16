@@ -81,7 +81,7 @@ const openProjectWithBackup = async () => {
       tracks: { pendingEntriesById: projection.pendingTrackEntriesById(), removedIds: projection.removedTrackIds(), pendingLocksById: projection.pendingTrackLocksById(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
       clips: { pendingCreatesById: projection.pendingClipCreatesById(), removedIds: projection.removedClipIds(), committedEditsById: projection.committedClipEditsById(), draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
     },
-    buffers: { getBuffer: () => undefined, getMediaStatus: () => undefined },
+    buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
   }).flatMap((resolved) => resolved.clips.map((clip) => clip.id))
 
   await recovery.reloadLocalTimeline({ projectId, mountedProjectGeneration: 1 })

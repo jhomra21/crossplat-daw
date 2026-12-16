@@ -1653,6 +1653,51 @@ test('waits for audio clip hydration before native paused preview and retries af
   }
 })
 
+test('prepares the native paused preview for a clip whose file is verified and whose buffer is not retained', async () => {
+  const previousWindow = globalThis.window
+
+  const verified: Track<AudioBuffer> = { ...audioTrack(null), clips: audioTrack(null).clips.map((clip) => ({
+    ...clip, mediaReady: true, sourceDurationSec: 1, sourceSampleRate: 48000, sourceChannelCount: 2,
+  })) }
+
+  const fixture = createNativeHookBridge(undefined, undefined, undefined, undefined, "failed", true)
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { dawDesktop: { audioHost: fixture.audioHost } } })
+
+  try {
+    let dispose = () => {}
+
+    createRoot((cleanup) => {
+      dispose = cleanup
+
+      return useTimelinePlayback(
+        createFakeEngine().engine,
+        { getTracks: () => [verified] },
+        {
+          requiresNativeAudio: true,
+          enabled: () => true,
+          projectId: () => "project",
+          compileSnapshot: async (transport) => compileLivePlaybackSnapshot({
+            revision: 1,
+            bpm: 120,
+            transport,
+            tracks: [verified],
+            renderState: { fx: { masterVolume: 1, masterFxInstances: [], trackFx: {} }, automationEnvelopes: [] },
+            sidechainRoutes: [],
+          }),
+        },
+      )
+    })
+
+    await flushMicrotasks()
+
+    if (!isServer) expect(fixture.calls).toContain("begin")
+
+    dispose()
+  } finally {
+    Object.defineProperty(globalThis, "window", { configurable: true, value: previousWindow })
+  }
+})
+
 test('plays on when an explicit Play meets a native audio clip that is not loaded, and says nothing', async () => {
   const previousWindow = globalThis.window
   const unhydratedTracks = [audioTrack(null)]
@@ -9697,6 +9742,7 @@ test('C0G the clip fingerprint names every clip field a playback compile reads, 
     ['id', (clip) => ({ ...clip, id: 'clip-other' })],
     ['historyRef', (clip) => ({ ...clip, historyRef: 'clip-history' })],
     ['mediaStatus', (clip) => ({ ...clip, mediaStatus: 'missing' })],
+    ['mediaReady', (clip) => ({ ...clip, mediaReady: true })],
     ['startSec', (clip) => ({ ...clip, startSec: 0.5 })],
     ['duration', (clip) => ({ ...clip, duration: 0.5 })],
     ['sourceAssetKey', (clip) => ({ ...clip, sourceAssetKey: 'asset-other' })],
@@ -9792,8 +9838,8 @@ test('C0G the clip fingerprint names every clip field a playback compile reads, 
 
   const fields = [...edits.keys()]
   const excluded = ['name', 'color', 'waveformAssetKey']
-  // The hook reads these itself: mediaStatus gates hydration (hasPendingAudioClipHydration), historyRef names the clip.
-  const hookOwned = ['historyRef', 'mediaStatus']
+  // The hook reads these itself: mediaStatus and mediaReady gate hydration (hasPendingAudioClipHydration), historyRef names the clip.
+  const hookOwned = ['historyRef', 'mediaStatus', 'mediaReady']
   const scheduling = fields.filter((field) => !excluded.includes(field) && !hookOwned.includes(field))
   expect({ uncompiled: scheduling.filter((field) => !compiles[field]),
     unnamed: scheduling.filter((field) => !recompiles[field]),

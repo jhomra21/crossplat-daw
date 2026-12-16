@@ -79,7 +79,7 @@ test('creates a local audio clip from persisted metadata without an AudioBuffer'
             removeBuffer: () => undefined,
           },
           getBuffer: () => undefined,
-          getMediaStatus: () => undefined,
+          hasMedia: () => false, getMediaStatus: () => undefined,
           preload: async () => undefined,
         },
         insertLocalClip: (_trackId, clip) => inserted.push(clip),
@@ -179,7 +179,7 @@ test('C0F a local import during native playback is decoded, staged and installed
         buffers: {
           writer: { storeBuffer: () => undefined, storeBuffers: () => undefined, removeBuffer: () => undefined },
           getBuffer: (clipId) => decoded().get(clipId),
-          getMediaStatus: () => undefined,
+          hasMedia: () => false, getMediaStatus: () => undefined,
           // What useClipBuffers delivers once the clip's local asset decodes.
           preload: async (clipId) => {
             preloaded.push(clipId)
