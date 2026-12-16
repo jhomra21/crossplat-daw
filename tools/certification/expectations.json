@@ -54,8 +54,8 @@
    "native/audio-core/src/audio_core.cpp": "55689eb8429f2b8e432dd00a139c36f1856dfbe315b8f5239ae11b2a5155130f",
    "native/audio-core/include/daw/audio_core.h": "d8e6401399f6a8b8013c250d249bad0139d747d2614e1dd11f0636cd21196b18",
    "native/audio-core/tests/audio_core_test.cpp": "efa4f2fad878c969a8247ef6e349625ca000f7000bfb1642e857a5cc76b3f283",
-   "native/audio-host-macos/tests/audio_host_test.cpp": "ffdd1f147038c74421a1da9f95da0a9571e3a845e6b4ff676d30a80241f52fab",
-   "native/audio-host-macos/tests/realtime_callback_guard.test.ts": "de262d58142afc5e94bd95cd1ab06de3478465434cc92455b74a024ea69ea075",
+   "native/audio-host/tests/audio_host_test.cpp": "ffdd1f147038c74421a1da9f95da0a9571e3a845e6b4ff676d30a80241f52fab",
+   "native/audio-host/tests/realtime_callback_guard.test.ts": "de262d58142afc5e94bd95cd1ab06de3478465434cc92455b74a024ea69ea075",
    "public/audio-core/daw-audio-core.wasm": "86d6213e7145d53f1a17ae0256a596fdeaa39de05e89bf7c47530bb1b07282a3",
    "public/audio-core/daw-audio-core.manifest.json": "3c0cdb046de6bdba3220da60c3ddab6798f866dd2850d1b88d56ad712b33b38e",
    "public/audio-worklets/daw-portable-graph-envelope-v3.js": "1d08c60952958db91a2dfc7fabec764da6bc42a85bf132a79fc7e932b76a55a5",
@@ -134,7 +134,7 @@
    "src/lib/live-playback-snapshot.ts": "22a94340a4fc5daa0abee541dbd9bb4ac0ed101d2715dbe77183f2882ff0b2d0",
    "packages/audio-engine/src/native-host-wire.ts": "6a15514533093fbb451b4fb12ac7e3cbf95666518569c04a99f5049c8a455cac",
    "apps/desktop/audio-host.ts": "67d841911c6787618e7f40b6f856a7cce49a58585913d35fe508b601455df9c2",
-   "native/audio-host-macos/src/audio-host.cpp": "24d7c5dcde1ee256e48256ed7eb7e0d050c68b84ee2f86d36cb55fdd4d68c533",
+   "native/audio-host/src/audio-host.cpp": "24d7c5dcde1ee256e48256ed7eb7e0d050c68b84ee2f86d36cb55fdd4d68c533",
    "tools/acceptance/ae-08-processor-state-fuzz-host.ts": "1ae12466f83be196dbe58784688fa5983bd725ffbbc44a984920bb937a7573a8",
    "tools/acceptance/ae-08-processor-state-fuzz-oracle.ts": "362213a30c75a16d71803593ce9c8da4923a413c19fd5526702c6f64d7013554",
    "tools/acceptance/ae-08-processor-state-fuzz.ts": "10d25c261019b7d108aec3aad9736fbc1acdc8f388994b41914c0b4522b2b0a6",
@@ -1284,7 +1284,7 @@
      "test",
      "--timeout",
      "30000",
-     "/Users/juan/Documents/daw-browser-convex/native/audio-host-macos/tests/realtime_callback_guard.test.ts"
+     "/Users/juan/Documents/daw-browser-convex/native/audio-host/tests/realtime_callback_guard.test.ts"
     ],
     "alarmSeconds": 300,
     "env": {},
