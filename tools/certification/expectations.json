@@ -62,7 +62,7 @@
    "public/audio-worklets/daw-portable-audio-core-host-v2.js": "0fcf577cbd7ae245236d774c7cb2ec9cfa9c1c7b6952886707fd7b892e38972e",
    "public/audio-worklets/daw-portable-audio-core-processor-v2.js": "0c597b80b1c295c0ac739c613ae98ad3b5c6f92fcab99b3dbec088aefc4085b3",
    "packages/audio-engine/src/portable-wasm-protocol.ts": "72685e316abaf4979211aa3b2d379941fabe605fe8f22d9bf8ca38aef14f3674",
-   "packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts": "1c839b9e38c97cdcdd742a39aa143b47c23c46d71f50f9b1b70758e5abde1687",
+   "packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts": "7fb16734fc2e541bafa80cc054bed9b8d82e72949e9ff72f1715c711f60cddb5",
    "packages/audio-engine/src/native-host-wire.ts": "6a15514533093fbb451b4fb12ac7e3cbf95666518569c04a99f5049c8a455cac",
    "packages/audio-engine/src/native-host-wire.test.ts": "80cdca102cea2a057399a16fb4ca506737e14b7ccc425b85c80911f35d04d524",
    "packages/audio-engine/src/portable-wasm-host.test.ts": "eac23a09c86e87342d998ec5001bde11c2c60edaf25b3d9ae2c4c145b568130c",
@@ -1474,7 +1474,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 18,
+     "pass": 20,
      "skip": 0,
      "fail": 0
     },
@@ -2758,6 +2758,16 @@
       "pass": 1,
       "skip": 0,
       "fail": 0
+     },
+     "packages/audio-engine/src/media-pages-read-ahead.test.ts": {
+      "pass": 1,
+      "skip": 0,
+      "fail": 0
+     },
+     "packages/audio-engine/src/backends/wasm-audio-worklet-backend.page-transfer.test.ts": {
+      "pass": 2,
+      "skip": 0,
+      "fail": 0
      }
     }
    }
@@ -3710,6 +3720,16 @@
      },
      "packages/audio-engine/src/portable-automation-schedule.test.ts": {
       "pass": 1,
+      "skip": 0,
+      "fail": 0
+     },
+     "packages/audio-engine/src/media-pages-read-ahead.test.ts": {
+      "pass": 1,
+      "skip": 0,
+      "fail": 0
+     },
+     "packages/audio-engine/src/backends/wasm-audio-worklet-backend.page-transfer.test.ts": {
+      "pass": 2,
       "skip": 0,
       "fail": 0
      }
