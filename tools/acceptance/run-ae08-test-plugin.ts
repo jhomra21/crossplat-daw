@@ -9,7 +9,7 @@ const root = path.resolve(import.meta.dir, "../..")
 const buildDirectory = "/tmp/ae08-p6z-native"
 const sdk = process.env.VST3_SDK_PATH ?? path.join(homedir(), "Documents/vst3sdk-3.8.0")
 const bundle = path.join(buildDirectory, "plugin-host/ae08-test-effect.vst3")
-const hostTest = path.join(buildDirectory, "audio-host-macos/daw-audio-host-macos-test")
+const hostTest = path.join(buildDirectory, "audio-host/daw-audio-host-macos-test")
 
 const run = async (argv: string[], env: Record<string, string> = {}) => {
   const child = Bun.spawn(argv, { env: { ...process.env, ...env }, stdout: "inherit", stderr: "inherit" })

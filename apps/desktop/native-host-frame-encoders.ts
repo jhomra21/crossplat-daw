@@ -108,7 +108,7 @@ export type NativeRecordingSpoolConfiguration = {
   token: string
 }
 
-// Mirrors kHeaderBytes in native/audio-host-macos/src/main.cpp: the fixed fields, then the device UID and the root path.
+// Mirrors kHeaderBytes in native/audio-host/src/main.cpp: the fixed fields, then the device UID and the root path.
 const recordingConfigurationHeaderBytes = 152
 
 export const serializeRecordingConfiguration = (input: NativeHostRecordingConfiguration, spool: NativeRecordingSpoolConfiguration) => {
