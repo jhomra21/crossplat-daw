@@ -284,8 +284,8 @@ export default function TimelineWorkspace(props: Props) {
 
   const verticalWaveformTrackIds = createMemo(() => new Set(trackIdsInYRange(
     props.trackLayout.scrollingRows,
-    verticalScrollTop() - TIMELINE_HEADER_HEIGHT - 512,
-    verticalScrollTop() + verticalClientHeight() - TIMELINE_HEADER_HEIGHT + 512,
+    verticalScrollTop() - TIMELINE_HEADER_HEIGHT - LANE_HEIGHT,
+    verticalScrollTop() + verticalClientHeight() - TIMELINE_HEADER_HEIGHT + LANE_HEIGHT,
   )));
 
   const trackById = createMemo(() => props.trackLookup.trackById);

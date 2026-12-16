@@ -28,6 +28,7 @@ export type ClipBufferWriter = Pick<ClipBufferCache, 'storeBuffer' | 'storeBuffe
 
 export type ClipMediaCache = {
   getBuffer: (clipId: string) => AudioBuffer | undefined
+  hasMedia: (clipId: string) => boolean
   getMediaStatus: (clipId: string) => ClipMediaStatus | undefined
 }
 

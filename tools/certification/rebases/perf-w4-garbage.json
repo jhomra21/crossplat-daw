@@ -1,0 +1,120 @@
+{
+ "name": "perf-w4-garbage",
+ "sequence": 231,
+ "createdAt": "2026-12-16T15:13:49.520Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts",
+   "from": "1c839b9e38c97cdcdd742a39aa143b47c23c46d71f50f9b1b70758e5abde1687",
+   "to": "7fb16734fc2e541bafa80cc054bed9b8d82e72949e9ff72f1715c711f60cddb5"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "gates",
+    "name=x-backends",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/media-pages-read-ahead.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 1,
+    "skip": 0,
+    "fail": 0
+   }
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/backends/wasm-audio-worklet-backend.page-transfer.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 2,
+    "skip": 0,
+    "fail": 0
+   }
+  },
+  {
+   "path": [
+    "gates",
+    "name=last-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/media-pages-read-ahead.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 1,
+    "skip": 0,
+    "fail": 0
+   }
+  },
+  {
+   "path": [
+    "gates",
+    "name=last-engine",
+    "judge",
+    "files",
+    "packages/audio-engine/src/backends/wasm-audio-worklet-backend.page-transfer.test.ts"
+   ],
+   "old": null,
+   "new": {
+    "pass": 2,
+    "skip": 0,
+    "fail": 0
+   }
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "3dff0d9b648c589ae4a3320d856c940bb7ccd852",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "277c66ab44c8202c036b859e376ce525ab81b4eca6d15ffbe070984f6b9f4386",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "277c66ab44c8202c036b859e376ce525ab81b4eca6d15ffbe070984f6b9f4386",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-perf-w4-garbage-2026-12-16T14-43-09.139Z/live",
+   "resultSha256": "56257c8f7168db735ec6e1af4dd009855478ddb53e9910f14a2c888a4a51fcfd",
+   "seconds": 1840.303464083,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}

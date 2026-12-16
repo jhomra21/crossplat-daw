@@ -96,6 +96,7 @@ export const playbackClipFingerprint = (clip: RuntimeClip) => ({
   id: clip.id,
   historyRef: clip.historyRef,
   mediaStatus: clip.mediaStatus,
+  mediaReady: clip.mediaReady,
   startSec: clip.startSec,
   duration: clip.duration,
   sourceAssetKey: clip.sourceAssetKey,

@@ -77,6 +77,7 @@ export type DecodeAudioPagesOptions = {
   fetchFn?: typeof fetch
   remoteOperation?: RemoteMediaOperation
   gaplessMemo?: GaplessMemo
+  blobReadAhead?: 'sparse'
 }
 
 const validPageFrames = (value: number) => Number.isSafeInteger(value) && value > 0
@@ -425,7 +426,7 @@ const createInputSource = async (source: DecodeAudioPageSource, options: DecodeA
       getSize: () => source.size,
       read: async (start, end) => new Uint8Array(await source.slice(start, end).arrayBuffer()),
       maxCacheSize: sourceCacheBytes,
-      prefetchProfile: 'network',
+      prefetchProfile: options.blobReadAhead === 'sparse' ? 'fileSystem' : 'network',
     })
   }
 

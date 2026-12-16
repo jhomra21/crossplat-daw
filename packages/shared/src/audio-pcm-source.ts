@@ -28,6 +28,9 @@ export type AudioPcmSourceReadOptions = {
   endFrame?: number
   signal?: AbortSignal
   remoteOperation?: RemoteMediaOperation
+  // A short, isolated range (a waveform tile) reads only the bytes it needs from a blob; the default read-ahead suits a
+  // sequential decode and reads at least 0.5 MiB per input.
+  blobReadAhead?: 'sparse'
 }
 
 export type AudioPcmSourceDescriptor = {
