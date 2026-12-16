@@ -23,6 +23,9 @@ test('clips paint an opaque body with a header strip, shaded fades and washed-ou
   expect(Object.entries(results).filter(([, passed]) => !passed).map(([name]) => name)).toEqual([])
   expect(Object.keys(results).sort()).toEqual([
     'every-clip-body-is-opaque',
+    'fade-handle-drag-commits',
+    'fade-handles-mount-on-hover',
+    'fade-handles-unmount-after-hover',
     'fade-shading-shows-without-hover',
     'group-overview-segments-are-opaque',
     'header-strip-differs-from-the-body',

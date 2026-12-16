@@ -7,6 +7,8 @@
 // - The clip body lets the lane grid through          -> every-clip-body-is-opaque
 // - The body or header colour is no longer distinct   -> header-strip-differs-from-the-body
 // - Fade shading only shows on hover                  -> fade-shading-shows-without-hover
+// - Fade handles stay mounted over the waveform, or stop working once they mount on hover
+//                                                     -> fade-handles-mount-on-hover, fade-handle-drag-commits, fade-handles-unmount-after-hover
 // - Collapsed group overview segments turn translucent -> group-overview-segments-are-opaque
 // - A muted track looks like a live one               -> muted-track-clip-is-washed-out
 // - A selected clip looks like an unselected one      -> selected-clip-body-differs
@@ -184,6 +186,32 @@ const main = async () => {
   results['header-strip-differs-from-the-body'] = header('fades-green') !== bodyColor('fades-green') && !header('fades-green').includes('/')
   const shade = clipEl('fades-green')?.querySelector('[data-clip-fade-shade]')
   results['fade-shading-shows-without-hover'] = shade !== null && shade !== undefined && getComputedStyle(shade).opacity === '1'
+  // The fade handles mount with hover, not at rest: an idle clip keeps nothing painted over its waveform canvas.
+  const fadeClip = () => clipEl('fades-green')
+  const fadeHandle = () => fadeClip()?.querySelector<HTMLElement>('[aria-label^="Adjust fade in end"]') ?? null
+  const idleWithoutHandles = fadeHandle() === null
+  fadeClip()?.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+  results['fade-handles-mount-on-hover'] = idleWithoutHandles && await eventually(() => fadeHandle() !== null)
+  const handleBox = fadeHandle()?.getBoundingClientRect()
+  const valueBefore = fadeHandle()?.getAttribute('aria-valuenow')
+
+  if (handleBox) {
+    const x = handleBox.left + handleBox.width / 2
+    const y = handleBox.top + handleBox.height / 2
+    const pointer = (type: string, clientX: number) => new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true, pointerId: 7, pointerType: 'mouse', clientX, clientY: y })
+    fadeHandle()?.dispatchEvent(pointer('pointerdown', x))
+    window.dispatchEvent(pointer('pointermove', x + 40))
+    // The draft applies at the next flush; releasing before it would commit nothing.
+    await sleep(100)
+    window.dispatchEvent(pointer('pointerup', x + 40))
+  }
+
+  // A commit remounts the clip, which is no longer hovered: hover it again to read the committed fade.
+  await sleep(300)
+  fadeClip()?.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+  results['fade-handle-drag-commits'] = valueBefore !== undefined && await eventually(() => Number(fadeHandle()?.getAttribute('aria-valuenow')) > Number(valueBefore))
+  fadeClip()?.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+  results['fade-handles-unmount-after-hover'] = await eventually(() => fadeHandle() === null)
   const overviewSegments = [...(groupLane(tracks.group.id)?.querySelectorAll<HTMLElement>('div.rounded-sm.border') ?? [])]
   results['group-overview-segments-are-opaque'] = overviewSegments.length === 2 && overviewSegments.every((segment) => getComputedStyle(segment).backgroundColor.startsWith('rgb('))
   results['muted-track-clip-is-washed-out'] = bodyColor('muted-audio') !== bodyColor('fades-green')
