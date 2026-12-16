@@ -415,11 +415,20 @@ const createDeadlineFetch = (
 const loadMediabunny = () => import('mediabunny')
 
 const createInputSource = async (source: DecodeAudioPageSource, options: DecodeAudioPagesOptions) => {
-  const { BlobSource, UrlSource } = await loadMediabunny()
+  const { CustomSource, UrlSource } = await loadMediabunny()
 
   // Stream readers on idle or evicted workers are never cancelled in this mediabunny version, and an open blob stream
-  // holds a browser-side data pipe that fills until GC, so every page read would grow both processes.
-  if (source instanceof Blob) return new BlobSource(source, { maxCacheSize: sourceCacheBytes, useStreamReader: false })
+  // holds a browser-side data pipe that fills until GC. BlobSource without a stream reader asks for one 64 KiB slice at a
+  // time, each a browser round trip; the network profile grows each read to at least 0.5 MiB on sequential access.
+  if (source instanceof Blob) {
+    return new CustomSource({
+      getSize: () => source.size,
+      read: async (start, end) => new Uint8Array(await source.slice(start, end).arrayBuffer()),
+      maxCacheSize: sourceCacheBytes,
+      prefetchProfile: 'network',
+    })
+  }
+
   const timeoutMs = options.remoteRequestTimeoutMs ?? defaultRemoteMediaRequestTimeoutMs
   const operationDeadlineMs = options.remoteOperationDeadlineMs ?? defaultRemoteMediaOperationDeadlineMs
   const maximumBytes = options.remoteMaximumBytes ?? defaultRemoteMediaMaximumBytes
