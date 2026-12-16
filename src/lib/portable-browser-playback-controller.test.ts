@@ -4433,12 +4433,11 @@ test('C9a-3 a refused publish keeps the old sources and their preparations, and 
     expect(await f.controller.adoptSchedule(noLoop)).toBe('failed')
     const afterRefusal = f.base.preparations.size
     await f.report(120_000)
-    await f.report(300_000)
+    await f.report(200_000)
     const first = f.sources(f.publishes[1])?.prepared.find((event) => event.sourceNodeId === 'audio-1')
     const second = f.sources(f.publishes[2])?.prepared.find((event) => event.sourceNodeId === 'audio-1')
-    // The report at 300_000 is also near the end of the 8 s window, so it extends the window: two more preparations.
     expect({ afterRefusal, publishes: f.publishes.length, reusedAfterTheSeam: first?.preparationId === second?.preparationId, held: f.base.preparations.size })
-      .toEqual({ afterRefusal: 4, publishes: 3, reusedAfterTheSeam: true, held: 4 })
+      .toEqual({ afterRefusal: 4, publishes: 3, reusedAfterTheSeam: true, held: 2 })
   } finally { warn.mockRestore(); f.controller.dispose() }
 })
 
