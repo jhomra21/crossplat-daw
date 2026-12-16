@@ -34,7 +34,11 @@ export type AudioWarp = AudioWarpPayload
 
 type ClipRuntimeFields<TBuffer> = [TBuffer] extends [never]
   ? unknown
-  : { buffer?: TBuffer | null }
+  : {
+    buffer?: TBuffer | null
+    // The clip's file was verified and is read by the player: no decoded buffer is retained for it.
+    mediaReady?: boolean
+  }
 
 export type Clip<TBuffer = never> = {
   id: string

@@ -106,7 +106,7 @@ describe('resolveTimelineTracks', () => {
       },
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -167,7 +167,7 @@ describe('resolveTimelineTracks', () => {
       },
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -224,7 +224,7 @@ describe('resolveTimelineTracks', () => {
       },
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -300,7 +300,7 @@ describe('resolveTimelineTracks', () => {
       },
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -361,7 +361,7 @@ describe('resolveTimelineTracks', () => {
       },
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -419,7 +419,7 @@ describe('resolveTimelineTracks', () => {
       },
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -442,7 +442,7 @@ describe('resolveTimelineTracks', () => {
       tracks: { pendingEntriesById: new Map(), removedIds: new Set(), pendingLocksById: new Map(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
       clips: { pendingCreatesById: new Map(), removedIds: new Set(), committedEditsById: new Map(), draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
     },
-    buffers: { getBuffer: () => undefined, getMediaStatus: () => undefined },
+    buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
   }).find((track) => track.id === 'a')?.pan
 
   test('shows a pending shared pan before the stored pan, and a local pan when the mix is not shared', () => {

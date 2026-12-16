@@ -137,7 +137,7 @@ describe('local send reload path', () => {
       client,
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
@@ -229,7 +229,7 @@ describe('local send reload path', () => {
             client: emptyClientState(localMix.byTrackId()),
             buffers: {
               getBuffer: () => undefined,
-              getMediaStatus: () => undefined,
+              hasMedia: () => false, getMediaStatus: () => undefined,
             },
           })
 
@@ -298,7 +298,7 @@ describe('local send reload path', () => {
             client: emptyClientState(localMix.byTrackId()),
             buffers: {
               getBuffer: () => undefined,
-              getMediaStatus: () => undefined,
+              hasMedia: () => false, getMediaStatus: () => undefined,
             },
           })
 
@@ -351,7 +351,7 @@ describe('local send reload path', () => {
       }),
       buffers: {
         getBuffer: () => undefined,
-        getMediaStatus: () => undefined,
+        hasMedia: () => false, getMediaStatus: () => undefined,
       },
     })
 
