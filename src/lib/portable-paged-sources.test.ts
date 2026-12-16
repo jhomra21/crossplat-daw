@@ -6,6 +6,7 @@ import type { AudioPcmSourceDescriptor } from '@daw-browser/shared'
 import { fitPagedWindow, preparePagedSources } from '~/lib/portable-paged-sources'
 import type { PortableSession } from '~/lib/portable-paged-sources'
 import type { PreparedPortableSource } from '@daw-browser/audio-engine/portable-session-compiler'
+import { portableWasmPagedPageFrames as pageFrames } from '@daw-browser/audio-engine/portable-wasm-protocol'
 
 const asset: AudioAssetRef = {
   version: audioCoreContractVersion,
@@ -113,6 +114,70 @@ test('a paged preparation failure is not replaced by a disposed session rejectin
   } finally {
     process.off('unhandledRejection', onUnhandled)
   }
+})
+
+// One asset of six pages, a session that holds the pages written to it, and the page runs the descriptor is asked for.
+const sixPageAsset = (offsets: readonly number[]) => {
+  const long: AudioAssetRef = { ...asset, frameCount: 6 * pageFrames }
+  const reads: [number, number][] = []
+  const writes: number[] = []
+
+  const reader: AudioPcmSourceDescriptor = {
+    ...descriptor,
+    frameCount: long.frameCount,
+    readPages: async function* ({ startFrame = 0, endFrame = long.frameCount } = {}) {
+      reads.push([startFrame, endFrame])
+
+      for (let frame = startFrame; frame < endFrame; frame += pageFrames) {
+        const frameCount = Math.min(pageFrames, endFrame - frame)
+        yield { startFrame: frame, frameCount, sampleRate: long.sampleRateHz, channelCount: 1, planes: [new Float32Array(frameCount)] }
+      }
+    },
+  }
+
+  const session: PortableSession = {
+    ...sessionDisposedDuringRelease([], new Error('unused')),
+    writeAssetPage: async (_assetId, _generation, pageIndex) => {
+      writes.push(pageIndex)
+
+      return { status: 'written' }
+    },
+    prepareAssetRange: async (_assetId, _generation, start, count) => {
+      const missing = Array.from({ length: Math.ceil(count / pageFrames) + 1 }, (_, index) => Math.floor(start / pageFrames) + index)
+        .find((page) => page * pageFrames < start + count && !writes.includes(page))
+
+      return missing === undefined ? { status: 'prepared', preparationId: 1 } : { status: 'missing-page', firstMissingPage: missing }
+    },
+    releaseAssetPreparation: async () => 'released',
+  }
+
+  const prepare = () => preparePagedSources({
+    session,
+    sources: offsets.map((offset, index) => ({ ...source(`source:${index}`, index), sourceOffsetFrame: offset, sourceFrameCount: long.frameCount - offset })),
+    preparedStretchAssets: [],
+    ordinaryDescriptors: new Map([[long.assetId, { asset: long, descriptor: reader }]]),
+    repository,
+    generation: 1,
+    preparationCapacity: 8,
+  })
+
+  return { reads, writes, prepare }
+}
+
+test('sources whose pages overlap decode the asset once, whatever order they list their offsets in', async () => {
+  const { reads, writes, prepare } = sixPageAsset([3 * pageFrames + 10, pageFrames + 10, 0])
+  await prepare()
+
+  expect(reads).toEqual([[0, 6 * pageFrames]])
+  expect(writes.toSorted()).toEqual([0, 1, 2, 3, 4, 5])
+})
+
+test('pages the sources do not need are not read', async () => {
+  const { reads, prepare } = sixPageAsset([5 * pageFrames + 10])
+  await prepare()
+
+  // The resampler margin reaches back into page 4.
+  expect(reads).toEqual([[4 * pageFrames, 6 * pageFrames]])
 })
 
 const prepared = async () => ({ events: [], preparations: [] })

@@ -548,9 +548,10 @@ export const preparePagedSources = async (input: {
       if (!asset) continue
 
       // One decoder reads a whole run of missing pages: opening one per page costs more memory and time than the pages do.
+      // Lowest page first, so a run reaches every page the next ones need and none is read again.
       const written = new Set<number>()
 
-      for (const pageIndex of requiredIndexes) {
+      for (const pageIndex of [...requiredIndexes].sort((left, right) => left - right)) {
         input.signal?.throwIfAborted()
 
         if (written.has(pageIndex)) continue
