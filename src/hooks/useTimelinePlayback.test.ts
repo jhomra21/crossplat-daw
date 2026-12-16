@@ -8538,7 +8538,7 @@ test('B6f5 A a mixer, master, automation or instrument edit while playing is ado
 })
 
 // R6: the session owns its revision once it adopts one; a schedule refresh compiled at the Timeline's revision still
-// continues the adopted graph, through the hook's own tick.
+// continues the adopted graph, driven by the worklet's position reports.
 test('the Timeline tick refreshes an adopted portable session at the revision it adopted', async () => {
   await runB6f5(async (live, world, flushRaf) => {
     await live.playFrom(1)

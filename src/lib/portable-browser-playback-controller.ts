@@ -24,11 +24,11 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
   const shared = { input, playback, stretchRepository, deviceTap, meters }
   const lifecycle = createSessionLifecycle(shared)
   const seeking = createPlaybackSeek(shared, lifecycle)
-  const starting = createPlaybackStart(shared, lifecycle, seeking)
+  const { refreshSchedule, adoptSchedule } = createPlaybackSchedule(shared, lifecycle)
+  const starting = createPlaybackStart(shared, lifecycle, seeking, refreshSchedule)
   const { dispose, destroy } = lifecycle
   const { seek } = seeking
   const { start, pause, ensurePrepared, rebuildPrepared } = starting
-  const { refreshSchedule, adoptSchedule } = createPlaybackSchedule(shared, lifecycle)
   const { startRecording, stopRecording, cancelRecording } = createPlaybackRecording(shared, lifecycle)
 
   const {

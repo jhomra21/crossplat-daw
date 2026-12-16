@@ -1599,6 +1599,49 @@ test('a refresh near the end of the window extends from the old end', async () =
   } finally { controller.dispose() }
 })
 
+// A hidden tab runs no animation frames, so nothing but the worklet's position reports can ask for the refill.
+test('a position report near the end of the window extends it with no refresh requested', async () => {
+  const calls: string[] = []
+  const faults: string[] = []
+  const shipped: { startFrame: number; stopFrame: number }[][] = []
+  const base = createSession(calls, async () => undefined, undefined, true)
+
+  const session = { ...base, schedulePreparedSources: async (_revision: number, _epoch: number, events: readonly PortableWasmPreparedSourceEvent[]) => {
+    shipped.push(events.map(({ startFrame, stopFrame }) => ({ startFrame, stopFrame })))
+  } }
+
+  const compiled = (transport: LivePlaybackTransport) => {
+    const paged = pagedCompilation(transport)
+    const tracks = paged.snapshot.tracks.map((candidate, index) => ({ ...candidate, clips: candidate.clips.map((clip) => ({ ...clip, duration: index === 0 ? 20 : 32 })) }))
+
+    return { ...paged, snapshot: { ...paged.snapshot, tracks, mixer: { ...paged.snapshot.mixer, graph: resolveLiveMixerGraph(tracks, {}) } } }
+  }
+
+  const controller = createPortableBrowserPlaybackController({
+    compileSnapshot: async (transport) => compiled(transport),
+    getAudioContext: () => context,
+    scheduleHorizonSec: 30,
+    resolveSource: async (clip) => pagedDescriptor(clip.sourceAssetKey ?? 'missing', []),
+    backend: { createPlaybackSession: async () => session },
+    select: async () => selected,
+    reportFault: (message) => faults.push(message),
+  })
+
+  try {
+    await expect(controller.start(compiled(pagedCompilation().snapshot.transport).snapshot.transport)).resolves.toBe('started')
+    const oldEnd = Math.max(...(shipped[0] ?? []).map((source) => source.stopFrame))
+    session.emitPosition(oldEnd - 130_000, 1)
+
+    for (let turn = 0; turn < 200 && shipped.length < 2; turn++) await Bun.sleep(0)
+
+    expect({
+      faults,
+      continuation: (shipped.at(-1) ?? []).filter((source) => source.startFrame >= oldEnd).map((source) => source.startFrame),
+      shipments: shipped.length,
+    }).toEqual({ faults: [], continuation: [oldEnd, oldEnd], shipments: 2 })
+  } finally { controller.dispose() }
+})
+
 test('reports unavailable before graph publication when the minimum paged window cannot fit', async () => {
   const calls: string[] = []
   const readCalls: string[] = []
@@ -4390,7 +4433,7 @@ test('C9a-3 a refused publish keeps the old sources and their preparations, and 
     expect(await f.controller.adoptSchedule(noLoop)).toBe('failed')
     const afterRefusal = f.base.preparations.size
     await f.report(120_000)
-    await f.report(300_000)
+    await f.report(200_000)
     const first = f.sources(f.publishes[1])?.prepared.find((event) => event.sourceNodeId === 'audio-1')
     const second = f.sources(f.publishes[2])?.prepared.find((event) => event.sourceNodeId === 'audio-1')
     expect({ afterRefusal, publishes: f.publishes.length, reusedAfterTheSeam: first?.preparationId === second?.preparationId, held: f.base.preparations.size })
