@@ -139,6 +139,7 @@ import { diagnosticValidationPaths } from "./diagnostics-trace"
 import { safePreloadReply } from "./preload-reply"
 import { prepareRendererClose } from "./renderer-close-preparation"
 import { desktopEnv } from "./env"
+import { nativeAudioSupported } from "./native-audio-support"
 import { nativeSessionOperations } from "./ipc/native-session-operations"
 
 if (desktopEnv.benchmarkHeartbeat()) {
@@ -427,7 +428,7 @@ const desktopBridge = {
       if (parsed.success) ipcRenderer.send(applicationMenuStateChannel, parsed.data)
     },
   },
-  audioHost: process.platform === "darwin" && process.arch === "arm64" ? {
+  audioHost: nativeAudioSupported() ? {
       instrumentBudgetPolicy: nativeInstrumentBudgetPolicy(Number(
         process.argv.find((argument) => argument.startsWith("--daw-total-memory-bytes="))?.split("=")[1],
       )),
