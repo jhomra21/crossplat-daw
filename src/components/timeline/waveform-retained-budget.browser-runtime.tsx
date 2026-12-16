@@ -102,6 +102,26 @@ const runFixture = async () => {
       playhead: () => Number(document.querySelector('[aria-label="Playhead position"]')?.getAttribute('aria-valuenow') ?? 0),
       mountedClips: () => document.querySelectorAll('[data-timeline-clip-id]').length,
       visibleStartSec,
+      scrollToY: (top: number) => {
+        const viewport = document.querySelector('[data-timeline-scroll-viewport="1"]')
+
+        if (viewport instanceof HTMLElement) viewport.scrollTop = top
+      },
+      // Each clip's vertical overlap with the viewport and whether its waveform canvas is mounted and sized.
+      clipCanvases: () => {
+        const viewport = document.querySelector('[data-timeline-scroll-viewport="1"]')?.getBoundingClientRect()
+
+        return [...document.querySelectorAll('[data-timeline-clip-id]')].map((clip) => {
+          const box = clip.getBoundingClientRect()
+          const canvas = clip.querySelector('canvas')
+
+          return {
+            onScreen: viewport !== undefined && box.bottom > viewport.top && box.top < viewport.bottom,
+            hasCanvas: canvas !== null,
+            drawn: canvas !== null && canvas.width > 0 && canvas.height > 0,
+          }
+        })
+      },
       // The viewport scrolls by deltas around a recentred anchor, so a jump takes more than one step.
       scrollStepTowardSec: (sec: number) => {
         const viewport = document.querySelector('[data-timeline-scroll-viewport="1"]')

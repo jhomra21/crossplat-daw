@@ -339,7 +339,10 @@ export class PortableWasmPlaybackSession {
     validFrames: number,
     planes: readonly Float32Array[],
   ) {
-    const response = await this.request({ type: 'write-asset-page', assetId, generation, pageIndex, validFrames, planes })
+    // Callers write a freshly decoded page once and drop it (readPortableWasmPages and the Stretch repository both yield
+    // planes that own their buffers), so the buffers move instead of being structured-cloned.
+    const buffers = new Set(planes.flatMap((plane) => plane.buffer instanceof ArrayBuffer ? [plane.buffer] : []))
+    const response = await this.request({ type: 'write-asset-page', assetId, generation, pageIndex, validFrames, planes }, [...buffers])
 
     if (response.type !== 'asset-page-written') return { status: 'stale-generation' as const }
 
