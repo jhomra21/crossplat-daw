@@ -123,7 +123,7 @@ test.skipIf(isServer)('local canonical snapshots keep the identity of tracks and
         draftClipEditsById: () => new Map(), previewClipsByTrackId: () => new Map() },
       identity: { trackHistoryRefsById: () => new Map(), trackNamesByHistoryRef: () => new Map(), clipHistoryRefsById: () => new Map(),
         rememberTrackProjection: remember, rememberClipHistoryRef: remember },
-      buffers: { getBuffer: (clipId) => buffer.get(clipId), getMediaStatus: () => undefined }, bufferVersion: () => 0,
+      buffers: { getBuffer: (clipId) => buffer.get(clipId), hasMedia: () => false, getMediaStatus: () => undefined }, bufferVersion: () => 0,
     })
   })
 
@@ -276,7 +276,7 @@ test.skipIf(isServer)('C0F a track-delete undo while native plays publishes once
           pendingTrackLocksById: projection.pendingTrackLocksById, pendingClipCreatesById: projection.pendingClipCreatesById,
           removedClipIds: projection.removedClipIds, committedClipEditsById: projection.committedClipEditsById,
           draftClipEditsById: projection.draftClipEditsById, previewClipsByTrackId: projection.previewClipsByTrackId },
-        identity, buffers: { getBuffer: (clipId) => buffers.get(clipId), getMediaStatus: () => undefined }, bufferVersion: () => 0 })
+        identity, buffers: { getBuffer: (clipId) => buffers.get(clipId), hasMedia: () => false, getMediaStatus: () => undefined }, bufferVersion: () => 0 })
 
       createEffect(() => resolved.renderTracks(), (tracks) => { setRenderTracks(tracks) })
 
@@ -467,7 +467,7 @@ const c0gTrackDeleteUndo = async (variant: 'audio' | 'midi' | 'sampleUrl', endin
           pendingTrackLocksById: projection.pendingTrackLocksById, pendingClipCreatesById: projection.pendingClipCreatesById,
           removedClipIds: projection.removedClipIds, committedClipEditsById: projection.committedClipEditsById,
           draftClipEditsById: projection.draftClipEditsById, previewClipsByTrackId: projection.previewClipsByTrackId },
-        identity, buffers: { getBuffer: (clipId) => buffers.get(clipId), getMediaStatus: () => undefined }, bufferVersion: () => 0 })
+        identity, buffers: { getBuffer: (clipId) => buffers.get(clipId), hasMedia: () => false, getMediaStatus: () => undefined }, bufferVersion: () => 0 })
 
       createEffect(() => resolved.renderTracks(), (tracks) => { setRenderTracks(tracks) })
 

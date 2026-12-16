@@ -64,7 +64,7 @@ test('after a local Flatten the open timeline holds audio clips on an audio trac
       tracks: { pendingEntriesById: projection.pendingTrackEntriesById(), removedIds: projection.removedTrackIds(), pendingLocksById: projection.pendingTrackLocksById(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
       clips: { pendingCreatesById: projection.pendingClipCreatesById(), removedIds: projection.removedClipIds(), committedEditsById: projection.committedClipEditsById(), draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
     },
-    buffers: { getBuffer: () => undefined, getMediaStatus: () => undefined },
+    buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
   }).find((track) => track.id === seeded.keys.id)
 
   try {

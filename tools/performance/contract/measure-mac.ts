@@ -53,6 +53,20 @@ const readDiagnostics = async (profile: string) => {
   }
 }
 
+// The page can finish loading while the native host is still starting after the project switch, and the CLI then reports it failed.
+const readDiagnosticsOnceUp = async (profile: string) => {
+  const startedAt = performance.now()
+
+  for (;;) {
+    try {
+      return await readDiagnostics(profile)
+    } catch (error) {
+      if (performance.now() - startedAt > 30_000) throw error
+      await Bun.sleep(100)
+    }
+  }
+}
+
 const readySchema = z.number()
 
 const main = async () => {
@@ -92,7 +106,7 @@ const main = async () => {
           if (!landing) throw new Error("The landing-ready mark was not recorded.")
           await waitForStamp(() => dashboardCommitStamp(sessionCommitStamps(launched.output()), landing.epochMs), { timeoutMs: 30_000, message: "The dashboard never committed its session after landing-ready." })
         },
-        beforePlay: async () => ({ ...(await readDiagnostics(launched.profile)) }),
+        beforePlay: async () => ({ ...(await readDiagnosticsOnceUp(launched.profile)) }),
         afterPlayStart: async () => ({}),
         afterWindow: async (_cdp, state) => {
           const before = state.before

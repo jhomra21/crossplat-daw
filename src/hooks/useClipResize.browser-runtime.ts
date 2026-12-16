@@ -84,7 +84,7 @@ const emptyTrackState = {
 
 const emptyBuffers = {
   getBuffer: () => undefined,
-  getMediaStatus: () => undefined,
+  hasMedia: () => false, getMediaStatus: () => undefined,
 }
 
 const [drafts, setDrafts] = createSignal(new Map<string, { duration?: number }>())
