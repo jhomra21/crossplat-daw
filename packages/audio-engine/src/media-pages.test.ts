@@ -94,6 +94,45 @@ test('reads blob media in ranged slices without opening stream readers', async (
   expect(pages.map((page) => page.frameCount)).toEqual([2, 2, 1])
 })
 
+// Failure modes: one small ranged read per 64 KiB (each costs a browser round trip), a read that re-fetches bytes already cached,
+// a stream left open, or pages that no longer match the file.
+test('reads a long blob in a few large ranges without opening streams', async () => {
+  const frames = 2_000_000
+  const bytes = new Uint8Array(44 + frames * 2)
+  bytes.set(wave().subarray(0, 44))
+  const view = new DataView(bytes.buffer)
+  view.setUint32(4, bytes.byteLength - 8, true)
+  view.setUint32(40, frames * 2, true)
+
+  for (let frame = 0; frame < frames; frame += 1) view.setInt16(44 + frame * 2, frame % 1000, true)
+
+  const sliceSizes: number[] = []
+  let streams = 0
+  const { slice, stream } = Blob.prototype
+
+  Blob.prototype.slice = function (this: Blob, start?: number, end?: number, type?: string) {
+    const part = slice.call(this, start, end, type)
+    sliceSizes.push(part.size)
+
+    return part
+  }
+
+  Blob.prototype.stream = function (this: Blob) {
+    streams += 1
+
+    return stream.call(this)
+  }
+
+  const pages = await collectPages(new File([bytes], 'long.wav', { type: 'audio/wav' }), { pageFrames: 16_384 }).finally(() => {
+    Blob.prototype.slice = slice
+    Blob.prototype.stream = stream
+  })
+
+  expect(streams).toBe(0)
+  expect(pages.reduce((sum, page) => sum + page.frameCount, 0)).toBe(frames)
+  expect(sliceSizes.length).toBeLessThanOrEqual(10)
+})
+
 test('decodes URL-backed media through the same bounded page path', async () => {
   const pages = await collectPages(dataUrl(wave()))
 
