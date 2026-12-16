@@ -183,6 +183,7 @@ const attachClipBuffer = (
 ): RuntimeClip => ({
   ...clip,
   buffer: buffers.getBuffer(clip.id) ?? clip.buffer ?? null,
+  mediaReady: buffers.hasMedia(clip.id),
   mediaStatus: buffers.getMediaStatus(clip.id),
   waveformAssetKey: getWaveformAssetKey(projectId, clip.sourceAssetKey),
 })
@@ -513,6 +514,7 @@ export function resolveTimelineTracks(options: ResolveTimelineTracksOptions): Ru
       historyRef: options.client.clips.historyRefsById.get(clipId) ?? clipId,
       name: clipRow.name ?? 'Clip',
       buffer: options.buffers.getBuffer(clipId) ?? null,
+      mediaReady: options.buffers.hasMedia(clipId),
       mediaStatus: options.buffers.getMediaStatus(clipId),
       startSec: clipRow.startSec,
       duration: clipRow.duration,

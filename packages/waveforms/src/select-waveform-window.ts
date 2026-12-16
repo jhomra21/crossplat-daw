@@ -120,7 +120,7 @@ async function readPcm(
     const channels = Array.from({ length: source.channelCount }, () => new Float32Array(endFrame - startFrame))
     let expectedFrame = startFrame
 
-    for await (const page of source.readPages({ startFrame, endFrame, signal: request.signal })) {
+    for await (const page of source.readPages({ startFrame, endFrame, signal: request.signal, blobReadAhead: 'sparse' })) {
       request.signal?.throwIfAborted()
 
       if (page.startFrame < expectedFrame
@@ -195,7 +195,7 @@ async function readPcm(
     }
   }
 
-  for await (const page of source.readPages({ startFrame: firstFrame, endFrame: readEndFrame, signal: request.signal })) {
+  for await (const page of source.readPages({ startFrame: firstFrame, endFrame: readEndFrame, signal: request.signal, blobReadAhead: 'sparse' })) {
     request.signal?.throwIfAborted()
 
     if (page.startFrame < expectedFrame

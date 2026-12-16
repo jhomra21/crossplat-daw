@@ -99,7 +99,7 @@ test('a drag-duplicate item names the clip it copies: onto its own frozen track 
   const seeded = await seedFrozenProject()
   const source = { ...seeded.clipA, id: seeded.clipA.id, historyRef: seeded.clipA.historyRef, name: 'A', startSec: 2, duration: 4, color: '#fff', midi }
   const foreign = { ...seeded.drumsClip, name: 'Loop', startSec: 0, duration: 2, color: '#fff', midi }
-  const cache = { getBuffer: () => undefined, getMediaStatus: () => undefined }
+  const cache = { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined }
   const items = buildDuplicateClipCreateItems([{ trackId: seeded.keys.id, originalClip: source, startSec: 20 }], cache)
 
   expect(items[0]?.freezeSourceClipKey).toBe(seeded.clipA.historyRef)

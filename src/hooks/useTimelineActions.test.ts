@@ -313,7 +313,7 @@ const deleteHarness = (id: string, tracks: RuntimeTrack[], lock: RecordingTarget
     convexApi,
     audioBufferCache: {
       getBuffer: () => undefined,
-      getMediaStatus: () => undefined,
+      hasMedia: () => false, getMediaStatus: () => undefined,
       preload: async () => undefined,
       writer: { storeBuffer: () => undefined, storeBuffers: () => undefined, removeBuffer: () => undefined },
     },

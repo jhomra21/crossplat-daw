@@ -436,7 +436,7 @@ const resolveShown = (world: ReturnType<typeof createWorld>, overlays: { removed
       tracks: { pendingEntriesById: new Map(), removedIds: new Set(), pendingLocksById: new Map(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
       clips: { pendingCreatesById: overlays.creates, removedIds: overlays.removed, committedEditsById: overlays.edits, draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
     },
-    buffers: { getBuffer: () => undefined, getMediaStatus: () => undefined },
+    buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
   })
 
   return resolved.flatMap((track) => track.clips.map((item) => item.duration)).sort()

@@ -212,6 +212,7 @@ export const createScheduleReconciliation = (input: ScheduleReconciliationInput)
       !clip.midi
       && Boolean(clip.sourceAssetKey)
       && !("buffer" in clip && clip.buffer)
+      && !("mediaReady" in clip && clip.mediaReady)
       && clip.mediaStatus !== "missing"
       && clip.mediaStatus !== "permission-denied"
     )),
