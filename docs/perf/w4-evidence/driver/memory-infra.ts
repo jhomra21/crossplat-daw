@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // W4 attribution run: opens a fixture, plays it, then reads a Chromium memory-infra dump of every process, the canvases of the
 // page and its composited layers. DevTools is detached for a settle period and a clean footprint is read before any probe attaches.
-// Usage: bun docs/perf/w4-evidence/driver/memory-infra.ts --target web|mac --fixture 30-track|devices --out <abs dir> [--settle 30]
+// Usage: bun docs/perf/w4-evidence/driver/memory-infra.ts --target web|mac --fixture 30-track|devices --out <abs dir> [--settle 30] [--no-probes]
 //   PERF_BROWSER / PERF_MAC_APP override the executables (same variables as tools/performance/contract).
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -9,6 +9,7 @@ import { $ } from "bun"
 import { z } from "zod"
 import { withProductionBrowserServer } from "../../../../tools/performance/browser-harness"
 import { connectCdp, evaluate, traceEnd, traceStart, type Cdp } from "../../../../tools/performance/profile/cdp"
+import { layerTree } from "../../../../tools/performance/profile/layer-tree"
 import { clickPlay, importFixture, openProjectByName, waitForLoadedProject, waitForPlaying, waitForProjectRow } from "../../../../tools/performance/contract/drive"
 import { launch } from "../../../../tools/performance/contract/launch"
 import { readTreeFootprints } from "../../../../tools/performance/contract/machine"
@@ -18,6 +19,7 @@ const target = z.enum(["web", "mac"]).parse(argumentValue("--target", "web"))
 const fixture = z.enum(fixtureNames).parse(argumentValue("--fixture", "30-track"))
 const out = argumentValue("--out", "")
 const settleSeconds = Number(argumentValue("--settle", "30"))
+const withProbes = !Bun.argv.includes("--no-probes")
 const spec = fixtures[fixture]
 
 if (!path.isAbsolute(out)) throw new Error("--out must be an absolute directory.")
@@ -64,32 +66,6 @@ const memoryDump = async (browserCdp: Cdp, deterministic: boolean) => {
 
     return [{ pid: event.pid, privateFootprintBytes: dumps.process_totals?.private_footprint_bytes ?? null, residentBytes: dumps.process_totals?.resident_set_bytes ?? null, allocators }]
   })
-}
-
-const layerSchema = z.object({ layerId: z.string(), width: z.number(), height: z.number(), drawsContent: z.boolean(), backendNodeId: z.number().optional(), parentLayerId: z.string().optional(), invisible: z.boolean().optional() })
-
-// The first layer tree the page reports after LayerTree.enable, with the compositing reasons and owner element of every layer.
-const layerTree = async (page: Cdp) => {
-  const layers = new Promise<z.infer<typeof layerSchema>[]>((resolve) => {
-    page.on("LayerTree.layerTreeDidChange", (params) => { if (params.layers) resolve(z.array(layerSchema).parse(params.layers)) })
-  })
-
-  await page.send("DOM.enable")
-  await page.send("LayerTree.enable")
-  const tree = await Promise.race([layers, Bun.sleep(10_000).then(() => [])])
-
-  const described = await Promise.all(tree.map(async (layer) => {
-    const reasons = z.object({ compositingReasonIds: z.array(z.string()).optional(), compositingReasons: z.array(z.string()).optional() }).parse(await page.send("LayerTree.compositingReasons", { layerId: layer.layerId }).catch(() => ({})))
-    const node = layer.backendNodeId === undefined ? undefined : await page.send("DOM.describeNode", { backendNodeId: layer.backendNodeId }).catch(() => undefined)
-    const attributes: string[] = node?.node?.attributes ?? []
-    const attribute = (name: string) => (attributes.includes(name) ? attributes[attributes.indexOf(name) + 1] : "") ?? ""
-
-    return { ...layer, reasons: reasons.compositingReasonIds ?? reasons.compositingReasons ?? [], element: node ? `${String(node.node.nodeName).toLowerCase()}|${(attribute("aria-label") || attribute("title") || attribute("data-testid") || attribute("class")).slice(0, 60)}` : null }
-  }))
-
-  await page.send("LayerTree.disable")
-
-  return described
 }
 
 const canvasInventory = (page: Cdp) => evaluate(page, `(() => {
@@ -197,7 +173,7 @@ const record = async (launched: Awaited<ReturnType<typeof launch>>, urlPrefix: s
   log("memory dump with GC")
   const dumpsAfterGc = await memoryDump(browserCdp, true)
   await mark("dump with GC")
-  const probeResults = await runProbes(page, browserCdp, launched)
+  const probeResults = withProbes ? await runProbes(page, browserCdp, launched) : []
   const stillPlaying = await evaluate(page, "document.querySelector(\"button[aria-label='Pause']\") !== null")
   page.close()
   browserCdp.close()

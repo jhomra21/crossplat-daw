@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup, Show, type Accessor, type Component } from 'solid-js'
+import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type Component } from 'solid-js'
 
 import { clipFadesEqual, getNormalizedClipFadeBezierControlPoint, normalizeClipFades, normalizedFadeGainAtClipTime, type ClipFades, type NormalizedClipFades } from '@daw-browser/timeline-core/clip-fades'
 import { nativeListener } from '~/lib/native-listener'
@@ -28,6 +28,8 @@ type ClipFadeOverlayProps = {
   clipName: string
   // Handles join the tab order only with their selected clip, so a keyboard user does not tab through every clip's handles.
   clipSelected: boolean
+  // The clip is hovered or selected. The handles mount only then: even at opacity 0 they paint over the waveform canvas and force a compositor layer above it.
+  revealed: boolean
   bpm: number
   timeSignature?: TimeSignature
   canEdit: Accessor<boolean>
@@ -362,6 +364,11 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
     }
   }
 
+  // An unmounted curve hit path never reports pointerleave.
+  createEffect(() => props.revealed, (revealed) => {
+    if (!revealed) setHoveredSide()
+  })
+
   const handleTabIndex = () => props.clipSelected ? 0 : -1
 
   const showCurveHandle = (side: 'fadeIn' | 'fadeOut') => {
@@ -379,133 +386,138 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
   return (
     <Show when={!props.clip.isMidi}>
       {/* The shaded fade areas and curves are part of the clip and always show; only the handles wait for hover. */}
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" data-clip-fade-shade class="pointer-events-none absolute inset-x-0 bottom-0 top-5 z-30 h-[calc(100%-1.25rem)] w-full overflow-visible">
-        <path d={fadePaths().fadeInShade} stroke="none" style={{ fill: 'var(--clip-fade-shade)' }} />
-        <path d={fadePaths().fadeOutShade} stroke="none" style={{ fill: 'var(--clip-fade-shade)' }} />
-        <path d={fadePaths().fadeIn} fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" style={{ stroke: 'var(--clip-content)' }} />
-        <path d={fadePaths().fadeOut} fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" style={{ stroke: 'var(--clip-content)' }} />
-      </svg>
-      <div
-        ref={(element) => { overlay = element }}
-        class={["pointer-events-none absolute inset-x-0 bottom-0 top-5 z-30 opacity-0 group-hover:opacity-100", { 'opacity-100': dragging() }]}
-      >
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 size-full overflow-visible">
-          <Show when={props.canEdit()}>
-            <path d={fadePaths().fadeIn} fill="none" stroke="transparent" stroke-width="12" vector-effect="non-scaling-stroke" class="pointer-events-auto cursor-pointer touch-none" data-fade-hover-side="fadeIn" ref={[nativeListener('pointerenter', () => setHoveredSide('fadeIn')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeIn', event))]} />
-            <path d={fadePaths().fadeOut} fill="none" stroke="transparent" stroke-width="12" vector-effect="non-scaling-stroke" class="pointer-events-auto cursor-pointer touch-none" data-fade-hover-side="fadeOut" ref={[nativeListener('pointerenter', () => setHoveredSide('fadeOut')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeOut', event))]} />
-          </Show>
+      {/* An SVG with nothing to draw still paints over the clip's waveform canvas and forces a compositor layer above it, so it exists only while a fade does. */}
+      <Show when={fadePaths().fadeIn || fadePaths().fadeOut}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" data-clip-fade-shade class="pointer-events-none absolute inset-x-0 bottom-0 top-5 z-30 h-[calc(100%-1.25rem)] w-full overflow-visible">
+          <path d={fadePaths().fadeInShade} stroke="none" style={{ fill: 'var(--clip-fade-shade)' }} />
+          <path d={fadePaths().fadeOutShade} stroke="none" style={{ fill: 'var(--clip-fade-shade)' }} />
+          <path d={fadePaths().fadeIn} fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" style={{ stroke: 'var(--clip-content)' }} />
+          <path d={fadePaths().fadeOut} fill="none" stroke-width="1.5" vector-effect="non-scaling-stroke" style={{ stroke: 'var(--clip-content)' }} />
         </svg>
-        <Show when={props.canEdit()}>
-          <button
-            type="button"
-            role="slider"
-            aria-label={`Adjust fade in start, ${props.clipName}`}
-            tabindex={handleTabIndex()}
-            aria-valuemin={0}
-            aria-valuemax={props.clip.duration}
-            aria-valuenow={endpointValue('fadeInStart')}
-            aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeInStart', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
-            class="pointer-events-auto absolute bottom-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
-            style={{ left: endpointLeft('fadeInStart') }}
-            ref={nativeListener('pointerdown', (event) => begin('fadeIn', 'fadeInStart', event))}
-            onKeyDown={(event) => commitKeyboard('fadeIn', 'fadeInStart', event)}
-            onBlur={() => finishKeyboard('fadeIn', 'fadeInStart')}
-          >
-            <span class="absolute left-1/2 bottom-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
-          </button>
-          <button
-            type="button"
-            role="slider"
-            aria-label={`Adjust fade in end, ${props.clipName}`}
-            tabindex={handleTabIndex()}
-            aria-valuemin={0}
-            aria-valuemax={props.clip.duration}
-            aria-valuenow={endpointValue('fadeInEnd')}
-            aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeInEnd', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
-            class="pointer-events-auto absolute top-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
-            style={{ left: endpointLeft('fadeInEnd') }}
-            ref={nativeListener('pointerdown', (event) => begin('fadeIn', 'fadeInEnd', event))}
-            onKeyDown={(event) => commitKeyboard('fadeIn', 'fadeInEnd', event)}
-            onBlur={() => finishKeyboard('fadeIn', 'fadeInEnd')}
-          >
-            <span class="absolute left-1/2 top-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
-          </button>
-          <button
-            type="button"
-            role="slider"
-            aria-label={`Adjust fade out start, ${props.clipName}`}
-            tabindex={handleTabIndex()}
-            aria-valuemin={0}
-            aria-valuemax={props.clip.duration}
-            aria-valuenow={endpointValue('fadeOutStart')}
-            aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeOutStart', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
-            class="pointer-events-auto absolute top-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
-            style={{ left: endpointLeft('fadeOutStart') }}
-            ref={nativeListener('pointerdown', (event) => begin('fadeOut', 'fadeOutStart', event))}
-            onKeyDown={(event) => commitKeyboard('fadeOut', 'fadeOutStart', event)}
-            onBlur={() => finishKeyboard('fadeOut', 'fadeOutStart')}
-          >
-            <span class="absolute left-1/2 top-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
-          </button>
-          <button
-            type="button"
-            role="slider"
-            aria-label={`Adjust fade out end, ${props.clipName}`}
-            tabindex={handleTabIndex()}
-            aria-valuemin={0}
-            aria-valuemax={props.clip.duration}
-            aria-valuenow={endpointValue('fadeOutEnd')}
-            aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeOutEnd', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
-            class="pointer-events-auto absolute bottom-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
-            style={{ left: endpointLeft('fadeOutEnd') }}
-            ref={nativeListener('pointerdown', (event) => begin('fadeOut', 'fadeOutEnd', event))}
-            onKeyDown={(event) => commitKeyboard('fadeOut', 'fadeOutEnd', event)}
-            onBlur={() => finishKeyboard('fadeOut', 'fadeOutEnd')}
-          >
-            <span class="absolute left-1/2 bottom-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
-          </button>
-          <Show when={showCurveHandle('fadeIn')}>
+      </Show>
+      <Show when={props.revealed || dragging()}>
+        <div
+          ref={(element) => { overlay = element }}
+          class={["pointer-events-none absolute inset-x-0 bottom-0 top-5 z-30 opacity-0 group-hover:opacity-100", { 'opacity-100': dragging() }]}
+        >
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="absolute inset-0 size-full overflow-visible">
+            <Show when={props.canEdit()}>
+              <path d={fadePaths().fadeIn} fill="none" stroke="transparent" stroke-width="12" vector-effect="non-scaling-stroke" class="pointer-events-auto cursor-pointer touch-none" data-fade-hover-side="fadeIn" ref={[nativeListener('pointerenter', () => setHoveredSide('fadeIn')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeIn', event))]} />
+              <path d={fadePaths().fadeOut} fill="none" stroke="transparent" stroke-width="12" vector-effect="non-scaling-stroke" class="pointer-events-auto cursor-pointer touch-none" data-fade-hover-side="fadeOut" ref={[nativeListener('pointerenter', () => setHoveredSide('fadeOut')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeOut', event))]} />
+            </Show>
+          </svg>
+          <Show when={props.canEdit()}>
             <button
               type="button"
-              aria-label={`Adjust fade in curve, use left and right for position and up and down for gain, ${props.clipName}`}
+              role="slider"
+              aria-label={`Adjust fade in start, ${props.clipName}`}
               tabindex={handleTabIndex()}
-              aria-valuetext={curveFadeControlValueText(curveValue('fadeIn'))}
-              class="group/curve pointer-events-auto absolute z-40 size-4 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full bg-transparent touch-none"
-              style={curvePosition('fadeIn')}
-              data-fade-hover-side="fadeIn"
-              ref={[nativeListener('pointerenter', () => setHoveredSide('fadeIn')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeIn', event)), nativeListener('pointerdown', (event) => begin('fadeIn', 'curve', event))]}
-              onKeyDown={(event) => commitKeyboard('fadeIn', 'curve', event)}
-              onFocus={() => setFocusedCurveSide('fadeIn')}
-              onBlur={() => {
-                setFocusedCurveSide()
-                finishKeyboard('fadeIn', 'curve')
-              }}
+              aria-valuemin={0}
+              aria-valuemax={props.clip.duration}
+              aria-valuenow={endpointValue('fadeInStart')}
+              aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeInStart', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
+              class="pointer-events-auto absolute bottom-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
+              style={{ left: endpointLeft('fadeInStart') }}
+              ref={nativeListener('pointerdown', (event) => begin('fadeIn', 'fadeInStart', event))}
+              onKeyDown={(event) => commitKeyboard('fadeIn', 'fadeInStart', event)}
+              onBlur={() => finishKeyboard('fadeIn', 'fadeInStart')}
             >
-              <span class="absolute left-1/2 top-1/2 size-1.75 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-(--clip-content) bg-(--clip-body) pointer-events-none group-hover/curve:bg-sky-200 group-active/curve:bg-sky-200 group-focus-visible/curve:bg-sky-200" />
+              <span class="absolute left-1/2 bottom-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
             </button>
-          </Show>
-          <Show when={showCurveHandle('fadeOut')}>
             <button
               type="button"
-              aria-label={`Adjust fade out curve, use left and right for position and up and down for gain, ${props.clipName}`}
+              role="slider"
+              aria-label={`Adjust fade in end, ${props.clipName}`}
               tabindex={handleTabIndex()}
-              aria-valuetext={curveFadeControlValueText(curveValue('fadeOut'))}
-              class="group/curve pointer-events-auto absolute z-40 size-4 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full bg-transparent touch-none"
-              style={curvePosition('fadeOut')}
-              data-fade-hover-side="fadeOut"
-              ref={[nativeListener('pointerenter', () => setHoveredSide('fadeOut')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeOut', event)), nativeListener('pointerdown', (event) => begin('fadeOut', 'curve', event))]}
-              onKeyDown={(event) => commitKeyboard('fadeOut', 'curve', event)}
-              onFocus={() => setFocusedCurveSide('fadeOut')}
-              onBlur={() => {
-                setFocusedCurveSide()
-                finishKeyboard('fadeOut', 'curve')
-              }}
+              aria-valuemin={0}
+              aria-valuemax={props.clip.duration}
+              aria-valuenow={endpointValue('fadeInEnd')}
+              aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeInEnd', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
+              class="pointer-events-auto absolute top-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
+              style={{ left: endpointLeft('fadeInEnd') }}
+              ref={nativeListener('pointerdown', (event) => begin('fadeIn', 'fadeInEnd', event))}
+              onKeyDown={(event) => commitKeyboard('fadeIn', 'fadeInEnd', event)}
+              onBlur={() => finishKeyboard('fadeIn', 'fadeInEnd')}
             >
-              <span class="absolute left-1/2 top-1/2 size-1.75 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-(--clip-content) bg-(--clip-body) pointer-events-none group-hover/curve:bg-sky-200 group-active/curve:bg-sky-200 group-focus-visible/curve:bg-sky-200" />
+              <span class="absolute left-1/2 top-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
             </button>
+            <button
+              type="button"
+              role="slider"
+              aria-label={`Adjust fade out start, ${props.clipName}`}
+              tabindex={handleTabIndex()}
+              aria-valuemin={0}
+              aria-valuemax={props.clip.duration}
+              aria-valuenow={endpointValue('fadeOutStart')}
+              aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeOutStart', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
+              class="pointer-events-auto absolute top-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
+              style={{ left: endpointLeft('fadeOutStart') }}
+              ref={nativeListener('pointerdown', (event) => begin('fadeOut', 'fadeOutStart', event))}
+              onKeyDown={(event) => commitKeyboard('fadeOut', 'fadeOutStart', event)}
+              onBlur={() => finishKeyboard('fadeOut', 'fadeOutStart')}
+            >
+              <span class="absolute left-1/2 top-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
+            </button>
+            <button
+              type="button"
+              role="slider"
+              aria-label={`Adjust fade out end, ${props.clipName}`}
+              tabindex={handleTabIndex()}
+              aria-valuemin={0}
+              aria-valuemax={props.clip.duration}
+              aria-valuenow={endpointValue('fadeOutEnd')}
+              aria-valuetext={clipFadeControlValueText(currentFades(), 'fadeOutEnd', props.bpm, props.timeSignature ?? DEFAULT_TIME_SIGNATURE)}
+              class="pointer-events-auto absolute bottom-0 z-40 size-4 -translate-x-1/2 cursor-ew-resize rounded-full bg-transparent touch-none"
+              style={{ left: endpointLeft('fadeOutEnd') }}
+              ref={nativeListener('pointerdown', (event) => begin('fadeOut', 'fadeOutEnd', event))}
+              onKeyDown={(event) => commitKeyboard('fadeOut', 'fadeOutEnd', event)}
+              onBlur={() => finishKeyboard('fadeOut', 'fadeOutEnd')}
+            >
+              <span class="absolute left-1/2 bottom-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
+            </button>
+            <Show when={showCurveHandle('fadeIn')}>
+              <button
+                type="button"
+                aria-label={`Adjust fade in curve, use left and right for position and up and down for gain, ${props.clipName}`}
+                tabindex={handleTabIndex()}
+                aria-valuetext={curveFadeControlValueText(curveValue('fadeIn'))}
+                class="group/curve pointer-events-auto absolute z-40 size-4 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full bg-transparent touch-none"
+                style={curvePosition('fadeIn')}
+                data-fade-hover-side="fadeIn"
+                ref={[nativeListener('pointerenter', () => setHoveredSide('fadeIn')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeIn', event)), nativeListener('pointerdown', (event) => begin('fadeIn', 'curve', event))]}
+                onKeyDown={(event) => commitKeyboard('fadeIn', 'curve', event)}
+                onFocus={() => setFocusedCurveSide('fadeIn')}
+                onBlur={() => {
+                  setFocusedCurveSide()
+                  finishKeyboard('fadeIn', 'curve')
+                }}
+              >
+                <span class="absolute left-1/2 top-1/2 size-1.75 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-(--clip-content) bg-(--clip-body) pointer-events-none group-hover/curve:bg-sky-200 group-active/curve:bg-sky-200 group-focus-visible/curve:bg-sky-200" />
+              </button>
+            </Show>
+            <Show when={showCurveHandle('fadeOut')}>
+              <button
+                type="button"
+                aria-label={`Adjust fade out curve, use left and right for position and up and down for gain, ${props.clipName}`}
+                tabindex={handleTabIndex()}
+                aria-valuetext={curveFadeControlValueText(curveValue('fadeOut'))}
+                class="group/curve pointer-events-auto absolute z-40 size-4 -translate-x-1/2 -translate-y-1/2 cursor-move rounded-full bg-transparent touch-none"
+                style={curvePosition('fadeOut')}
+                data-fade-hover-side="fadeOut"
+                ref={[nativeListener('pointerenter', () => setHoveredSide('fadeOut')), nativeListener('pointerleave', (event) => clearHoverOnExit('fadeOut', event)), nativeListener('pointerdown', (event) => begin('fadeOut', 'curve', event))]}
+                onKeyDown={(event) => commitKeyboard('fadeOut', 'curve', event)}
+                onFocus={() => setFocusedCurveSide('fadeOut')}
+                onBlur={() => {
+                  setFocusedCurveSide()
+                  finishKeyboard('fadeOut', 'curve')
+                }}
+              >
+                <span class="absolute left-1/2 top-1/2 size-1.75 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-(--clip-content) bg-(--clip-body) pointer-events-none group-hover/curve:bg-sky-200 group-active/curve:bg-sky-200 group-focus-visible/curve:bg-sky-200" />
+              </button>
+            </Show>
           </Show>
-        </Show>
-      </div>
+        </div>
+      </Show>
     </Show>
   )
 }

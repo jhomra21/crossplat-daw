@@ -4,6 +4,7 @@ import {
   type Component,
   createEffect,
   createMemo,
+  createSignal,
   onCleanup,
   Show,
 } from "solid-js";
@@ -113,6 +114,9 @@ const DOUBLE_TAP_MS = 700;
 const DOUBLE_TAP_DISTANCE_PX = 8;
 const SELECTED_TAP_MS = 700;
 
+// The canvas starts below the opaque title bar, so nothing in the clip paints over the canvas's composited layer.
+const WAVEFORM_CANVAS_H = LANE_HEIGHT - 1 - CLIP_TITLE_HEADER_H;
+
 const createFadeFrameScale = (
   fades: ReturnType<typeof normalizeClipFades>,
   duration: number,
@@ -155,6 +159,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     | undefined;
 
   let bodyPressStart: { x: number; y: number } | undefined;
+  const [hovered, setHovered] = createSignal(false);
 
   const renderSlice = createMemo(() => getTimelineClipViewportSlice({
     clipStartSec: props.clip.startSec,
@@ -214,15 +219,16 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     waveformVisible: () => props.waveformVisible !== false,
     backingPixelsPerCssPixel: () => waveformCanvasSize({
       cssWidthPx: clipWidthPx(),
-      cssHeightPx: Math.max(1, Math.floor(LANE_HEIGHT - 1)),
+      cssHeightPx: WAVEFORM_CANVAS_H,
       devicePixelRatio: props.devicePixelRatio,
     }).contextScaleX,
   });
 
   const waveformCanvasStyle = createMemo(() => {
     return {
+      top: `${CLIP_TITLE_HEADER_H}px`,
       width: `${clipWidthPx()}px`,
-      height: `${LANE_HEIGHT - 1}px`,
+      height: `${WAVEFORM_CANVAS_H}px`,
     };
   });
 
@@ -390,7 +396,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
 
     const canvasSize = waveformCanvasSize({
       cssWidthPx: clipWidthPx(),
-      cssHeightPx: cssH,
+      cssHeightPx: WAVEFORM_CANVAS_H,
       devicePixelRatio: props.devicePixelRatio,
     });
 
@@ -413,7 +419,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       0,
       canvasSize.contextScaleY,
       0,
-      0,
+      -CLIP_TITLE_HEADER_H * canvasSize.contextScaleY,
     );
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, cssW, cssH);
@@ -639,6 +645,8 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       aria-label={`${props.clip.name}, ${props.trackName}, bar ${barIndexAtTime(props.clip.startSec, props.bpm, props.timeSignature) + 1}`}
       aria-pressed={props.isSelected ? "true" : "false"}
       tabindex={props.isTabStop ? 0 : -1}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       onFocus={(e) => {
         // Keyboard focus selects like a plain click; pointer focus is already handled by the press.
         if (!props.isSelected && e.currentTarget.matches(":focus-visible")) selectClipForMenu();
@@ -772,7 +780,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
         <canvas
           ref={(el) => (canvasRef = el || undefined)}
           aria-hidden="true"
-          class="absolute inset-0 size-full pointer-events-none z-10"
+          class="absolute left-0 pointer-events-none z-10"
           style={waveformCanvasStyle()}
         />
       </Show>
@@ -780,6 +788,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
         clip={fadeOverlayInput()}
         clipName={props.clip.name}
         clipSelected={props.isSelected}
+        revealed={hovered() || props.isSelected}
         bpm={props.bpm}
         timeSignature={props.timeSignature}
         canEdit={() => props.canEditFades()}
