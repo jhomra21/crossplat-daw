@@ -101,27 +101,8 @@ bool AudioHost::CreateMappedAsset(
   }
   const std::size_t byte_length = static_cast<std::size_t>(frame_count)
     * channel_count * sizeof(float);
-  char template_path[] = "/tmp/daw-native-asset-XXXXXX";
-  const int file_descriptor = mkstemp(template_path);
-  if (file_descriptor < 0) return false;
-  unlink(template_path);
-  if (byte_length > static_cast<std::size_t>(std::numeric_limits<off_t>::max())) {
-    close(file_descriptor);
-    return false;
-  }
-  if (ftruncate(file_descriptor, static_cast<off_t>(byte_length)) != 0) {
-    close(file_descriptor);
-    return false;
-  }
-  void* address = mmap(nullptr, byte_length, PROT_READ | PROT_WRITE, MAP_SHARED, file_descriptor, 0);
-  if (address == MAP_FAILED) {
-    close(file_descriptor);
-    return false;
-  }
   auto mapped = std::make_unique<Impl::InstalledAsset::MappedStorage>();
-  mapped->file_descriptor = file_descriptor;
-  mapped->address = address;
-  mapped->byte_length = byte_length;
+  if (!mapped->memory.Allocate(byte_length)) return false;
   Impl::InstalledAsset asset{
     .mapped = std::move(mapped),
     .frame_count = frame_count,
@@ -131,7 +112,7 @@ bool AudioHost::CreateMappedAsset(
     .staged_revision = impl_->prepared_revision.load(std::memory_order_acquire),
   };
   asset.planes.fill(nullptr);
-  auto* samples = static_cast<float*>(asset.mapped->address);
+  auto* samples = static_cast<float*>(asset.mapped->memory.data());
   for (std::uint32_t channel = 0; channel < channel_count; ++channel) {
     asset.planes[channel] = samples + static_cast<std::size_t>(channel) * static_cast<std::size_t>(frame_count);
   }
@@ -182,7 +163,7 @@ bool AudioHost::WriteMappedAssetPage(
     [start_frame, end](const auto range) { return range.first < end && start_frame < range.second; });
   bool identical = false;
   if (overlap) {
-    const auto* source = static_cast<const float*>(asset.mapped->address);
+    const auto* source = static_cast<const float*>(asset.mapped->memory.data());
     for (std::uint32_t channel = 0; channel < asset.channel_count; ++channel) {
       if (!std::equal(samples.begin() + static_cast<std::size_t>(channel) * frame_count,
         samples.begin() + static_cast<std::size_t>(channel + 1) * frame_count,
@@ -219,7 +200,7 @@ bool AudioHost::WriteMappedAssetPage(
     impl_->asset_operation_error = kAssetRefusalPageCapacityExceeded;
     return false;
   }
-  auto* destination = static_cast<float*>(asset.mapped->address) + static_cast<std::size_t>(start_frame);
+  auto* destination = static_cast<float*>(asset.mapped->memory.data()) + static_cast<std::size_t>(start_frame);
   for (std::uint32_t channel = 0; channel < asset.channel_count && !identical; ++channel) {
     std::memcpy(destination + static_cast<std::size_t>(channel) * static_cast<std::size_t>(asset.frame_count),
       samples.data() + static_cast<std::size_t>(channel) * frame_count,
@@ -249,10 +230,10 @@ bool AudioHost::PrepareMappedAssetRange(
   const auto byte_offset = static_cast<std::size_t>(start_frame) * sizeof(float);
   const auto byte_length = static_cast<std::size_t>(frame_count) * sizeof(float);
   for (std::uint32_t channel = 0; channel < asset.channel_count; ++channel) {
-    auto* address = static_cast<std::uint8_t*>(asset.mapped->address)
+    auto* address = static_cast<std::uint8_t*>(asset.mapped->memory.data())
       + (static_cast<std::size_t>(channel) * static_cast<std::size_t>(asset.frame_count) * sizeof(float))
       + byte_offset;
-    static_cast<void>(madvise(address, byte_length, MADV_WILLNEED));
+    platform::PrefetchMemory(address, byte_length);
   }
   return true;
 }

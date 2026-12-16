@@ -22,9 +22,7 @@
 #include "audio-host-observers.h"
 #include "audio-host-attachment-reaper.h"
 
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <unistd.h>
+#include "../platform/platform.h"
 
 #include <algorithm>
 #include <array>
@@ -220,23 +218,17 @@ struct AudioHost::Impl {
   std::uint32_t processor_ramp_count = 0;
   struct InstalledAsset {
     struct MappedStorage {
-      int file_descriptor = -1;
-      void* address = MAP_FAILED;
-      std::size_t byte_length = 0;
+      platform::SharedMapping memory;
       std::size_t locked_bytes = 0;
       bool instrument_published = false;
       std::vector<std::pair<std::uint64_t, std::uint64_t>> written_ranges;
 
       void Unlock() {
         if (locked_bytes == 0) return;
-        munlock(address, locked_bytes);
+        platform::UnlockMemory(memory.data(), locked_bytes);
         locked_bytes = 0;
       }
-      ~MappedStorage() {
-        Unlock();
-        if (address != MAP_FAILED) munmap(address, byte_length);
-        if (file_descriptor >= 0) close(file_descriptor);
-      }
+      ~MappedStorage() { Unlock(); }
 
       MappedStorage() = default;
       MappedStorage(const MappedStorage&) = delete;
@@ -557,13 +549,9 @@ struct AudioHost::Impl {
   // Completed latency transitions; kept apart from reclaims so the controller
   // never infers which admission opportunities were capacity.
   std::atomic<std::uint64_t> latency_completion_generation{0};
-  std::array<int, 2> control_wake{-1, -1};
+  platform::WakePipe control_wake;
   static constexpr std::uint32_t kRealtimeAssetReaders = 1U << 10U;
-  void WakeAssetControl() {
-    if (control_wake[1] < 0) return;
-    const std::uint8_t wake = 1;
-    static_cast<void>(write(control_wake[1], &wake, sizeof(wake)));
-  }
+  void WakeAssetControl() { control_wake.Signal(); }
   using InstrumentAssets = std::unordered_map<std::uint64_t, std::unordered_set<InstalledAsset*>>;
   InstrumentAssets published_instrument_assets;
   InstrumentAssets prepared_instrument_assets;
@@ -774,7 +762,7 @@ struct AudioHost::Impl {
     const auto transition = daw::audio_core::InspectLatencyTransition(active_core.load(std::memory_order_acquire));
     const auto lifecycle = state.load(std::memory_order_acquire);
     // A fault notification does not quiesce an in-flight device reader.
-    // Stop owns cancellation only after StopCoreAudioDevice has joined it.
+    // Stop owns cancellation only after StopDevice has joined it.
     return transition.completed_revision < transition.revision
       && (lifecycle == LifecycleState::kRunning || lifecycle == LifecycleState::kFaulted);
   }

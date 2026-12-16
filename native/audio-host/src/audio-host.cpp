@@ -8,7 +8,7 @@ bool OpenOutputDevice(const HostConfig& config, AudioHost* host, void** session)
 #if defined(DAW_AUDIO_HOST_TEST_PATCH_CLAIM) && DAW_AUDIO_HOST_TEST_PATCH_CLAIM == 1
   if (const auto start = test_device_start.load(std::memory_order_acquire)) return start(host, session);
 #endif
-  return StartCoreAudioDevice(config.device_uid, config.sample_rate_hz, config.channel_count, host, session);
+  return StartOutputDevice(config.device_uid, config.sample_rate_hz, config.channel_count, host, session);
 }
 
 template <std::size_t Size>
@@ -44,20 +44,14 @@ bool ValidConfig(const HostConfig& config) {
 
 }  // namespace
 
+void NotifyDeviceLost(AudioHost& host, const DeviceRole role) {
+  if (role == DeviceRole::kOutput) host.NotifyOutputDeviceLost();
+  else host.NotifyRecordingDeviceLost();
+}
+
 AudioHost::AudioHost(RecordingSpoolService* spool, RecordingInputDevice* recording_device,
   std::shared_ptr<RecordingStatusChannel> recording_status, const char* evidence_directory) : impl_(new Impl) {
   if (daw::acceptance::On(evidence_directory)) impl_->observer = std::make_unique<AcceptanceObserver>(evidence_directory);
-  if (pipe(impl_->control_wake.data()) == 0) {
-    bool ready = true;
-    for (const auto descriptor : impl_->control_wake) {
-      ready = fcntl(descriptor, F_SETFL, O_NONBLOCK) == 0 && ready;
-      ready = fcntl(descriptor, F_SETFD, FD_CLOEXEC) == 0 && ready;
-    }
-    if (!ready) {
-      for (const auto descriptor : impl_->control_wake) close(descriptor);
-      impl_->control_wake.fill(-1);
-    }
-  }
   impl_->recording_spool = spool;
   impl_->recording_status_channel = std::move(recording_status);
   impl_->recording_device = recording_device ? recording_device : &impl_->default_recording_device;
@@ -89,7 +83,7 @@ AudioHost::AudioHost(RecordingSpoolService* spool, RecordingInputDevice* recordi
 AudioHost::~AudioHost() {
   Stop();
   impl_->StopRealtimeBridge();
-  for (const auto descriptor : impl_->control_wake) if (descriptor >= 0) close(descriptor);
+  impl_->control_wake.Close();
   impl_->recording_advance_running.store(false, std::memory_order_release);
   if (impl_->recording_spool) impl_->recording_spool->StatusSignal()->Notify();
   if (impl_->recording_advance_thread.joinable()) impl_->recording_advance_thread.join();
@@ -101,7 +95,7 @@ AudioHost::~AudioHost() {
 }
 
 bool AudioHost::Configure(const HostConfig& config) {
-  if (impl_->control_wake[0] < 0 || impl_->publication_in_flight != 0
+  if (!impl_->control_wake.Open() || impl_->publication_in_flight != 0
     || !ValidConfig(config) || impl_->state.load(std::memory_order_acquire) == LifecycleState::kRunning) return false;
   daw_audio_core_handle next_core = 0;
   const daw_audio_core_config core_config{
@@ -227,12 +221,9 @@ bool AudioHost::Configure(const HostConfig& config) {
   return true;
 }
 
-int AudioHost::controlWakeDescriptor() const { return impl_->control_wake[0]; }
+int AudioHost::controlWakeDescriptor() const { return impl_->control_wake.Descriptor(); }
 
-void AudioHost::DrainControlWake() {
-  std::array<std::uint8_t, 256> pending{};
-  while (read(impl_->control_wake[0], pending.data(), pending.size()) > 0) {}
-}
+void AudioHost::DrainControlWake() { impl_->control_wake.Drain(); }
 
 bool AudioHost::Start() {
   impl_->Evidence("device-start-request");
@@ -252,7 +243,7 @@ bool AudioHost::Start() {
   if (impl_->observer) {
     char fields[256];
     std::snprintf(fields, sizeof(fields), ",\"deviceSession\":\"%d-%p\",\"sampleRate\":%u,\"blockSize\":%u",
-      getpid(), impl_->device_session, impl_->config.sample_rate_hz, impl_->config.max_frames_per_block);
+      platform::CurrentProcessId(), impl_->device_session, impl_->config.sample_rate_hz, impl_->config.max_frames_per_block);
     impl_->observer->Event("device-session", fields);
   }
   return true;
@@ -302,7 +293,7 @@ void AudioHost::Stop(const std::string& reason) {
   if (impl_->device_session != nullptr) {
     const auto stage_started = Clock::now();
     std::fprintf(stderr, "[native-audio-host-stop] phase=begin stage=coreaudio-output-stop reason=%s\n", reason.c_str());
-    StopCoreAudioDevice(impl_->device_session);
+    StopDevice(impl_->device_session);
     impl_->device_session = nullptr;
     log_stage("coreaudio-output-stop", "end", stage_started);
   }

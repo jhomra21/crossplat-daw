@@ -3,6 +3,7 @@
 #include "processor_contract_generated.h"
 #include "offline-failure-message.h"
 #include "../../acceptance-evidence.h"
+#include "../platform/platform.h"
 
 #include <array>
 #include <atomic>
@@ -17,7 +18,6 @@
 #include <memory>
 #include <mutex>
 #include <poll.h>
-#include <sys/resource.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -725,8 +725,7 @@ bool AttachVst(daw::audio_host_macos::AudioHost& host, const std::vector<std::ui
 
 int main() {
   const char* evidence_directory = std::getenv("DAW_AE08_EVIDENCE_DIR");
-  const rlimit coreLimit{.rlim_cur = 0, .rlim_max = 0};
-  if (setrlimit(RLIMIT_CORE, &coreLimit) != 0) return EXIT_FAILURE;
+  if (!daw::audio_host_macos::platform::DisableCoreDumps()) return EXIT_FAILURE;
   daw::audio_host_macos::RecordingSpoolService recording_spool;
   auto recording_status = std::make_shared<daw::audio_host_macos::RecordingStatusChannel>();
   auto host = std::make_unique<daw::audio_host_macos::AudioHost>(
@@ -951,7 +950,7 @@ int main() {
       std::fprintf(stderr,
         "[native-audio-host-control] phase=received timestamp_ns=%lld type=%u payload_bytes=%zu pid=%d\n",
         static_cast<long long>(MonotonicNanoseconds()), static_cast<unsigned int>(request->type),
-        request->payload.size(), getpid());
+        request->payload.size(), daw::audio_host_macos::platform::CurrentProcessId());
     }
     const auto& payload = request->payload;
     if (request->type == daw::audio_host_macos::ControlType::kHostHello) {
@@ -1229,7 +1228,7 @@ int main() {
           std::string reason;
           if (!ReadString(payload, offset, reason) || reason.size() > 120 || offset != payload.size()) return EXIT_FAILURE;
           std::fprintf(stderr, "[native-audio-host-stop] phase=received timestamp_ns=%lld reason=%s pid=%d\n",
-            static_cast<long long>(MonotonicNanoseconds()), reason.c_str(), getpid());
+            static_cast<long long>(MonotonicNanoseconds()), reason.c_str(), daw::audio_host_macos::platform::CurrentProcessId());
           if (active_session) active_session->Stop(reason);
         }
         accepted = active_session != nullptr;

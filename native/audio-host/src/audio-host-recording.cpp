@@ -3,8 +3,8 @@
 namespace daw::audio_host_macos {
 
 bool RecordingInputDevice::Start(std::string_view uid, std::uint32_t rate, std::uint32_t channels,
-  AudioHost* host, void** session) { return StartCoreAudioInputDevice(uid, rate, channels, host, session); }
-void RecordingInputDevice::Stop(void* session) { StopCoreAudioDevice(session); }
+  AudioHost* host, void** session) { return StartInputDevice(uid, rate, channels, host, session); }
+void RecordingInputDevice::Stop(void* session) { StopDevice(session); }
 std::uint32_t RecordingInputDevice::Rate(std::string_view uid) {
   const auto device = SelectInputDevice(uid);
   return device ? device->nominal_sample_rate_hz : 0;
@@ -138,7 +138,7 @@ bool AudioHost::StopRecording(const std::optional<std::int64_t> stop_frame) {
   std::lock_guard lock(impl_->recording_owner_mutex);
   if (!impl_->recording_session || !impl_->recording_started.load(std::memory_order_acquire)
     || impl_->recording_finish_accepted || (stop_frame && *stop_frame < 0)) return false;
-  // StopCoreAudioDevice synchronously quiesces the sole producer. Finalize only
+  // StopDevice synchronously quiesces the sole producer. Finalize only
   // afterwards; callback logic remains unchanged and never sees these IO locks.
   if (impl_->recording_device_session) impl_->recording_device->Stop(std::exchange(impl_->recording_device_session, nullptr));
   const auto capture = impl_->recording_capture.load(std::memory_order_acquire);
