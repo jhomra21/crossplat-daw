@@ -18,7 +18,7 @@ set(DAW_AUDIO_HOST_SOURCES
 
 add_library(daw-audio-host-macos-runtime STATIC
   ${DAW_AUDIO_HOST_SOURCES}
-  src/coreaudio-hal.mm
+  backends/coreaudio/coreaudio-hal.mm
   src/native-schedule-state.cpp
   src/recording-spool.cpp
 )

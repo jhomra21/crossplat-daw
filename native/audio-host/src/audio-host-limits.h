@@ -2,8 +2,7 @@
 
 #include "audio-host-test-hooks.h"
 #include "worker-control-protocol.h"
-
-#include <sys/sysctl.h>
+#include "../platform/platform.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -17,9 +16,7 @@ inline std::uint64_t InstrumentResidentBudget() {
 #endif
   // Reserve at most 1/8 of physical RAM for this host's native copy; renderer PCM and
   // live/export overlap are charged against a shared policy elsewhere.
-  std::uint64_t bytes = 0;
-  std::size_t size = sizeof(bytes);
-  return sysctlbyname("hw.memsize", &bytes, &size, nullptr, 0) == 0 ? bytes / 8 : 0;
+  return platform::PhysicalMemoryBytes() / 8;
 }
 
 inline constexpr std::size_t kMaximumNativeVstAttachments = 64;

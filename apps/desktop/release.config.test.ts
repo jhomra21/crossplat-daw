@@ -63,13 +63,13 @@ test("resolves release artifact candidates with the release audio host preferred
   const existing = new Set([
     "/project/native/build/vst3-worker-debug/plugin-host/daw-vst3-scanner",
     "/project/native/build/vst3-worker-debug/plugin-host/daw-vst3-worker",
-    "/project/native/build/audio-host-macos-debug/audio-host-macos/daw-audio-host-macos",
+    "/project/native/build/audio-host-macos-debug/audio-host/daw-audio-host-macos",
   ])
 
   expect(resolveNativeArtifactPaths("/project", (filePath) => existing.has(filePath))).toEqual({
     scannerPath: "/project/native/build/vst3-worker-debug/plugin-host/daw-vst3-scanner",
     workerPath: "/project/native/build/vst3-worker-debug/plugin-host/daw-vst3-worker",
-    audioHostPath: "/project/native/build/audio-host-macos-debug/audio-host-macos/daw-audio-host-macos",
+    audioHostPath: "/project/native/build/audio-host-macos-debug/audio-host/daw-audio-host-macos",
   })
 })
 
@@ -228,8 +228,8 @@ test("reports every candidate when a native release artifact is missing", () => 
   expect(() => resolveNativeArtifactPaths("/project", (filePath) => existing.has(filePath))).toThrow(
     [
       "Required macOS native Audio host artifact is missing. Checked:",
-      "- /project/native/build/audio-host-macos-release/audio-host-macos/daw-audio-host-macos",
-      "- /project/native/build/audio-host-macos-debug/audio-host-macos/daw-audio-host-macos",
+      "- /project/native/build/audio-host-macos-release/audio-host/daw-audio-host-macos",
+      "- /project/native/build/audio-host-macos-debug/audio-host/daw-audio-host-macos",
     ].join("\n"),
   )
 })

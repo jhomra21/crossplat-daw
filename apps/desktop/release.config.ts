@@ -188,8 +188,8 @@ const artifactCandidates = (projectRoot: string) => ({
     path.join(projectRoot, "native", "build", "vst3-worker-debug", "plugin-host", nativeVst3WorkerArtifactId),
   ],
   audioHostPath: [
-    path.join(projectRoot, "native", "build", "audio-host-macos-release", "audio-host-macos", nativeAudioHostArtifactName),
-    path.join(projectRoot, "native", "build", "audio-host-macos-debug", "audio-host-macos", nativeAudioHostArtifactName),
+    path.join(projectRoot, "native", "build", "audio-host-macos-release", "audio-host", nativeAudioHostArtifactName),
+    path.join(projectRoot, "native", "build", "audio-host-macos-debug", "audio-host", nativeAudioHostArtifactName),
   ],
 })
 

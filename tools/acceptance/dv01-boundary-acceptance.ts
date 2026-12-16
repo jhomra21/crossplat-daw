@@ -12,7 +12,7 @@ import type { NativeProcessorPatchStatus, NativeScheduleProgress } from "@daw-br
 import type { NativeProcessorPatchReply } from "../../src/types/desktop-bridge"
 
 const root = path.resolve(import.meta.dirname, "../..")
-const hostPath = process.argv[2] ?? path.join(root, "native/build/audio-host-macos-debug/audio-host-macos/daw-audio-host-macos-acceptance")
+const hostPath = process.argv[2] ?? path.join(root, "native/build/audio-host-macos-debug/audio-host/daw-audio-host-macos-acceptance")
 const reportDirectory = path.join(root, "acceptance-reports/device-control-cost-2026-10-31/dv01-parent/boundary/witnesses")
 
 // Little-endian bytes of the native test's GraphSnapshot(2, 1, 0, with_utility) and ProcessorStatePatch(2, gain).

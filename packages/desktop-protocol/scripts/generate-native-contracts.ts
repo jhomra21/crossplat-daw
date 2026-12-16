@@ -172,7 +172,7 @@ const generated = [
     contents: pluginHostHeader,
   },
   {
-    path: resolve(root, "native/audio-host-macos/include/daw/audio_host_protocol_generated.h"),
+    path: resolve(root, "native/audio-host/include/daw/audio_host_protocol_generated.h"),
     contents: audioHostHeader,
   },
   {

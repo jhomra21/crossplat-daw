@@ -1,4 +1,5 @@
 #include "daw/audio_host_macos.h"
+#include "../device-backend.h"
 
 #import <CoreAudio/CoreAudio.h>
 #import <mach/mach_time.h>
@@ -123,7 +124,7 @@ struct DeviceSession {
   AudioDeviceID device = kAudioObjectUnknown;
   AudioDeviceIOProcID io_proc = nullptr;
   AudioHost* host = nullptr;
-  CoreAudioDeviceRole role = CoreAudioDeviceRole::kOutput;
+  DeviceRole role = DeviceRole::kOutput;
   std::uint32_t max_frames = 0;
   std::uint32_t channel_count = 0;
   std::array<std::vector<float>, 64> input{};
@@ -142,7 +143,7 @@ OSStatus DeviceAliveChanged(
   void* client_data) {
   auto* session = static_cast<DeviceSession*>(client_data);
   if (session != nullptr && !DeviceIsAlive(session->device)) {
-    NotifyCoreAudioDeviceLost(*session->host, session->role);
+    NotifyDeviceLost(*session->host, session->role);
   }
   return noErr;
 }
@@ -258,11 +259,6 @@ OSStatus ProcessInput(
 
 }  // namespace
 
-void NotifyCoreAudioDeviceLost(AudioHost& host, const CoreAudioDeviceRole role) {
-  if (role == CoreAudioDeviceRole::kOutput) host.NotifyOutputDeviceLost();
-  else host.NotifyRecordingDeviceLost();
-}
-
 std::vector<AudioDevice> EnumerateDevices() {
   const AudioObjectPropertyAddress address{
     .mSelector = kAudioHardwarePropertyDevices,
@@ -311,7 +307,7 @@ std::optional<AudioDevice> SelectInputDevice(const std::optional<std::string_vie
   return device;
 }
 
-bool StartCoreAudioDevice(
+bool StartOutputDevice(
   std::string_view uid,
   std::uint32_t sample_rate_hz,
   std::uint32_t channel_count,
@@ -338,7 +334,7 @@ bool StartCoreAudioDevice(
   auto session = std::make_unique<DeviceSession>();
   session->device = device;
   session->host = host;
-  session->role = CoreAudioDeviceRole::kOutput;
+  session->role = DeviceRole::kOutput;
   session->max_frames = max_frames;
   session->channel_count = channel_count;
   mach_timebase_info_data_t timebase{};
@@ -369,7 +365,7 @@ bool StartCoreAudioDevice(
   return true;
 }
 
-bool StartCoreAudioInputDevice(
+bool StartInputDevice(
   std::string_view uid,
   std::uint32_t sample_rate_hz,
   std::uint32_t channel_count,
@@ -396,7 +392,7 @@ bool StartCoreAudioInputDevice(
   auto session = std::make_unique<DeviceSession>();
   session->device = device;
   session->host = host;
-  session->role = CoreAudioDeviceRole::kRecordingInput;
+  session->role = DeviceRole::kRecordingInput;
   session->max_frames = max_frames;
   session->channel_count = channel_count;
   for (std::uint32_t channel = 0; channel < channel_count; ++channel) {
@@ -422,7 +418,7 @@ bool StartCoreAudioInputDevice(
   return true;
 }
 
-void StopCoreAudioDevice(void* opaque_session) {
+void StopDevice(void* opaque_session) {
   auto* session = static_cast<DeviceSession*>(opaque_session);
   if (session == nullptr) return;
   using Clock = std::chrono::steady_clock;

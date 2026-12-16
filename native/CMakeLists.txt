@@ -16,5 +16,5 @@ if(DAW_BUILD_PLUGIN_HOST)
 endif()
 
 if(DAW_BUILD_AUDIO_HOST_MACOS)
-  add_subdirectory(audio-host-macos)
+  add_subdirectory(audio-host)
 endif()

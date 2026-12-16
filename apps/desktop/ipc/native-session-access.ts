@@ -1,3 +1,4 @@
+import { nativeAudioSupported } from "../native-audio-support"
 import { rendererSenderAllowed, type RendererSenderEvent } from "./renderer-sender"
 
 export type NativeSessionEvent = RendererSenderEvent
@@ -13,8 +14,7 @@ export const nativeSessionRequestAllowed = (input: {
   event: NativeSessionEvent
   sameAppOrigin: (url: string) => boolean
 }) => (
-  input.platform === "darwin"
-  && input.architecture === "arm64"
+  nativeAudioSupported(input.platform, input.architecture)
   && rendererSenderAllowed(input.event, {
     rendererId: input.rendererId,
     sameAppOrigin: input.sameAppOrigin,

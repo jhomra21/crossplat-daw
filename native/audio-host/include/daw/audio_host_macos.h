@@ -17,6 +17,7 @@
 
 #include "daw/audio_core.h"
 #include "daw/audio_host_protocol_generated.h"
+#include "../../backends/device-backend.h"
 #include "../../src/recording-spool.h"
 
 namespace daw::audio_host_macos {
@@ -122,11 +123,6 @@ bool ReadNativeInstanceId(std::span<const std::uint8_t> payload, std::size_t& of
 
 std::string CoreAudioDeviceId(std::string_view uid);
 std::optional<std::string> CoreAudioDeviceUid(std::string_view device_id);
-
-enum class CoreAudioDeviceRole {
-  kOutput,
-  kRecordingInput,
-};
 
 struct HostConfig {
   std::string device_uid;
@@ -637,32 +633,7 @@ class AudioHost {
   Impl* impl_;
 };
 
-struct AudioDevice {
-  std::string uid;
-  std::string name;
-  std::uint32_t input_channels;
-  std::uint32_t output_channels;
-  std::uint32_t nominal_sample_rate_hz;
-  std::uint32_t maximum_frames_per_block;
-  bool available;
-};
-
-std::vector<AudioDevice> EnumerateDevices();
-std::optional<AudioDevice> SelectOutputDevice(std::optional<std::string_view> preferred_uid);
-std::optional<AudioDevice> SelectInputDevice(std::optional<std::string_view> preferred_uid);
-void NotifyCoreAudioDeviceLost(AudioHost& host, CoreAudioDeviceRole role);
-bool StartCoreAudioDevice(
-  std::string_view uid,
-  std::uint32_t sample_rate_hz,
-  std::uint32_t channel_count,
-  AudioHost* host,
-  void** session);
-void StopCoreAudioDevice(void* session);
-bool StartCoreAudioInputDevice(
-  std::string_view uid,
-  std::uint32_t sample_rate_hz,
-  std::uint32_t channel_count,
-  AudioHost* host,
-  void** session);
+// Called by a device backend when the device it started is no longer available.
+void NotifyDeviceLost(AudioHost& host, DeviceRole role);
 
 }  // namespace daw::audio_host_macos
