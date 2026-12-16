@@ -503,7 +503,6 @@ export function useTimelinePlayback(
         ? nativePlayback.currentPositionSec() ?? lastPublishedPlayheadSec
         : portableBrowserPlayback.currentPositionSec() ?? lastPublishedPlayheadSec
 
-      if (portableBrowserPlayback.isActive()) void portableBrowserPlayback.refreshSchedule()
       const nowMs = readNowMs()
 
       if (

@@ -49,7 +49,7 @@ test("the web engine plays the 30-track fixture past two minutes through a seek 
     await withProductionBrowserServer(path.join(import.meta.dir, "../../dist/client"), runtimePath, async (server) => {
       const launched = await launch({
         executable: browser,
-        args: ["--remote-debugging-port=0", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--no-default-browser-check", "--window-size=1440,900", "about:blank"],
+        args: ["--remote-debugging-port=0", "--no-first-run", "--autoplay-policy=no-user-gesture-required", "--no-default-browser-check", "--window-size=1440,900", "--disable-features=CalculateNativeWinOcclusion", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "about:blank"],
         env: process.env,
         profilePrefix: "dawpaged-",
         profileArgument: (profile) => `--user-data-dir=${profile}`,

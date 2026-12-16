@@ -30,7 +30,7 @@ import { perfMark } from "~/lib/perf-marks"
 
 const audioOutputNotReady = "Playback is unavailable: the browser audio output is not ready."
 
-export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek) => {
+export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
   const { compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
   const { seek } = seeking
 
@@ -267,6 +267,9 @@ const prepareRuntime = async (
           playback.retries.delete(kind)
           void retry.run(retry.resubmits).catch(() => undefined)
         }
+
+        // The refill rides the worklet's reports, not animation frames: a hidden tab runs none. A refresh in flight is shared.
+        void refreshSchedule()
       })
       playbackSession.onGraphContinuity?.((message) => input.onGraphContinuity?.(message))
 
