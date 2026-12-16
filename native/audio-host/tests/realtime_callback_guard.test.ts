@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 const realtimeSources = [
-  new URL('../src/coreaudio-hal.mm', import.meta.url),
+  new URL('../backends/coreaudio/coreaudio-hal.mm', import.meta.url),
   new URL('../src/audio-host-internal.h', import.meta.url),
   new URL('../src/audio-host-realtime.cpp', import.meta.url),
   new URL('../src/acceptance-output-tap.h', import.meta.url),

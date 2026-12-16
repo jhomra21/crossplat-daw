@@ -140,7 +140,7 @@ const sourceFiles = [
   "src/lib/desktop/native-processor-state-owner.ts", "src/lib/desktop/native-built-in-parameter-mapper.ts",
   "src/lib/live-processor-control.ts", "src/components/timeline/create-processor-edit-registry.ts",
   "src/lib/live-playback-snapshot.ts", "packages/audio-engine/src/native-host-wire.ts",
-  "apps/desktop/audio-host.ts", "native/audio-host-macos/src/audio-host.cpp",
+  "apps/desktop/audio-host.ts", "native/audio-host/src/audio-host.cpp",
   "tools/acceptance/ae-08-processor-state-fuzz-host.ts", "tools/acceptance/ae-08-processor-state-fuzz-oracle.ts",
   "tools/acceptance/ae-08-processor-state-fuzz.ts", "tools/acceptance/ae-08-processor-state-fuzz-fixture.ts",
   "tools/acceptance/ae-08-processor-state-fuzz-trace.ts", "tools/acceptance/ae-08-processor-state-fuzz-classes.ts", "tools/acceptance/ae-08-processor-state-fuzz-edit.ts",

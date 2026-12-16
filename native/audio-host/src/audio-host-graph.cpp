@@ -10,7 +10,7 @@ bool LockInstrumentMemory(void* address, const std::size_t bytes) {
 #if defined(DAW_AUDIO_HOST_TEST_MEMORY_LOCK)
   if (daw_audio_host_test_fail_memory_lock()) return false;
 #endif
-  return mlock(address, bytes) == 0;
+  return platform::LockMemory(address, bytes);
 }
 
 constexpr std::size_t kGranularStateWireBytes = 112;
@@ -399,13 +399,13 @@ bool AudioHost::ConfigureInstrumentStates(const std::span<const std::uint8_t> pa
     for (auto* mapped : newly_locked) mapped->Unlock();
   };
   if (impl_->config.device_uid != "offline:render") {
-    const auto page_size = static_cast<std::size_t>(getpagesize());
+    const auto page_size = platform::PageSize();
     auto admitted_bytes = instrumentLockedBytes();
     for (auto* asset : candidates) {
       if (!asset->mapped) continue;
       auto& mapped = *asset->mapped;
       if (mapped.locked_bytes != 0) continue;
-      const auto bytes = (mapped.byte_length + page_size - 1) / page_size * page_size;
+      const auto bytes = (mapped.memory.size() + page_size - 1) / page_size * page_size;
       if (admitted_bytes > impl_->instrument_resident_budget
         || bytes > impl_->instrument_resident_budget - admitted_bytes) {
         impl_->instrument_preparation_error = "sample memory budget exceeded; release unused samples and retry";
@@ -417,10 +417,10 @@ bool AudioHost::ConfigureInstrumentStates(const std::span<const std::uint8_t> pa
       if (!asset->mapped) continue;
       auto& mapped = *asset->mapped;
       if (mapped.locked_bytes != 0) continue;
-      const auto bytes = (mapped.byte_length + page_size - 1) / page_size * page_size;
-      if (!LockInstrumentMemory(mapped.address, bytes)) {
+      const auto bytes = (mapped.memory.size() + page_size - 1) / page_size * page_size;
+      if (!LockInstrumentMemory(mapped.memory.data(), bytes)) {
         // POSIX does not promise an unsuccessful lock left every page unlocked.
-        munlock(mapped.address, bytes);
+        platform::UnlockMemory(mapped.memory.data(), bytes);
         rollback();
         impl_->instrument_preparation_error = "memory locking unavailable; release unused samples or restart the audio host and retry";
         return false;

@@ -16,6 +16,7 @@ import {
   type Vst3CatalogEntry,
   type Vst3WorkerLaunchEligibility,
 } from "./plugin-catalog"
+import { nativeAudioSupported } from "./native-audio-support"
 
 const run = promisify(execFile)
 const timeoutMs = 10_000
@@ -156,7 +157,7 @@ export const createVst3ScannerSupervisor = (options: {
   arch: string
 }) => ({
   scan: async (entry: Vst3CatalogEntry, directories: readonly string[]): Promise<Partial<Vst3CatalogEntry>> => {
-    if (options.platform !== "darwin" || options.arch !== "arm64" || !options.scannerPath) return {}
+    if (!nativeAudioSupported(options.platform, options.arch) || !options.scannerPath) return {}
     await access(options.scannerPath)
     const safe = await assertSafeVst3Bundle(entry.bundlePath, directories)
     const requestId = randomUUID()

@@ -3866,9 +3866,9 @@ void TestCoreAudioDeviceLossRoutesBySessionRole() {
   }));
   assert(output_host.StartDiagnosticMode());
   const auto output_recording_revision = output_host.recordingStatusRevision();
-  daw::audio_host_macos::NotifyCoreAudioDeviceLost(
+  daw::audio_host_macos::NotifyDeviceLost(
     output_host,
-    daw::audio_host_macos::CoreAudioDeviceRole::kOutput);
+    daw::audio_host_macos::DeviceRole::kOutput);
   assert(output_host.diagnostics().state == daw::audio_host_macos::LifecycleState::kFaulted);
   assert(output_host.recordingStatusRevision() == output_recording_revision);
   output_host.Stop();
@@ -3883,9 +3883,9 @@ void TestCoreAudioDeviceLossRoutesBySessionRole() {
   }));
   assert(input_host.StartDiagnosticMode());
   const auto input_recording_revision = input_host.recordingStatusRevision();
-  daw::audio_host_macos::NotifyCoreAudioDeviceLost(
+  daw::audio_host_macos::NotifyDeviceLost(
     input_host,
-    daw::audio_host_macos::CoreAudioDeviceRole::kRecordingInput);
+    daw::audio_host_macos::DeviceRole::kRecordingInput);
   assert(input_host.diagnostics().state == daw::audio_host_macos::LifecycleState::kRunning);
   assert(input_host.recordingStatusRevision() == input_recording_revision + 1);
   input_host.Stop();
