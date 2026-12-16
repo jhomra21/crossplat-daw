@@ -18,9 +18,9 @@
   "entries": {
    "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
    "src/lib/desktop/native-processor-state-owner.ts": "c871c24801d8b2a0456bfffb7d59036092770c79a75b4a4f4d43ff8000b31dea",
-   "src/hooks/useTimelinePlayback.ts": "e4c654a2713a8dc496efb0f88c9d5cc8ccac4b7f0e96196fca623917c27c79b4",
+   "src/hooks/useTimelinePlayback.ts": "175b7e8fb048e54f3bedc8ac52f3562ec7d280060d6ab9a40522120de655b267",
    "src/lib/desktop/native-playback-controller.test.ts": "babbd53c61bb5e2857903de940ed83544c8854ef5d9853f0f9821b7691afe459",
-   "src/hooks/useTimelinePlayback.test.ts": "7a0367ec1509c52d1b4960ad1d2af2972c392d0b0374725440be5f3c9d756a89",
+   "src/hooks/useTimelinePlayback.test.ts": "19ea06b8852662278d004b41925ce6e8b2d2869949917b9a6bb4ddf58144d33f",
    "tools/acceptance/ae-08-processor-state-fuzz-hook-waiters.ts": "551caf24fefa2b5c697faff9c3b37053c095364366d68cc26c24254628d9fac3",
    "tools/acceptance/ae-08-processor-state-fuzz-host.ts": "1ae12466f83be196dbe58784688fa5983bd725ffbbc44a984920bb937a7573a8",
    "src/components/timeline/create-timeline-effect-commit.ts": "d484104548d68392c418cb02098eebbfc0880cb18e65d3cee92fd57a557beef9",
@@ -39,14 +39,14 @@
    "src/components/timeline/create-persisted-effect-state.ts": "200343a8ef20a412aabdef8c0e8c057cb9e96b0b42db9487e337448de800628d",
    "src/components/timeline/create-effects-panel-state.ts": "450478c7f91e256dfd6b971eda67a6761ae18cac0a34bc6febb78db65a777b20",
    "src/components/timeline/create-effects-panel-controller.ts": "8f469ac0ca7d3656340b00a22e8cb556e6c8109a7237f5ad0126ed8bf1ed7538",
-   "src/lib/portable-browser-playback-controller.ts": "0572d5fbc097180509e33d07d43ae92d810606f2ed0df31dde0330a8b21d3a81",
+   "src/lib/portable-browser-playback-controller.ts": "014bea125cd1e9eb13bc62931c479a598e3f68ae508d070c3422b81ed9d68efd",
    "src/components/effects/Sampler.tsx": "834ef4e4ebca267e0b338584a25969631352185832afd6392e34fa1d30d8f626",
    "src/components/effects/Granular.tsx": "079e17fa47cf33207565cb25cc359d91fe3ccbf812190f83af8572f0416270f6",
    "src/lib/when-number.ts": "3e57f1361e8651d60c0be138c61db9577c7179f689b0b47607770536e6eb44e5",
    "tools/acceptance/device-control-cost.browser-runtime.tsx": "a8a9861f9a3786ecb198fb33a0adb2aa620f398c0dda5d8833ed01abc8de0d7d",
    "tools/acceptance/device-control-cost.ts": "ab97ddaff19cee82638c77af7393e6a3ddc914ce4b636de730fee18b57257bd0",
    "src/hooks/useEffectsPanelAudioSync.test.ts": "a25fe1396f872e925d453b88945463ef1ee73d4b9f7d34a1b2fe4a4c6b243c5f",
-   "src/lib/portable-browser-playback-controller.test.ts": "e3038ab340366968a9060e5edb5e26c6bc3712901473e0f1c6b26e7a99dda4a0",
+   "src/lib/portable-browser-playback-controller.test.ts": "c196ca27ff8db9a9713a843f4f26aa72572884d5ecf3f046e86bd40597af6bc5",
    "src/components/timeline/create-persisted-effect-state.test.ts": "4015e82cc121cb819afb990b2078c06ca996e0732fcb9184592f324682c5eead",
    "src/components/timeline/create-effects-panel-audio-effects-state.test.ts": "b273de73915011fd7ad2e5703658077e835ac3319eea71db68963c8590421c01",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
@@ -155,7 +155,7 @@
    "src/lib/desktop/native-parameter-events.ts": "6446e1be2f6a318f5edd6307c12ebe5bbd1006d60aaff5d1e3257ab7e234d84b"
   },
   "hook": {
-   "src/hooks/useTimelinePlayback.ts": "e4c654a2713a8dc496efb0f88c9d5cc8ccac4b7f0e96196fca623917c27c79b4",
+   "src/hooks/useTimelinePlayback.ts": "175b7e8fb048e54f3bedc8ac52f3562ec7d280060d6ab9a40522120de655b267",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
    "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
    "src/lib/local-effects.ts": "d32a600acb05169ac938cd0e8a4e5f33a3a5c67774258bfc9670273d730bc538",
@@ -2071,7 +2071,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 229,
+     "pass": 230,
      "skip": 0,
      "fail": 0
     },
@@ -2967,7 +2967,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 587,
+     "pass": 588,
      "skip": 3,
      "fail": 0
     },
@@ -4347,7 +4347,7 @@
    "b": "trace-controller-b"
   },
   "hook": {
-   "treeSha256": "3f76ec845ec4c92bea02141c77bdf129a34381973254776cbe81fc35044cd307",
+   "treeSha256": "483f7fbf75e3e4893ccb18d5fb1a1ea547e1dd077da59061fd490a8d0701f1cd",
    "files": 4459,
    "a": "trace-hook-a",
    "b": "trace-hook-b"
@@ -22546,9 +22546,9 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 253,
+      "pass": 261,
       "skip": 1,
-      "fail": 21
+      "fail": 13
      },
      "fails": [
       "B6d3 a paused structural replacement prepares at the playhead a Stop published while it waited",
@@ -22562,16 +22562,8 @@
       "B6f a mixer edit without a Timeline rebuild leaves a live paused portable session carrying it",
       "B6f5 renaming a track while paused on native does not recompile the paused preview; a volume edit does",
       "C0G the clip fingerprint names every clip field a playback compile reads, and no name, colour or waveform key",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
       "fingerprints all playback-relevant audio clip compiler fields for paused preview",
-      "preserves an explicitly captured native owner across queued generation rebuilds",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "preserves an explicitly captured native owner across queued generation rebuilds"
      ],
      "fuzz": null,
      "rejection": null,
@@ -24160,24 +24152,16 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 261,
+      "pass": 269,
       "skip": 1,
-      "fail": 13
+      "fail": 5
      },
      "fails": [
       "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
       "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
       "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
       "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
-      "B6d5 a Play replayed from a locate stays pending until it plays",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "B6d5 a Play replayed from a locate stays pending until it plays"
      ],
      "fuzz": null,
      "rejection": null,
@@ -25159,21 +25143,13 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 264,
+      "pass": 272,
       "skip": 1,
-      "fail": 10
+      "fail": 2
      },
      "fails": [
       "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
-      "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
      ],
      "fuzz": null,
      "rejection": null,
@@ -25411,24 +25387,16 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 261,
+      "pass": 269,
       "skip": 1,
-      "fail": 13
+      "fail": 5
      },
      "fails": [
       "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
       "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
       "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
       "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
-      "B6d5 a Play replayed from a locate stays pending until it plays",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "B6d5 a Play replayed from a locate stays pending until it plays"
      ],
      "fuzz": null,
      "rejection": null,
@@ -25825,23 +25793,15 @@
      "exit": 1,
      "applied": 3,
      "counts": {
-      "pass": 262,
+      "pass": 270,
       "skip": 1,
-      "fail": 12
+      "fail": 4
      },
      "fails": [
       "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
       "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
       "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
-      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
      ],
      "fuzz": null,
      "rejection": null,
@@ -26104,9 +26064,9 @@
      "exit": 1,
      "applied": 3,
      "counts": {
-      "pass": 258,
+      "pass": 266,
       "skip": 1,
-      "fail": 16
+      "fail": 8
      },
      "fails": [
       "B6d4 a Stop issued after a locate superseded a waiting Play still stops",
@@ -26116,15 +26076,7 @@
       "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (begin released first) and leaves nothing running and a live paused graph at the start",
       "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
       "B6d7 a locate during a Pause that cancels a pending Play keeps its paused rebuild and reports no fault",
-      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
      ],
      "fuzz": null,
      "rejection": null,
@@ -33360,20 +33312,12 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 265,
+      "pass": 273,
       "skip": 1,
-      "fail": 9
+      "fail": 1
      },
      "fails": [
-      "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits"
      ],
      "fuzz": null,
      "rejection": null,
@@ -35272,7 +35216,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -35453,7 +35397,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 226,
+      "pass": 227,
       "skip": 0,
       "fail": 3
      },
@@ -35874,21 +35818,13 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 264,
+      "pass": 272,
       "skip": 1,
-      "fail": 10
+      "fail": 2
      },
      "fails": [
       "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
-      "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
      ],
      "fuzz": null,
      "rejection": null,
@@ -41552,7 +41488,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -41684,7 +41620,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 214,
+      "pass": 215,
       "skip": 0,
       "fail": 15
      },
@@ -41816,7 +41752,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -41951,7 +41887,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 207,
+      "pass": 208,
       "skip": 0,
       "fail": 22
      },
@@ -42090,7 +42026,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -42221,7 +42157,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 227,
+      "pass": 228,
       "skip": 0,
       "fail": 2
      },
@@ -42464,7 +42400,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -42596,7 +42532,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 221,
+      "pass": 222,
       "skip": 0,
       "fail": 8
      },
@@ -44943,9 +44879,9 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 208,
+      "pass": 216,
       "skip": 1,
-      "fail": 66
+      "fail": 58
      },
      "fails": [
       "B6d2 a paused structural change requested while the pause is pending is not dropped",
@@ -44978,12 +44914,6 @@
       "STEP7B3 real paused structural edit during held publication then queued start",
       "STEP7B3 real paused structural edit during held publication then queued start that replaces the preview",
       "W-FB-2 a refused adopting publish while playing keeps the session and a later adoption carries the edit",
-      "a refresh fault during a portable take finalizes the whole take before the session pauses",
-      "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
-      "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
-      "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
-      "a refresh the worklet rejects stops the portable session and reports the fault",
-      "a ruler locate while a take saves after a refresh fault does not hang the Pause",
       "adopted snapshot add preserves the latest live intent",
       "adopted snapshot automation-only preserves the latest live intent",
       "adopted snapshot burst preserves the latest live intent",
@@ -45011,9 +44941,7 @@
       "adopted snapshot stop preserves the latest live intent",
       "adopted snapshot tempo preserves the latest live intent",
       "adopted snapshot time-signature preserves the latest live intent",
-      "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
-      "pending save hydration restarts silently after a real host loss and honors project retirement",
-      "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+      "pending save hydration restarts silently after a real host loss and honors project retirement"
      ],
      "fuzz": null,
      "rejection": null,
@@ -46756,7 +46684,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -46942,7 +46870,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 223,
+      "pass": 224,
       "skip": 0,
       "fail": 6
      },
@@ -47132,7 +47060,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -47259,7 +47187,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 227,
+      "pass": 228,
       "skip": 0,
       "fail": 2
      },
@@ -47374,7 +47302,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -47571,7 +47499,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 183,
+      "pass": 184,
       "skip": 0,
       "fail": 46
      },
@@ -47832,7 +47760,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -47958,7 +47886,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 228,
+      "pass": 229,
       "skip": 0,
       "fail": 1
      },
@@ -49888,7 +49816,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -50015,7 +49943,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 223,
+      "pass": 224,
       "skip": 0,
       "fail": 6
      },
@@ -50134,7 +50062,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 0
      },
@@ -50261,7 +50189,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 210,
+      "pass": 211,
       "skip": 0,
       "fail": 19
      },

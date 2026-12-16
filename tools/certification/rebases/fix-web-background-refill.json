@@ -1,0 +1,985 @@
+{
+ "name": "fix-web-background-refill",
+ "sequence": 233,
+ "createdAt": "2026-12-16T17:15:36.196Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "src/hooks/useTimelinePlayback.test.ts",
+   "from": "7a0367ec1509c52d1b4960ad1d2af2972c392d0b0374725440be5f3c9d756a89",
+   "to": "19ea06b8852662278d004b41925ce6e8b2d2869949917b9a6bb4ddf58144d33f"
+  },
+  {
+   "file": "src/hooks/useTimelinePlayback.ts",
+   "from": "e4c654a2713a8dc496efb0f88c9d5cc8ccac4b7f0e96196fca623917c27c79b4",
+   "to": "175b7e8fb048e54f3bedc8ac52f3562ec7d280060d6ab9a40522120de655b267"
+  },
+  {
+   "file": "src/lib/portable-browser-playback-controller.test.ts",
+   "from": "e3038ab340366968a9060e5edb5e26c6bc3712901473e0f1c6b26e7a99dda4a0",
+   "to": "c196ca27ff8db9a9713a843f4f26aa72572884d5ecf3f046e86bd40597af6bc5"
+  },
+  {
+   "file": "src/lib/portable-browser-playback-controller.ts",
+   "from": "0572d5fbc097180509e33d07d43ae92d810606f2ed0df31dde0330a8b21d3a81",
+   "to": "014bea125cd1e9eb13bc62931c479a598e3f68ae508d070c3422b81ed9d68efd"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "traces",
+    "hook",
+    "treeSha256"
+   ],
+   "old": "3f76ec845ec4c92bea02141c77bdf129a34381973254776cbe81fc35044cd307",
+   "new": "483f7fbf75e3e4893ccb18d5fb1a1ea547e1dd077da59061fd490a8d0701f1cd"
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 264,
+   "new": 272
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 10,
+   "new": 2
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 264,
+   "new": 272
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 10,
+   "new": 2
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 253,
+   "new": 261
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 21,
+   "new": 13
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d3 a paused structural replacement prepares at the playhead a Stop published while it waited",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d4 a Stop in the same tick as a paused structural edit reports no fault",
+    "B6d4 a Stop while the paused replacement is starting keeps a live graph at the start",
+    "B6d5 a Stop after a locate during an uncommitted paused preview still returns it to the start",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits while Stop waits on it",
+    "B6f a mixer edit without a Timeline rebuild leaves a live paused portable session carrying it",
+    "B6f5 renaming a track while paused on native does not recompile the paused preview; a volume edit does",
+    "C0G the clip fingerprint names every clip field a playback compile reads, and no name, colour or waveform key",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "fingerprints all playback-relevant audio clip compiler fields for paused preview",
+    "preserves an explicitly captured native owner across queued generation rebuilds",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d3 a paused structural replacement prepares at the playhead a Stop published while it waited",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d4 a Stop in the same tick as a paused structural edit reports no fault",
+    "B6d4 a Stop while the paused replacement is starting keeps a live graph at the start",
+    "B6d5 a Stop after a locate during an uncommitted paused preview still returns it to the start",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits while Stop waits on it",
+    "B6f a mixer edit without a Timeline rebuild leaves a live paused portable session carrying it",
+    "B6f5 renaming a track while paused on native does not recompile the paused preview; a volume edit does",
+    "C0G the clip fingerprint names every clip field a playback compile reads, and no name, colour or waveform key",
+    "fingerprints all playback-relevant audio clip compiler fields for paused preview",
+    "preserves an explicitly captured native owner across queued generation rebuilds"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 261,
+   "new": 269
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 13,
+   "new": 5
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 258,
+   "new": 266
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 16,
+   "new": 8
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a Stop issued after a locate superseded a waiting Play still stops",
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d5 a Stop while a Play waits on an uncommitted preview leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (begin released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a locate during a Pause that cancels a pending Play keeps its paused rebuild and reports no fault",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d4 a Stop issued after a locate superseded a waiting Play still stops",
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d5 a Stop while a Play waits on an uncommitted preview leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (begin released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a locate during a Pause that cancels a pending Play keeps its paused rebuild and reports no fault",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 265,
+   "new": 273
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 9,
+   "new": 1
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 261,
+   "new": 269
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 13,
+   "new": 5
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 262,
+   "new": 270
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 12,
+   "new": 4
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
+   ]
+  },
+  {
+   "path": [
+    "gates",
+    "name=rc1-i4-consumers",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 587,
+   "new": 588
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-portable",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:499:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:490:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:489:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:476:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:474:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:490:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 183,
+   "new": 184
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:491:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:474:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 227,
+   "new": 228
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:476:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 221,
+   "new": 222
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:499:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 210,
+   "new": 211
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:491:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 228,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:489:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 227,
+   "new": 228
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:498:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:473:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 223,
+   "new": 224
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:498:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 223,
+   "new": 224
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 226,
+   "new": 227
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:473:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 207,
+   "new": 208
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:472:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:472:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 214,
+   "new": 215
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 208,
+   "new": 216
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 66,
+   "new": 58
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d2 a paused structural change requested while the pause is pending is not dropped",
+    "B6f5 A a mixer, master, automation or instrument edit while playing is adopted by the playing portable session",
+    "B6f5 A an edit the playing portable session cannot take live is adopted once at a seam, with no rebuild",
+    "B6f5 E5 a note and a tempo edit while playing are adopted at a seam without a dispose or a restart",
+    "B6f5 a mute or solo edit while playing is adopted by the playing portable session",
+    "B6f5 a rename coalesced with an edit and its undo is neither adopted nor rebuilt",
+    "B6f5 a resume after an adoption and a paused locate plays the newest state on the same session",
+    "B6f5 a resume after an adoption plays the newest state",
+    "B6f5 an edit back to the adopted state while the previous edit compiles leaves the session on that state",
+    "B6f5 twenty settled volume commits while playing are twenty adoptions and no rebuild; a burst coalesces",
+    "B6f5c a failed take followed by the caller stop or cancel adopts each edit once",
+    "B6f5c a send, output target, channel role or group edit while playing reaches the playing session",
+    "B6f5c a structural edit during a portable take is adopted in place and the take stops or is cancelled afterwards",
+    "B6f5c an instrument or unrelated edit during a portable take is adopted and keeps the take",
+    "B6f5c recolouring or renaming a clip while playing is neither adopted nor rebuilt; a MIDI clip move is adopted at a seam",
+    "C0F Pause then Play after a staged live publication resumes warm through the hook",
+    "C9b W-C9-clip-6 an audio clip move while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9c W-C9-asset-7 an audio clip asset swap while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9d W-C9-warp-8 a tempo or warp marker edit under a Stretch clip while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9e W-C9-track-11 a track added, reordered and deleted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9f W-C9-fx-5 an effect inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9g W-C9-inst-7 an instrument replaced or a processor parameter edited while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9h W-C9-fx-8 a limiter inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "F20 W-F20b changing the loop end while playing is adopted at a seam and the schedule loops at the new end",
+    "F20 W-F20f toggling the loop on and off while playing is adopted without a dispose or a restart",
+    "STEP7B3 real paused structural edit during held publication",
+    "STEP7B3 real paused structural edit during held publication that replaces the preview",
+    "STEP7B3 real paused structural edit during held publication then queued start",
+    "STEP7B3 real paused structural edit during held publication then queued start that replaces the preview",
+    "W-FB-2 a refused adopting publish while playing keeps the session and a later adoption carries the edit",
+    "a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "a refresh the worklet rejects stops the portable session and reports the fault",
+    "a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "adopted snapshot add preserves the latest live intent",
+    "adopted snapshot automation-only preserves the latest live intent",
+    "adopted snapshot burst preserves the latest live intent",
+    "adopted snapshot burst-during-compile preserves the latest live intent",
+    "adopted snapshot capacity-release preserves the latest live intent",
+    "adopted snapshot compile-error preserves the latest live intent",
+    "adopted snapshot delete preserves the latest live intent",
+    "adopted snapshot duplicate preserves the latest live intent",
+    "adopted snapshot failure preserves the latest live intent",
+    "adopted snapshot inputs-during-compile preserves the latest live intent",
+    "adopted snapshot loop-adopted preserves the latest live intent",
+    "adopted snapshot loop-clip preserves the latest live intent",
+    "adopted snapshot loop-inflight preserves the latest live intent",
+    "adopted snapshot loop-ui preserves the latest live intent",
+    "adopted snapshot mixer-only preserves the latest live intent",
+    "adopted snapshot move-trim preserves the latest live intent",
+    "adopted snapshot pending-exhaustion preserves the latest live intent",
+    "adopted snapshot progress-retry preserves the latest live intent",
+    "adopted snapshot project preserves the latest live intent",
+    "adopted snapshot publish-error preserves the latest live intent",
+    "adopted snapshot rebase-exhaustion preserves the latest live intent",
+    "adopted snapshot rejection preserves the latest live intent",
+    "adopted snapshot seek preserves the latest live intent",
+    "adopted snapshot stale-compile preserves the latest live intent",
+    "adopted snapshot stop preserves the latest live intent",
+    "adopted snapshot tempo preserves the latest live intent",
+    "adopted snapshot time-signature preserves the latest live intent",
+    "after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+    "pending save hydration restarts silently after a real host loss and honors project retirement",
+    "the Timeline tick refreshes an adopted portable session at the revision it adopted"
+   ],
+   "new": [
+    "B6d2 a paused structural change requested while the pause is pending is not dropped",
+    "B6f5 A a mixer, master, automation or instrument edit while playing is adopted by the playing portable session",
+    "B6f5 A an edit the playing portable session cannot take live is adopted once at a seam, with no rebuild",
+    "B6f5 E5 a note and a tempo edit while playing are adopted at a seam without a dispose or a restart",
+    "B6f5 a mute or solo edit while playing is adopted by the playing portable session",
+    "B6f5 a rename coalesced with an edit and its undo is neither adopted nor rebuilt",
+    "B6f5 a resume after an adoption and a paused locate plays the newest state on the same session",
+    "B6f5 a resume after an adoption plays the newest state",
+    "B6f5 an edit back to the adopted state while the previous edit compiles leaves the session on that state",
+    "B6f5 twenty settled volume commits while playing are twenty adoptions and no rebuild; a burst coalesces",
+    "B6f5c a failed take followed by the caller stop or cancel adopts each edit once",
+    "B6f5c a send, output target, channel role or group edit while playing reaches the playing session",
+    "B6f5c a structural edit during a portable take is adopted in place and the take stops or is cancelled afterwards",
+    "B6f5c an instrument or unrelated edit during a portable take is adopted and keeps the take",
+    "B6f5c recolouring or renaming a clip while playing is neither adopted nor rebuilt; a MIDI clip move is adopted at a seam",
+    "C0F Pause then Play after a staged live publication resumes warm through the hook",
+    "C9b W-C9-clip-6 an audio clip move while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9c W-C9-asset-7 an audio clip asset swap while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9d W-C9-warp-8 a tempo or warp marker edit under a Stretch clip while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9e W-C9-track-11 a track added, reordered and deleted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9f W-C9-fx-5 an effect inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9g W-C9-inst-7 an instrument replaced or a processor parameter edited while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9h W-C9-fx-8 a limiter inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "F20 W-F20b changing the loop end while playing is adopted at a seam and the schedule loops at the new end",
+    "F20 W-F20f toggling the loop on and off while playing is adopted without a dispose or a restart",
+    "STEP7B3 real paused structural edit during held publication",
+    "STEP7B3 real paused structural edit during held publication that replaces the preview",
+    "STEP7B3 real paused structural edit during held publication then queued start",
+    "STEP7B3 real paused structural edit during held publication then queued start that replaces the preview",
+    "W-FB-2 a refused adopting publish while playing keeps the session and a later adoption carries the edit",
+    "adopted snapshot add preserves the latest live intent",
+    "adopted snapshot automation-only preserves the latest live intent",
+    "adopted snapshot burst preserves the latest live intent",
+    "adopted snapshot burst-during-compile preserves the latest live intent",
+    "adopted snapshot capacity-release preserves the latest live intent",
+    "adopted snapshot compile-error preserves the latest live intent",
+    "adopted snapshot delete preserves the latest live intent",
+    "adopted snapshot duplicate preserves the latest live intent",
+    "adopted snapshot failure preserves the latest live intent",
+    "adopted snapshot inputs-during-compile preserves the latest live intent",
+    "adopted snapshot loop-adopted preserves the latest live intent",
+    "adopted snapshot loop-clip preserves the latest live intent",
+    "adopted snapshot loop-inflight preserves the latest live intent",
+    "adopted snapshot loop-ui preserves the latest live intent",
+    "adopted snapshot mixer-only preserves the latest live intent",
+    "adopted snapshot move-trim preserves the latest live intent",
+    "adopted snapshot pending-exhaustion preserves the latest live intent",
+    "adopted snapshot progress-retry preserves the latest live intent",
+    "adopted snapshot project preserves the latest live intent",
+    "adopted snapshot publish-error preserves the latest live intent",
+    "adopted snapshot rebase-exhaustion preserves the latest live intent",
+    "adopted snapshot rejection preserves the latest live intent",
+    "adopted snapshot seek preserves the latest live intent",
+    "adopted snapshot stale-compile preserves the latest live intent",
+    "adopted snapshot stop preserves the latest live intent",
+    "adopted snapshot tempo preserves the latest live intent",
+    "adopted snapshot time-signature preserves the latest live intent",
+    "pending save hydration restarts silently after a real host loss and honors project retirement"
+   ]
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [
+   "src/hooks/useTimelinePlayback.test.ts::the Timeline tick refreshes an adopted portable session at the revision it adopted",
+   "src/hooks/useTimelinePlayback.test.ts::a refresh the worklet rejects stops the portable session and reports the fault",
+   "src/hooks/useTimelinePlayback.test.ts::a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+   "src/hooks/useTimelinePlayback.test.ts::a refresh fault during a portable take finalizes the whole take before the session pauses",
+   "src/hooks/useTimelinePlayback.test.ts::a ruler locate while a take saves after a refresh fault does not hang the Pause",
+   "src/hooks/useTimelinePlayback.test.ts::a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+   "src/hooks/useTimelinePlayback.test.ts::a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+   "src/hooks/useTimelinePlayback.test.ts::after a refresh fault the playhead shows where playback stopped and the next Play starts there"
+  ],
+  "nowPassingRuling": "acceptance-reports/ae-08-phase-5-2026-10-18/PARENT-RULING-P8-BLESS-BLOCKERS.md",
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master --allow-now-passing src/hooks/useTimelinePlayback.test.ts::the Timeline tick refreshes an adopted portable session at the revision it adopted --allow-now-passing src/hooks/useTimelinePlayback.test.ts::a refresh the worklet rejects stops the portable session and reports the fault --allow-now-passing src/hooks/useTimelinePlayback.test.ts::a refresh that fits after the old window has ended refreshes again instead of installing late or faulting --allow-now-passing src/hooks/useTimelinePlayback.test.ts::a refresh fault during a portable take finalizes the whole take before the session pauses --allow-now-passing src/hooks/useTimelinePlayback.test.ts::a ruler locate while a take saves after a refresh fault does not hang the Pause --allow-now-passing src/hooks/useTimelinePlayback.test.ts::a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally --allow-now-passing src/hooks/useTimelinePlayback.test.ts::a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing --allow-now-passing src/hooks/useTimelinePlayback.test.ts::after a refresh fault the playhead shows where playback stopped and the next Play starts there",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::the Timeline tick refreshes an adopted portable session at the revision it adopted",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::a refresh the worklet rejects stops the portable session and reports the fault",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::a refresh that fits after the old window has ended refreshes again instead of installing late or faulting",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::a refresh fault during a portable take finalizes the whole take before the session pauses",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::a ruler locate while a take saves after a refresh fault does not hang the Pause",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::a refresh fault while a take saves starts no further refresh in that run and the next Play refreshes normally",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::a refresh superseded by a Pause and a new Play reports no fault and leaves the new run playing",
+    "--allow-now-passing",
+    "src/hooks/useTimelinePlayback.test.ts::after a refresh fault the playhead shows where playback stopped and the next Play starts there"
+   ],
+   "head": "e8e8456dc75b1ce4e3a747786c27881544d15f3c",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "a1599ac02f3a8f93c66c5300571bd83e027f553b064184ba4f78296cb4b2eb9b",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "a1599ac02f3a8f93c66c5300571bd83e027f553b064184ba4f78296cb4b2eb9b",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-fix-web-background-refill-2026-12-16T16-50-00.646Z/live",
+   "resultSha256": "7e239e5911d3d3b988582104d902e38fae6b1c7550a50079405a82fcff12c759",
+   "seconds": 1535.479714167,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
