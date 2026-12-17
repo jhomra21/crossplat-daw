@@ -70,6 +70,7 @@ type TimelineClipActionsOptions = {
   applyAutomationEnvelope: (envelope: AutomationEnvelope | undefined, targetKey: string) => void
   grantClipWrites?: (clipIds: Iterable<string>, scope?: OptimisticGrantScope | null) => void
   recordingTargetLock?: RecordingTargetLock
+  refreshLocalTimeline: () => Promise<void>
   notify: (title: string, message: string) => void
 }
 
@@ -86,6 +87,7 @@ type TimelineClipActionsHandlers = {
   canSplitTimelineSelection: () => boolean
   canSplitClipAtInsertMarker: (clipId: string) => boolean
   deleteTimelineSelection: () => Promise<void>
+  cutTimelineSelection: () => boolean
   copyTimelineSelection: () => boolean
   pasteTimelineSelection: () => boolean
   performDeleteTrack: (trackId: Track['id']) => Promise<void>
@@ -125,6 +127,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     applyAutomationEnvelope,
     grantClipWrites,
     recordingTargetLock,
+    refreshLocalTimeline,
     notify,
   } = options
 
@@ -495,6 +498,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     notify,
     deleteSelectedClips,
     duplicateSelectedClips,
+    refreshLocalTimeline,
     requestDeleteTrack: (trackId) => requestDeleteTrack(trackId),
   })
 

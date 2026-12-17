@@ -46,6 +46,7 @@ type RangeEditOptions = {
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
   refuseFrozenEdit: (title: string) => (error: Error) => undefined
   notify: (title: string, message: string) => void
+  refreshLocalTimeline: () => Promise<void>
   // The range commands fall back to these when no time range is selected.
   deleteSelectedClips: () => Promise<void>
   duplicateSelectedClips: () => Promise<void>
@@ -63,7 +64,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
   const { insertLocalClip, removeLocalClips, audioBufferCache, grantClipWrites } = options.clips
   const { convexClient, convexApi } = options.control
   const { applyAutomationEnvelope, getWritableSelectedClipIds, historyPush, notify, refuseFrozenEdit } = options
-  const { deleteSelectedClips, duplicateSelectedClips, requestDeleteTrack } = options
+  const { deleteSelectedClips, duplicateSelectedClips, refreshLocalTimeline, requestDeleteTrack } = options
   const projectId = options.project.id
   const userId = options.project.userId
   const selectedClipIds = selection.selectedClipIds
@@ -266,27 +267,12 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     return true
   }
 
-  const deleteTimelineSelection = async () => {
-    const range = selection.rangeSelection()
-
-    if (!range) {
-      if (selectedClipIds().size > 0) {
-        await deleteSelectedClips()
-
-        return
-      }
-
-      const trackId = selection.selectedTrackId()
-
-      if (trackId) requestDeleteTrack(trackId)
-
-      return
-    }
-
+  // Resolves false when the range could not be deleted; the user has been told why.
+  const deleteRange = async (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>) => {
     const rid = projectId()
     const uid = userId()
 
-    if (!rid || (!isLocalId('project', rid) && !uid)) return
+    if (!rid || (!isLocalId('project', rid) && !uid)) return false
     await flushMidiProjectWrites(rid)
     const control = createProjectControlClient({ projectId: rid, userId: uid, convexClient, convexApi })
     const snapshotTracks = tracks()
@@ -349,24 +335,93 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
       }))
     }
 
-    try {
-      await runDelete()
-    } catch (error) {
-      if (!isProjectControlRevisionConflict(error)) {
-        notify('Section delete failed', userFacingError(error, 'This selected range could not be deleted.'))
+    const commitDelete = async () => {
+      try {
+        await runDelete()
+
+        return true
+      } catch (error) {
+        if (!isProjectControlRevisionConflict(error)) {
+          notify('Section delete failed', userFacingError(error, 'This selected range could not be deleted.'))
+
+          return false
+        }
+
+        try {
+          await runDelete()
+
+          return true
+        } catch (retryError) {
+          notify('Section delete failed', userFacingError(retryError, 'This selected range could not be deleted.'))
+
+          return false
+        }
+      }
+    }
+
+    const deleted = await commitDelete()
+
+    // The control commit rewrote the stored clips beside the timeline, so the timeline reads them again.
+    if (deleted && isLocalId('project', rid)) await refreshLocalTimeline()
+
+    return deleted
+  }
+
+  const deleteTimelineSelection = async () => {
+    const range = selection.rangeSelection()
+
+    if (range) {
+      await deleteRange(range)
+
+      return
+    }
+
+    if (selectedClipIds().size > 0) {
+      await deleteSelectedClips()
+
+      return
+    }
+
+    const trackId = selection.selectedTrackId()
+
+    if (trackId) requestDeleteTrack(trackId)
+  }
+
+  // A second cut while one is still deleting would copy the half-cut range over the clipboard.
+  let cutting = false
+
+  // A range is copied only once its delete went through, so a refused cut leaves the clipboard as it was.
+  const cutTimelineSelection = () => {
+    const range = selection.rangeSelection()
+    const clipIds = getWritableSelectedClipIds(selectedClipIds())
+
+    if (!range && clipIds.size === 0) return false
+
+    if (cutting) return true
+    cutting = true
+
+    const cut = async () => {
+      if (range) {
+        const clipboard = buildTimelineSectionClipboard(range)
+
+        if (await deleteRange(range)) writeTimelineClipboard(clipboard)
 
         return
       }
 
-      try {
-        await runDelete()
-      } catch (retryError) {
-        notify('Section delete failed', userFacingError(retryError, 'This selected range could not be deleted.'))
-      }
+      writeTimelineClipboard(buildSelectedClipsClipboard(clipIds))
+      await deleteSelectedClips()
     }
+
+    void cut().finally(() => {
+      cutting = false
+    })
+
+    return true
   }
 
   return {
+    cutTimelineSelection,
     copyTimelineSelection,
     pasteTimelineSelection,
     duplicateTimelineSelection,

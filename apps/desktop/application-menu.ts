@@ -165,6 +165,7 @@ const menuCommands: Readonly<Record<DesktopApplicationMenuCommand, MenuCommandSp
   logout: { id: menuIds.logout, label: "Logout", visible: (state) => state.signedIn },
   undo: { id: menuIds.undo, label: "Undo", enabled: (state) => state.canUndo },
   redo: { id: menuIds.redo, label: "Redo", enabled: (state) => state.canRedo },
+  cut: { id: menuIds.cut, label: "Cut", enabled: (state) => state.canCut },
   copy: { id: menuIds.copy, label: "Copy", enabled: (state) => state.canCopy },
   paste: { id: menuIds.paste, label: "Paste", enabled: (state) => state.canPaste },
   "select-all": { id: menuIds.selectAll, label: "Select All", enabled: (state) => state.canSelectAll },
@@ -256,8 +257,7 @@ export const createApplicationMenuTemplate = (
       { ...commandItem("undo", sendCommand), ...menuShortcut("CmdOrCtrl+Z", { macOwnsKey: true }) },
       { ...commandItem("redo", sendCommand), ...menuShortcut("CmdOrCtrl+Shift+Z", { macOwnsKey: true }) },
       separator(),
-      // Cut has no timeline action, so its click is set in applyState and always targets the focused field.
-      { id: menuIds.cut, label: "Cut", ...menuShortcut("CmdOrCtrl+X", { macOwnsKey: true }) },
+      { ...commandItem("cut", sendCommand), ...menuShortcut("CmdOrCtrl+X", { macOwnsKey: true }) },
       { ...commandItem("copy", sendCommand), ...menuShortcut("CmdOrCtrl+C", { macOwnsKey: true }) },
       { ...commandItem("paste", sendCommand), ...menuShortcut("CmdOrCtrl+V", { macOwnsKey: true }) },
       { ...commandItem("select-all", sendCommand), ...menuShortcut("CmdOrCtrl+A", { macOwnsKey: true }) },
@@ -430,7 +430,7 @@ const applyState = (
   }
 
   const editing: ReadonlyArray<readonly [string, boolean, keyof EditingWebContents, DesktopApplicationMenuMessage | null]> = [
-    [menuIds.cut, state.canCut, "cut", null],
+    [menuIds.cut, state.canCut, "cut", "cut"],
     [menuIds.copy, state.canCopy, "copy", "copy"],
     [menuIds.paste, state.canPaste, "paste", "paste"],
     [menuIds.selectAll, state.canSelectAll, "selectAll", "select-all"],

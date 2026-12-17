@@ -1526,6 +1526,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     canSplitTimelineSelection,
     canSplitClipAtInsertMarker,
     deleteTimelineSelection,
+    cutTimelineSelection,
     copyTimelineSelection,
     pasteTimelineSelection,
     performDeleteTrack,
@@ -1563,6 +1564,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     applyAutomationEnvelope: automation.applyEnvelope,
     grantClipWrites,
     recordingTargetLock,
+    refreshLocalTimeline: () => mediaRecovery.reloadLocalTimeline({ authoritative: true }),
     notify,
   });
 
@@ -1886,6 +1888,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       void consolidateTimelineSelection();
     },
     onSelectAllClips: selectAllTimelineClips,
+    onCut: cutTimelineSelection,
     onCopy: copyTimelineSelection,
     onPaste: pasteTimelineSelection,
     onAddAudioTrack: () => {
@@ -2565,7 +2568,8 @@ const Timeline: Component<TimelineProps> = (props) => {
       canDuplicateSelection: canDuplicateSelection(),
       canSplitSelection: canSplitTimelineSelection(),
       canDeleteSelection: canDeleteSelection(),
-      // Copy uses the same predicate as duplicate: a range or a writable selected clip.
+      // Cut and copy use the same predicate as duplicate: a range or a writable selected clip.
+      canCutSelection: canDuplicateSelection(),
       canCopySelection: canDuplicateSelection(),
       canPasteSelection: hasTimelineClipboard(),
       canSelectAllClips: canSelectAllClips(),
@@ -2583,6 +2587,9 @@ const Timeline: Component<TimelineProps> = (props) => {
         void splitTimelineSelection();
       },
       consolidate: consolidateCommand(),
+      onCutSelection: () => {
+        cutTimelineSelection();
+      },
       onCopySelection: () => {
         copyTimelineSelection();
       },

@@ -9,7 +9,7 @@ import {
 import type { ShortcutChord, ShortcutResolutionContext } from "~/lib/extensions";
 import { isMacDesktop } from "~/lib/runtime";
 
-// On desktop macOS the Edit menu owns Cmd+L, Cmd+Z, Cmd+Shift+Z, Cmd+D, Cmd+E and Cmd+J as key equivalents.
+// On desktop macOS the Edit menu owns Cmd+L, Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+D, Cmd+E and Cmd+J as key equivalents.
 type KeyboardHandlers = {
   enabled: Accessor<boolean>;
   onSpace: () => void;
@@ -20,6 +20,8 @@ type KeyboardHandlers = {
   onSplit: () => void;
   onConsolidate: () => void;
   onSelectAllClips: () => void;
+  // Cut returns false when there is nothing to cut, leaving the key to its default.
+  onCut: () => boolean;
   onCopy: () => boolean;
   onPaste: () => boolean;
   onAddAudioTrack: () => void;
@@ -256,6 +258,18 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
       if (menuOwnsCommandKey) return;
       consume(e);
       handlers.onConsolidate();
+    },
+  },
+  {
+    id: "cut",
+    matches: (e) => mod(e) && !e.altKey && !e.shiftKey && keyIs(e, "x"),
+    run: ({ e, path, handlers, menuOwnsCommandKey }) => {
+      if (path.some(isLocalTimelineKeyboardTarget)) return;
+
+      // The menu's Cut already ran; a second one would copy the emptied range over the clipboard.
+      if (menuOwnsCommandKey) return;
+
+      if (handlers.onCut()) consume(e);
     },
   },
   {
