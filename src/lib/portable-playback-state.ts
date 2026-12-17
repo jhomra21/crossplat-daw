@@ -21,6 +21,7 @@ import type { PortablePreparedStretch, PortableOrdinaryDescriptor } from "~/lib/
 import type { PortableSession, PortablePagedPreparation, PortablePreparedSource } from "~/lib/portable-paged-sources"
 import type { PlaybackDeviceTap } from "~/lib/portable-playback-device-tap"
 import type { PlaybackMeters } from "~/lib/portable-playback-meters"
+import type { PlaybackSpectrum } from "~/lib/portable-playback-spectrum"
 
 export type PortableStartResult = "started" | "unavailable"
 
@@ -314,4 +315,5 @@ export type PortableControllerContext = {
   stretchRepository: PreparedStretchArtifactRepository
   deviceTap: PlaybackDeviceTap
   meters: PlaybackMeters
+  spectrum: PlaybackSpectrum
 }

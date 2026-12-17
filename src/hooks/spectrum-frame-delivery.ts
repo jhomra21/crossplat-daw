@@ -8,6 +8,9 @@ type SpectrumFrameScheduler = {
 type SpectrumFrameDeliveryOptions = {
   isNativePrepared: () => boolean;
   subscribeNative: (listener: (frame: SpectrumFrame | null) => void) => () => void;
+  // Whether the browser has anything to read, and when that changes. Nothing is requested while it has not.
+  hasBrowserSource: () => boolean;
+  subscribeBrowserSource: (listener: () => void) => () => void;
   readBrowserFrame: () => SpectrumFrame | null;
   scheduler: SpectrumFrameScheduler;
   deliver: (frame: SpectrumFrame | null) => void;
@@ -16,6 +19,8 @@ type SpectrumFrameDeliveryOptions = {
 export const createSpectrumFrameDelivery = ({
   isNativePrepared,
   subscribeNative,
+  hasBrowserSource,
+  subscribeBrowserSource,
   readBrowserFrame,
   scheduler,
   deliver,
@@ -27,7 +32,7 @@ export const createSpectrumFrameDelivery = ({
   let released = false;
 
   function scheduleBrowserSample() {
-    if (released || isNativePrepared() || browserFrame !== null) return;
+    if (released || isNativePrepared() || browserFrame !== null || !hasBrowserSource()) return;
     browserFrame = scheduler.request(sampleBrowser);
   }
 
@@ -83,12 +88,27 @@ export const createSpectrumFrameDelivery = ({
     scheduleBrowserSample();
   });
 
+  const unsubscribeBrowserSource = subscribeBrowserSource(() => {
+    if (released || isNativePrepared()) return;
+
+    if (hasBrowserSource()) {
+      scheduleBrowserSample();
+
+      return;
+    }
+
+    if (browserFrame !== null) scheduler.cancel(browserFrame);
+    browserFrame = null;
+    deliver(null);
+  });
+
   scheduleBrowserSample();
 
   return () => {
     if (released) return;
     released = true;
     unsubscribeNative();
+    unsubscribeBrowserSource();
 
     if (browserFrame !== null) scheduler.cancel(browserFrame);
 
