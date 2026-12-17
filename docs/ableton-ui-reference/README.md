@@ -8,6 +8,8 @@ Use these images for layout and interaction patterns only. Do not copy Ableton's
 
 The clip-appearance images (`demo-arrangement.png` through `clip-activator.png`, last rows) were checked by eye; see `clip-appearance.md` for what they show.
 
+`cut-time-result.png`, `consolidate-result.png`, `automation-segment-time-selection-edges.png`, `lock-envelopes-toggle.png`, `split.png` and `adjusting-track-height.png` were checked by eye; `time-selection-editing.md` says what the manual states about editing a time selection and what our app does.
+
 Only `midi-note-editor-layout.png`, `midi-velocity-marker.png`, and `control-bar.png` were checked by eye. The other descriptions come from the manual's section titles and filenames, so confirm each one against its image before relying on it.
 
 | Image file | Source manual page | Matching app surface | What it shows |
@@ -99,6 +101,10 @@ Only `midi-note-editor-layout.png`, `midi-velocity-marker.png`, and `control-bar
 | `clip-activator.png` | https://www.ableton.com/en/live-manual/12/clip-view/ | `src/components/timeline/ClipComponent.tsx` | Clip View with the clip activator and pastel clip title bar. |
 | `arrangement-track-controls.png` | https://www.ableton.com/en/live-manual/12/mixing/ ("The Arrangement View Track Controls") | `src/components/timeline/TrackSidebarRow.tsx` | Arrangement track headers: a folded track is one line (activator, name, I/O slot, number, S, Arm, thin meter); an expanded track adds the I/O column (All Ins, All Channels, In/Auto/Off, Main) and a mixer column of plain value boxes (number/S/Arm, volume + pan, send A + send B), checked by eye. |
 | `arrangement-view-mixer.png` | https://www.ableton.com/en/live-manual/12/mixing/ ("The Arrangement View Mixer") | `src/components/timeline/TrackSidebarRow.tsx` | The Arrangement View mixer section of the track headers. |
+| `cut-time-result.png` | https://www.ableton.com/en/live-manual/12/arrangement-view/ ("Using the ...Time Commands") | `src/components/timeline/TrackLane.tsx` | Cut Time: a time selection (pale cyan) inside a clip, then the result with the two sides joined and the clip shorter. Checked by eye. |
+| `consolidate-result.png` | https://www.ableton.com/en/live-manual/12/arrangement-view/ ("Consolidating Clips") | `src/lib/timeline-consolidate.ts` | Two clips with a gap, then one consolidated clip that keeps the gap as silence. Checked by eye. |
+| `automation-segment-time-selection-edges.png` | https://www.ableton.com/en/live-manual/12/automation/ ("Moving a segment") | `src/components/timeline/automation-lane.tsx` | Time selection over a clip and its automation, before and after dragging a segment: breakpoints stay at the selection edges. Checked by eye. |
+| `lock-envelopes-toggle.png` | https://www.ableton.com/en/live-manual/12/automation/ ("Locking Envelopes in Automation Lanes") | none yet | Lock Envelopes padlock toggle beside the Automation Mode button. Checked by eye. |
 | `live13/live13-audio-clips.jpg` | https://www.ableton.com/en/live/ (Live 13 product page, "device slots" photo, cropped) | `src/components/timeline/ClipComponent.tsx` | Live 13 Arrangement: audio clips fill the whole body with the track colour (pink, magenta), black waveform drawn on top, clip name in a darker strip; return/group headers take the same colour. |
 | `live13/hero-arrangement.jpg` | https://www.ableton.com/en/live/ (Live 13 hero photo, cropped) | `src/components/timeline/ClipComponent.tsx` | Live 13 Arrangement: MIDI clips per track colour (orange, pink, blue, teal) on a dark lane; clip colour matches the track header and mixer strip title. |
 | `live13/looplet.jpg` | https://www.ableton.com/en/live/ (Live 13 product page) | none yet | Live 13 Looplet device and mixer strips with coloured track-colour bars under each strip. |
