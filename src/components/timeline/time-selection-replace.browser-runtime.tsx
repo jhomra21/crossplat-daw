@@ -44,10 +44,6 @@ const laneEl = (trackId: string) => document.querySelector<HTMLElement>('[data-t
 const rangeRects = () => [...document.querySelectorAll<HTMLElement>('div[class*="bg-blue-400/12"]')].map((element) => element.getBoundingClientRect())
 const dialogText = () => document.querySelector('[role="dialog"], [role="alertdialog"]')?.textContent ?? ''
 
-// A paste a frozen track refuses leaves its FrozenEditRefusedError unhandled in the page (it does on master too, where the clear step is absent).
-// The refusal itself is asserted below through the notice; the rejection is recorded, not allowed to end the run.
-window.addEventListener('unhandledrejection', (event) => { data.rejection = String(event.reason instanceof Error ? event.reason.stack : event.reason); Reflect.deleteProperty(window, '__browserFixtureError') })
-
 const main = async () => {
   const project = await createLocalProject('Time selection replace ' + crypto.randomUUID())
   const repository = createLocalTimelineRepository(project.id)
