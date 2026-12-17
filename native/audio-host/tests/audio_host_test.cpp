@@ -1247,9 +1247,10 @@ void TestProcessorStatePatchTimeoutCancelsAndReusesSlot() {
 // as dBFS (display value 0..1 spans -90..0 dBFS).
 using SpectrumSignal = std::function<float(std::uint32_t channel, std::uint64_t frame)>;
 
-std::vector<double> SpectrumDecibelsOf(const SpectrumSignal& source, const std::uint32_t block, const std::uint32_t blocks,
-  const daw::audio_host_macos::SpectrumSettings settings, const std::uint32_t silent_blocks = 0,
-  std::uint32_t* const fft_size = nullptr) {
+// Calls on_frame with every frame drained after a block and returns the last one.
+std::optional<daw::audio_host_macos::SpectrumFrame> SpectrumFramesOf(const SpectrumSignal& source, const std::uint32_t block,
+  const std::uint32_t blocks, const daw::audio_host_macos::SpectrumSettings settings, const std::uint32_t silent_blocks,
+  const std::function<void(const daw::audio_host_macos::SpectrumFrame&)>& on_frame = {}) {
   daw::audio_host_macos::AudioHost host;
   assert(host.Configure({.device_uid = "diagnostic", .sample_rate_hz = 48000,
     .max_frames_per_block = block, .channel_count = 2, .revision = 1}));
@@ -1271,7 +1272,15 @@ std::vector<double> SpectrumDecibelsOf(const SpectrumSignal& source, const std::
     assert(host.ProcessPlanar(input, output, block));
     last = host.DrainSpectrumFrame();
     assert(last);
+    if (on_frame) on_frame(*last);
   }
+  return last;
+}
+
+std::vector<double> SpectrumDecibelsOf(const SpectrumSignal& source, const std::uint32_t block, const std::uint32_t blocks,
+  const daw::audio_host_macos::SpectrumSettings settings, const std::uint32_t silent_blocks = 0,
+  std::uint32_t* const fft_size = nullptr) {
+  const auto last = SpectrumFramesOf(source, block, blocks, settings, silent_blocks);
   assert(last->bin_count == last->fft_size / 2);
   if (fft_size != nullptr) *fft_size = last->fft_size;
   std::vector<double> decibels(last->bin_count);
@@ -1374,6 +1383,54 @@ void TestSpectrumAveragingIgnoresDeliveryRate() {
   const auto peak = static_cast<std::size_t>(std::max_element(fine.begin(), fine.end()) - fine.begin());
   std::fprintf(stderr, "spectrum step 0.096 s: %.3f dB at 128, %.3f dB at 512\n", fine[peak], coarse[peak]);
   assert(std::fabs(fine[peak] - coarse[peak]) <= 0.5);
+}
+
+// The refactor guard for the spectrum path: the levels are hashed bit for bit, so unlike the tolerances above any change
+// to the arithmetic or its order shows. Left carries 440 Hz and right 3 kHz so every channel choice reads differently,
+// after a silent lead-in, and every frame drained along the way is folded in so the zero-padded start and the averaging
+// are covered as well as the settled frame. DAW_RECORD_SPECTRUM_GOLDEN=1 rewrites the fixture; review that diff like code.
+std::string SpectrumGoldenLines() {
+  const auto tones = [](const std::uint32_t channel, const std::uint64_t frame) {
+    const double time = static_cast<double>(frame) / 48000.0;
+    return static_cast<float>(channel == 0 ? 0.25 * std::sin(6.283185307179586 * 440.0 * time)
+      : 0.1 * std::sin(6.283185307179586 * 3000.0 * time));
+  };
+  std::string lines;
+  for (const std::uint32_t host_block : {128U, 512U}) {
+    for (const std::uint32_t fft_size : {2048U, 16384U}) {
+      for (const auto channel : {daw::audio_host_macos::SpectrumChannel::kBoth, daw::audio_host_macos::SpectrumChannel::kLeft,
+        daw::audio_host_macos::SpectrumChannel::kRight}) {
+        std::uint64_t hash = 14695981039346656037ULL;
+        std::uint32_t frames = 0;
+        SpectrumFramesOf(tones, host_block, 40000U / host_block, {.block_size = fft_size, .channel = channel}, 3,
+          [&](const daw::audio_host_macos::SpectrumFrame& frame) {
+            ++frames;
+            for (std::uint32_t bin = 0; bin < frame.bin_count; ++bin) {
+              hash = (hash ^ std::bit_cast<std::uint32_t>(frame.data[bin])) * 1099511628211ULL;
+            }
+          });
+        char line[96];
+        std::snprintf(line, sizeof(line), "%u %u %u %u %016llx\n", host_block, fft_size, static_cast<unsigned>(channel),
+          frames, static_cast<unsigned long long>(hash));
+        lines += line;
+      }
+    }
+  }
+  return lines;
+}
+
+void TestSpectrumMatchesGolden() {
+  const auto fixture = std::filesystem::path(__FILE__).parent_path() / "fixtures" / "spectrum-golden.txt";
+  const auto lines = SpectrumGoldenLines();
+  if (std::getenv("DAW_RECORD_SPECTRUM_GOLDEN") != nullptr) {
+    std::ofstream(fixture) << lines;
+    return;
+  }
+  std::ifstream input(fixture);
+  assert(input);
+  const std::string expected{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+  if (expected != lines) std::fprintf(stderr, "spectrum golden differs\nexpected:\n%s\nactual:\n%s", expected.c_str(), lines.c_str());
+  assert(expected == lines);
 }
 
 void TestCheckpoint4ObservationHandoff(const char mode) {
@@ -7802,6 +7859,7 @@ int main(const int argc, const char* const argv[]) {
   TestSpectrumBlockSizeResolvesClosePartials();
   TestSpectrumBlockAndChannelChoices();
   TestSpectrumRejectsInvalidSettings();
+  TestSpectrumMatchesGolden();
   TestDeviceTapReportsEachStageOfTheSelectedNode();
   TestDeviceTapStopsWhenNothingIsSelected();
   TestDeviceTapDropsWhenTheQueueIsFull();
