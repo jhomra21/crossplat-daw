@@ -73,41 +73,40 @@ All from the Live 12 manual (see `README.md` for the index).
 
 ## Crossplat today
 
-Read from the code on `origin/master` (94f411b49). Not checked in a browser. Evidence is file:line.
+Read from the code on `origin/master` after the Cut change. Evidence is file:line; the range clipboard, paste, duplicate and range-delete code lives in `src/hooks/create-timeline-range-edit.ts`, which `src/hooks/useTimelineClipActions.ts` spreads into its handlers.
 
-How a time range is made: a marquee drag from empty lane space calls `selectTimeRange` (`src/hooks/useTimelineSelection.ts:299-369`, snapped to the grid). Shift+click extends it (`useTimelineSelection.ts:160-192`). A press on a clip body starts a clip drag instead (`src/hooks/useClipDrag.ts:285-303`, `stopPropagation`), so a range cannot start inside a clip.
+How a time range is made: a marquee drag from empty lane space calls `selectTimeRange` (`src/hooks/useTimelineSelection.ts:299-369`, snapped to the grid). Shift+click extends it (`useTimelineSelection.ts:160-192`). A press and drag on a clip body also selects time, and only the clip's title bar moves the clip (PR #223, covered by `src/components/timeline/clip-body-selection.browser.test.ts`), so a range can start inside a clip.
 
-Keys are routed in `src/hooks/useTimelineKeyboard.ts` (duplicate :228, split :240, consolidate :250, copy :262, paste :269, delete :345) and wired in `src/components/Timeline.tsx:1877-1890`. All of them call `src/hooks/useTimelineClipActions.ts`.
+Keys are routed in `src/hooks/useTimelineKeyboard.ts` (duplicate :231, split :242, consolidate :253, cut :264, copy :276, paste :283, delete :360) and wired in `src/components/Timeline.tsx:1872-1895`. All of them call `src/hooks/useTimelineClipActions.ts`.
 
 | | Command | What we do with a partial clip in the range | Evidence |
 | --- | --- | --- | --- |
-| a1 | Delete / Backspace | Matches Ableton's Delete as far as the manual goes: only the selected part is removed. The clip is trimmed (selection at one end), or split in two (selection in the middle, a new clip is created for the right piece), or deleted (fully covered). The gap stays. Automation points inside the range are removed and boundary points are added. Runs for every track in the range; clips on other tracks and outside the range are untouched. No-op when nothing overlaps. | `useTimelineClipActions.ts:718-760` (action `timeline.range.delete`), `packages/control-core/src/timeline-range-delete.ts:59-148` |
+| a1 | Delete / Backspace | Matches Ableton's Delete as far as the manual goes: only the selected part is removed. The clip is trimmed (selection at one end), or split in two (selection in the middle, a new clip is created for the right piece), or deleted (fully covered). The gap stays. Automation points inside the range are removed and boundary points are added. Runs for every track in the range; clips on other tracks and outside the range are untouched. No-op when nothing overlaps. | `create-timeline-range-edit.ts:271-368` (action `timeline.range.delete`), `packages/control-core/src/timeline-range-delete.ts:59-148` |
 | a2 | Delete Time | Not implemented. No shortcut or menu command closes the gap. | `rg` for insert silence / delete, cut, copy, paste, duplicate time finds nothing in `src` or `packages` |
-| b | Duplicate (Cmd+D) | Matches: copies only the selected part of each clip (trimmed with the same split code as Split) and pastes it right after the range, at `range.endSec`. The selection then moves onto the copy. Automation in the range is copied with it. Without a range it duplicates whole selected clips. Does not remove or trim clips already sitting where the copy lands (the paste only creates clips). | `useTimelineClipActions.ts:698-708`, `:583-692` (selection moves at :684-691), `src/lib/timeline-section-edit.ts:46-105` |
-| c | Drag a partial selection | Not implemented. Nothing moves a time range's content. Dragging a clip moves the whole clip, and the range is not consulted. | `useClipDrag.ts:285-330`, no range use apart from Shift-extend at :298-299 |
-| d1 | Copy (Cmd+C) | Copies only the selected part of each clip plus the automation in the range. With no range, copies the selected clips. | `useTimelineClipActions.ts:553-562`, `:513-522` |
-| d1 | Paste (Cmd+V) | Pastes the fragments at the start of the range, or at the playhead with no range; the selection moves onto the pasted block. Like Duplicate, it does not clear what is underneath. | `useTimelineClipActions.ts:710-716`, `:583-692` |
-| d1 | Cut (Cmd+X) | Not implemented. No `cut` shortcut, handler or menu command. | `useTimelineKeyboard.ts` (no `x` entry), `src/hooks/user-commands.ts:56-130` (no cut) |
+| b | Duplicate (Cmd+D) | Matches: copies only the selected part of each clip (trimmed with the same split code as Split) and pastes it right after the range, at `range.endSec`. The selection then moves onto the copy. Automation in the range is copied with it. Without a range it duplicates whole selected clips. Does not remove or trim clips already sitting where the copy lands (the paste only creates clips). | `create-timeline-range-edit.ts:250-260`, `:135-244` (selection moves at :235-243), `src/lib/timeline-section-edit.ts:46-105` |
+| c | Drag a partial selection | Not implemented. Nothing moves a time range's content. Dragging in a clip body selects a new range; dragging the title bar moves the whole clip, and the range is not consulted. | `clip-body-selection.browser.test.ts` (`title-drag-moves-the-clip`, `body-drag-selects-a-time-range`) |
+| d1 | Copy (Cmd+C) | Copies only the selected part of each clip plus the automation in the range. With no range, copies the selected clips. | `create-timeline-range-edit.ts:124-133`, `:84-93` |
+| d1 | Paste (Cmd+V) | Pastes the fragments at the start of the range, or at the playhead with no range; the selection moves onto the pasted block. Like Duplicate, it does not clear what is underneath. | `create-timeline-range-edit.ts:262-269`, `:135-244` |
+| d1 | Cut (Cmd+X) | Matches: with a range, copies the selected part and the automation in it, then runs the same `timeline.range.delete` as Delete, so the gap stays and one undo restores it. The clipboard is written only after the delete went through, so a refused cut (a frozen track) leaves the previous clipboard. With no range, copies and deletes the selected clips. With only a track selected it does nothing (it never reaches track delete). On desktop macOS the Edit menu's Cut owns Cmd+X and the keyboard handler stands down, so the range is cut once. | `create-timeline-range-edit.ts:394-420`, `useTimelineKeyboard.ts:264-274`, `src/hooks/user-commands.ts:78-80`, `apps/desktop/application-menu.ts` (`cut` command) |
 | d2 | Cut/Copy/Paste Time | Not implemented. | same `rg`, no matches |
 | e | Split (Cmd+E) | Matches: with a range, cuts at both edges on the range's tracks so the selected part becomes its own clip; with no range, cuts at the insert marker. Ableton's separate Cmd+Shift+E "Split Arrangement Clip Based on Time Selection" is not bound (Cmd+Shift+E opens Export here). | `src/lib/timeline-split.ts:24-29`, `:31-48`; `useTimelineKeyboard.ts:240-249`, `:322`; `src/components/dashboard/shortcut-registry.ts:31` |
 | f | Consolidate (Cmd+J) | MIDI only. With a range, merges what lies inside the range on the range's tracks into one clip and keeps the parts outside the range as separate clips (so partial clips are handled). Audio clips are refused. | `src/lib/timeline-consolidate.ts:30-96`, `:56` (`consolidateRefusals.audio`) |
 | g | Several tracks, empty space | A range holds a list of tracks and every command above runs on all of them. Tracks the range does not list are untouched. Empty space inside the range: Delete skips it, Duplicate and Copy keep the offsets, so gaps are preserved. | `src/lib/timeline-range-selection.ts:9-12`, `timeline-section-edit.ts:78-105` |
 | h1 | Fades at new edges | The cut edges get zero-length fades on the inner side (`clipFadesForFragment`). The original outer fade stays on the outer edge. There is no Create Fades on Clip Edges setting or 4 ms declick fade. | `packages/timeline-core/src/split-clip.ts:63-94`, `packages/timeline-core/src/clip-fades.ts:212-228`; no matches for the setting in `src` or `packages` |
-| h2 | Automation | In Delete, Copy and Duplicate the track automation inside the range is included (clamped to the range with boundary points). There is no Lock Envelopes toggle; Split does not touch automation. Device (effect) automation is skipped: only `track` targets are copied. | `timeline-section-edit.ts:111-136`, `timeline-range-delete.ts:114-145`, `useTimelineClipActions.ts:502-511` |
+| h2 | Automation | In Delete, Copy and Duplicate the track automation inside the range is included (clamped to the range with boundary points). There is no Lock Envelopes toggle; Split does not touch automation. Device (effect) automation is skipped: only `track` targets are copied. | `timeline-section-edit.ts:111-136`, `timeline-range-delete.ts:114-145`, `create-timeline-range-edit.ts:73-82` |
 
 ## Gaps
 
-The owner's request (delete, duplicate, move on a selection covering part of a clip should act on that part) is already met for Delete, Duplicate, Copy, Paste and Split. These are what is left, most important first:
+The owner's request (delete, duplicate, move on a selection covering part of a clip should act on that part) is already met for Delete, Duplicate, Copy, Cut, Paste and Split. These are what is left, most important first:
 
-1. **Move** a time selection's content is missing. Dragging inside a range does nothing; dragging a clip moves the whole clip. Ableton does not say how it works (manual: not stated), so the exact behavior needs a check in Live before building it.
-2. **Cut (Cmd+X)** is missing. It should be Copy then Delete on the range.
-3. **Paste and Duplicate do not clear the destination.** If the copy lands on existing clips, the clips overlap. Whether Live overwrites is not stated in the manual; check in Live.
-4. **Delete Time, Cut Time, Copy Time, Paste Time, Duplicate Time, Insert Silence** are missing (Ableton shortcuts Cmd+Shift+Delete, X, C, V, D and Cmd+I).
-5. **Audio Consolidate** is refused; Ableton consolidates audio too (new sample per track).
-6. **Create Fades on Clip Edges** (4 ms declick on clip edges and crossfades between adjacent clips) does not exist.
-7. **Lock Envelopes** does not exist. Automation always follows a range.
-8. **Selecting time inside a clip** works only by starting a marquee in empty space and dragging across the clip. Ableton lets you drag in the clip's waveform or MIDI area and Shift+Alt drag in the title bar.
-9. Shortcut gap: Cmd+Shift+E is Export here and "Split Based on Time Selection" in Ableton.
-10. Device-effect automation inside a range is not copied or trimmed.
+1. **Move** a time selection's content is missing. Dragging inside a range selects a new range; dragging a clip's title bar moves the whole clip. Ableton does not say how it works (manual: not stated), so the exact behavior needs a check in Live before building it.
+2. **Paste and Duplicate do not clear the destination.** If the copy lands on existing clips, the clips overlap. Whether Live overwrites is not stated in the manual; check in Live.
+3. **Delete Time, Cut Time, Copy Time, Paste Time, Duplicate Time, Insert Silence** are missing (Ableton shortcuts Cmd+Shift+Delete, X, C, V, D and Cmd+I).
+4. **Audio Consolidate** is refused; Ableton consolidates audio too (new sample per track).
+5. **Create Fades on Clip Edges** (4 ms declick on clip edges and crossfades between adjacent clips) does not exist.
+6. **Lock Envelopes** does not exist. Automation always follows a range.
+7. **Shift+Alt drag in a clip's title bar** (Ableton's "Select Time Within Clip") does not select time here; the title bar always moves the clip. Dragging in the clip body already selects time.
+8. Shortcut gap: Cmd+Shift+E is Export here and "Split Based on Time Selection" in Ableton.
+9. Device-effect automation inside a range is not copied or trimmed.
 
-Open question for the owner: if the request was filed because partial-clip editing felt broken, the cause is likely gap 1 or 8 (you cannot start a selection or a drag inside a clip), not Delete or Duplicate.
+Open question for the owner: if the request was filed because partial-clip editing felt broken, the cause is likely gap 1 (a drag inside a range does not move its content), not Delete or Duplicate.

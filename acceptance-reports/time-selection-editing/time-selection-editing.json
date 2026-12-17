@@ -1,0 +1,314 @@
+{
+  "middleCut": {
+    "range": [
+      {
+        "start": 3,
+        "end": 5
+      }
+    ],
+    "after": [
+      {
+        "start": 2,
+        "end": 3
+      },
+      {
+        "start": 5,
+        "end": 6
+      },
+      {
+        "start": 8,
+        "end": 11
+      }
+    ]
+  },
+  "severalTracks": {
+    "range": [
+      {
+        "start": 3,
+        "end": 8.5
+      }
+    ],
+    "before": {
+      "track:a701b193-a0c9-472a-8f36-0abe8ed59236": [
+        {
+          "start": 2,
+          "end": 6
+        },
+        {
+          "start": 8,
+          "end": 11
+        }
+      ],
+      "track:a10d72ce-a1f9-4f1c-a911-54921bf66b51": [
+        {
+          "start": 2,
+          "end": 4
+        }
+      ],
+      "track:a8989e9a-ca24-4835-a0ad-263a528f0f4e": [
+        {
+          "start": 1,
+          "end": 3
+        },
+        {
+          "start": 7,
+          "end": 9
+        }
+      ],
+      "track:065031bf-fd1a-4a60-a707-766f00e49d7a": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ],
+      "track:3b91cf81-6869-4d84-9c65-37e9950b9ddb": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ]
+    },
+    "cut": {
+      "track:a701b193-a0c9-472a-8f36-0abe8ed59236": [
+        {
+          "start": 2,
+          "end": 3
+        },
+        {
+          "start": 8.5,
+          "end": 11
+        }
+      ],
+      "track:a10d72ce-a1f9-4f1c-a911-54921bf66b51": [
+        {
+          "start": 2,
+          "end": 3
+        }
+      ],
+      "track:a8989e9a-ca24-4835-a0ad-263a528f0f4e": [
+        {
+          "start": 1,
+          "end": 3
+        },
+        {
+          "start": 8.5,
+          "end": 9
+        }
+      ],
+      "track:065031bf-fd1a-4a60-a707-766f00e49d7a": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ],
+      "track:3b91cf81-6869-4d84-9c65-37e9950b9ddb": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ]
+    },
+    "pasted": {
+      "track:a701b193-a0c9-472a-8f36-0abe8ed59236": [
+        {
+          "start": 2,
+          "end": 6
+        },
+        {
+          "start": 8,
+          "end": 11
+        }
+      ],
+      "track:a10d72ce-a1f9-4f1c-a911-54921bf66b51": [
+        {
+          "start": 2,
+          "end": 4
+        }
+      ],
+      "track:a8989e9a-ca24-4835-a0ad-263a528f0f4e": [
+        {
+          "start": 1,
+          "end": 3
+        },
+        {
+          "start": 7,
+          "end": 9
+        }
+      ],
+      "track:065031bf-fd1a-4a60-a707-766f00e49d7a": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ],
+      "track:3b91cf81-6869-4d84-9c65-37e9950b9ddb": [
+        {
+          "start": 2,
+          "end": 6
+        }
+      ]
+    }
+  },
+  "automation": {
+    "range": [
+      {
+        "start": 3,
+        "end": 5
+      }
+    ],
+    "seeded": [
+      2.5,
+      3.5,
+      4.5,
+      5.5
+    ],
+    "cut": [
+      2.5,
+      3,
+      5,
+      5.5
+    ],
+    "pasted": [
+      2.5,
+      3,
+      3.5,
+      4.5,
+      5,
+      5.5
+    ]
+  },
+  "trackOnly": {
+    "clipsBefore": 14,
+    "clipsAfter": 14,
+    "tracksBefore": 6,
+    "tracksAfter": 6,
+    "dialog": ""
+  },
+  "selectedClip": {
+    "removed": true,
+    "restored": true,
+    "duration": 2.5,
+    "beforeCut": [
+      {
+        "id": "47f5",
+        "start": 2,
+        "duration": 1
+      },
+      {
+        "id": "4ca9",
+        "start": 3,
+        "duration": 2
+      },
+      {
+        "id": "e168",
+        "start": 5,
+        "duration": 1
+      },
+      {
+        "id": "f862",
+        "start": 8,
+        "duration": 0.5
+      },
+      {
+        "id": "2e88",
+        "start": 8.5,
+        "duration": 2.5
+      }
+    ],
+    "afterCut": [
+      {
+        "id": "47f5",
+        "start": 2,
+        "duration": 1
+      },
+      {
+        "id": "4ca9",
+        "start": 3,
+        "duration": 2
+      },
+      {
+        "id": "e168",
+        "start": 5,
+        "duration": 1
+      },
+      {
+        "id": "f862",
+        "start": 8,
+        "duration": 0.5
+      }
+    ],
+    "after": [
+      {
+        "id": "47f5",
+        "start": 2,
+        "duration": 1
+      },
+      {
+        "id": "4ca9",
+        "start": 3,
+        "duration": 2
+      },
+      {
+        "id": "e168",
+        "start": 5,
+        "duration": 1
+      },
+      {
+        "id": "f862",
+        "start": 8,
+        "duration": 0.5
+      },
+      {
+        "id": "6ad7",
+        "start": 9.17,
+        "duration": 2.5
+      }
+    ]
+  },
+  "undo": {
+    "original": [
+      {
+        "id": "clip:3859014b-024a-4218-8e85-ae8370d84cb8",
+        "start": 2,
+        "duration": 1,
+        "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0.3,\"fadeOutSec\":0,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
+      },
+      {
+        "id": "clip:160f6ab7-5e1f-4f30-bc09-acf504adfb97",
+        "start": 3,
+        "duration": 1,
+        "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0,\"fadeOutSec\":0.4,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
+      }
+    ],
+    "restored": [
+      {
+        "id": "clip:3859014b-024a-4218-8e85-ae8370d84cb8",
+        "start": 2,
+        "duration": 1,
+        "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0.3,\"fadeOutSec\":0,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
+      },
+      {
+        "id": "clip:160f6ab7-5e1f-4f30-bc09-acf504adfb97",
+        "start": 3,
+        "duration": 1,
+        "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0,\"fadeOutSec\":0.4,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
+      }
+    ]
+  },
+  "frozen": {
+    "frozenBefore": 1,
+    "frozenAfter": 1,
+    "notice": "Section delete failedThis track is frozen. Only copies of its own clips can be added to it.OKClose",
+    "pasted": true
+  },
+  "results": {
+    "cut-range-middle-of-clip-leaves-two-clips-and-a-gap": true,
+    "cut-then-paste-restores-the-material-at-the-marker": true,
+    "cut-range-over-several-tracks-with-a-gap": true,
+    "cut-range-includes-automation": true,
+    "cut-with-only-a-track-selected-does-nothing": true,
+    "cut-selected-clips-with-no-range": true,
+    "cut-is-one-undo-step": true,
+    "cut-on-a-frozen-track-is-refused-and-clipboard-keeps-previous-content": true
+  }
+}
