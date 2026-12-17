@@ -18,14 +18,14 @@
   "entries": {
    "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
    "src/lib/desktop/native-processor-state-owner.ts": "c871c24801d8b2a0456bfffb7d59036092770c79a75b4a4f4d43ff8000b31dea",
-   "src/hooks/useTimelinePlayback.ts": "0c96d04cd3c1ddbb62e27c44f54c190739ba6538ff474d762b964598811f84e5",
+   "src/hooks/useTimelinePlayback.ts": "3cfdd60b45977122580be99c0cd905520249871060e48f21421d42400fc6c67e",
    "src/lib/desktop/native-playback-controller.test.ts": "babbd53c61bb5e2857903de940ed83544c8854ef5d9853f0f9821b7691afe459",
    "src/hooks/useTimelinePlayback.test.ts": "aad33024affd7bae83f75e78698cbdf94cad4dc666b7a51127a3a027c4e7697a",
    "tools/acceptance/ae-08-processor-state-fuzz-hook-waiters.ts": "551caf24fefa2b5c697faff9c3b37053c095364366d68cc26c24254628d9fac3",
    "tools/acceptance/ae-08-processor-state-fuzz-host.ts": "1ae12466f83be196dbe58784688fa5983bd725ffbbc44a984920bb937a7573a8",
    "src/components/timeline/create-timeline-effect-commit.ts": "d484104548d68392c418cb02098eebbfc0880cb18e65d3cee92fd57a557beef9",
    "src/components/Timeline.test.ts": "696ee6ade05492ec5cec9eb6c1912466501c73199ae8049c331393d431d3aa1d",
-   "src/lib/desktop/native-playback-lifecycle.browser.test.ts": "2a768e0f35bc86badc35f96fa51b99e8ad03d20077c4115723740912dc6d240d",
+   "src/lib/desktop/native-playback-lifecycle.browser.test.ts": "056bb6d45c29e466b2eb580542984e767a53db69ef027033d9a834596bbad8ba",
    "tools/acceptance/ae-08-processor-state-fuzz-hook-runner.ts": "b235c55943deae01731def5a9b36e02ea01d2d30b0b751ed59b1ba88ee9f7fe8",
    "tools/acceptance/ae-08-processor-state-fuzz-hook-classes.ts": "25ed91a7d31411619f743ece528f6e673b0b7cd3219fd0925378c9d34d5e2a63",
    "tools/acceptance/ae-08-processor-state-fuzz-classes.ts": "2c81dbdc18f7fd5e0af78fb6ace1231041398b4352a363ab7aa4125675104002",
@@ -155,7 +155,7 @@
    "src/lib/desktop/native-parameter-events.ts": "6446e1be2f6a318f5edd6307c12ebe5bbd1006d60aaff5d1e3257ab7e234d84b"
   },
   "hook": {
-   "src/hooks/useTimelinePlayback.ts": "0c96d04cd3c1ddbb62e27c44f54c190739ba6538ff474d762b964598811f84e5",
+   "src/hooks/useTimelinePlayback.ts": "3cfdd60b45977122580be99c0cd905520249871060e48f21421d42400fc6c67e",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
    "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
    "src/lib/local-effects.ts": "d32a600acb05169ac938cd0e8a4e5f33a3a5c67774258bfc9670273d730bc538",
@@ -4347,7 +4347,7 @@
    "b": "trace-controller-b"
   },
   "hook": {
-   "treeSha256": "cb6f6738eb42f4755036935a3092dd80b067a5889bf13ad2c12c7b753301be7d",
+   "treeSha256": "d22dcb1d17e62677af8a850e202258dc40d7f4f667a97a7a313b053f0cb1ef1e",
    "files": 4459,
    "a": "trace-hook-a",
    "b": "trace-hook-b"
