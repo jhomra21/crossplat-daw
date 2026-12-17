@@ -988,6 +988,7 @@ const actionFixtures = {
   'clip.rename': { action: (ids) => ({ kind: 'clip.rename', clip: persisted(ids.midi!), name: 'Renamed clip' }), assert: (current, ids) => expect(current.clips.find((clip) => clip.id === ids.midi)?.name).toBe('Renamed clip') },
   'clip.delete': { action: (ids) => ({ kind: 'clip.delete', clip: persisted(ids.midi!) }), assert: (current, ids) => expect(current.clips.some((clip) => clip.id === ids.midi)).toBe(false) },
   'timeline.range.delete': { action: (ids) => ({ kind: 'timeline.range.delete', tracks: [persisted(ids.instrument!)], startSec: 0, endSec: 1 }), assert: (current, ids) => expect(current.clips.some((clip) => clip.id === ids.midi)).toBe(false) },
+  'timeline.range.move': { action: (ids) => ({ kind: 'timeline.range.move', tracks: [persisted(ids.instrument!)], startSec: 0, endSec: 1, toStartSec: 4 }), assert: (current, ids) => expect(current.clips.find((clip) => clip.id === ids.midi)?.startSec).toBeGreaterThanOrEqual(4) },
   'master.volume.set': { action: () => ({ kind: 'master.volume.set', volume: 0.9 }), assert: (current) => expect(current.project.masterVolume).toBe(0.9) },
   'effect.upsert': { action: (ids) => ({ kind: 'effect.upsert', clientRef: 'new-eq', target: trackTarget(ids.target!), effectKind: 'eq' }), assert: (current) => expect(current.processors.some((processor) => processor.processor.kind === 'eq')).toBe(true) },
   'effect.remove': { action: (ids) => ({ kind: 'effect.remove', target: trackTarget(ids.target!), effectKind: 'utility', effect: persisted(ids.utility!) }), assert: (current, ids) => expect(current.processors.some((processor) => processor.id === ids.utility)).toBe(false) },
@@ -1022,11 +1023,11 @@ const actionFixtures = {
   'recovery.restore': { action: (ids) => ({ kind: 'recovery.restore', recovery: { id: ids.recovery! } }), assert: (current) => expect(current.clips.some((clip) => clip.midi !== undefined)).toBe(true) },
 } satisfies Record<ControlActionV1['kind'], ActionFixture>
 
-// This exhaustive fixture creates and validates all 50 advertised actions and
+// This exhaustive fixture creates and validates all 51 advertised actions and
 // uses the same 15-second budget as the configured full-suite acceptance run.
 test('exhaustively executes all advertised local control action fixtures', async () => {
   expect(Object.keys(actionFixtures).sort()).toEqual([...localControlCapabilitiesV1.actionKinds].sort())
-  expect(Object.keys(actionFixtures)).toHaveLength(50)
+  expect(Object.keys(actionFixtures)).toHaveLength(51)
 
   for (const [kind, fixture] of Object.entries<ActionFixture>(actionFixtures)) {
     const { projectId, ids } = await seedActionFixture()
@@ -1308,6 +1309,46 @@ test('restores a locally split range after semantic drift verification', async (
   expect((await db.get('entities', ['clip', sourceId]))?.value).toMatchObject({
     historyRef: 'durable-range-clip-ref',
   })
+})
+
+test('restores a locally moved range through the range recovery kind', async () => {
+  const { projectId, ids } = await seedActionFixture()
+  const sourceId = ids['audio-clip']
+
+  if (!sourceId) throw new Error('Expected audio clip fixture.')
+  const before = (await snapshot(projectId)).clips.find((clip) => clip.id === sourceId)
+
+  if (!before) throw new Error('Expected source clip.')
+
+  const moved = await executeLocalControlRequestV1({
+    projectId,
+    actions: [{
+      kind: 'timeline.range.move',
+      tracks: [persisted(ids.audio!)],
+      startSec: 0.25,
+      endSec: 0.75,
+      toStartSec: 5,
+    }],
+  })
+
+  const onTrack = (await snapshot(projectId)).clips.filter((clip) => clip.trackId === ids.audio)
+  expect(onTrack.map((clip) => clip.startSec).sort((left, right) => left - right).slice(-1)).toEqual([5])
+  expect(onTrack).toHaveLength(3)
+  expect(onTrack.find((clip) => clip.id === sourceId)?.startSec).toBe(before.startSec)
+  const recovery = moved.recoveries[0]
+
+  if (!recovery) throw new Error('Expected move recovery.')
+  expect(recovery.kind).toBe('timeline.range.delete')
+
+  const payload = parseRecoveryPayload(z.string().parse((await (await openLocalProjectDb(projectId)).get('controlRecoveries', recovery.id))?.payload))
+
+  if (payload.kind !== 'timeline.range.delete') throw new Error('Expected range recovery payload.')
+  expect(payload.data.range).toEqual({ trackIds: [ids.audio], startSec: 0.25, endSec: 5.5 })
+  await executeLocalControlRequestV1({
+    projectId,
+    actions: [{ kind: 'recovery.restore', recovery: { id: recovery.id } }],
+  })
+  expect((await snapshot(projectId)).clips.filter((clip) => clip.trackId === ids.audio)).toEqual([before])
 })
 
 test('restores a locally deleted clip with its durable history reference', async () => {

@@ -43,7 +43,7 @@ import { readProjectControlSnapshotV1, readProjectControlSnapshotV2 } from "./co
 import { getProjectRole, requireProjectAccess } from "./projectAccess";
 import { requireAuthenticatedIdentity } from "./identity";
 import { withProjectEdit } from "./projectRows";
-import { captureRecoveryPayload, isRecoverableAction, loadRecovery } from "./controlRecovery";
+import { captureRecoveryPayload, isRecoverableAction, loadRecovery, recoveryKindOf } from "./controlRecovery";
 import { listProjectTracksWithMixerChannels } from "./mixerChannels";
 
 const maxControlCommitsPerProject = 1000;
@@ -374,7 +374,7 @@ const validateRecoveryDrafts = async (
     if (data) {
       canonicalCapturedRecoveryPayloadV2(recoveryCapturedPayloadSchemaV2.parse({
         version: 2,
-        kind: action.kind,
+        kind: recoveryKindOf(action),
         data: JSON.parse(JSON.stringify(data)),
       }))
     }

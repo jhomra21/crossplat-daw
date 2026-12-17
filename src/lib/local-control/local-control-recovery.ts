@@ -11,8 +11,10 @@ import {
   type CapturedRecoveryPayloadV2,
 } from '@daw-browser/control'
 import {
-  buildTimelineRangeDeletePatchV1,
+  buildTimelineRangeEditPatchV1,
   collectDeletedTrackIdsV1,
+  isTimelineRangeEditAction,
+  timelineRangeEditBoundsV1,
 } from '@daw-browser/control-core'
 import {
   automationTargetKey,
@@ -515,27 +517,22 @@ export const captureLocalRecoveryPayload = (input: {
   const { action, snapshot } = input
   let raw: Parameters<typeof recoveryCapturedPayloadSchemaV2.safeParse>[0]
 
-  if (action.kind === 'timeline.range.delete') {
+  if (isTimelineRangeEditAction(action)) {
     const trackIds = action.tracks.flatMap((track) => (
       track.source === 'persisted' ? [track.id] : []
     ))
 
     if (trackIds.length !== action.tracks.length) return undefined
 
-    const patch = buildTimelineRangeDeletePatchV1(
-      snapshot,
-      trackIds,
-      action.startSec,
-      action.endSec,
-      input.actionIndex,
-    )
+    const patch = buildTimelineRangeEditPatchV1(snapshot, trackIds, action, input.actionIndex)
 
     const clipById = new Map(snapshot.clips.map((clip) => [clip.id, clip]))
     raw = {
       version: 2,
-      kind: action.kind,
+      // A move is recovered as a range delete: the same inverse patch over the hull of source and destination.
+      kind: 'timeline.range.delete',
       data: {
-        range: { trackIds: patch.trackIds, startSec: action.startSec, endSec: action.endSec },
+        range: { trackIds: patch.trackIds, ...timelineRangeEditBoundsV1(action) },
         deletedClips: patch.clipDeletes.map((entry) => ({
           id: entry.clipId,
           before: clipPayload(input.projectId, entry.before, input.clipHistoryRefs?.get(entry.before.id)),

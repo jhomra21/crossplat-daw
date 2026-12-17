@@ -1108,12 +1108,12 @@ test('preserves the truthful v1 action list and snapshot contract', () => {
   expect(controlCapabilitiesV1.limits).not.toHaveProperty('maxMidiPerformanceEventsPerClip')
   expect(controlCapabilitiesV1.limits).not.toHaveProperty('maxMidiEventsPerArray')
   expect(controlCapabilitiesV1.limits).not.toHaveProperty('maxMidiMappingsPerClip')
-  expect(controlCapabilitiesV1.actionKinds).toHaveLength(49)
+  expect(controlCapabilitiesV1.actionKinds).toHaveLength(50)
   expect(controlCapabilitiesV1.actionKinds).toEqual([
     'project.rename', 'project.settings.set', 'track.create', 'track.rename',
     'track.mix.set', 'track.routing.set', 'track.reorder', 'track.group.set',
     'track.delete', 'clip.midi.create', 'clip.move', 'clip.timing.set',
-    'clip.rename', 'clip.delete', 'master.volume.set', 'timeline.range.delete', 'effect.upsert',
+    'clip.rename', 'clip.delete', 'master.volume.set', 'timeline.range.delete', 'timeline.range.move', 'effect.upsert',
     'effect.remove', 'effect.reorder', 'instrument.set', 'arpeggiator.set',
     'automation.set', 'automation.delete', 'sidechain.set', 'sidechain.remove',
     'clip.audio.create', 'clip.source.set', 'clip.midi.set', 'clip.fades.set',
@@ -1124,7 +1124,7 @@ test('preserves the truthful v1 action list and snapshot contract', () => {
     'track.freeze.set', 'track.freeze.clear',
     'locator.add', 'locator.update', 'locator.restore', 'locator.remove',
   ])
-  expect(localControlCapabilitiesV1.actionKinds).toHaveLength(50)
+  expect(localControlCapabilitiesV1.actionKinds).toHaveLength(51)
   expect(localControlCapabilitiesV1.actionKinds).toEqual([
     ...controlCapabilitiesV1.actionKinds,
     'external-plugin.parameters.set',
@@ -1136,6 +1136,24 @@ test('preserves the truthful v1 action list and snapshot contract', () => {
   expect(controlCapabilitiesV1.actionKinds).not.toContain('clip.create')
   expect(controlCapabilitiesV1.actionKinds).not.toContain('effect.add')
   expect(projectSnapshotSchemaV1.parse(snapshot).project.masterVolume).toBe(0.8)
+})
+
+test('validates timeline.range.move like a range edit with a destination', () => {
+  const track = persisted('track-1')
+  const base = { kind: 'timeline.range.move', tracks: [track], startSec: 1, endSec: 2, toStartSec: 0 }
+
+  expect(controlActionSchemaV1.safeParse(base).success).toBe(true)
+  expect(controlActionSchemaV1.safeParse({ ...base, endSec: 1 }).success).toBe(false)
+  expect(controlActionSchemaV1.safeParse({ ...base, toStartSec: -1 }).success).toBe(false)
+  expect(controlActionSchemaV1.safeParse({ ...base, toStartSec: undefined }).success).toBe(false)
+  expect(controlActionSchemaV1.safeParse({ ...base, tracks: [track, track] }).success).toBe(false)
+  expect(controlActionSchemaV1.safeParse({ ...base, tracks: [] }).success).toBe(false)
+  expect(controlActionSchemaV1.safeParse({ ...base, extra: true }).success).toBe(false)
+})
+
+test('a move is recovered with the existing range recovery kind', () => {
+  expect(controlCapabilitiesV1.recovery.supportedKinds).toContain('timeline.range.delete')
+  expect(controlCapabilitiesV1.recovery.supportedKinds).not.toContain('timeline.range.move')
 })
 
 test('parses every Phase 5B action strictly', () => {
@@ -1165,6 +1183,7 @@ test('parses every Phase 5B action strictly', () => {
     { kind: 'arpeggiator.remove', target },
     { kind: 'asset.delete', asset },
     { kind: 'timeline.range.delete', tracks: [track], startSec: 0, endSec: 1 },
+    { kind: 'timeline.range.move', tracks: [track], startSec: 0, endSec: 1, toStartSec: 4 },
   ]
 
   for (const action of actions) expect(() => parseControlCommitRequestV1(commit([action]))).not.toThrow()
