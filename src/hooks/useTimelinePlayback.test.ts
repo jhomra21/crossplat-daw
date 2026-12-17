@@ -5422,6 +5422,44 @@ test('B6d3 a paused structural replacement prepares at the playhead a Stop publi
   }
 })
 
+test('a Play whose start is cancelled by the paused preview retiring for a structural edit starts on the replacement', async () => {
+  const previousWindow = globalThis.window
+  const fixture = createNativeHookBridge()
+  const [tracks, setTracks] = createSignal([track])
+  let editOnCompile: (() => void) | undefined
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { dawDesktop: { audioHost: fixture.audioHost } } })
+
+  try {
+    await withFakeRaf(async () => {
+      const fake = createFakeEngine()
+      await createRoot(async (dispose) => {
+        const playback = useTimelinePlayback(fake.engine, { getTracks: () => tracks() }, {
+          requiresNativeAudio: true,
+          enabled: () => true,
+          projectId: () => 'project',
+          compileSnapshot: async (transport) => {
+            editOnCompile?.()
+
+            return compileLivePlaybackSnapshot({ revision: 1, bpm: 120, transport, tracks: tracks(),
+              renderState: { fx: { masterVolume: 1, masterFxInstances: [], trackFx: {} }, automationEnvelopes: [] }, sidechainRoutes: [] })
+          },
+        })
+
+        // The edit lands while the Play compiles: the paused preview retires, and the start it was joined to is cancelled.
+        editOnCompile = () => { editOnCompile = undefined; setTracks([track, { ...track, id: 'track-2' }]); flush() }
+
+        await playback.handlePlay(tracks())
+
+        for (let index = 0; index < 60; index += 1) await flushMicrotasks()
+        expect({ playing: playback.isPlaying(), pending: playback.isPlayPending() }).toEqual({ playing: true, pending: false })
+        dispose()
+      })
+    })
+  } finally {
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: previousWindow })
+  }
+})
+
 for (const structural of [false, true]) {
   test(`B6d3 a seek made while Play waits on a ${structural ? 'structural replacement' : 'mount'} preview leaves the hook and native in agreement`, async () => {
     const previousWindow = globalThis.window
