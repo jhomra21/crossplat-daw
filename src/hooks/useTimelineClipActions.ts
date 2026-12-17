@@ -1,5 +1,5 @@
 import type { FunctionReturnType } from 'convex/server'
-import { createSignal, type Accessor, type Setter } from 'solid-js'
+import type { Accessor, Setter } from 'solid-js'
 
 import { buildClipCreateSnapshot, buildCreatedClipSelection, createProjectedClips, createProjectedLocalClips, pushClipCreateHistory, type BatchClipCreateItem } from '~/lib/clip-create'
 import type { ClipBuffers } from '~/lib/clip-buffer-cache'
@@ -10,28 +10,19 @@ import { buildSharedClipCreateManyOperation, publishSharedTimelineOperation } fr
 import { isClipCompatibleWithTrack } from '@daw-browser/timeline-core/track-routing'
 import { loadTrackEffectSnapshot } from '~/lib/track-state-snapshot'
 import { buildTrackDeleteMutationInput } from '~/lib/track-mutation-args'
-import { createProjectControlClient, isProjectControlError, isProjectControlRevisionConflict } from '~/lib/project-control-client'
-import type { ControlActionV1, ControlCommitRequestV1 } from '@daw-browser/control'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { commitTimelineSplit } from '~/lib/timeline-split-commit'
 import { planMidiConsolidate } from '~/lib/timeline-consolidate'
 import { commitTimelineConsolidate } from '~/lib/timeline-consolidate-commit'
 import { createSplitGate, planTimelineSplit, timelineSplitTarget, type PlannedClipSplit, type SplitTarget } from '~/lib/timeline-split'
 import { createTimelineClipWriteAdapter } from '~/lib/timeline-clip-write-adapter'
-import { createTimelineAutomationWriteAdapter } from '~/lib/timeline-automation-write-adapter'
-import { createTimelineSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
+import { buildSectionHistoryEntry, createTimelineRangeEdit } from './create-timeline-range-edit'
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
 import { consolidateRefusals } from '@daw-browser/timeline-core/consolidate-midi'
 import { trackFreezeClipKey } from '@daw-browser/timeline-core/track-freeze'
-import {
-  buildAutomationFragment,
-  buildSectionClipFragments,
-  pasteAutomationFragment,
-  type SectionAutomationFragment,
-} from '~/lib/timeline-section-edit'
 import { calcNonOverlapStart, calcNonOverlapStartGridAligned } from '~/lib/timeline-utils'
-import { buildAutomationEnvelopeHistoryEntry, buildClipDeleteHistoryEntry, buildControlRangeDeleteHistoryEntry, buildTrackDeleteHistoryEntry } from '~/lib/undo/builders'
+import { buildClipDeleteHistoryEntry, buildTrackDeleteHistoryEntry } from '~/lib/undo/builders'
 import { RECORDING_TARGET_LOCKED_BADGE, type RecordingTargetLock } from '~/lib/track-recording-target'
 import { getTrackHistoryRef } from '~/lib/undo/refs'
 import type { HistoryEntry } from '~/lib/undo/types'
@@ -41,7 +32,6 @@ import type { convexApi, convexClient } from '~/lib/convex'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import { createInsertMidiClipAction } from './create-insert-midi-clip'
-import { userFacingError } from '~/lib/user-facing-error'
 
 type ConvexClientType = typeof convexClient
 
@@ -106,10 +96,6 @@ type TimelineClipActionsHandlers = {
   hasTimelineClipboard: Accessor<boolean>
 }
 
-const buildSectionHistoryEntry = (projectId: string, entries: HistoryEntry[], basisTempoBpm?: number): HistoryEntry | null => (
-  entries.length > 0 ? { type: 'section-edit', projectId, basisTempoBpm, data: { entries } } : null
-)
-
 export function useTimelineClipActions(options: TimelineClipActionsOptions): TimelineClipActionsHandlers {
   const {
     tracks,
@@ -141,8 +127,6 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     recordingTargetLock,
     notify,
   } = options
-
-  const sectionClipboard = createTimelineSectionClipboard()
 
   const insertMidiClip = createInsertMidiClipAction({
     project: { id: projectId, userId },
@@ -499,67 +483,21 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     return { enabled: reason === undefined && plan.length > 0, reason, run: () => { void consolidateTimelineSelection() } }
   }
 
-  const rangeAutomationFragments = (trackIds: Track['id'][], range: { startSec: number; endSec: number }) => {
-    const selectedTrackIds = new Set(trackIds)
-
-    return automationEnvelopes().flatMap((envelope): SectionAutomationFragment[] => {
-      if (envelope.target.kind !== 'track' || !selectedTrackIds.has(envelope.target.trackId)) return []
-      const fragment = buildAutomationFragment(envelope, range)
-
-      return fragment ? [fragment] : []
-    })
-  }
-
-  const buildTimelineSectionClipboard = (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>) => ({
-    durationSec: range.endSec - range.startSec,
-    trackIds: range.trackIds,
-    clips: buildSectionClipFragments({
-      tracks: tracks(),
-      section: { range, trackIds: range.trackIds },
-      bpm: bpm(),
-    }),
-    automation: rangeAutomationFragments(range.trackIds, range),
+  const rangeEdit = createTimelineRangeEdit({
+    project: { id: projectId, userId },
+    timeline: { tracks, bpm, playheadSec, automationEnvelopes, selection },
+    clips: { insertLocalClip, removeLocalClips, audioBufferCache: audioBufferCache.writer, grantClipWrites },
+    control: { convexClient, convexApi },
+    getWritableSelectedClipIds,
+    applyAutomationEnvelope,
+    historyPush,
+    refuseFrozenEdit,
+    notify,
+    deleteSelectedClips,
+    duplicateSelectedClips,
+    requestDeleteTrack: (trackId) => requestDeleteTrack(trackId),
   })
 
-  const [hasTimelineClipboard, setHasTimelineClipboard] = createSignal(false)
-
-  const writeTimelineClipboard = (clipboard: TimelineSectionClipboard) => {
-    sectionClipboard.write(clipboard)
-    setHasTimelineClipboard(true)
-
-    return true
-  }
-
-  // Clips copy as a bounding range of their own. Only the selected clips enter the fragments, so neighbours inside the box stay out.
-  const buildSelectedClipsClipboard = (clipIds: Set<string>): TimelineSectionClipboard => {
-    const selectedTracks = tracks().flatMap((track) => {
-      const clips = track.clips.filter((clip) => clipIds.has(clip.id))
-
-      return clips.length > 0 ? [{ ...track, clips }] : []
-    })
-
-    const startSec = Math.min(...selectedTracks.flatMap((track) => track.clips.map((clip) => clip.startSec)))
-    const endSec = Math.max(...selectedTracks.flatMap((track) => track.clips.map((clip) => clip.startSec + clip.duration)))
-    const trackIds = selectedTracks.map((track) => track.id)
-
-    return {
-      durationSec: endSec - startSec,
-      trackIds,
-      clips: buildSectionClipFragments({ tracks: selectedTracks, section: { range: { startSec, endSec }, trackIds }, bpm: bpm() }),
-      automation: [],
-    }
-  }
-
-  const copyTimelineSelection = () => {
-    const range = selection.rangeSelection()
-
-    if (range) return writeTimelineClipboard(buildTimelineSectionClipboard(range))
-    const clipIds = getWritableSelectedClipIds(selectedClipIds())
-
-    if (clipIds.size === 0) return false
-
-    return writeTimelineClipboard(buildSelectedClipsClipboard(clipIds))
-  }
 
   const writableTimelineClipEntries = () => {
     const entries = tracks().flatMap((track) => track.clips.map((clip) => ({ trackId: track.id, clipId: clip.id })))
@@ -580,240 +518,6 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     })
   }
 
-const pasteTimelineSectionAt = async (clipboard: TimelineSectionClipboard | null, destinationStartSec: number) => {
-    const rid = projectId()
-
-    if (!clipboard || !rid) return
-    const historyEntries: HistoryEntry[] = []
-
-    const pending: BatchClipCreateItem[] = clipboard.clips.map((fragment) => ({
-      trackId: fragment.targetTrackId,
-      freezeSourceClipKey: fragment.freezeSourceClipKey,
-      buffer: fragment.buffer,
-      clip: {
-        ...fragment.clip,
-        startSec: destinationStartSec + fragment.startOffsetSec,
-      },
-    }))
-
-    const tsSnapshot = tracks()
-    let created: Array<{ trackId: Track['id']; clipId: string; clip: BatchClipCreateItem['clip'] }> = []
-    const uid = userId()
-    // The clips, the automation and the undo entry of one paste name the same tempo.
-    const basisTempoBpm = bpm()
-
-    if (isLocalId('project', rid)) {
-      const local = await createProjectedLocalClips({
-        projectId: rid,
-        items: pending,
-        insertLocalClip,
-        removeLocalClips,
-        audioBufferCache: audioBufferCache.writer,
-        canProject: () => projectId() === rid,
-      }).catch(refuseFrozenEdit('Paste refused'))
-
-      if (!local) return
-      created = local
-    } else if (uid) {
-      const cloud = await createProjectedClips({
-        projectId: rid,
-        items: pending,
-        basisTempoBpm,
-        createMany: async (items, operationId) => {
-          const result = await publishSharedTimelineOperation(rid, buildSharedClipCreateManyOperation({
-            items,
-          }, operationId))
-
-          return Array.isArray(result) ? result.map((item) => isString(item) ? item : null) : []
-        },
-        insertLocalClip,
-        audioBufferCache: audioBufferCache.writer,
-        grantClipWrites,
-        grantScope: { projectId: rid, userId: uid },
-      }).catch(refuseFrozenEdit('Paste refused'))
-
-      if (!cloud) return
-      created = cloud
-    }
-
-    for (const item of created) {
-      const trackRef = getTrackHistoryRef(tsSnapshot.find((entry) => entry.id === item.trackId))
-      historyEntries.push({
-        type: 'clip-create',
-        projectId: rid,
-        data: {
-          trackRef,
-          clip: {
-            clipRef: String(item.clip.historyRef ?? item.clipId),
-            currentId: item.clipId,
-            ...item.clip,
-          },
-        },
-      })
-    }
-
-    // The clips took time to create; the envelopes read now are at the tempo of now, so the points the paste leaves alone are not converted.
-    const automationBasisTempoBpm = bpm()
-    const automationWriter = createTimelineAutomationWriteAdapter({ projectId: rid, userId: uid, basisTempoBpm: automationBasisTempoBpm })
-    const envelopesByTargetKey = new Map(automationEnvelopes().map((envelope) => [envelope.targetKey, envelope]))
-    const updatedAt = Date.now()
-
-    for (const fragment of clipboard.automation) {
-      const existing = envelopesByTargetKey.get(fragment.sourceTargetKey)
-
-      const next = pasteAutomationFragment({
-        envelope: existing,
-        fragment,
-        projectId: rid,
-        destinationStartSec,
-        updatedAt,
-        retempo: { fromBpm: basisTempoBpm, toBpm: automationBasisTempoBpm },
-      })
-
-      // Device lanes of a frozen track refuse; its clips are already pasted and its volume lane passes.
-      if (await automationWriter.setEnvelope(next).catch(refuseFrozenEdit('Automation paste refused'))) {
-        historyEntries.push(buildAutomationEnvelopeHistoryEntry({ projectId: rid, before: existing ?? null, after: next, basisTempoBpm: automationBasisTempoBpm }))
-        applyAutomationEnvelope(next, next.targetKey)
-      }
-    }
-
-    const historyEntry = buildSectionHistoryEntry(rid, historyEntries, basisTempoBpm)
-
-    if (historyEntry) historyPush(historyEntry)
-
-    const destinationRange = {
-      startSec: destinationStartSec,
-      endSec: destinationStartSec + clipboard.durationSec,
-      trackIds: clipboard.trackIds,
-      primaryTrackId: clipboard.trackIds[0] ?? null,
-    }
-
-    selection.selectTimeRange(destinationRange)
-  }
-
-  const pasteTimelineSelectionAt = async (destinationStartSec: number) => {
-    await pasteTimelineSectionAt(sectionClipboard.read(), destinationStartSec)
-  }
-
-  const duplicateTimelineSelection = async () => {
-    const range = selection.rangeSelection()
-
-    if (!range) {
-      await duplicateSelectedClips()
-
-      return
-    }
-
-    await pasteTimelineSectionAt(buildTimelineSectionClipboard(range), range.endSec)
-  }
-
-  const pasteTimelineSelection = () => {
-    if (!sectionClipboard.read() || !projectId()) return false
-    const range = selection.rangeSelection()
-    void pasteTimelineSelectionAt(range?.startSec ?? playheadSec())
-
-    return true
-  }
-
-  const deleteTimelineSelection = async () => {
-    const range = selection.rangeSelection()
-
-    if (!range) {
-      if (selectedClipIds().size > 0) {
-        await deleteSelectedClips()
-
-        return
-      }
-
-      const trackId = selection.selectedTrackId()
-
-      if (trackId) requestDeleteTrack(trackId)
-
-      return
-    }
-
-    const rid = projectId()
-    const uid = userId()
-
-    if (!rid || (!isLocalId('project', rid) && !uid)) return
-    await flushMidiProjectWrites(rid)
-    const control = createProjectControlClient({ projectId: rid, userId: uid, convexClient, convexApi })
-    const snapshotTracks = tracks()
-
-    const runDelete = async () => {
-      const snapshot = await control.snapshotV2()
-
-      const action: Extract<ControlActionV1, { kind: 'timeline.range.delete' }> = {
-        kind: 'timeline.range.delete',
-        tracks: range.trackIds.map((id) => ({ source: 'persisted', id })),
-        startSec: range.startSec,
-        endSec: range.endSec,
-      }
-
-      const preview = await control.previewV1({
-        version: 'v1',
-        projectId: rid,
-        expectedRevision: snapshot.project.revision,
-        actions: [action],
-      })
-
-      if (!preview.applied) return
-
-      const approval = await control.requestApprovalV1({
-        version: 'v1',
-        projectId: rid,
-        expectedRevision: snapshot.project.revision,
-        actions: [action],
-      })
-
-      const commitRequest: ControlCommitRequestV1 = {
-        version: 'v1',
-        projectId: rid,
-        expectedRevision: snapshot.project.revision,
-        idempotencyKey: crypto.randomUUID(),
-        approvalToken: approval.approvalToken,
-        actions: [action],
-      }
-
-      let commit
-
-      try {
-        commit = await control.commitV1(commitRequest)
-      } catch (error) {
-        if (isProjectControlError(error)) throw error
-        commit = await control.commitV1(commitRequest)
-      }
-
-      const recovery = commit.recoveries.find((entry) => entry.actionIndex === 0 && entry.kind === 'timeline.range.delete')
-
-      if (!recovery) throw new Error('Range deletion did not return a recovery descriptor.')
-      historyPush(buildControlRangeDeleteHistoryEntry({
-        projectId: rid,
-        tracks: snapshotTracks,
-        trackIds: range.trackIds,
-        startSec: range.startSec,
-        endSec: range.endSec,
-        recoveryId: recovery.id,
-        basisTempoBpm: snapshot.project.tempoBpm,
-      }))
-    }
-
-    try {
-      await runDelete()
-    } catch (error) {
-      if (!isProjectControlRevisionConflict(error)) {
-        notify('Section delete failed', userFacingError(error, 'This selected range could not be deleted.'))
-
-        return
-      }
-
-      try {
-        await runDelete()
-      } catch (retryError) {
-        notify('Section delete failed', userFacingError(retryError, 'This selected range could not be deleted.'))
-      }
-    }
-  }
 
   // Synchronous, so a refused delete neither opens the confirmation nor stops the take.
   const refuseLockedTrackDelete = (snapshot: readonly RuntimeTrack[], trackId: Track['id']) => {
@@ -952,7 +656,6 @@ const pasteTimelineSectionAt = async (clipboard: TimelineSectionClipboard | null
     onClipPointerUp,
     deleteSelectedClips,
     duplicateSelectedClips,
-    duplicateTimelineSelection,
     splitTimelineSelection,
     insertMidiClip,
     consolidateTimelineSelection,
@@ -960,14 +663,11 @@ const pasteTimelineSectionAt = async (clipboard: TimelineSectionClipboard | null
     splitClipAtInsertMarker,
     canSplitTimelineSelection: () => timelineSplitPlan().length > 0,
     canSplitClipAtInsertMarker: (clipId) => clipSplitPlan(clipId).length > 0,
-    deleteTimelineSelection,
-    copyTimelineSelection,
-    pasteTimelineSelection,
+    ...rangeEdit,
     performDeleteTrack,
     requestDeleteTrack,
     hasWritableSelectedClips: () => getWritableSelectedClipIds(selectedClipIds()).size > 0,
     hasWritableClips: () => writableTimelineClipEntries().length > 0,
     selectAllTimelineClips,
-    hasTimelineClipboard,
   }
 }
