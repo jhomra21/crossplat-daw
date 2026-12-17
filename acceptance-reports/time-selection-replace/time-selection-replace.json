@@ -232,7 +232,6 @@
     "redone": true,
     "again": true
   },
-  "rejection": "FrozenEditRefusedError: This track is frozen. Only copies of its own clips can be added to it.\n    at putGuardedClipRow (http://127.0.0.1:59149/:109525:56)\n    at async createClipRow (http://127.0.0.1:59149/:112357:5)\n    at async createClip (http://127.0.0.1:59149/:112361:40)",
   "refused": {
     "notice": "Paste refusedThis track is frozen. Only copies of its own clips can be added to it.OKClose",
     "restored": true,

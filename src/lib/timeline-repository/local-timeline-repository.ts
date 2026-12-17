@@ -448,7 +448,8 @@ export const flushLocalTimelineWrites = async (projectId?: string) => {
       : Array.from(pendingRepositoryWritesByProject.values()).flatMap((projectWrites) => Array.from(projectWrites))
 
     if (writes.length === 0) break
-    await Promise.all(writes)
+    // A flush waits for the writes; each one's failure belongs to the caller that issued it, not to whoever reads next.
+    await Promise.allSettled(writes)
     await flushScheduledLocalTimelineWrites(projectId)
   }
 }
