@@ -8,6 +8,8 @@
 Arrange audio and MIDI clips, play the built-in instruments, shape the sound with effects and mix.<br />
 Share a cloud project and edit it with friends in real time. The Mac app adds VST3 plug-ins.</p>
 
+<p><strong>Download</strong> the Mac app for Apple Silicon (signed and notarized): <a href="https://github.com/jhomra21/crossplat-daw/releases/latest/download/Crossplat-DAW-arm64.dmg">Crossplat-DAW-arm64.dmg</a>. All builds are on the <a href="https://github.com/jhomra21/crossplat-daw/releases">releases page</a>.</p>
+
 <p>
   <a href="https://crossplat-daw.jhonra121.workers.dev"><img src="https://shieldcn.dev/badge/runs%20in-browser%20%2B%20macOS.svg?logo=lu:Globe&amp;mode=light&amp;valueColor=10b981" alt="Runs in the browser and on macOS" /></a>
   <a href="./docs/native-vst3.md"><img src="https://shieldcn.dev/badge/VST3-macOS%20app.svg?logo=lu:Plug&amp;mode=light&amp;valueColor=10b981" alt="VST3 plug-ins in the Mac app" /></a>
@@ -83,7 +85,7 @@ Share a cloud project and edit it with friends in real time. The Mac app adds VS
 
 **In the browser.** Open the [live app](https://crossplat-daw.jhonra121.workers.dev), choose Get started and sign in. The [about page](https://crossplat-daw.jhonra121.workers.dev/about) shows what is inside.
 
-**On the Mac.** There is no download yet. The signed DMG is not published, so for now you build and run the app from source. See [Develop](#develop). The app needs Apple Silicon and macOS 13 or newer, and the release steps are in [docs/desktop-release.md](docs/desktop-release.md).
+**On the Mac.** Download the [signed DMG](https://github.com/jhomra21/crossplat-daw/releases/latest/download/Crossplat-DAW-arm64.dmg) for Apple Silicon. The app needs macOS 13 or newer. To run from source instead, see [Develop](#develop). The release steps are in [docs/desktop-release.md](docs/desktop-release.md).
 
 ## Develop
 
@@ -294,13 +296,10 @@ Use `bun run test`, not a bare `bun test`. The script passes `--conditions=brows
 
 ## Docs
 
-- [What changed in PR #47](docs/changes/2026-08-26-model-independent-control-platform.md)
 - [Control platform architecture](docs/control-platform.md)
 - [Agent control manual](docs/agent-control.md)
 - [Native VST3 architecture](docs/native-vst3.md)
 - [Mac app release process](docs/desktop-release.md)
-- [Packaged runtime acceptance](acceptance-reports/control-platform-runtime-2026-08-20.md)
-- [Completed implementation tracker](implementation-trackers/model-independent-control-platform.md)
 
 ## License
 
