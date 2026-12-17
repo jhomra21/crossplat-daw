@@ -29,7 +29,7 @@
       }
     ],
     "before": {
-      "track:a701b193-a0c9-472a-8f36-0abe8ed59236": [
+      "track:bf56aba1-6192-4f93-ab1a-145255f69e96": [
         {
           "start": 2,
           "end": 6
@@ -39,13 +39,13 @@
           "end": 11
         }
       ],
-      "track:a10d72ce-a1f9-4f1c-a911-54921bf66b51": [
+      "track:eaa3a6fa-e88c-469a-84fc-e45185a3b6a4": [
         {
           "start": 2,
           "end": 4
         }
       ],
-      "track:a8989e9a-ca24-4835-a0ad-263a528f0f4e": [
+      "track:f704ec7b-5d15-4a20-9b13-09480ce6fefb": [
         {
           "start": 1,
           "end": 3
@@ -55,13 +55,13 @@
           "end": 9
         }
       ],
-      "track:065031bf-fd1a-4a60-a707-766f00e49d7a": [
+      "track:52efffa9-d090-40da-a577-4d77b7ee0649": [
         {
           "start": 2,
           "end": 6
         }
       ],
-      "track:3b91cf81-6869-4d84-9c65-37e9950b9ddb": [
+      "track:392ecc84-a7e1-4217-ad7f-32fac243f656": [
         {
           "start": 2,
           "end": 6
@@ -69,7 +69,7 @@
       ]
     },
     "cut": {
-      "track:a701b193-a0c9-472a-8f36-0abe8ed59236": [
+      "track:bf56aba1-6192-4f93-ab1a-145255f69e96": [
         {
           "start": 2,
           "end": 3
@@ -79,13 +79,13 @@
           "end": 11
         }
       ],
-      "track:a10d72ce-a1f9-4f1c-a911-54921bf66b51": [
+      "track:eaa3a6fa-e88c-469a-84fc-e45185a3b6a4": [
         {
           "start": 2,
           "end": 3
         }
       ],
-      "track:a8989e9a-ca24-4835-a0ad-263a528f0f4e": [
+      "track:f704ec7b-5d15-4a20-9b13-09480ce6fefb": [
         {
           "start": 1,
           "end": 3
@@ -95,13 +95,13 @@
           "end": 9
         }
       ],
-      "track:065031bf-fd1a-4a60-a707-766f00e49d7a": [
+      "track:52efffa9-d090-40da-a577-4d77b7ee0649": [
         {
           "start": 2,
           "end": 6
         }
       ],
-      "track:3b91cf81-6869-4d84-9c65-37e9950b9ddb": [
+      "track:392ecc84-a7e1-4217-ad7f-32fac243f656": [
         {
           "start": 2,
           "end": 6
@@ -109,7 +109,7 @@
       ]
     },
     "pasted": {
-      "track:a701b193-a0c9-472a-8f36-0abe8ed59236": [
+      "track:bf56aba1-6192-4f93-ab1a-145255f69e96": [
         {
           "start": 2,
           "end": 6
@@ -119,13 +119,13 @@
           "end": 11
         }
       ],
-      "track:a10d72ce-a1f9-4f1c-a911-54921bf66b51": [
+      "track:eaa3a6fa-e88c-469a-84fc-e45185a3b6a4": [
         {
           "start": 2,
           "end": 4
         }
       ],
-      "track:a8989e9a-ca24-4835-a0ad-263a528f0f4e": [
+      "track:f704ec7b-5d15-4a20-9b13-09480ce6fefb": [
         {
           "start": 1,
           "end": 3
@@ -135,13 +135,13 @@
           "end": 9
         }
       ],
-      "track:065031bf-fd1a-4a60-a707-766f00e49d7a": [
+      "track:52efffa9-d090-40da-a577-4d77b7ee0649": [
         {
           "start": 2,
           "end": 6
         }
       ],
-      "track:3b91cf81-6869-4d84-9c65-37e9950b9ddb": [
+      "track:392ecc84-a7e1-4217-ad7f-32fac243f656": [
         {
           "start": 2,
           "end": 6
@@ -178,10 +178,10 @@
     ]
   },
   "trackOnly": {
-    "clipsBefore": 14,
-    "clipsAfter": 14,
-    "tracksBefore": 6,
-    "tracksAfter": 6,
+    "clipsBefore": 20,
+    "clipsAfter": 20,
+    "tracksBefore": 11,
+    "tracksAfter": 11,
     "dialog": ""
   },
   "selectedClip": {
@@ -190,76 +190,76 @@
     "duration": 2.5,
     "beforeCut": [
       {
-        "id": "47f5",
+        "id": "45b9",
         "start": 2,
         "duration": 1
       },
       {
-        "id": "4ca9",
+        "id": "b0dc",
         "start": 3,
         "duration": 2
       },
       {
-        "id": "e168",
+        "id": "007d",
         "start": 5,
         "duration": 1
       },
       {
-        "id": "f862",
+        "id": "8a76",
         "start": 8,
         "duration": 0.5
       },
       {
-        "id": "2e88",
+        "id": "42aa",
         "start": 8.5,
         "duration": 2.5
       }
     ],
     "afterCut": [
       {
-        "id": "47f5",
+        "id": "45b9",
         "start": 2,
         "duration": 1
       },
       {
-        "id": "4ca9",
+        "id": "b0dc",
         "start": 3,
         "duration": 2
       },
       {
-        "id": "e168",
+        "id": "007d",
         "start": 5,
         "duration": 1
       },
       {
-        "id": "f862",
+        "id": "8a76",
         "start": 8,
         "duration": 0.5
       }
     ],
     "after": [
       {
-        "id": "47f5",
+        "id": "45b9",
         "start": 2,
         "duration": 1
       },
       {
-        "id": "4ca9",
+        "id": "b0dc",
         "start": 3,
         "duration": 2
       },
       {
-        "id": "e168",
+        "id": "007d",
         "start": 5,
         "duration": 1
       },
       {
-        "id": "f862",
+        "id": "8a76",
         "start": 8,
         "duration": 0.5
       },
       {
-        "id": "6ad7",
+        "id": "1957",
         "start": 9.17,
         "duration": 2.5
       }
@@ -268,13 +268,13 @@
   "undo": {
     "original": [
       {
-        "id": "clip:3859014b-024a-4218-8e85-ae8370d84cb8",
+        "id": "clip:ee60fc16-e8b0-4cb6-9482-0ca42ecafe6f",
         "start": 2,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0.3,\"fadeOutSec\":0,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
       },
       {
-        "id": "clip:160f6ab7-5e1f-4f30-bc09-acf504adfb97",
+        "id": "clip:73950a56-7867-46cc-a9a0-f2521213c9be",
         "start": 3,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0,\"fadeOutSec\":0.4,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
@@ -282,13 +282,13 @@
     ],
     "restored": [
       {
-        "id": "clip:3859014b-024a-4218-8e85-ae8370d84cb8",
+        "id": "clip:ee60fc16-e8b0-4cb6-9482-0ca42ecafe6f",
         "start": 2,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0.3,\"fadeOutSec\":0,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
       },
       {
-        "id": "clip:160f6ab7-5e1f-4f30-bc09-acf504adfb97",
+        "id": "clip:73950a56-7867-46cc-a9a0-f2521213c9be",
         "start": 3,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0,\"fadeOutSec\":0.4,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
@@ -301,6 +301,399 @@
     "notice": "Section delete failedThis track is frozen. Only copies of its own clips can be added to it.OKClose",
     "pasted": true
   },
+  "probe": {
+    "innerHeight": 1500,
+    "lanes": {
+      "Move MIDI": 677,
+      "Move audio": 773,
+      "Move gap": 869,
+      "Move automation": 965,
+      "Move frozen": 1061
+    }
+  },
+  "middleMove": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "after": [
+      {
+        "start": 2,
+        "end": 3
+      },
+      {
+        "start": 4,
+        "end": 6
+      },
+      {
+        "start": 6.5,
+        "end": 7.5
+      }
+    ]
+  },
+  "followed": {
+    "was": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "now": [
+      {
+        "start": 6.5,
+        "end": 7.5
+      }
+    ]
+  },
+  "snapped": {
+    "gridStep": 0.5,
+    "after": [
+      {
+        "start": 2,
+        "end": 3
+      },
+      {
+        "start": 4,
+        "end": 4.5
+      },
+      {
+        "start": 4.5,
+        "end": 5.5
+      },
+      {
+        "start": 5.5,
+        "end": 6
+      }
+    ]
+  },
+  "emptyGrab": {
+    "range": [
+      {
+        "start": 1.5,
+        "end": 4
+      }
+    ],
+    "after": [
+      {
+        "start": 1,
+        "end": 1.5
+      },
+      {
+        "start": 4,
+        "end": 4.5
+      },
+      {
+        "start": 4.5,
+        "end": 5
+      },
+      {
+        "start": 6.5,
+        "end": 7
+      }
+    ]
+  },
+  "severalMove": {
+    "range": [
+      {
+        "start": 1.5,
+        "end": 4
+      }
+    ],
+    "audio": [
+      {
+        "start": 5,
+        "end": 7
+      }
+    ],
+    "gap": [
+      {
+        "start": 1,
+        "end": 1.5
+      },
+      {
+        "start": 4,
+        "end": 4.5
+      },
+      {
+        "start": 4.5,
+        "end": 5
+      },
+      {
+        "start": 6.5,
+        "end": 7
+      }
+    ]
+  },
+  "automationMove": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "seeded": [
+      2.5,
+      3.5,
+      4.5,
+      5.5
+    ],
+    "after": [
+      2.5,
+      3,
+      4,
+      4.5,
+      5.5,
+      6,
+      6.5,
+      7
+    ]
+  },
+  "automationUndo": {
+    "times": [
+      2.5,
+      3.5,
+      4.5,
+      5.5
+    ],
+    "dialog": "",
+    "ghosts": 0,
+    "clips": [
+      {
+        "start": 2,
+        "end": 6
+      }
+    ]
+  },
+  "contentOffsets": {
+    "range": [
+      {
+        "start": 2.5,
+        "end": 3.5
+      }
+    ],
+    "midi": 1,
+    "audio": 0.5,
+    "bpm": 120
+  },
+  "fades": {
+    "lifted": {
+      "fadeInStartSec": 0,
+      "fadeInSec": 0.3,
+      "fadeOutSec": 0,
+      "fadeOutEndSec": 0,
+      "fadeInCurve": 0,
+      "fadeOutCurve": 0,
+      "fadeInCurvePosition": 0.5,
+      "fadeOutCurvePosition": 0.5
+    },
+    "remainder": {
+      "fadeInStartSec": 0,
+      "fadeInSec": 0,
+      "fadeOutSec": 0.4,
+      "fadeOutEndSec": 0,
+      "fadeInCurve": 0,
+      "fadeOutCurve": 0,
+      "fadeInCurvePosition": 0.5,
+      "fadeOutCurvePosition": 0.5
+    }
+  },
+  "replace": {
+    "range": [
+      {
+        "start": 2.5,
+        "end": 3.5
+      }
+    ],
+    "after": [
+      {
+        "start": 2,
+        "end": 2.5
+      },
+      {
+        "start": 3.5,
+        "end": 4.5
+      },
+      {
+        "start": 4.5,
+        "end": 5.5
+      },
+      {
+        "start": 5.5,
+        "end": 6
+      }
+    ]
+  },
+  "onto": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "after": [
+      {
+        "start": 2,
+        "end": 3
+      },
+      {
+        "start": 3.5,
+        "end": 4.5
+      },
+      {
+        "start": 4.5,
+        "end": 6
+      }
+    ]
+  },
+  "noop": {
+    "landed": true,
+    "unchanged": true,
+    "undone": true
+  },
+  "wholeClip": {
+    "range": [
+      {
+        "start": 2,
+        "end": 6
+      }
+    ],
+    "after": [
+      {
+        "start": 3.5,
+        "end": 7.5
+      }
+    ],
+    "sameId": true
+  },
+  "click": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "stillSelected": false,
+    "clipSelected": "true"
+  },
+  "shiftExtend": {
+    "range": [
+      {
+        "start": 3,
+        "end": 5
+      }
+    ],
+    "now": [
+      {
+        "start": 3,
+        "end": 4.5
+      }
+    ]
+  },
+  "titleBar": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "after": [
+      {
+        "start": 3.5,
+        "end": 7.5
+      }
+    ]
+  },
+  "touch": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "after": [
+      {
+        "start": 2,
+        "end": 6
+      }
+    ],
+    "ghosts": 0
+  },
+  "escape": {
+    "duringGhosts": 1,
+    "afterGhosts": 0,
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "now": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ]
+  },
+  "history": {
+    "landed": true,
+    "undone": true,
+    "redone": true,
+    "again": true,
+    "moved": [
+      {
+        "start": 2,
+        "end": 3
+      },
+      {
+        "start": 4,
+        "end": 6
+      },
+      {
+        "start": 6.5,
+        "end": 7.5
+      }
+    ]
+  },
+  "behind": {
+    "range": [
+      {
+        "start": 2,
+        "end": 3.5
+      }
+    ],
+    "after": [
+      {
+        "start": 1,
+        "end": 2
+      },
+      {
+        "start": 3.5,
+        "end": 4.5
+      },
+      {
+        "start": 5.5,
+        "end": 6
+      }
+    ]
+  },
+  "frozenMove": {
+    "range": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "notice": "Section move failedThis track is frozen. Only copies of its own clips can be added to it.OKClose",
+    "now": [
+      {
+        "start": 3,
+        "end": 4
+      }
+    ],
+    "ghosts": 0
+  },
   "results": {
     "cut-range-middle-of-clip-leaves-two-clips-and-a-gap": true,
     "cut-then-paste-restores-the-material-at-the-marker": true,
@@ -309,6 +702,26 @@
     "cut-with-only-a-track-selected-does-nothing": true,
     "cut-selected-clips-with-no-range": true,
     "cut-is-one-undo-step": true,
-    "cut-on-a-frozen-track-is-refused-and-clipboard-keeps-previous-content": true
+    "cut-on-a-frozen-track-is-refused-and-clipboard-keeps-previous-content": true,
+    "drag-inside-selection-moves-only-the-selected-part": true,
+    "selection-follows-the-moved-material": true,
+    "move-snaps-to-the-grid": true,
+    "drag-from-empty-space-inside-the-selection-also-moves-it": true,
+    "move-over-several-tracks-keeps-gaps": true,
+    "move-carries-automation": true,
+    "move-of-midi-and-audio-keeps-content-offsets": true,
+    "move-keeps-outer-fades-and-zeroes-cut-edges": true,
+    "drop-onto-an-overlapping-clip-replaces-the-covered-part": true,
+    "drag-onto-itself-by-one-grid-step": true,
+    "drop-at-the-start-position-changes-nothing-and-adds-no-undo-step": true,
+    "whole-clip-inside-selection-keeps-its-id": true,
+    "click-inside-selection-without-drag-still-selects-the-clip-and-clears-the-range": true,
+    "shift-press-inside-selection-still-extends": true,
+    "title-bar-drag-inside-selection-still-moves-the-whole-clip": true,
+    "touch-drag-inside-selection-does-nothing": true,
+    "escape-during-drag-cancels": true,
+    "undo-restores-and-redo-reapplies-in-one-step-each": true,
+    "edit-made-behind-the-drag-is-respected": true,
+    "move-on-a-frozen-track-is-refused-with-a-notice-and-the-selection-stays": true
   }
 }

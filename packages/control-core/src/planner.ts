@@ -1747,8 +1747,11 @@ export function planControlRequestV1(
               && automation.parameterId === update.before.parameterId
             ))
 
-            if (index < 0) throw new Error('Range recovery automation is unavailable.')
-            snapshot.automation[index] = update.before
+            const current = snapshot.automation[index]
+
+            if (!current) throw new Error('Range recovery automation is unavailable.')
+            // The recovery row is stored-entity shaped; the snapshot entry keeps its own target.
+            snapshot.automation[index] = { ...current, enabled: update.before.enabled, points: update.before.points }
           }
         } else if (availableRecovery.payload.kind === 'track.delete' || availableRecovery.payload.kind === 'track.ungroup') {
           const data = availableRecovery.payload.data

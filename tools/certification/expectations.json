@@ -2967,7 +2967,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 588,
+     "pass": 591,
      "skip": 3,
      "fail": 0
     },

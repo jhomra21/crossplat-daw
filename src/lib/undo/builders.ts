@@ -37,6 +37,7 @@ export function buildControlRangeDeleteHistoryEntry(input: {
   trackIds: Track['id'][]
   startSec: number
   endSec: number
+  moveToStartSec?: number
   recoveryId: string
   basisTempoBpm?: number
 }): Extract<HistoryEntry, { type: 'control-range-delete' }> {
@@ -50,6 +51,7 @@ export function buildControlRangeDeleteHistoryEntry(input: {
       trackRefs: input.trackIds.map((trackId) => getTrackHistoryRef(tracksById.get(trackId))),
       startSec: input.startSec,
       endSec: input.endSec,
+      moveToStartSec: input.moveToStartSec,
       recoveryId: input.recoveryId,
     },
   }

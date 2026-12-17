@@ -96,6 +96,26 @@ export const laneClickInsertMarker = (
   };
 };
 
+// What a press on a lane needs to select and place the insert marker, read while the event is still being dispatched:
+// the path that finds the clip under the pointer is empty once dispatch is over.
+export type TimelineLanePress = Pick<PointerEvent, "clientX" | "clientY" | "pointerType" | "shiftKey"> & {
+  clipId: string | undefined;
+};
+
+export const timelineLanePressOf = (event: PointerEvent): TimelineLanePress => {
+  const clipElement = event.composedPath().find(
+    (target) => target instanceof HTMLElement && target.dataset.timelineClipId,
+  );
+
+  return {
+    clientX: event.clientX,
+    clientY: event.clientY,
+    pointerType: event.pointerType,
+    shiftKey: event.shiftKey,
+    clipId: clipElement instanceof HTMLElement ? clipElement.dataset.timelineClipId : undefined,
+  };
+};
+
 type TimelineSelection = {
   marqueeRect: Accessor<{
     x: number;
@@ -112,9 +132,14 @@ type TimelineSelection = {
     event: PointerEvent,
     options: TimelineRangePointerOptions,
   ) => boolean;
+  // A press on a lane without the marquee: selects what is under it and places the insert marker.
+  clickLane: (
+    press: TimelineLanePress,
+    surface: TimelineLanePointerSurface,
+  ) => boolean;
 };
 
-type TimelineLanePointerSurface = {
+export type TimelineLanePointerSurface = {
   kind: "scrolling" | "return";
   element: HTMLDivElement | undefined;
   rows: readonly TimelineTrackLayoutRow[];
@@ -196,8 +221,8 @@ export function useTimelineSelection(
     return true;
   };
 
-  const startLaneDrag = (
-    event: PointerEvent,
+  const clickLane = (
+    press: TimelineLanePress,
     surface: TimelineLanePointerSurface,
   ) => {
     const { element: scrollEl, rows, rulerOffsetPx } = surface;
@@ -205,29 +230,19 @@ export function useTimelineSelection(
 
     if (ts.length === 0 || !scrollEl) return false;
     const trackById = new Map(ts.map((track) => [track.id, track]));
+    const { clipId } = press;
 
-    currentScrollEl = scrollEl;
-
-    const start = timelinePointerCoordinates(event, scrollEl, 0, false);
-    startX = start.x;
-    startY = start.y;
-
-    const clipElement = event.composedPath().find(
-      (target) => target instanceof HTMLElement && target.dataset.timelineClipId,
+    const laneIndex = trackIndexAtY(
+      rows,
+      timelinePointerCoordinates(press, scrollEl, 0, false).y - rulerOffsetPx,
     );
-
-    const clipId = clipElement instanceof HTMLElement
-      ? clipElement.dataset.timelineClipId
-      : undefined;
-
-    const laneIndex = trackIndexAtY(rows, startY - rulerOffsetPx);
 
     const row = laneIndex >= 0 ? rows[laneIndex] : undefined;
 
-    if (!event.shiftKey) {
+    if (!press.shiftKey) {
       const track = row ? trackById.get(row.trackId) : undefined;
 
-      if (track && clipId && event.pointerType !== "touch") {
+      if (track && clipId && press.pointerType !== "touch") {
         selection.selectPrimaryClip({ trackId: track.id, clipId });
       } else if (track) {
         if (
@@ -252,15 +267,31 @@ export function useTimelineSelection(
       }
     }
 
-    marqueeActive = false;
-
-    placeInsertMarker(laneClickInsertMarker(event, {
+    placeInsertMarker(laneClickInsertMarker(press, {
       element: scrollEl,
       rows,
       rulerOffsetPx,
       pixelsPerSecond: options.pixelsPerSecond(),
       visibleStartSec: visibleStartSec?.() ?? 0,
     }));
+
+    return true;
+  };
+
+  const startLaneDrag = (
+    event: PointerEvent,
+    surface: TimelineLanePointerSurface,
+  ) => {
+    const scrollEl = surface.element;
+
+    if (!scrollEl || !clickLane(timelineLanePressOf(event), surface)) return false;
+
+    currentScrollEl = scrollEl;
+
+    const start = timelinePointerCoordinates(event, scrollEl, 0, false);
+    startX = start.x;
+    startY = start.y;
+    marqueeActive = false;
 
     return true;
   };
@@ -397,5 +428,6 @@ export function useTimelineSelection(
     marqueeSurface,
     onLanePointerDown,
     extendRangeSelectionToPointer,
+    clickLane,
   };
 }

@@ -282,6 +282,8 @@ type HistoryEntryBody =
         trackRefs: TrackRef[]
         startSec: number
         endSec: number
+        // Set when the range was moved instead of deleted: where its start went. The recovery restores either.
+        moveToStartSec?: number
         recoveryId: string
         restoreOperationId?: string
         deleteOperationId?: string

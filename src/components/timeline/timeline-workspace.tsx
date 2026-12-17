@@ -34,6 +34,7 @@ import type { TimelineLeftBrowserModel } from "~/lib/timeline-browser/browser-ty
 import { MappingBrowser } from "~/components/midi/MappingBrowser";
 import { useMidiMapMode } from "~/context/midi-map-mode";
 import TimelineOverlays from "~/components/timeline/timeline-overlays";
+import type { TimelineRangeSelection } from "~/lib/timeline-range-selection";
 import { isClipWithinRenderRange } from "~/components/timeline/clip-render-range";
 import { resolveClipTabStopId } from "~/lib/timeline-keyboard-navigation";
 import {
@@ -150,6 +151,7 @@ type Props = {
   onMasterPointerDown: JSX.EventHandler<HTMLDivElement, PointerEvent>;
   onRulerPointerDown: (event: PointerEvent) => void;
   selection: TimelineSelectionController;
+  rangeDragDestination: TimelineRangeSelection | null;
   onClipPointerDown: (
     trackId: Track["id"],
     clipId: string,
@@ -632,6 +634,7 @@ export default function TimelineWorkspace(props: Props) {
                     rowLayouts: props.trackLayout.scrollingRows,
                     trackAreaHeight: trackAreaHeight(),
                     range: props.selection.rangeSelection(),
+                    dragRange: props.rangeDragDestination,
                     insertMarker: props.selection.insertMarker(),
                   }}
                   recording={props.recording}

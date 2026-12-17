@@ -36,6 +36,8 @@ type TimelineOverlaysProps = {
     rowLayouts: TimelineTrackLayoutRow[]
     trackAreaHeight: number
     range: TimelineRangeSelection | null
+    // Where a dragged selection will land.
+    dragRange: TimelineRangeSelection | null
     insertMarker: InsertMarker
   }
   recording: {
@@ -44,6 +46,54 @@ type TimelineOverlaysProps = {
     previewPoints: Array<{ offset: number; amplitude: number }>
     recordingTrackId: Track['id'] | null
   }
+}
+
+const RangeRects: Component<{
+  timeline: TimelineOverlaysProps['timeline']
+  range: TimelineRangeSelection | null
+  class: string
+}> = (props) => {
+  const rows = createMemo(() => {
+    const range = props.range
+
+    if (!range) return []
+    const selectedTrackIds = new Set(range.trackIds)
+
+    return props.timeline.rowLayouts.filter((row) => selectedTrackIds.has(row.trackId))
+  })
+
+  const projection = createMemo(() => {
+    const range = props.range
+
+    return range
+      ? intersectTimelineRangeWithViewport({
+        range,
+        visibleStartSec: props.timeline.visibleStartSec,
+        viewportWidthPx: props.timeline.viewportWidthPx,
+        pixelsPerSecond: props.timeline.pixelsPerSecond,
+      })
+      : null
+  })
+
+  return (
+    <Show when={projection()}>
+      {(visible) => (
+        <For each={rows()}>
+          {(row) => (
+            <div
+              class={props.class}
+              style={{
+                left: `${visible().leftPx}px`,
+                width: `${visible().widthPx}px`,
+                top: `${row.topPx}px`,
+                height: `${row.heightPx}px`,
+              }}
+            />
+          )}
+        </For>
+      )}
+    </Show>
+  )
 }
 
 const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
@@ -77,28 +127,6 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
       topPx: row.topPx,
       heightPx: row.clipLaneHeightPx,
     }
-  })
-
-  const rangeOverlayRows = createMemo(() => {
-    const range = props.timeline.range
-
-    if (!range) return []
-    const selectedTrackIds = new Set(range.trackIds)
-
-    return props.timeline.rowLayouts.filter((row) => selectedTrackIds.has(row.trackId))
-  })
-
-  const rangeProjection = createMemo(() => {
-    const range = props.timeline.range
-
-    return range
-      ? intersectTimelineRangeWithViewport({
-        range,
-        visibleStartSec: props.timeline.visibleStartSec,
-        viewportWidthPx: props.timeline.viewportWidthPx,
-        pixelsPerSecond: props.timeline.pixelsPerSecond,
-      })
-      : null
   })
 
   const loopProjection = createMemo(() => {
@@ -168,23 +196,16 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
         timeSignature={props.timeline.timeSignature}
         enabled={props.timeline.gridEnabled}
       />
-      <Show when={rangeProjection()}>
-        {(projection) => (
-          <For each={rangeOverlayRows()}>
-            {(row) => (
-              <div
-                class="absolute z-10 pointer-events-none bg-blue-400/12 border-x border-blue-300/30"
-                style={{
-                  left: `${projection().leftPx}px`,
-                  width: `${projection().widthPx}px`,
-                  top: `${row.topPx}px`,
-                  height: `${row.heightPx}px`,
-                }}
-              />
-            )}
-          </For>
-        )}
-      </Show>
+      <RangeRects
+        timeline={props.timeline}
+        range={props.timeline.range}
+        class="absolute z-10 pointer-events-none bg-blue-400/12 border-x border-blue-300/30"
+      />
+      <RangeRects
+        timeline={props.timeline}
+        range={props.timeline.dragRange}
+        class="absolute z-10 pointer-events-none border border-dashed border-blue-300/70 bg-blue-400/8"
+      />
       <Show when={loopProjection()}>
         {(projection) => (
           <div
