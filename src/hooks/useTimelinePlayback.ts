@@ -2005,8 +2005,8 @@ export function useTimelinePlayback(
 
     if (pendingAudioHydration) return
     nativePreviewRequested = true
-    const token = nativeLifecycleToken
     const previewScope = projectLoadScope(untrack(() => nativeOptions?.projectId?.()), projectGeneration)
+    const token = nativeLifecycleToken
     void pendingNativeDispose
       .then(() => {
         if (

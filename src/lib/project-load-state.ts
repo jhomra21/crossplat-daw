@@ -36,9 +36,9 @@ type ProjectLoadInput = {
   target: "web" | "mac"
   previewSettled: boolean
   lifecycleReady: boolean
-  // Project id and generation. Opening anyway holds for the scope it was pressed in, so a project switch asks again.
+  // Project id and generation. A scope that has opened stays open, so a clip added later does not close it again; a switch starts over.
   scope: string
-  dismissedScope: string | undefined
+  openedScope: string | undefined
 }
 
 export type ProjectLoadState = { ready: boolean; phase: ProjectLoadPhase; done: number; total: number }
@@ -65,7 +65,7 @@ export const readProjectLoadState = (input: ProjectLoadInput): ProjectLoadState 
       : !engineSettled ? "preparing-engine"
         : "ready"
 
-  return input.dismissedScope === input.scope || phase === "ready"
+  return input.openedScope === input.scope || phase === "ready"
     ? { ready: true, phase: "ready", done, total }
     : { ready: false, phase, done, total }
 }

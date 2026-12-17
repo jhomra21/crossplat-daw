@@ -237,6 +237,7 @@ test('3B1 full Timeline desired instruments reconcile post-capture and exclude a
   try {
     await browser('open', `file://${directory}/index.html?timeline&layout`)
     await browser('wait', '--fn', '!!window.timelineJourney?.instrumentTrackId')
+    await browser('wait', '--fn', '!document.querySelector("[data-project-loading]")')
     await browser('eval', 'dv01Timeline.holdCapture()')
     await browser('click', '[aria-label="Play"]')
     await browser('wait', '--fn', 'dv01Timeline.held()')
@@ -255,6 +256,7 @@ test('3B1 full Timeline desired instruments reconcile post-capture and exclude a
     // A fresh Timeline is invalidated after actual configure/start, while run confirmation is held.
     await browser('open', `file://${directory}/index.html?timeline&layout`)
     await browser('wait', '--fn', '!!window.timelineJourney?.instrumentTrackId')
+    await browser('wait', '--fn', '!document.querySelector("[data-project-loading]")')
     await browser('eval', 'dv01Timeline.holdRun()')
     await browser('click', '[aria-label="Play"]')
     await browser('wait', '--fn', 'dv01Timeline.runHeld()')
@@ -303,6 +305,7 @@ test('a failed add-track is reported once from the keyboard shortcut and the app
   try {
     await browser('open', `file://${directory}/index.html?timeline&layout`)
     await browser('wait', '--fn', '!!window.timelineJourney?.instrumentTrackId')
+    await browser('wait', '--fn', '!document.querySelector("[data-project-loading]")')
     await browser('eval', 'timelineJourney.failWrites(true)')
     await browser('press', 'Shift+t')
     const keyboard = await reported(1)
@@ -677,6 +680,7 @@ test('real Chromium owns late Commit cancellation, Stop settlement, and the next
     await browser('open', `file://${directory}/index.html?timeline`)
     await browser('wait', '--fn', '!!window.timelineJourney')
     await browser('wait', '--fn', '!!document.querySelector(\'[aria-label="Loop region"]\')')
+    await browser('wait', '--fn', '!document.querySelector("[data-project-loading]")')
     await browser('click', '[aria-label="Play"]')
     await browser('wait', '--fn', 'timelineJourney.snapshot().running')
     const uiState = async () => JSON.parse(JSON.parse(await browser('eval', 'JSON.stringify(timelineJourney.snapshot())')))

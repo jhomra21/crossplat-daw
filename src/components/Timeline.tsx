@@ -2885,7 +2885,6 @@ const Timeline: Component<TimelineProps> = (props) => {
         projectName={currentProjectName()}
         state={loadGate.state()}
         onBackToProjects={() => props.setDashboardParam("projects")}
-        onOpenAnyway={loadGate.openAnyway}
       />
 
       <AppMessageDialog

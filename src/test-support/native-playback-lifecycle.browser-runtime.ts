@@ -1,6 +1,7 @@
 import { createEffect, createRoot, createSignal, flush } from 'solid-js'
 import { compileLivePlaybackSnapshot, type LivePlaybackTransport, type LivePlaybackSnapshot } from '~/lib/live-playback-snapshot'
 import { useTimelinePlayback } from '~/hooks/useTimelinePlayback'
+import { projectLoadScope } from '~/lib/project-load-state'
 import { createPreparedStretchArtifactRepository } from '@daw-browser/audio-engine/prepared-stretch-store'
 import type { NativeHostMeterBatch, NativeHostSpectrumFrame, NativeHostTransport, NativeScheduleProgress } from '@daw-browser/audio-engine/native-host-wire'
 import type { NativeExternalAttachmentPlan } from '@daw-browser/plugin-host-protocol'
@@ -90,7 +91,10 @@ export const observePlayback = (...args: Parameters<typeof useTimelinePlayback>)
   const [engine, loop, native, portable] = args
   timelinePlayback = useTimelinePlayback(engine, loop, native && !liveEdits ? { ...native, enabled: () => false } : native, portable)
 
-  return timelinePlayback
+  // Without live edits no paused preview is prepared, so the load gate would wait for one that never comes.
+  if (!native || liveEdits) return timelinePlayback
+
+  return { ...timelinePlayback, settledPreviewScope: () => projectLoadScope(native.projectId?.(), native.projectGeneration?.() ?? 0) }
 }
 
 export const timelineState = () => ({

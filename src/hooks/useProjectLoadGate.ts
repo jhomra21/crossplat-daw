@@ -10,7 +10,7 @@ type Input = {
   lifecycleReady: Accessor<boolean>
   tracks: Accessor<readonly LoadStateTrack[]>
   nativeAudio: boolean
-  // Runs once when the project becomes ready or is opened anyway.
+  // Runs once when the project becomes ready.
   onOpened: () => void
 }
 
@@ -32,7 +32,7 @@ export const useProjectLoadGate = (input: Input) => {
       previewSettled: input.settledPreviewScope() === current,
       lifecycleReady: input.lifecycleReady(),
       scope: current,
-      dismissedScope: openedScope(),
+      openedScope: openedScope(),
     })
   })
 
@@ -48,6 +48,5 @@ export const useProjectLoadGate = (input: Input) => {
   return {
     state,
     isLoading: () => input.projectId() !== "" && !state().ready,
-    openAnyway: () => setOpenedScope(scope()),
   }
 }

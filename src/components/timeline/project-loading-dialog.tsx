@@ -11,7 +11,6 @@ export function ProjectLoadingDialog(props: {
   projectName: string | undefined
   state: ProjectLoadState
   onBackToProjects: () => void
-  onOpenAnyway: () => void
 }) {
   let backButton: HTMLButtonElement | undefined
 
@@ -68,7 +67,6 @@ export function ProjectLoadingDialog(props: {
             </Show>
             <div class="flex justify-end gap-2">
               <Button ref={(el) => { backButton = el }} variant="outline" onClick={() => props.onBackToProjects()}>Back to projects</Button>
-              <Button variant="ghost" onClick={() => props.onOpenAnyway()}>Open anyway</Button>
             </div>
           </DialogPrimitive.Content>
         </div>

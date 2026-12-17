@@ -12,7 +12,7 @@ const tracksOf = (...clips: ClipState[]): LoadStateTrack[] => [{
   })),
 }]
 
-const base = { timelineLoaded: true, tracks: tracksOf(), target: "web" as const, previewSettled: false, lifecycleReady: true, scope: "p\u00001", dismissedScope: undefined }
+const base = { timelineLoaded: true, tracks: tracksOf(), target: "web" as const, previewSettled: false, lifecycleReady: true, scope: "p\u00001", openedScope: undefined }
 
 test("a timeline that has not been applied is still opening", () => {
   expect(readProjectLoadState({ ...base, timelineLoaded: false })).toEqual({ ready: false, phase: "opening", done: 0, total: 0 })
@@ -53,9 +53,9 @@ test("audio still loading is reported before the engine step", () => {
   expect(readProjectLoadState({ ...base, target: "mac", tracks: tracksOf({}) }).phase).toBe("loading-audio")
 })
 
-test("dismissing opens the project for that scope only", () => {
+test("an opened project stays open for that scope only", () => {
   const tracks = tracksOf({})
 
-  expect(readProjectLoadState({ ...base, tracks, dismissedScope: base.scope }).ready).toBe(true)
-  expect(readProjectLoadState({ ...base, tracks, dismissedScope: base.scope, scope: "p\u00002" }).ready).toBe(false)
+  expect(readProjectLoadState({ ...base, tracks, openedScope: base.scope }).ready).toBe(true)
+  expect(readProjectLoadState({ ...base, tracks, openedScope: base.scope, scope: "p\u00002" }).ready).toBe(false)
 })
