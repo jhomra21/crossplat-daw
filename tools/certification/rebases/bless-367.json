@@ -1,0 +1,42 @@
+{
+ "name": "bless-367",
+ "sequence": 237,
+ "createdAt": "2026-12-17T19:16:43.963Z",
+ "revert": [],
+ "watched": [],
+ "changes": [],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "b24a9ed8173d298ad8dae7245719ca5561e83a6e",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "37e62ced353b474acc4c614fd6925d97dad680015d8b0425b3f671a3306f12a6",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "37e62ced353b474acc4c614fd6925d97dad680015d8b0425b3f671a3306f12a6",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-bless-367-2026-12-17T18-48-13.760Z/live",
+   "resultSha256": "6f0bab0fa1a3f7c3d6e742fb295ef59c7dfba5925d3c8c6395850657eb5f1ddb",
+   "seconds": 1710.1363563329999,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
