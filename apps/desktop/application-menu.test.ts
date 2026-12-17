@@ -294,6 +294,11 @@ describe("native application menu", () => {
     invoke(applicationMenuItemIds.selectAll)
     expect(nativeCalls).toHaveLength(4)
     expect(sent).toEqual(["copy", "paste", "select-all"])
+
+    controller.setState({ ...state, editableFocused: false })
+    invoke(applicationMenuItemIds.cut)
+    expect(nativeCalls).toHaveLength(4)
+    expect(sent).toEqual(["copy", "paste", "select-all", "cut"])
   })
 
   test("resets state after renderer loss", () => {

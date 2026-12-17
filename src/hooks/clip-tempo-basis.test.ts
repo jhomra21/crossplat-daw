@@ -18,7 +18,7 @@ test('cloud clip move and resize persistence include the edit-time project tempo
 // An envelope read after the clips were created is at the tempo of that moment; the pasted points are converted to it, and the
 // write and its undo entry name it, so a tempo change in flight does not move the points the paste left alone.
 test('a paste writes and stamps its automation at the tempo the envelope was read at', async () => {
-  const actions = await readFile(new URL('./useTimelineClipActions.ts', import.meta.url), 'utf8')
+  const actions = await readFile(new URL('./create-timeline-range-edit.ts', import.meta.url), 'utf8')
 
   expect(actions).toContain('const automationBasisTempoBpm = bpm()')
   expect(actions).toContain('createTimelineAutomationWriteAdapter({ projectId: rid, userId: uid, basisTempoBpm: automationBasisTempoBpm })')
