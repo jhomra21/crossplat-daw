@@ -791,8 +791,13 @@ export function useTimelinePlayback(
           return
         }
 
-        // A start a newer intent took over is no failure and falls back to nothing.
-        if (nativeStart === 'cancelled') return
+        // This Play is still current, so no Pause, Stop or newer Play cancelled the start: a graph retirement did (a
+        // hydrating project's structural edit disposes the preview). Play again on the replacement.
+        if (nativeStart === 'cancelled') {
+          relocated = true
+
+          return
+        }
 
         if (requiresNativeAudio) {
           if (lastNativeFault) return
