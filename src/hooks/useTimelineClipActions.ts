@@ -88,6 +88,7 @@ type TimelineClipActionsHandlers = {
   canSplitClipAtInsertMarker: (clipId: string) => boolean
   deleteTimelineSelection: () => Promise<void>
   moveTimelineRange: (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>, toStartSec: number) => Promise<boolean>
+  copyTimelineRange: (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>, toStartSec: number) => Promise<void>
   cutTimelineSelection: () => boolean
   copyTimelineSelection: () => boolean
   pasteTimelineSelection: () => boolean

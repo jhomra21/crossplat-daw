@@ -29,7 +29,7 @@
       }
     ],
     "before": {
-      "track:bf56aba1-6192-4f93-ab1a-145255f69e96": [
+      "track:d7431cbc-9706-42d0-9f57-f78260fd81a9": [
         {
           "start": 2,
           "end": 6
@@ -39,13 +39,13 @@
           "end": 11
         }
       ],
-      "track:eaa3a6fa-e88c-469a-84fc-e45185a3b6a4": [
+      "track:cd3e36dd-b00e-4fd5-a0f5-b8bfd0f46a28": [
         {
           "start": 2,
           "end": 4
         }
       ],
-      "track:f704ec7b-5d15-4a20-9b13-09480ce6fefb": [
+      "track:89b511de-77e6-449e-b0e6-b896cd7168d8": [
         {
           "start": 1,
           "end": 3
@@ -55,13 +55,13 @@
           "end": 9
         }
       ],
-      "track:52efffa9-d090-40da-a577-4d77b7ee0649": [
+      "track:611522a4-d709-475c-94e0-e91d1e8ad56f": [
         {
           "start": 2,
           "end": 6
         }
       ],
-      "track:392ecc84-a7e1-4217-ad7f-32fac243f656": [
+      "track:e6deb038-a8c5-4dad-b5cb-dbce7bfc99e2": [
         {
           "start": 2,
           "end": 6
@@ -69,7 +69,7 @@
       ]
     },
     "cut": {
-      "track:bf56aba1-6192-4f93-ab1a-145255f69e96": [
+      "track:d7431cbc-9706-42d0-9f57-f78260fd81a9": [
         {
           "start": 2,
           "end": 3
@@ -79,13 +79,13 @@
           "end": 11
         }
       ],
-      "track:eaa3a6fa-e88c-469a-84fc-e45185a3b6a4": [
+      "track:cd3e36dd-b00e-4fd5-a0f5-b8bfd0f46a28": [
         {
           "start": 2,
           "end": 3
         }
       ],
-      "track:f704ec7b-5d15-4a20-9b13-09480ce6fefb": [
+      "track:89b511de-77e6-449e-b0e6-b896cd7168d8": [
         {
           "start": 1,
           "end": 3
@@ -95,13 +95,13 @@
           "end": 9
         }
       ],
-      "track:52efffa9-d090-40da-a577-4d77b7ee0649": [
+      "track:611522a4-d709-475c-94e0-e91d1e8ad56f": [
         {
           "start": 2,
           "end": 6
         }
       ],
-      "track:392ecc84-a7e1-4217-ad7f-32fac243f656": [
+      "track:e6deb038-a8c5-4dad-b5cb-dbce7bfc99e2": [
         {
           "start": 2,
           "end": 6
@@ -109,7 +109,7 @@
       ]
     },
     "pasted": {
-      "track:bf56aba1-6192-4f93-ab1a-145255f69e96": [
+      "track:d7431cbc-9706-42d0-9f57-f78260fd81a9": [
         {
           "start": 2,
           "end": 6
@@ -119,13 +119,13 @@
           "end": 11
         }
       ],
-      "track:eaa3a6fa-e88c-469a-84fc-e45185a3b6a4": [
+      "track:cd3e36dd-b00e-4fd5-a0f5-b8bfd0f46a28": [
         {
           "start": 2,
           "end": 4
         }
       ],
-      "track:f704ec7b-5d15-4a20-9b13-09480ce6fefb": [
+      "track:89b511de-77e6-449e-b0e6-b896cd7168d8": [
         {
           "start": 1,
           "end": 3
@@ -135,13 +135,13 @@
           "end": 9
         }
       ],
-      "track:52efffa9-d090-40da-a577-4d77b7ee0649": [
+      "track:611522a4-d709-475c-94e0-e91d1e8ad56f": [
         {
           "start": 2,
           "end": 6
         }
       ],
-      "track:392ecc84-a7e1-4217-ad7f-32fac243f656": [
+      "track:e6deb038-a8c5-4dad-b5cb-dbce7bfc99e2": [
         {
           "start": 2,
           "end": 6
@@ -190,76 +190,76 @@
     "duration": 2.5,
     "beforeCut": [
       {
-        "id": "45b9",
+        "id": "685c",
         "start": 2,
         "duration": 1
       },
       {
-        "id": "b0dc",
+        "id": "05fe",
         "start": 3,
         "duration": 2
       },
       {
-        "id": "007d",
+        "id": "885f",
         "start": 5,
         "duration": 1
       },
       {
-        "id": "8a76",
+        "id": "7726",
         "start": 8,
         "duration": 0.5
       },
       {
-        "id": "42aa",
+        "id": "83eb",
         "start": 8.5,
         "duration": 2.5
       }
     ],
     "afterCut": [
       {
-        "id": "45b9",
+        "id": "685c",
         "start": 2,
         "duration": 1
       },
       {
-        "id": "b0dc",
+        "id": "05fe",
         "start": 3,
         "duration": 2
       },
       {
-        "id": "007d",
+        "id": "885f",
         "start": 5,
         "duration": 1
       },
       {
-        "id": "8a76",
+        "id": "7726",
         "start": 8,
         "duration": 0.5
       }
     ],
     "after": [
       {
-        "id": "45b9",
+        "id": "685c",
         "start": 2,
         "duration": 1
       },
       {
-        "id": "b0dc",
+        "id": "05fe",
         "start": 3,
         "duration": 2
       },
       {
-        "id": "007d",
+        "id": "885f",
         "start": 5,
         "duration": 1
       },
       {
-        "id": "8a76",
+        "id": "7726",
         "start": 8,
         "duration": 0.5
       },
       {
-        "id": "1957",
+        "id": "f921",
         "start": 9.17,
         "duration": 2.5
       }
@@ -268,13 +268,13 @@
   "undo": {
     "original": [
       {
-        "id": "clip:ee60fc16-e8b0-4cb6-9482-0ca42ecafe6f",
+        "id": "clip:8abf2d8a-1935-437f-a035-cc235b3410f9",
         "start": 2,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0.3,\"fadeOutSec\":0,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
       },
       {
-        "id": "clip:73950a56-7867-46cc-a9a0-f2521213c9be",
+        "id": "clip:18d502dc-9f51-4353-8227-8dc5d5f903d6",
         "start": 3,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0,\"fadeOutSec\":0.4,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
@@ -282,13 +282,13 @@
     ],
     "restored": [
       {
-        "id": "clip:ee60fc16-e8b0-4cb6-9482-0ca42ecafe6f",
+        "id": "clip:8abf2d8a-1935-437f-a035-cc235b3410f9",
         "start": 2,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0.3,\"fadeOutSec\":0,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
       },
       {
-        "id": "clip:73950a56-7867-46cc-a9a0-f2521213c9be",
+        "id": "clip:18d502dc-9f51-4353-8227-8dc5d5f903d6",
         "start": 3,
         "duration": 1,
         "fades": "{\"fadeInStartSec\":0,\"fadeInSec\":0,\"fadeOutSec\":0.4,\"fadeOutEndSec\":0,\"fadeInCurve\":0,\"fadeOutCurve\":0,\"fadeInCurvePosition\":0.5,\"fadeOutCurvePosition\":0.5}"
@@ -300,16 +300,6 @@
     "frozenAfter": 1,
     "notice": "Section delete failedThis track is frozen. Only copies of its own clips can be added to it.OKClose",
     "pasted": true
-  },
-  "probe": {
-    "innerHeight": 1500,
-    "lanes": {
-      "Move MIDI": 677,
-      "Move audio": 773,
-      "Move gap": 869,
-      "Move automation": 965,
-      "Move frozen": 1061
-    }
   },
   "middleMove": {
     "range": [
@@ -448,22 +438,6 @@
       6,
       6.5,
       7
-    ]
-  },
-  "automationUndo": {
-    "times": [
-      2.5,
-      3.5,
-      4.5,
-      5.5
-    ],
-    "dialog": "",
-    "ghosts": 0,
-    "clips": [
-      {
-        "start": 2,
-        "end": 6
-      }
     ]
   },
   "contentOffsets": {

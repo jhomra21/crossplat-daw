@@ -5,6 +5,7 @@ import {
   buildAutomationFragment,
   buildSectionClipFragments,
   pasteAutomationFragment,
+  planPasteClearRanges,
 } from './timeline-section-edit'
 import { clipRangeOverlap, extendTimelineRangeSelectionToPoint, normalizeTimelineRangeSelection, snapTimeRangeToGridColumns } from './timeline-range-selection'
 import { trackIdsInYRange, trackIndexAtY } from './timeline-track-layout'
@@ -259,4 +260,30 @@ describe('timeline section edit helpers', () => {
     )
   })
 
+})
+
+describe('planPasteClearRanges', () => {
+  const fragment = (targetTrackId: string, startOffsetSec: number, duration: number) => ({ targetTrackId, startOffsetSec, duration })
+
+  test('places each fragment span at the destination', () => {
+    expect(planPasteClearRanges({ clips: [fragment('a', 0, 2)] }, 10)).toEqual([{ trackIds: ['a'], startSec: 10, endSec: 12 }])
+  })
+
+  test('merges overlapping and touching spans of one track and leaves gaps uncleared', () => {
+    expect(planPasteClearRanges({ clips: [fragment('a', 0, 1), fragment('a', 1, 1), fragment('a', 0.5, 1), fragment('a', 4, 1)] }, 10)).toEqual([
+      { trackIds: ['a'], startSec: 10, endSec: 12 },
+      { trackIds: ['a'], startSec: 14, endSec: 15 },
+    ])
+  })
+
+  test('tracks with identical spans share one range', () => {
+    expect(planPasteClearRanges({ clips: [fragment('a', 0, 2), fragment('b', 0, 2), fragment('c', 1, 2)] }, 0)).toEqual([
+      { trackIds: ['a', 'b'], startSec: 0, endSec: 2 },
+      { trackIds: ['c'], startSec: 1, endSec: 3 },
+    ])
+  })
+
+  test('clears nothing for an empty clipboard', () => {
+    expect(planPasteClearRanges({ clips: [] }, 3)).toEqual([])
+  })
 })
