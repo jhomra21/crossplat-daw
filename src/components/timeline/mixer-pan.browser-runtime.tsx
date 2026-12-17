@@ -74,6 +74,7 @@ const main = async () => {
 
   render(() => <RouterProvider router={createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })} />, document.body)
   await eventually(() => document.querySelector('[data-track-name]') !== null)
+  await eventually(() => document.querySelector('[data-project-loading]') === null)
   results['mixer-hidden-by-default'] = knob() === null
 
   const view = [...document.querySelectorAll<HTMLElement>('[role="menubar"] button, [role="menubar"] [role="menuitem"]')].find((candidate) => candidate.textContent === 'View')

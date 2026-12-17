@@ -106,6 +106,7 @@ const main = async () => {
 
   render(() => <RouterProvider router={createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })} />, document.body)
   await eventually(() => nameButton('Keys') !== undefined)
+  await eventually(() => document.querySelector('[data-project-loading]') === null)
   nameButton('Keys')?.click()
   await eventually(() => [...document.querySelectorAll('button')].some((button) => button.textContent?.trim() === 'Effects'))
   ;[...document.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Effects')?.click()

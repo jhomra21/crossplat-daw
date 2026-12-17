@@ -1,0 +1,63 @@
+{
+ "name": "bless-364c",
+ "sequence": 235,
+ "createdAt": "2026-12-17T04:42:56.465Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "src/hooks/useTimelinePlayback.ts",
+   "from": "0c96d04cd3c1ddbb62e27c44f54c190739ba6538ff474d762b964598811f84e5",
+   "to": "3cfdd60b45977122580be99c0cd905520249871060e48f21421d42400fc6c67e"
+  },
+  {
+   "file": "src/lib/desktop/native-playback-lifecycle.browser.test.ts",
+   "from": "2a768e0f35bc86badc35f96fa51b99e8ad03d20077c4115723740912dc6d240d",
+   "to": "056bb6d45c29e466b2eb580542984e767a53db69ef027033d9a834596bbad8ba"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "traces",
+    "hook",
+    "treeSha256"
+   ],
+   "old": "cb6f6738eb42f4755036935a3092dd80b067a5889bf13ad2c12c7b753301be7d",
+   "new": "d22dcb1d17e62677af8a850e202258dc40d7f4f667a97a7a313b053f0cb1ef1e"
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "8569a7d1af2f7f698caa0346fde1062157bef040",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "9435a7c0f950e2474ff97c1f3a3916fce79c20e22c9569d4e856271e2b0a5aa8",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "9435a7c0f950e2474ff97c1f3a3916fce79c20e22c9569d4e856271e2b0a5aa8",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-bless-364c-2026-12-17T04-16-23.443Z/live",
+   "resultSha256": "f81bc0c5ef5e06e57b33f6c6a1205bcd5f627b7acbd438066848ccc596d66c45",
+   "seconds": 1592.96106975,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}

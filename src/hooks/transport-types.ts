@@ -45,6 +45,8 @@ export type TransportControlsProps = {
   playback: {
     isPlaying: boolean;
     isPlayPending?: boolean;
+    // The project is still opening: Play and Record are disabled.
+    isLoading?: boolean;
     playheadSec: Accessor<number>;
     onLocate: (sec: number) => void;
     onPlay: () => void;
