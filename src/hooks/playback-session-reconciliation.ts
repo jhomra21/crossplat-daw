@@ -5,6 +5,7 @@ import type { Track } from '@daw-browser/timeline-core/types'
 import type { createNativePlaybackController } from '~/lib/desktop/native-playback-controller'
 import { playbackClipFingerprint, type LivePlaybackSnapshot } from '~/lib/live-playback-snapshot'
 import type { createPortableBrowserPlaybackController } from '~/lib/portable-browser-playback-controller'
+import { isAudioClipHydrationPending } from '~/lib/project-load-state'
 import type {
   LoopOptions,
   NativePlaybackOptions,
@@ -208,14 +209,7 @@ export const createScheduleReconciliation = (input: ScheduleReconciliationInput)
   })
 
   const hasPendingAudioClipHydration = () => (loopOptions?.getTracks?.() ?? []).some((track) =>
-    track.clips.some((clip) => (
-      !clip.midi
-      && Boolean(clip.sourceAssetKey)
-      && !("buffer" in clip && clip.buffer)
-      && !("mediaReady" in clip && clip.mediaReady)
-      && clip.mediaStatus !== "missing"
-      && clip.mediaStatus !== "permission-denied"
-    )),
+    track.clips.some(isAudioClipHydrationPending),
   )
 
   // The playing portable session follows the newest desired state, as native adoption does: what it carries live is

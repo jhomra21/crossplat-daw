@@ -100,6 +100,8 @@ type RecordingTransportOptions = {
     reserveStop: () => () => void | Promise<void>
   }
   armedTrack: RecordingDispatchOptions['armedTrack']
+  // The project is still opening: Play, Space and Record are ignored, not queued, until it can play.
+  isLoading?: () => boolean
   notify: (title: string, message: string) => void
   project: {
     id: () => string | undefined
@@ -238,6 +240,8 @@ export const createRecordingTransportPolicy = (options: RecordingTransportOption
   const record = async (): Promise<RecordingStartResult> => {
     if (disposed) return { ok: false, reason: 'recording owner disposed' }
 
+    if (options.isLoading?.()) return { ok: false, reason: 'project-loading' }
+
     if (settlement) {
       const generation = transportGeneration
 
@@ -268,7 +272,7 @@ export const createRecordingTransportPolicy = (options: RecordingTransportOption
   }
 
   const dispatchSpace = (play: () => void | Promise<void>) => {
-    if (disposed) return
+    if (disposed || options.isLoading?.()) return
     dispatchTransportSpace({
       // Retained cleanup is not transport activity: a stopped transport plays.
       recordingBusy: () => audio.isRecording() || isStarting() || midi.hasLiveTake(),
@@ -283,7 +287,7 @@ export const createRecordingTransportPolicy = (options: RecordingTransportOption
     stop,
     pause,
     play: async () => {
-      if (!disposed) await playback.play()
+      if (!disposed && !options.isLoading?.()) await playback.play()
     },
     space: () => dispatchSpace(playback.play),
     // Shift+Space: while the transport is busy it stops like Space; a stopped one continues from where it stopped.

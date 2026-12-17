@@ -116,6 +116,7 @@ const main = async () => {
 
   render(() => <RouterProvider router={createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })} />, document.body)
   await eventually(() => document.querySelector('[data-timeline-clip-id="midi"]') !== null)
+  await eventually(() => document.querySelector('[data-project-loading]') === null)
   await sleep(300)
 
   Object.defineProperty(window, '__tempoFixture', {

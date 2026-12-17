@@ -10,6 +10,7 @@ import type { LivePlaybackCompileContext, LivePlaybackTransport } from '~/lib/li
 import { subscribeFrame } from '~/lib/frame-loop'
 import { createAudioLifecycle } from './playback-audio-lifecycle'
 import { createScheduleReconciliation } from './playback-session-reconciliation'
+import { projectLoadScope } from '~/lib/project-load-state'
 import { createSpectrumFrameDelivery } from './spectrum-frame-delivery'
 import { createDeviceTapDelivery } from './device-tap-delivery'
 import type { DeviceChainLevels, InstrumentActivity } from '@daw-browser/audio-engine/device-tap'
@@ -194,6 +195,8 @@ export function useTimelinePlayback(
   } | undefined
 
   const [isPlayPending, setIsPlayPending] = createSignal(false)
+  // The project scope whose first paused preview has finished, with any result.
+  const [settledPreviewScope, setSettledPreviewScope] = createSignal<string>()
 
   let playAttemptPhase: {
     token: number
@@ -1998,6 +2001,7 @@ export function useTimelinePlayback(
     if (pendingAudioHydration) return
     nativePreviewRequested = true
     const token = nativeLifecycleToken
+    const previewScope = projectLoadScope(untrack(() => nativeOptions?.projectId?.()), projectGeneration)
     void pendingNativeDispose
       .then(() => {
         if (
@@ -2017,6 +2021,8 @@ export function useTimelinePlayback(
           if (token !== nativeLifecycleToken || nativePlayback.isActive()) return
           schedule.previewProjectionBaseline = schedule.nativePreviewCompiledFingerprint
           adoptEditsPastBaseline()
+        }).finally(() => {
+          if (token === nativeLifecycleToken) setSettledPreviewScope(previewScope)
         })
       })
       .catch(() => undefined)
@@ -2085,6 +2091,8 @@ export function useTimelinePlayback(
     schedulerDiagnostics: nativePlayback.schedulerDiagnostics,
     isPlaying: () => playingSignal() || rebuildingSignal(),
     isPlayPending,
+    settledPreviewScope,
+    isAudioLifecycleReady: () => !hasAudioLifecycle || audioLifecycleState() === "ready",
     isStructuralRebuildInProgress: () => rebuildInProgress,
     isPreparingPlayback: () => (playAttempt !== undefined && !playing)
       || nativePlayback.getPendingStart() !== undefined

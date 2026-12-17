@@ -11,6 +11,7 @@ import { isAbortError } from "~/lib/dom-errors";
 import type { TimelineSnapshot } from "~/lib/timeline-repository/types";
 import { listLocalTrackFreezes } from "~/lib/freeze/local-track-freeze-store";
 import { subscribeToLocalProjectChanges } from "~/lib/local-project-changes";
+import { projectLoadScope } from "~/lib/project-load-state";
 
 type ProjectionActions = {
   reconcileLocalSnapshot?: (snapshot: TimelineSnapshot) => void;
@@ -84,6 +85,8 @@ export const useMissingMediaRecovery = (input: Input) => {
   >(null);
 
   const [mountedLocalMediaReady, setMountedLocalMediaReady] = createSignal(false);
+  // The project scope whose timeline has been applied; a switch needs no reset because the scope differs.
+  const [loadedTimelineScope, setLoadedTimelineScope] = createSignal<string>();
 
   let reloadTail = Promise.resolve();
   let reloadVersion = 0;
@@ -192,6 +195,9 @@ export const useMissingMediaRecovery = (input: Input) => {
         setLocalTimelineSnapshot(snapshot.tracks.length > 0 || isLocalProject ? snapshot : null);
         await Promise.resolve();
 
+        // Only now do the snapshot's clips show in the timeline, so a project with audio is never mistaken for an empty one.
+        if (isLocalProject && isCurrent()) setLoadedTimelineScope(projectLoadScope(rid, generation));
+
         const mediaReady = await hydrateSnapshotMedia(snapshot, {
           projectId: rid,
           mountedProjectGeneration: generation,
@@ -228,6 +234,7 @@ export const useMissingMediaRecovery = (input: Input) => {
       if (remoteReady) {
         setMountedLocalMediaReady(true);
         setLocalTimelineSnapshot(null);
+        setLoadedTimelineScope(projectLoadScope(rid, generation));
 
         return;
       }
@@ -405,6 +412,7 @@ export const useMissingMediaRecovery = (input: Input) => {
   return {
     localTimelineSnapshot,
     mountedLocalMediaReady,
+    loadedTimelineScope,
     ensureMountedLocalMedia: async (guard: {
       projectId: string;
       mountedProjectGeneration: number;

@@ -327,6 +327,28 @@
     animation: timeline-notice-fade linear forwards;
   }
 
+  @keyframes project-loading-reveal {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes project-loading-slide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
+  }
+
+  /* Invisible for the first 300 ms: a project that opens at once never shows the dialog. */
+  .project-loading-reveal {
+    opacity: 0;
+    animation: project-loading-reveal 150ms ease-out 300ms forwards;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .project-loading-indeterminate {
+      animation: project-loading-slide 1.2s ease-in-out infinite;
+    }
+  }
+
   @media (prefers-reduced-motion: no-preference) {
     .insert-marker {
       animation: insert-marker-blink 1.2s step-end infinite;

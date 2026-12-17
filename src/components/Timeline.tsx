@@ -16,6 +16,7 @@ import { getAudioEngine } from "~/lib/audio-engine-singleton";
 import { TIMELINE_HEADER_HEIGHT, timelineContentEndSec, timelineDurationSec } from "~/lib/timeline-utils";
 import { useTimelineViewport } from "~/hooks/useTimelineViewport";
 import { useTimelineKeyboard } from "~/hooks/useTimelineKeyboard";
+import { useProjectLoadGate } from "~/hooks/useProjectLoadGate";
 import { createUnplayableClips } from "~/hooks/create-unplayable-clips";
 import { createTimelineLoopSelectionCommand } from "~/hooks/create-timeline-loop-selection";
 import { createTimelineFreezeCommands } from "~/hooks/create-timeline-freeze-commands";
@@ -141,6 +142,7 @@ import AppMessageDialog, {
   type AppMessageDialogState,
 } from "./timeline/app-message-dialog";
 import { createTimelineNotice, TimelineNotice } from "./timeline/TimelineNotice";
+import { ProjectLoadingDialog } from "./timeline/project-loading-dialog";
 import CloudBackupDialog from "./timeline/cloud-backup-dialog";
 import CloudMoveBanner from "./dashboard/cloud-move-banner";
 import DeleteTrackDialog from "./timeline/delete-track-dialog";
@@ -635,6 +637,8 @@ const Timeline: Component<TimelineProps> = (props) => {
   const {
     isPlaying,
     isPlayPending,
+    settledPreviewScope,
+    isAudioLifecycleReady,
     isStructuralRebuildInProgress,
     preparedInstrument,
     isPreparingPlayback,
@@ -1704,7 +1708,19 @@ const Timeline: Component<TimelineProps> = (props) => {
     targetLock: recordingTargetLock,
   });
 
+  const loadGate = useProjectLoadGate({
+    projectId,
+    generation: mountedProjectGeneration,
+    loadedTimelineScope: mediaRecovery.loadedTimelineScope,
+    settledPreviewScope,
+    lifecycleReady: isAudioLifecycleReady,
+    tracks: renderTracks,
+    nativeAudio: requiresNativeAudio,
+    onOpened: () => historyNotice.show("Project loaded"),
+  });
+
   const recordingTransport = createRecordingTransportPolicy({
+    isLoading: loadGate.isLoading,
     audio: recordingControls,
     midi: midiRecording,
     playback: { isPlaying, play: requestPlay, playFromStopPosition: requestPlayFromStopPosition, pause: handlePause, reserveStop },
@@ -2443,6 +2459,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     playback: {
       isPlaying: isPlaying(),
       isPlayPending: isPlayPending(),
+      isLoading: loadGate.isLoading(),
       playheadSec,
       onLocate: locatePlayhead,
       onPlay: recordingTransport.play,
@@ -2819,6 +2836,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         rootRef = el;
       }}
       class="h-full w-full flex flex-col bg-background text-foreground"
+      aria-busy={loadGate.isLoading() ? "true" : undefined}
       onDragOver={handleRootDragOver}
       onDrop={handleRootDrop}
       onDragLeave={handleRootDragLeave}
@@ -2861,6 +2879,14 @@ const Timeline: Component<TimelineProps> = (props) => {
       />
 
       <TimelineNotice message={historyNotice.message} />
+
+      <ProjectLoadingDialog
+        open={loadGate.isLoading() && props.dashboardView() === null}
+        projectName={currentProjectName()}
+        state={loadGate.state()}
+        onBackToProjects={() => props.setDashboardParam("projects")}
+        onOpenAnyway={loadGate.openAnyway}
+      />
 
       <AppMessageDialog
         state={appMessage()}

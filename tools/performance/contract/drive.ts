@@ -54,14 +54,15 @@ export const openProjectByName = (cdp: Cdp, name: string) => evaluate(cdp, `(()=
 export const waitForProjectRow = (cdp: Cdp, name: string) => waitUntil(cdp, `[...document.querySelectorAll('button')].some((b)=>b.querySelector('div[title]')?.getAttribute('title')===${JSON.stringify(name)})`)
 
 // Pause counts as loaded: the armed auto play presses Play as the project completes, and a healthy engine then keeps playing.
+// Play is disabled while the loading dialog is up, so an enabled Play is what marks a project that can play.
 export const loadedProjectExpression = (input: { tracks: number; clips: number }) =>
-  `${countsMatch(input.tracks, input.clips)} && document.querySelector("button[aria-label='Play'], button[aria-label='Pause']") !== null`
+  `${countsMatch(input.tracks, input.clips)} && document.querySelector("button[aria-label='Play']:not(:disabled), button[aria-label='Pause']") !== null`
 
 export const waitForLoadedProject = (cdp: Cdp, input: { tracks: number; clips: number }) => waitUntil(cdp, loadedProjectExpression(input), 120_000)
 
 // Presses Play inside the page the moment the opened project is complete, so no harness polling enters the timing. A browser needs
 // a Play press before audio can start; the paused project alone never reaches ready-to-play.
-export const armAutoPlay = (cdp: Cdp, input: { tracks: number; clips: number }) => evaluate(cdp, `(()=>{let clicked=false;const check=()=>{if(clicked)return;const play=document.querySelector("button[aria-label='Play']");if(!play||!(${countsMatch(input.tracks, input.clips)}))return;clicked=true;observer.disconnect();play.click()};const observer=new MutationObserver(check);observer.observe(document,{childList:true,subtree:true,attributes:true});return true})()`)
+export const armAutoPlay = (cdp: Cdp, input: { tracks: number; clips: number }) => evaluate(cdp, `(()=>{let clicked=false;const check=()=>{if(clicked)return;const play=document.querySelector("button[aria-label='Play']");if(!play||play.disabled||!(${countsMatch(input.tracks, input.clips)}))return;clicked=true;observer.disconnect();play.click()};const observer=new MutationObserver(check);observer.observe(document,{childList:true,subtree:true,attributes:true});return true})()`)
 
 export const clickPlay = (cdp: Cdp) => evaluate(cdp, "document.querySelector(\"button[aria-label='Play']\")?.click()")
 

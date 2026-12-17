@@ -40,6 +40,7 @@ type TransportBarController = TempoFieldController & {
   onToggleRecord: () => void;
   isPlaying: boolean;
   isPlayPending?: boolean;
+  isLoading?: boolean;
   onPlay: () => void;
   onPause: () => void;
   onStop: () => void;
@@ -111,6 +112,8 @@ export const TransportBar: Component<{ transport: TransportBarController }> = (
         variant="ghost"
         size="icon"
         onClick={transport().onToggleRecord}
+        disabled={transport().isLoading}
+        aria-disabled={transport().isLoading ? "true" : undefined}
         aria-busy={transport().isRecordingPending === undefined ? undefined : transport().isRecordingPending ? "true" : "false"}
         aria-pressed={transport().isRecording ? "true" : "false"}
         aria-label={
@@ -141,6 +144,8 @@ export const TransportBar: Component<{ transport: TransportBarController }> = (
           if (transport().isPlayPending) return;
           transport().onPlay();
         }}
+        disabled={transport().isLoading}
+        aria-disabled={transport().isLoading ? "true" : undefined}
         aria-busy={transport().isPlayPending === undefined ? undefined : transport().isPlayPending ? "true" : "false"}
         aria-label={transport().isPlaying ? "Pause" : "Play"}
         class={centerIconButtonClass}
