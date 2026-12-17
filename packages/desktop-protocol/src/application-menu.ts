@@ -14,6 +14,7 @@ export const desktopApplicationMenuCommands = [
   "logout",
   "undo",
   "redo",
+  "cut",
   "copy",
   "paste",
   "select-all",

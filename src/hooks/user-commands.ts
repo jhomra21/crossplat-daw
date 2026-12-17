@@ -75,6 +75,9 @@ export const userCommands: Readonly<Record<DesktopApplicationMenuCommand, UserCo
     if (!editableOrOverlayFocused() && !focusedLocalKeyboardOwner()) transport.edit.consolidate.run();
   },
   // A focused field is handled by the menu click in the main process. These run the timeline only when no field or overlay owns focus.
+  cut: (transport) => {
+    if (!editableOrOverlayFocused() && !focusedLocalKeyboardOwner()) transport.edit.onCutSelection();
+  },
   copy: (transport) => {
     if (!editableOrOverlayFocused()) transport.edit.onCopySelection();
   },

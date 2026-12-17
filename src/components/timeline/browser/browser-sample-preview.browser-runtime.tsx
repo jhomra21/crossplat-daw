@@ -113,6 +113,7 @@ const Fixture = () => {
     onSplit: noop,
     onConsolidate: noop,
     onSelectAllClips: noop,
+    onCut: () => false,
     onCopy: () => false,
     onPaste: () => false,
     onAddAudioTrack: noop,

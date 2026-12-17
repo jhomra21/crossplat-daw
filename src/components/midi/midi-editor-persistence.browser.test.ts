@@ -44,6 +44,7 @@ window.addEventListener('keydown', createTimelineKeyboardHandler({
   onContinuePlayback: () => {},
   onDelete: () => { window.midiKeyboardCalls.delete += 1 },
   onDuplicate: () => {},
+  onCut: () => false,
   onCopy: () => false,
   onPaste: () => false,
   onAddAudioTrack: () => {},

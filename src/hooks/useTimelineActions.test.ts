@@ -326,6 +326,7 @@ const deleteHarness = (id: string, tracks: RuntimeTrack[], lock: RecordingTarget
     automationEnvelopes: () => [],
     sidechainRoutes: () => [],
     applyAutomationEnvelope: () => undefined,
+    refreshLocalTimeline: async () => undefined,
     recordingTargetLock: lock,
     notify: (_title, message) => { notices.push(message) },
   })

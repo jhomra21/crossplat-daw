@@ -11,12 +11,13 @@ class TestElement extends EventTarget {
     readonly tagName = "DIV",
     private readonly isClip = false,
     private readonly isRangeSlider = false,
+    private readonly isLocalEditor = false,
   ) {
     super();
   }
 
-  closest(): null {
-    return null;
+  closest(selector: string) {
+    return this.isLocalEditor && selector === '[data-timeline-keyboard-local="true"]' ? this : null;
   }
 
   matches(selector: string) {
@@ -26,7 +27,7 @@ class TestElement extends EventTarget {
 
 type Chord = { key?: string; code?: string; ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean };
 
-type PressOptions = { copyHandled?: boolean; target?: TestElement; clipsHandled?: boolean };
+type PressOptions = { copyHandled?: boolean; cutHandled?: boolean; target?: TestElement; clipsHandled?: boolean };
 
 const press = (chord: Chord, options: PressOptions = {}) => {
   const previousElement = globalThis.Element;
@@ -58,6 +59,7 @@ const press = (chord: Chord, options: PressOptions = {}) => {
       onSplit: record("split"),
       onConsolidate: record("consolidate"),
       onSelectAllClips: record("select-all"),
+      onCut: handled("cut", options.cutHandled ?? false),
       onCopy: handled("copy", options.copyHandled ?? false),
       onPaste: handled("paste", options.copyHandled ?? false),
       onAddAudioTrack: record("add-audio"),
@@ -143,7 +145,10 @@ test("every timeline shortcut keeps its chord, handler and consumption", () => {
   expect(press({ key: " ", code: "Space" })).toEqual(consumed("space"));
   expect(press({ key: "Delete" })).toEqual(consumed("delete"));
   expect(press({ key: "Backspace" })).toEqual(consumed("delete"));
-  expect(press({ key: "x", ctrl: true })).toEqual(ignored);
+  expect(press({ key: "x", ctrl: true })).toEqual({ calls: ["cut"], prevented: false, stopped: false });
+  expect(press({ key: "X", meta: true }, { cutHandled: true })).toEqual({ calls: ["cut"], prevented: true, stopped: true });
+  expect(press({ key: "x" })).toEqual(ignored);
+  expect(press({ key: "x", ctrl: true, shift: true })).toEqual(ignored);
   expect(press({ key: "t" })).toEqual(ignored);
   expect(press({ key: "t", ctrl: true, alt: true, shift: true })).toEqual(consumed("add-instrument"));
   expect(press({ key: "l", ctrl: true })).toEqual(consumed("loop"));
@@ -196,4 +201,28 @@ test("Alt arrows move clip focus along the track or across tracks", () => {
   expect(press({ key: "ArrowDown", alt: true }, { target: clip, clipsHandled: true })).toEqual(consumed("navigate:track:1"));
   expect(press({ key: "ArrowDown", alt: true, ctrl: true }, { target: clip, clipsHandled: true })).toEqual(ignored);
   expect(press({ key: "ArrowDown", alt: true }, { target: new TestElement("DIV"), clipsHandled: true })).toEqual(ignored);
+});
+
+test("Cut leaves a focused local timeline editor and text fields to their own cut", () => {
+  const localEditor = new TestElement("DIV", false, false, true);
+
+  expect(press({ key: "x", ctrl: true }, { target: localEditor, cutHandled: true })).toEqual(ignored);
+});
+
+// The macOS application menu fires Cmd+X first; handling it again would copy the already-emptied range over the clipboard.
+test("Cmd+X on the macOS desktop is left to the application menu, Ctrl+X is not", () => {
+  const window = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { dawDesktop: {} } });
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" } });
+
+  try {
+    expect(press({ key: "x", meta: true }, { cutHandled: true })).toEqual(ignored);
+    expect(press({ key: "x", ctrl: true }, { cutHandled: true })).toEqual({ calls: ["cut"], prevented: true, stopped: true });
+  } finally {
+    if (window) Object.defineProperty(globalThis, "window", window);
+    else Reflect.deleteProperty(globalThis, "window");
+
+    if (navigator) Object.defineProperty(globalThis, "navigator", navigator);
+  }
 });

@@ -95,6 +95,7 @@ const runFixture = async (runtime: URL, options: FixtureOptions) => {
       } })
       await browser('open', `http://127.0.0.1:${server.port}/prime`)
       await browser('wait', '--fn', '!!window.__primed')
+      await browser('wait', '1500')
       await browser('open', `http://127.0.0.1:${server.port}/`)
     } else {
       await Bun.write(`${directory}/index.html`, page)

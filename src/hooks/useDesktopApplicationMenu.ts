@@ -93,7 +93,7 @@ export const useDesktopApplicationMenu = (
       canExportArchive: isLocalId("project", transport.projectMenu.currentProjectId),
       canUndo: transport.edit.canUndo || editable,
       canRedo: transport.edit.canRedo || editable,
-      canCut: editable,
+      canCut: editable || (!localOwner && transport.edit.canCutSelection),
       canCopy: editable || transport.edit.canCopySelection,
       canPaste: editable || transport.edit.canPasteSelection,
       canSelectAll: editable || (localOwner

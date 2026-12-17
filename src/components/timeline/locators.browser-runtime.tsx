@@ -58,6 +58,7 @@ const TimelineKeyboard = () => {
     onSplit: record('split'),
     onConsolidate: record('consolidate'),
     onSelectAllClips: record('select-all'),
+    onCut: refuse,
     onCopy: refuse,
     onPaste: refuse,
     onAddAudioTrack: record('add-audio-track'),
