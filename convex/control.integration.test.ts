@@ -2165,12 +2165,13 @@ test("every advertised action has an authenticated preview and commit endpoint f
     { kind: "instrument.remove", target: { kind: "track" as const, track: ref(instrument) } },
     { kind: "arpeggiator.remove", target: { kind: "track" as const, track: ref(instrument) } },
     { kind: "timeline.range.delete", tracks: [ref(instrument)], startSec: 100, endSec: 101 },
+    { kind: "timeline.range.move", tracks: [ref(instrument)], startSec: 100, endSec: 101, toStartSec: 102 },
     { kind: "clip.delete", clip: { source: "client" as const, clientRef: "midi" } },
     { kind: "track.delete", track: temp },
     { kind: "asset.delete", asset: { source: "persisted" as const, id: "missing-asset" } },
   ];
 
-  expect(actions).toHaveLength(46);
+  expect(actions).toHaveLength(47);
   expect(actions.map((action) => action.kind).sort()).toEqual(
     // Freeze actions need rendered assets and fingerprints; trackFreezeControl.integration.test.ts drives them end to end.
     controlCapabilitiesV1.actionKinds.filter((kind) => kind !== "recovery.restore" && !kind.startsWith("track.freeze.")).sort(),

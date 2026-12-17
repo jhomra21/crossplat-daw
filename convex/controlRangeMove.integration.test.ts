@@ -1,0 +1,242 @@
+import { expect, test } from "bun:test";
+import { convexTest } from "convex-test";
+import { parseCapturedRecoveryPayload } from "@daw-browser/control";
+
+import { api } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { readProjectControlSnapshotV1 } from "./controlSnapshot";
+import schema from "./schema";
+
+const modules = {
+  "./_generated/api.ts": () => import("./_generated/api"),
+  "./control.ts": () => import("./control"),
+  "./projects.ts": () => import("./projects"),
+  "./r2Deletes.ts": () => import("./r2Deletes"),
+  "./tracks.ts": () => import("./tracks"),
+};
+
+const owner = "owner-1";
+const collaborator = "collaborator-1";
+const projectId = "project-1";
+
+type World = Awaited<ReturnType<typeof setup>>;
+
+const setup = async () => {
+  const t = convexTest(schema, modules);
+  await t.withIdentity({ subject: owner }).mutation(api.projects.createOwnedRoom, { projectId });
+  await t.run(async (ctx) => {
+    await ctx.db.insert("ownerships", { projectId, ownerUserId: "viewer-1", role: "viewer" });
+  });
+
+  return t;
+};
+
+const addTrack = (t: World, input: { name: string; index: number; lockedBy?: string }) => t.run(async (ctx) => {
+  const trackId = await ctx.db.insert("tracks", { projectId, name: input.name, index: input.index, kind: "audio" });
+
+  await ctx.db.insert("mixerChannels", {
+    projectId, trackId, volume: 0.8, channelRole: "track", sends: [],
+    lockedBy: input.lockedBy, lockedAt: input.lockedBy ? Date.now() : undefined,
+  });
+  await ctx.db.insert("ownerships", { projectId, ownerUserId: owner, trackId });
+
+  return trackId;
+});
+
+const addClip = (t: World, trackId: Id<"tracks">, name: string, startSec: number, duration: number, ownerUserId = owner) => t.run(async (ctx) => {
+  const clipId = await ctx.db.insert("clips", {
+    projectId, trackId, name, startSec, duration, historyRef: `history-${name}`, bufferOffsetSec: 0, midiOffsetBeats: 0,
+  });
+
+  await ctx.db.insert("ownerships", { projectId, ownerUserId, clipId });
+
+  return clipId;
+});
+
+const track = (id: Id<"tracks">) => ({ source: "persisted" as const, id: String(id) });
+
+const moveAction = (id: Id<"tracks">, startSec: number, endSec: number, toStartSec: number) => (
+  { kind: "timeline.range.move" as const, tracks: [track(id)], startSec, endSec, toStartSec }
+);
+
+const commitRequest = (actions: unknown[], idempotencyKey: string, extra: { approvalToken?: string; expectedRevision?: number } = {}) => (
+  { version: "v1", projectId, idempotencyKey, actions, ...extra }
+);
+
+const approved = async (t: World, actions: unknown[], idempotencyKey: string) => {
+  const approval = await t.withIdentity({ subject: owner }).mutation(api.control.requestApprovalV1, {
+    request: { version: "v1", projectId, actions },
+  });
+
+  return commitRequest(actions, idempotencyKey, { approvalToken: approval.approvalToken });
+};
+
+const clipsOf = (t: World) => t.run(async (ctx) => (
+  await ctx.db.query("clips").withIndex("by_room", (q) => q.eq("projectId", projectId)).collect()
+));
+
+const spansOf = async (t: World) => (await clipsOf(t))
+  .map((clip) => [clip.startSec, clip.startSec + clip.duration])
+  .sort((left, right) => left[0]! - right[0]!);
+
+const revisionOf = (t: World) => t.run(async (ctx) => (
+  (await ctx.db.query("projects").withIndex("by_room", (q) => q.eq("projectId", projectId)).unique())?.revision ?? 0
+));
+
+const snapshotOf = (t: World) => t.run(async (ctx) => {
+  const snapshot = await readProjectControlSnapshotV1(ctx, projectId);
+
+  return { clips: snapshot.clips, automation: snapshot.automation };
+});
+
+test("commits a move into free space without approval, keeps ids and ownership, and restores the exact prior state", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  const clipId = await addClip(t, audio, "Long", 0, 8, collaborator);
+  const before = await snapshotOf(t);
+
+  const committed = await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([moveAction(audio, 2, 4, 10)], "move-free"),
+  });
+
+  expect(await spansOf(t)).toEqual([[0, 2], [4, 8], [10, 12]]);
+  const rows = await clipsOf(t);
+  expect(rows.some((clip) => clip._id === clipId && clip.startSec === 0 && clip.duration === 2)).toBe(true);
+  await t.run(async (ctx) => {
+    const ownerships = await ctx.db.query("ownerships").collect();
+
+    for (const row of rows) {
+      expect(ownerships.find((entry) => entry.clipId === row._id)?.ownerUserId).toBe(collaborator);
+    }
+  });
+
+  const descriptor = committed.recoveries[0];
+
+  if (!descriptor) throw new Error("Expected a move recovery.");
+  expect(descriptor.kind).toBe("timeline.range.delete");
+  await t.run(async (ctx) => {
+    const recoveryId = ctx.db.normalizeId("controlRecoveries", descriptor.id);
+    const row = recoveryId ? await ctx.db.get(recoveryId) : null;
+    const payload = parseCapturedRecoveryPayload(row?.payload ?? "");
+
+    if (payload.kind !== "timeline.range.delete") throw new Error("Expected range recovery payload.");
+    expect(payload.data.range).toEqual({ trackIds: [String(audio)], startSec: 2, endSec: 12 });
+  });
+
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "recovery.restore", recovery: { id: descriptor.id } }], "move-restore"),
+  });
+  expect(await snapshotOf(t)).toEqual(before);
+});
+
+test("a whole clip move is an update of the same row", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  const clipId = await addClip(t, audio, "Whole", 3, 2);
+
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([moveAction(audio, 2, 6, 10)], "move-whole"),
+  });
+
+  const rows = await clipsOf(t);
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ _id: clipId, startSec: 11, duration: 2, historyRef: "history-Whole" });
+});
+
+test("a move onto existing clips needs approval and restores them", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addClip(t, audio, "Source", 0, 2);
+  await addClip(t, audio, "Covered", 10, 2);
+  const before = await snapshotOf(t);
+  const actions = [moveAction(audio, 0, 2, 9)];
+
+  await expect(t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest(actions, "move-unapproved"),
+  })).rejects.toThrow(/approval/i);
+  expect(await spansOf(t)).toEqual([[0, 2], [10, 12]]);
+
+  const committed = await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: await approved(t, actions, "move-approved"),
+  });
+
+  expect(await spansOf(t)).toEqual([[9, 11], [11, 12]]);
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "recovery.restore", recovery: { id: committed.recoveries[0]!.id } }], "move-approved-restore"),
+  });
+  expect(await snapshotOf(t)).toEqual(before);
+});
+
+test("a stale expected revision is a conflict and a rebuilt request succeeds", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addClip(t, audio, "Clip", 0, 8);
+  const actions = [moveAction(audio, 2, 4, 10)];
+  const stale = await revisionOf(t);
+
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "project.rename", name: "Edited behind the move" }], "edit-behind-the-move"),
+  });
+
+  await expect(t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest(actions, "stale-move", { expectedRevision: stale }),
+  })).rejects.toThrow("revision");
+  expect(await spansOf(t)).toEqual([[0, 8]]);
+
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest(actions, "fresh-move", { expectedRevision: await revisionOf(t) }),
+  });
+  expect(await spansOf(t)).toEqual([[0, 2], [4, 8], [10, 12]]);
+});
+
+test("a track locked by another user refuses the move without writes", async () => {
+  const t = await setup();
+  const locked = await addTrack(t, { name: "Locked", index: 0, lockedBy: "other-user" });
+  await addClip(t, locked, "Clip", 0, 8);
+  const actions = [moveAction(locked, 2, 4, 10)];
+
+  await expect(t.withIdentity({ subject: owner }).query(api.control.previewV1, {
+    request: { version: "v1", projectId, actions },
+  })).rejects.toThrow("Affected track is locked");
+  await expect(t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest(actions, "locked-move"),
+  })).rejects.toThrow("Affected track is locked");
+  expect(await spansOf(t)).toEqual([[0, 8]]);
+});
+
+test("a track that is being frozen refuses the move without writes", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Rendering", index: 0 });
+  await addClip(t, audio, "Clip", 0, 8);
+
+  await t.run(async (ctx) => {
+    await ctx.db.insert("trackFreezes", {
+      projectId, trackId: audio, freezeId: "freeze-1", state: "rendering", startedBy: owner, createdAt: 1,
+      leaseExpiresAt: Date.now() + 15 * 60_000,
+      renderedBpm: 120,
+      renderedWith: { runtime: "browser", timeSignature: { numerator: 4, denominator: 4 }, sampleRate: 48_000, tail: { thresholdDbfs: -60, holdSec: 0.5, maximumSec: 10 } },
+      segments: [], windows: [], clipWindows: [],
+      lockedInputsFingerprint: "locked", clipsFingerprintAtFreeze: "clips",
+    });
+  });
+
+  await expect(t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([moveAction(audio, 2, 4, 10)], "frozen-move"),
+  })).rejects.toThrow(/frozen/i);
+  expect(await spansOf(t)).toEqual([[0, 8]]);
+});
+
+test("a viewer cannot preview or commit a move", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addClip(t, audio, "Clip", 0, 8);
+  const actions = [moveAction(audio, 2, 4, 10)];
+
+  await expect(t.withIdentity({ subject: "viewer-1" }).query(api.control.previewV1, {
+    request: { version: "v1", projectId, actions },
+  })).rejects.toThrow("Viewers cannot execute");
+  await expect(t.withIdentity({ subject: "viewer-1" }).mutation(api.control.commitV1, {
+    request: commitRequest(actions, "viewer-move"),
+  })).rejects.toThrow("Viewers cannot execute");
+  expect(await spansOf(t)).toEqual([[0, 8]]);
+});

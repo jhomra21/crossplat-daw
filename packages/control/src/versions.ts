@@ -99,7 +99,7 @@ export const controlCapabilitiesV1 = {
     'track.mix.set', 'track.routing.set', 'track.reorder', 'track.group.set',
     'track.delete', 'clip.midi.create', 'clip.move', 'clip.timing.set',
     'clip.rename', 'clip.delete', 'master.volume.set',
-    'timeline.range.delete',
+    'timeline.range.delete', 'timeline.range.move',
     'effect.upsert', 'effect.remove', 'effect.reorder',
     'instrument.set', 'arpeggiator.set',
     'automation.set', 'automation.delete', 'sidechain.set', 'sidechain.remove',

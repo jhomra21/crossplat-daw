@@ -65,6 +65,14 @@ clip edits are legal on a frozen track and only mark the freeze as edited. Neith
 are idempotent by key and capture a recovery. V2 snapshots expose frozen tracks in
 `trackFreezes`. Cloud and desktop project control list both actions.
 
+`timeline.range.move` moves the material of a time range to another position on the same tracks as one revision. It
+reuses the `timeline.range.delete` patch and executor: the pure builder in `packages/control-core/src/timeline-range-move.ts`
+returns the same patch shape, the cloud and local executors only accept the extra kind, and the recovery is a
+`timeline.range.delete` recovery over the hull of source and destination. No recovery kind is added, so deployed strict
+history and recovery readers are unaffected. `actionKinds` and `recovery.supportedKinds` in capabilities are open string
+lists (`z.array(z.string())`), so listing the new action kind does not break an older reader. Cloud and desktop project control
+list the action. A track locked by another user or a track that is being frozen refuses it.
+
 `track.mix.set` accepts optional linear volume (`0..2`), stereo pan (`-1..1`),
 mute, and solo fields. V2 snapshots expose pan on each track, defaulting to
 `0` when older project data has no stored pan. The V1 mutation and snapshot

@@ -202,6 +202,7 @@ test('defines the exhaustive destructive action policy', () => {
     'sidechain.remove',
     'asset.delete',
     'timeline.range.delete',
+    'timeline.range.move',
   ])
   expect(destructiveControlActionKindsV1.every((kind) => controlCapabilitiesV1.actionKinds.includes(kind))).toBe(true)
 })
