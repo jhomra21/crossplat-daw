@@ -30,6 +30,8 @@ type RangeDragOptions = {
   setPreviewClips: (previews: Map<Track['id'], Clip[]>) => void
   // Resolves once the move has settled, whether or not it went through; it tells the user why a move was refused.
   move: (range: TimelineRangeSelection, toStartSec: number) => Promise<void>
+  // Ctrl, held at the press and at the drop, copies the range to the drop position instead of moving it.
+  copy: (range: TimelineRangeSelection, toStartSec: number) => Promise<void>
   // What the press would have done had it not landed inside the range: it runs when the pointer is released without a drag.
   click: (press: TimelineLanePress, surface: TimelineLanePointerSurface) => boolean
 }
@@ -41,6 +43,7 @@ type Gesture = {
   range: TimelineRangeSelection
   press: TimelineLanePress
   surface: TimelineLanePointerSurface
+  copy: boolean
   // Built when the pointer first leaves the threshold, once per gesture.
   ghosts: Map<Track['id'], Clip[]> | undefined
   destinationSec: number
@@ -80,7 +83,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
     moving = true
 
     try {
-      await options.move(current.range, destinationSec)
+      await (current.copy ? options.copy : options.move)(current.range, destinationSec)
     } finally {
       moving = false
       clearPreview()
@@ -88,10 +91,17 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
   }
 
   const drag = useDrag({
-    onDragMove: (pos) => {
+    onDragMove: (pos, event) => {
       const current = gesture
 
       if (!current) return
+
+      // Letting go of Ctrl once the copy shows cancels it, as it does for a whole clip.
+      if (current.copy && !event.ctrlKey && current.ghosts !== undefined) {
+        drag.abortDrag()
+
+        return
+      }
 
       if (current.ghosts === undefined && Math.max(Math.abs(pos.x - current.press.clientX), Math.abs(pos.y - current.press.clientY)) <= DRAG_THRESHOLD_PX) return
       const destinationSec = destinationFor(current, pos.x)
@@ -99,7 +109,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
       if (current.ghosts !== undefined && destinationSec === current.destinationSec) return
       showAt(current, destinationSec)
     },
-    onDragEnd: (pos) => {
+    onDragEnd: (pos, event) => {
       const current = gesture
       gesture = undefined
 
@@ -113,7 +123,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
 
       const destinationSec = destinationFor(current, pos.x)
 
-      if (destinationSec === current.range.startSec) {
+      if ((current.copy && !event.ctrlKey) || destinationSec === current.range.startSec) {
         clearPreview()
 
         return
@@ -138,7 +148,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
     const range = options.range()
     const element = surface.element
 
-    if (!range || !element || event.button !== 0 || event.shiftKey || event.ctrlKey || event.pointerType === 'touch') return false
+    if (!range || !element || event.button !== 0 || event.shiftKey || event.pointerType === 'touch') return false
     const { x, y } = timelinePointerCoordinates(event, element, 0, false)
     const row = surface.rows[trackIndexAtY(surface.rows, y - surface.rulerOffsetPx)]
     const timeSec = timelineTimeAtViewportX(x, options.pixelsPerSecond(), options.visibleStartSec())
@@ -147,7 +157,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
 
     // One move at a time: a press while the last drop is still being committed is taken and ignored.
     if (moving) return true
-    gesture = { range, press: timelineLanePressOf(event), surface, ghosts: undefined, destinationSec: range.startSec }
+    gesture = { range, press: timelineLanePressOf(event), surface, copy: event.ctrlKey, ghosts: undefined, destinationSec: range.startSec }
     drag.onPointerDown(event)
 
     return true

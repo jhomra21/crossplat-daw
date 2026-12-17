@@ -15,6 +15,7 @@ import {
   buildAutomationFragment,
   buildSectionClipFragments,
   pasteAutomationFragment,
+  planPasteClearRanges,
   type SectionAutomationFragment,
 } from '~/lib/timeline-section-edit'
 import { createTimelineSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
@@ -54,6 +55,23 @@ type RangeEditOptions = {
 }
 
 const isString = (cause: unknown): cause is string => typeof cause === 'string'
+
+// A clip that touches a span without covering any of it is not under it.
+const CLIP_UNDER_EPSILON_SEC = 1e-6
+
+type RangeSelection = NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>
+
+type RangeEdit = {
+  trackIds: Track['id'][]
+  startSec: number
+  endSec: number
+  action: Extract<ControlActionV1, { kind: 'timeline.range.delete' | 'timeline.range.move' }>
+}
+
+// The undo entries of a committed request, one per action, and the way to take the request back.
+type RangeCommit = { entries: Array<Extract<HistoryEntry, { type: 'control-range-delete' }>>; restore: () => Promise<void> }
+
+const trackRefs = (trackIds: Track['id'][]) => trackIds.map((id) => ({ source: 'persisted', id }) satisfies TrackRefV1)
 
 export const buildSectionHistoryEntry = (projectId: string, entries: HistoryEntry[], basisTempoBpm?: number): HistoryEntry | null => (
   entries.length > 0 ? { type: 'section-edit', projectId, basisTempoBpm, data: { entries } } : null
@@ -136,7 +154,24 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const rid = projectId()
 
     if (!clipboard || !rid) return
-    const historyEntries: HistoryEntry[] = []
+
+    // What lies under the pasted clips is replaced: it is cleared first, and brought back if the clips are refused.
+    const cleared = await clearUnderPaste(clipboard, destinationStartSec)
+
+    if (!cleared) return
+
+    const restoreCleared = async () => {
+      try {
+        await cleared.restore()
+      } catch (error) {
+        notify('Paste refused', userFacingError(error, 'The clips the paste cleared could not be restored. Undo brings them back.'))
+        const entry = buildSectionHistoryEntry(rid, cleared.entries)
+
+        if (entry) historyPush(entry)
+      }
+    }
+
+    const historyEntries: HistoryEntry[] = [...cleared.entries]
 
     const pending: BatchClipCreateItem[] = clipboard.clips.map((fragment) => ({
       trackId: fragment.targetTrackId,
@@ -149,25 +184,26 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     }))
 
     const tsSnapshot = tracks()
-    let created: Array<{ trackId: Track['id']; clipId: string; clip: BatchClipCreateItem['clip'] }> = []
     const uid = userId()
     // The clips, the automation and the undo entry of one paste name the same tempo.
     const basisTempoBpm = bpm()
 
-    if (isLocalId('project', rid)) {
-      const local = await createProjectedLocalClips({
-        projectId: rid,
-        items: pending,
-        insertLocalClip,
-        removeLocalClips,
-        audioBufferCache,
-        canProject: () => projectId() === rid,
-      }).catch(refuseFrozenEdit('Paste refused'))
+    // Resolves undefined when a frozen track refused the clips.
+    const createPasted = async () => {
+      if (isLocalId('project', rid)) {
+        return createProjectedLocalClips({
+          projectId: rid,
+          items: pending,
+          insertLocalClip,
+          removeLocalClips,
+          audioBufferCache,
+          canProject: () => projectId() === rid,
+        }).catch(refuseFrozenEdit('Paste refused'))
+      }
 
-      if (!local) return
-      created = local
-    } else if (uid) {
-      const cloud = await createProjectedClips({
+      if (!uid) return []
+
+      return createProjectedClips({
         projectId: rid,
         items: pending,
         basisTempoBpm,
@@ -183,9 +219,17 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
         grantClipWrites,
         grantScope: { projectId: rid, userId: uid },
       }).catch(refuseFrozenEdit('Paste refused'))
+    }
 
-      if (!cloud) return
-      created = cloud
+    const created = await createPasted().catch(async (error) => {
+      await restoreCleared()
+      throw error
+    })
+
+    if (!created) {
+      await restoreCleared()
+
+      return
     }
 
     for (const item of created) {
@@ -259,6 +303,11 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     await pasteTimelineSectionAt(buildTimelineSectionClipboard(range), range.endSec)
   }
 
+  // Copies what the range covers to destinationStartSec without touching the clipboard.
+  const copyTimelineRange = (range: RangeSelection, destinationStartSec: number) => (
+    pasteTimelineSectionAt(buildTimelineSectionClipboard(range), destinationStartSec)
+  )
+
   const pasteTimelineSelection = () => {
     if (!sectionClipboard.read() || !projectId()) return false
     const range = selection.rangeSelection()
@@ -267,35 +316,36 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     return true
   }
 
-  type RangeSelection = NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>
+  // A control commit rewrites the stored clips beside the timeline, so a local timeline reads them again.
+  const reloadAfterControl = async () => {
+    const rid = projectId()
 
-  // Resolves false when the edit could not be committed; the user has been told why. A preview that changes nothing commits nothing and still resolves true.
-  const commitRangeAction = async (
-    range: RangeSelection,
-    action: Extract<ControlActionV1, { kind: 'timeline.range.delete' | 'timeline.range.move' }>,
-    failure: { title: string; message: string },
-  ) => {
+    if (rid && isLocalId('project', rid)) await refreshLocalTimeline()
+  }
+
+  // Resolves null when the edits could not be committed; the user has been told why. A preview that changes nothing commits nothing and resolves no entries.
+  const commitRangeEdits = async (edits: RangeEdit[], failure: { title: string; message: string }): Promise<RangeCommit | null> => {
     const rid = projectId()
     const uid = userId()
 
-    if (!rid || (!isLocalId('project', rid) && !uid)) return false
+    if (!rid || (!isLocalId('project', rid) && !uid)) return null
     await flushMidiProjectWrites(rid)
     const control = createProjectControlClient({ projectId: rid, userId: uid, convexClient, convexApi })
     const snapshotTracks = tracks()
 
-    const runCommit = async () => {
+    const runCommit = async (): Promise<RangeCommit['entries']> => {
       const snapshot = await control.snapshotV2()
 
       const request = {
         version: 'v1' as const,
         projectId: rid,
         expectedRevision: snapshot.project.revision,
-        actions: [action],
+        actions: edits.map((edit) => edit.action),
       }
 
       const preview = await control.previewV1(request)
 
-      if (!preview.applied) return
+      if (!preview.applied) return []
       const approval = preview.approval?.required ? await control.requestApprovalV1(request) : undefined
 
       const commitRequest: ControlCommitRequestV1 = {
@@ -314,59 +364,114 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
       }
 
       // A move is recovered through the range-delete recovery, which restores whatever the patch changed.
-      const recovery = commit.recoveries.find((entry) => entry.actionIndex === 0 && entry.kind === 'timeline.range.delete')
+      return edits.map((edit, actionIndex) => {
+        const recovery = commit.recoveries.find((entry) => entry.actionIndex === actionIndex && entry.kind === 'timeline.range.delete')
 
-      if (!recovery) throw new Error('Range edit did not return a recovery descriptor.')
+        if (!recovery) throw new Error('Range edit did not return a recovery descriptor.')
 
-      historyPush(buildControlRangeDeleteHistoryEntry({
-        projectId: rid,
-        tracks: snapshotTracks,
-        trackIds: range.trackIds,
-        startSec: range.startSec,
-        endSec: range.endSec,
-        moveToStartSec: action.kind === 'timeline.range.move' ? action.toStartSec : undefined,
-        recoveryId: recovery.id,
-        basisTempoBpm: snapshot.project.tempoBpm,
-      }))
+        return buildControlRangeDeleteHistoryEntry({
+          projectId: rid,
+          tracks: snapshotTracks,
+          trackIds: edit.trackIds,
+          startSec: edit.startSec,
+          endSec: edit.endSec,
+          moveToStartSec: edit.action.kind === 'timeline.range.move' ? edit.action.toStartSec : undefined,
+          recoveryId: recovery.id,
+          basisTempoBpm: snapshot.project.tempoBpm,
+        })
+      })
     }
 
     const commitOnce = async () => {
       try {
-        await runCommit()
-
-        return true
+        return await runCommit()
       } catch (error) {
         if (!isProjectControlRevisionConflict(error)) {
           notify(failure.title, userFacingError(error, failure.message))
 
-          return false
+          return null
         }
 
         try {
-          await runCommit()
-
-          return true
+          return await runCommit()
         } catch (retryError) {
           notify(failure.title, userFacingError(retryError, failure.message))
 
-          return false
+          return null
         }
       }
     }
 
-    const committed = await commitOnce()
+    const entries = await commitOnce()
 
-    // The control commit rewrote the stored clips beside the timeline, so the timeline reads them again.
-    if (committed && isLocalId('project', rid)) await refreshLocalTimeline()
+    if (!entries) return null
+
+    // Latest first, so each restore finds the project as its own commit left it.
+    const restore = async () => {
+      for (const entry of entries.toReversed()) {
+        const restoreOnce = async () => {
+          const snapshot = await control.snapshotV2()
+
+          await control.commitV1({
+            version: 'v1',
+            projectId: rid,
+            expectedRevision: snapshot.project.revision,
+            idempotencyKey: crypto.randomUUID(),
+            actions: [{ kind: 'recovery.restore', recovery: { id: entry.data.recoveryId } }],
+          })
+        }
+
+        try {
+          await restoreOnce()
+        } catch (error) {
+          if (!isProjectControlRevisionConflict(error)) throw error
+          await restoreOnce()
+        }
+      }
+
+      await reloadAfterControl()
+    }
+
+    return { entries, restore }
+  }
+
+  // Resolves false when the edit could not be committed.
+  const commitRangeAction = async (range: RangeSelection, action: RangeEdit['action'], failure: { title: string; message: string }) => {
+    const committed = await commitRangeEdits([{ trackIds: range.trackIds, startSec: range.startSec, endSec: range.endSec, action }], failure)
+
+    if (!committed) return false
+
+    // The undo step exists before the reload, so a key pressed as soon as the edit shows still undoes it.
+    for (const entry of committed.entries) historyPush(entry)
+    await reloadAfterControl()
+
+    return true
+  }
+
+  const clearUnderPaste = async (clipboard: TimelineSectionClipboard, destinationStartSec: number): Promise<RangeCommit | null> => {
+    const clipsByTrackId = new Map(tracks().map((track) => [track.id, track.clips]))
+
+    const edits = planPasteClearRanges(clipboard, destinationStartSec).flatMap((range): RangeEdit[] => {
+      const trackIds = range.trackIds.filter((trackId) => clipsByTrackId.get(trackId)?.some((clip) => (
+        clip.startSec < range.endSec - CLIP_UNDER_EPSILON_SEC && clip.startSec + clip.duration > range.startSec + CLIP_UNDER_EPSILON_SEC
+      )))
+
+      return trackIds.length === 0 ? [] : [{ ...range, trackIds, action: { kind: 'timeline.range.delete', tracks: trackRefs(trackIds), startSec: range.startSec, endSec: range.endSec } }]
+    })
+
+    // Nothing lies under the pasted clips, so there is nothing to commit.
+    if (edits.length === 0) return { entries: [], restore: async () => {} }
+
+    const committed = await commitRangeEdits(edits, { title: 'Paste refused', message: 'The clips under the paste could not be replaced.' })
+
+    if (committed) await reloadAfterControl()
 
     return committed
   }
 
-  const rangeTracks = (range: RangeSelection) => range.trackIds.map((id) => ({ source: 'persisted', id }) satisfies TrackRefV1)
-
   const deleteRange = (range: RangeSelection) => commitRangeAction(
     range,
-    { kind: 'timeline.range.delete', tracks: rangeTracks(range), startSec: range.startSec, endSec: range.endSec },
+    { kind: 'timeline.range.delete', tracks: trackRefs(range.trackIds), startSec: range.startSec, endSec: range.endSec },
     { title: 'Section delete failed', message: 'This selected range could not be deleted.' },
   )
 
@@ -376,7 +481,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
 
     const moved = await commitRangeAction(
       range,
-      { kind: 'timeline.range.move', tracks: rangeTracks(range), startSec: range.startSec, endSec: range.endSec, toStartSec },
+      { kind: 'timeline.range.move', tracks: trackRefs(range.trackIds), startSec: range.startSec, endSec: range.endSec, toStartSec },
       { title: 'Section move failed', message: 'This selected range could not be moved.' },
     )
 
@@ -445,6 +550,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     duplicateTimelineSelection,
     deleteTimelineSelection,
     moveTimelineRange: moveRange,
+    copyTimelineRange,
     hasTimelineClipboard,
   }
 }

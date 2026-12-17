@@ -1,0 +1,269 @@
+{
+  "middle": {
+    "destination": 5,
+    "after": [
+      {
+        "start": 1,
+        "end": 2
+      },
+      {
+        "start": 4,
+        "end": 5
+      },
+      {
+        "start": 5,
+        "end": 6
+      },
+      {
+        "start": 6,
+        "end": 8
+      }
+    ],
+    "revisionBefore": 0,
+    "revisionAfter": 2
+  },
+  "trim": {
+    "destination": 4.5,
+    "after": [
+      {
+        "start": 0.5,
+        "end": 2.5
+      },
+      {
+        "start": 3,
+        "end": 4.5
+      },
+      {
+        "start": 4.5,
+        "end": 6.5
+      },
+      {
+        "start": 6.5,
+        "end": 8
+      }
+    ]
+  },
+  "whole": {
+    "destination": 4,
+    "after": [
+      {
+        "start": 1,
+        "end": 3
+      },
+      {
+        "start": 4,
+        "end": 6
+      },
+      {
+        "start": 7,
+        "end": 8
+      }
+    ]
+  },
+  "same": {
+    "range": [
+      {
+        "start": 2,
+        "end": 4
+      }
+    ],
+    "after": [
+      {
+        "start": 2,
+        "end": 4
+      }
+    ]
+  },
+  "duplicate": {
+    "range": [
+      {
+        "start": 1,
+        "end": 3
+      }
+    ],
+    "after": [
+      {
+        "start": 1,
+        "end": 3
+      },
+      {
+        "start": 3,
+        "end": 5
+      }
+    ]
+  },
+  "empty": {
+    "destination": 3,
+    "after": [
+      {
+        "start": 1,
+        "end": 2
+      },
+      {
+        "start": 3,
+        "end": 4
+      },
+      {
+        "start": 6,
+        "end": 7
+      }
+    ],
+    "revisionBefore": 10,
+    "revisionAfter": 11
+  },
+  "several": {
+    "destination": 6,
+    "one": [
+      {
+        "start": 1,
+        "end": 1.5
+      },
+      {
+        "start": 5.5,
+        "end": 6
+      },
+      {
+        "start": 6,
+        "end": 6.5
+      },
+      {
+        "start": 6.5,
+        "end": 7
+      },
+      {
+        "start": 7.2,
+        "end": 7.9
+      }
+    ],
+    "two": [
+      {
+        "start": 3,
+        "end": 3.5
+      },
+      {
+        "start": 6.5,
+        "end": 7.5
+      },
+      {
+        "start": 8,
+        "end": 8.5
+      },
+      {
+        "start": 8.5,
+        "end": 9
+      }
+    ]
+  },
+  "automation": {
+    "destination": 5,
+    "after": [
+      0.5,
+      1.5,
+      2.5,
+      5,
+      5.5,
+      6.5,
+      7,
+      7.5
+    ]
+  },
+  "ctrlCopy": {
+    "range": [
+      {
+        "start": 1,
+        "end": 2
+      }
+    ],
+    "after": [
+      {
+        "start": 1,
+        "end": 2
+      },
+      {
+        "start": 4,
+        "end": 5
+      },
+      {
+        "start": 5,
+        "end": 6
+      },
+      {
+        "start": 6,
+        "end": 8
+      }
+    ],
+    "selection": [
+      {
+        "start": 5,
+        "end": 6
+      }
+    ]
+  },
+  "ctrlRelease": {
+    "during": 1,
+    "after": 0,
+    "selection": [
+      {
+        "start": 1,
+        "end": 2
+      }
+    ]
+  },
+  "undo": {
+    "pasted": [
+      {
+        "start": 1,
+        "end": 2
+      },
+      {
+        "start": 4,
+        "end": 5
+      },
+      {
+        "start": 5,
+        "end": 6
+      },
+      {
+        "start": 6,
+        "end": 8
+      }
+    ],
+    "undone": true,
+    "redone": true,
+    "again": true
+  },
+  "rejection": "FrozenEditRefusedError: This track is frozen. Only copies of its own clips can be added to it.\n    at putGuardedClipRow (http://127.0.0.1:59149/:109525:56)\n    at async createClipRow (http://127.0.0.1:59149/:112357:5)\n    at async createClip (http://127.0.0.1:59149/:112361:40)",
+  "refused": {
+    "notice": "Paste refusedThis track is frozen. Only copies of its own clips can be added to it.OKClose",
+    "restored": true,
+    "after": [
+      {
+        "start": 1,
+        "end": 2
+      },
+      {
+        "start": 5,
+        "end": 7
+      }
+    ]
+  },
+  "overlaps": {
+    "checked": 10,
+    "overlaps": []
+  },
+  "results": {
+    "paste-onto-a-clip-replaces-the-covered-middle": true,
+    "paste-over-clip-start-and-over-clip-end-trims": true,
+    "paste-covering-a-whole-clip-deletes-it": true,
+    "paste-onto-the-copied-range-does-not-stack-duplicates": true,
+    "duplicate-onto-following-clips-replaces-them": true,
+    "paste-with-nothing-underneath-makes-no-control-commit": true,
+    "paste-over-several-tracks-with-gaps-keeps-uncovered-clips": true,
+    "paste-replaces-automation-in-the-range": true,
+    "ctrl-drag-inside-selection-copies-and-replaces": true,
+    "releasing-ctrl-before-drop-cancels-the-copy": true,
+    "paste-replace-is-one-undo-step-and-redo-restores-it": true,
+    "paste-refused-on-a-frozen-track-restores-the-cleared-clips": true,
+    "no-two-clips-overlap-after-any-case": true
+  }
+}

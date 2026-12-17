@@ -39,75 +39,17 @@ import { createLocalProject } from '~/lib/local-project-db'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { gridStepSec } from '~/lib/timeline-utils'
 import { DEFAULT_BPM, DEFAULT_GRID } from '@daw-browser/timeline-core/project-defaults'
+import { drag, key, merge, near, pointer, round, sameSpans, settle, sleep, type Modifiers, type Span } from '~/components/timeline/time-selection-editing-rig'
 import { bodySec, freezeOf, freezeWav, rate, renderedBpm, tailSec } from '~/components/timeline/track-freeze-rig'
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
-// The fixture waits for the page to settle; the product code under test never polls.
-const settle = async (check: () => boolean | Promise<boolean>) => {
-  for (let attempt = 0; attempt < 120; attempt++) {
-    if (await check()) return true
-    await sleep(25)
-  }
-
-  return false
-}
 
 const results: Record<string, boolean> = {}
 const data: Record<string, JsonValue> = {}
 const midi = { wave: 'sine' as const, notes: [{ id: 'n', beat: 0, length: 2, pitch: 60, velocity: 1 }] }
 const fades = { fadeInSec: 0.3, fadeOutSec: 0.4, fadeInCurve: 0, fadeOutCurve: 0 }
-const tolerance = 0.06
-
-HTMLElement.prototype.setPointerCapture = () => undefined
-
-type Point = { x: number; y: number }
-
-type Span = { start: number; end: number }
-
-type Modifiers = { shiftKey?: boolean; pointerType?: 'mouse' | 'touch' }
-
-const pointer = (target: EventTarget, type: string, x: number, y: number, modifiers: Modifiers = {}) => target.dispatchEvent(new PointerEvent(type, {
-  bubbles: true, cancelable: true, composed: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true, pointerId: 1,
-  pointerType: modifiers.pointerType ?? 'mouse', clientX: x, clientY: y, shiftKey: modifiers.shiftKey ?? false,
-}))
-
-// `midway` runs once, after half of the moves, so a scenario can change the project while the pointer is still down.
-const drag = async (from: Point, to: Point, options: Modifiers & { midway?: () => Promise<void> } = {}) => {
-  pointer(document.elementFromPoint(from.x, from.y) ?? document.body, 'pointerdown', from.x, from.y, options)
-
-  for (let step = 1; step <= 6; step++) {
-    pointer(window, 'pointermove', from.x + (to.x - from.x) * step / 6, from.y + (to.y - from.y) * step / 6, options)
-    await sleep(30)
-
-    if (step === 3) await options.midway?.()
-  }
-
-  pointer(window, 'pointerup', to.x, to.y, options)
-  await sleep(150)
-}
-
-const key = (letter: string, shiftKey = false) => window.dispatchEvent(new KeyboardEvent('keydown', {
-  key: letter, code: 'Key' + letter.toUpperCase(), metaKey: true, ctrlKey: true, shiftKey, bubbles: true, cancelable: true, composed: true,
-}))
-
 const clipEl = (id: string) => document.querySelector<HTMLElement>('[data-timeline-clip-id="' + id + '"]')
 const laneEl = (trackId: string) => document.querySelector<HTMLElement>('[data-timeline-track-lane="' + trackId + '"]')
 const rangeRects = () => [...document.querySelectorAll<HTMLElement>('div[class*="bg-blue-400/12"]')].map((element) => element.getBoundingClientRect())
 const dialogText = () => document.querySelector('[role="dialog"], [role="alertdialog"]')?.textContent ?? ''
-const near = (a: number, b: number, within = tolerance) => Math.abs(a - b) <= within
-const round = (value: number) => Math.round(value * 1000) / 1000
-
-const merge = (spans: Span[]) => spans.slice().sort((a, b) => a.start - b.start).reduce<Span[]>((merged, span) => {
-  const last = merged[merged.length - 1]
-
-  if (last && span.start <= last.end + 0.01) last.end = Math.max(last.end, span.end)
-  else merged.push({ ...span })
-
-  return merged
-}, [])
-
-const sameSpans = (a: Span[], b: Span[]) => a.length === b.length && a.every((span, index) => near(span.start, b[index]?.start ?? Number.NaN) && near(span.end, b[index]?.end ?? Number.NaN))
 
 const main = async () => {
   const project = await createLocalProject('Time selection editing ' + crypto.randomUUID())
@@ -384,9 +326,10 @@ const main = async () => {
     key('x')
     await sleep(800)
     const frozenAfter = await rows(frozenTrack.id)
-    const audioCount = (await rows(audioTrack.id)).length
+    // The paste lands where the audio track already has a clip and replaces it, so it is told by a clip that was not there before.
+    const audioIds = new Set((await rows(audioTrack.id)).map((clip) => clip.id))
     key('v')
-    const pasted = await settle(async () => (await rows(audioTrack.id)).length === audioCount + 1)
+    const pasted = await settle(async () => (await rows(audioTrack.id)).some((clip) => !audioIds.has(clip.id)))
     const notice = dialogText()
     data.frozen = { frozenBefore: frozenBefore.length, frozenAfter: frozenAfter.length, notice, pasted }
     // The refusal dialog is modal; closing it leaves the keys to the timeline again.

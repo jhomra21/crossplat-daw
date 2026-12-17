@@ -173,3 +173,45 @@ export const pasteAutomationFragment = (input: {
     updatedAt: input.updatedAt,
   }
 }
+
+// Same spans within this many seconds are one span: fragments cut from touching clips meet to a float's width.
+const SPAN_JOIN_SEC = 1e-6
+
+export type PasteClearRange = { trackIds: Track['id'][]; startSec: number; endSec: number }
+
+// What a paste replaces: per track, only the spans its fragments cover, so a gap inside the pasted selection leaves the destination alone.
+// Tracks with the same spans share a range, which is one range-delete action each.
+export const planPasteClearRanges = (
+  clipboard: { clips: ReadonlyArray<Pick<SectionClipFragment, 'targetTrackId' | 'startOffsetSec' | 'duration'>> },
+  destinationStartSec: number,
+): PasteClearRange[] => {
+  const spansByTrack = new Map<Track['id'], Array<{ startSec: number; endSec: number }>>()
+
+  for (const fragment of clipboard.clips) {
+    const spans = spansByTrack.get(fragment.targetTrackId) ?? []
+    const startSec = destinationStartSec + fragment.startOffsetSec
+    spans.push({ startSec, endSec: startSec + fragment.duration })
+    spansByTrack.set(fragment.targetTrackId, spans)
+  }
+
+  const trackIdsBySpans = new Map<string, { spans: Array<{ startSec: number; endSec: number }>; trackIds: Track['id'][] }>()
+
+  for (const [trackId, spans] of spansByTrack) {
+    const merged = spans.sort((left, right) => left.startSec - right.startSec).reduce<Array<{ startSec: number; endSec: number }>>((result, span) => {
+      const last = result[result.length - 1]
+
+      if (last && span.startSec <= last.endSec + SPAN_JOIN_SEC) last.endSec = Math.max(last.endSec, span.endSec)
+      else result.push({ ...span })
+
+      return result
+    }, [])
+
+    const key = JSON.stringify(merged)
+    const group = trackIdsBySpans.get(key)
+
+    if (group) group.trackIds.push(trackId)
+    else trackIdsBySpans.set(key, { spans: merged, trackIds: [trackId] })
+  }
+
+  return [...trackIdsBySpans.values()].flatMap((group) => group.spans.map((span) => ({ trackIds: group.trackIds, ...span })))
+}

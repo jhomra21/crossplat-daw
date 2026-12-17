@@ -1528,6 +1528,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     canSplitClipAtInsertMarker,
     deleteTimelineSelection,
     moveTimelineRange,
+    copyTimelineRange,
     cutTimelineSelection,
     copyTimelineSelection,
     pasteTimelineSelection,
@@ -1621,6 +1622,13 @@ const Timeline: Component<TimelineProps> = (props) => {
         await moveTimelineRange(range, toStartSec);
       } catch {
         notify("Section move failed", "This selected range could not be moved.");
+      }
+    },
+    copy: async (range, toStartSec) => {
+      try {
+        await copyTimelineRange(range, toStartSec);
+      } catch {
+        notify("Section copy failed", "This selected range could not be copied.");
       }
     },
     click: timelineSelection.clickLane,
