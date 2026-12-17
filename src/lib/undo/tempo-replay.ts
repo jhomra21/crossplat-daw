@@ -100,6 +100,8 @@ const retempoHistoryEntry = (entry: HistoryEntry, toBpm: number, kindOf: ClipKin
     case 'control-range-delete':
       entry.data.startSec = retempoSeconds(entry.data.startSec, fromBpm, toBpm)
       entry.data.endSec = retempoSeconds(entry.data.endSec, fromBpm, toBpm)
+
+      if (entry.data.moveToStartSec !== undefined) entry.data.moveToStartSec = retempoSeconds(entry.data.moveToStartSec, fromBpm, toBpm)
       entry.data.deleteOperationId = undefined
       entry.data.deleteExpectedRevision = undefined
       entry.data.deleteApprovalToken = undefined

@@ -34,7 +34,8 @@ import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
 import type { NativeInstrumentRetryIdentity } from "~/lib/sampler-buffer-sync";
 import { useClipDrag } from "~/hooks/useClipDrag";
 import { useClipResize } from "~/hooks/useClipResize";
-import { useTimelineSelection } from "~/hooks/useTimelineSelection";
+import { useTimelineSelection, type TimelineLanePointerSurface } from "~/hooks/useTimelineSelection";
+import { useTimelineRangeDrag } from "~/hooks/useTimelineRangeDrag";
 import { useClipBuffers } from "~/hooks/useClipBuffers";
 import {
   collectTrackDescendantIds,
@@ -1526,6 +1527,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     canSplitTimelineSelection,
     canSplitClipAtInsertMarker,
     deleteTimelineSelection,
+    moveTimelineRange,
     cutTimelineSelection,
     copyTimelineSelection,
     pasteTimelineSelection,
@@ -1603,6 +1605,25 @@ const Timeline: Component<TimelineProps> = (props) => {
     pixelsPerSecond,
     visibleStartSec: () => timelineViewport.visibleRange().startSec,
     placeInsertMarker,
+  });
+
+  const rangeDrag = useTimelineRangeDrag({
+    range: selection.rangeSelection,
+    tracks: renderTracks,
+    grid: () => ({ enabled: gridEnabled(), bpm: bpm(), denominator: gridDenominator() }),
+    pixelsPerSecond,
+    visibleStartSec: () => timelineViewport.visibleRange().startSec,
+    projectId,
+    userId,
+    setPreviewClips: projection.setPreviewClipsByTrackId,
+    move: async (range, toStartSec) => {
+      try {
+        await moveTimelineRange(range, toStartSec);
+      } catch {
+        notify("Section move failed", "This selected range could not be moved.");
+      }
+    },
+    click: timelineSelection.clickLane,
   });
 
   const marqueeRect = timelineSelection.marqueeRect;
@@ -1965,12 +1986,16 @@ const Timeline: Component<TimelineProps> = (props) => {
       return;
     setFollowPaused(false);
     bottomPanel.setMode("effects");
-    timelineSelection.onLanePointerDown(event, {
+
+    const surface: TimelineLanePointerSurface = {
       kind: "scrolling",
       element: scrollRef,
       rows: trackLayoutModel().scrollingRows,
       rulerOffsetPx: TIMELINE_HEADER_HEIGHT,
-    });
+    };
+
+    if (rangeDrag.onLanePointerDown(event, surface)) return;
+    timelineSelection.onLanePointerDown(event, surface);
   };
 
   const handleMasterPointerDown: JSX.EventHandler<
@@ -2950,6 +2975,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         onMasterPointerDown={handleMasterPointerDown}
         onRulerPointerDown={onRulerPointerDown}
         selection={selection}
+        rangeDragDestination={rangeDrag.destination()}
         onClipPointerDown={onClipPointerDown}
         onClipPointerUp={onClipPointerUp}
         onClipResizeStart={onClipResizeStart}

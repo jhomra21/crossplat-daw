@@ -1,4 +1,4 @@
-import type { ControlActionV1, ControlCommitRequestV1 } from '@daw-browser/control'
+import type { ControlActionV1, ControlCommitRequestV1, TrackRefV1 } from '@daw-browser/control'
 import { assertDefined } from '@daw-browser/shared'
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import { isProjectControlError, isProjectControlRevisionConflict } from '~/lib/project-control-client'
@@ -79,18 +79,17 @@ export async function applyControlRangeDeleteEntry(
     assertDefined(resolveTrackId(index, trackRef), 'Track not found for range deletion history')
   ))
 
-  const action: Extract<ControlActionV1, { kind: 'timeline.range.delete' }> = {
-    kind: 'timeline.range.delete',
-    tracks: trackIds.map((id) => ({ source: 'persisted', id })),
+  const range = {
+    tracks: trackIds.map((id) => ({ source: 'persisted', id }) satisfies TrackRefV1),
     startSec: entry.data.startSec,
     endSec: entry.data.endSec,
   }
 
-  if (
-    entry.data.deleteOperationId === undefined
-    || entry.data.deleteExpectedRevision === undefined
-    || entry.data.deleteApprovalToken === undefined
-  ) {
+  const action: ControlActionV1 = entry.data.moveToStartSec === undefined
+    ? { kind: 'timeline.range.delete', ...range }
+    : { kind: 'timeline.range.move', ...range, toStartSec: entry.data.moveToStartSec }
+
+  if (entry.data.deleteOperationId === undefined || entry.data.deleteExpectedRevision === undefined) {
     const snapshot = await control.snapshotV2()
 
     const preview = await control.previewV1({
@@ -102,16 +101,18 @@ export async function applyControlRangeDeleteEntry(
 
     if (!preview.applied) throw new Error('Range deletion redo did not change the project.')
 
-    const approval = await control.requestApprovalV1({
-      version: 'v1',
-      projectId: deps.projectId,
-      expectedRevision: snapshot.project.revision,
-      actions: [action],
-    })
+    const approval = preview.approval?.required
+      ? await control.requestApprovalV1({
+        version: 'v1',
+        projectId: deps.projectId,
+        expectedRevision: snapshot.project.revision,
+        actions: [action],
+      })
+      : undefined
 
     entry.data.deleteOperationId = crypto.randomUUID()
     entry.data.deleteExpectedRevision = snapshot.project.revision
-    entry.data.deleteApprovalToken = approval.approvalToken
+    entry.data.deleteApprovalToken = approval?.approvalToken
     deps.persistHistory?.()
   }
 

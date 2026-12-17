@@ -218,6 +218,7 @@ const HISTORY_ENTRY_FORMATS: HistoryEntryFormats = {
       && isNumber(data.startSec)
       && isNumber(data.endSec)
       && data.endSec > data.startSec
+      && (data.moveToStartSec === undefined || isNumber(data.moveToStartSec))
       && isString(data.recoveryId)
       && (data.restoreOperationId === undefined || isString(data.restoreOperationId))
       && (data.deleteOperationId === undefined || isString(data.deleteOperationId))

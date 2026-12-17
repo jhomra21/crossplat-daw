@@ -1,6 +1,6 @@
 import { createSignal, type Accessor } from 'solid-js'
 
-import type { ControlActionV1, ControlCommitRequestV1 } from '@daw-browser/control'
+import type { ControlActionV1, ControlCommitRequestV1, TrackRefV1 } from '@daw-browser/control'
 import { isLocalId, type AutomationEnvelope } from '@daw-browser/shared'
 import type { Track } from '@daw-browser/timeline-core/types'
 import type { ClipBufferWriter } from '~/lib/clip-buffer-cache'
@@ -267,8 +267,14 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     return true
   }
 
-  // Resolves false when the range could not be deleted; the user has been told why.
-  const deleteRange = async (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>) => {
+  type RangeSelection = NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>
+
+  // Resolves false when the edit could not be committed; the user has been told why. A preview that changes nothing commits nothing and still resolves true.
+  const commitRangeAction = async (
+    range: RangeSelection,
+    action: Extract<ControlActionV1, { kind: 'timeline.range.delete' | 'timeline.range.move' }>,
+    failure: { title: string; message: string },
+  ) => {
     const rid = projectId()
     const uid = userId()
 
@@ -277,39 +283,25 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const control = createProjectControlClient({ projectId: rid, userId: uid, convexClient, convexApi })
     const snapshotTracks = tracks()
 
-    const runDelete = async () => {
+    const runCommit = async () => {
       const snapshot = await control.snapshotV2()
 
-      const action: Extract<ControlActionV1, { kind: 'timeline.range.delete' }> = {
-        kind: 'timeline.range.delete',
-        tracks: range.trackIds.map((id) => ({ source: 'persisted', id })),
-        startSec: range.startSec,
-        endSec: range.endSec,
+      const request = {
+        version: 'v1' as const,
+        projectId: rid,
+        expectedRevision: snapshot.project.revision,
+        actions: [action],
       }
 
-      const preview = await control.previewV1({
-        version: 'v1',
-        projectId: rid,
-        expectedRevision: snapshot.project.revision,
-        actions: [action],
-      })
+      const preview = await control.previewV1(request)
 
       if (!preview.applied) return
-
-      const approval = await control.requestApprovalV1({
-        version: 'v1',
-        projectId: rid,
-        expectedRevision: snapshot.project.revision,
-        actions: [action],
-      })
+      const approval = preview.approval?.required ? await control.requestApprovalV1(request) : undefined
 
       const commitRequest: ControlCommitRequestV1 = {
-        version: 'v1',
-        projectId: rid,
-        expectedRevision: snapshot.project.revision,
+        ...request,
         idempotencyKey: crypto.randomUUID(),
-        approvalToken: approval.approvalToken,
-        actions: [action],
+        approvalToken: approval?.approvalToken,
       }
 
       let commit
@@ -321,50 +313,76 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
         commit = await control.commitV1(commitRequest)
       }
 
+      // A move is recovered through the range-delete recovery, which restores whatever the patch changed.
       const recovery = commit.recoveries.find((entry) => entry.actionIndex === 0 && entry.kind === 'timeline.range.delete')
 
-      if (!recovery) throw new Error('Range deletion did not return a recovery descriptor.')
+      if (!recovery) throw new Error('Range edit did not return a recovery descriptor.')
+
       historyPush(buildControlRangeDeleteHistoryEntry({
         projectId: rid,
         tracks: snapshotTracks,
         trackIds: range.trackIds,
         startSec: range.startSec,
         endSec: range.endSec,
+        moveToStartSec: action.kind === 'timeline.range.move' ? action.toStartSec : undefined,
         recoveryId: recovery.id,
         basisTempoBpm: snapshot.project.tempoBpm,
       }))
     }
 
-    const commitDelete = async () => {
+    const commitOnce = async () => {
       try {
-        await runDelete()
+        await runCommit()
 
         return true
       } catch (error) {
         if (!isProjectControlRevisionConflict(error)) {
-          notify('Section delete failed', userFacingError(error, 'This selected range could not be deleted.'))
+          notify(failure.title, userFacingError(error, failure.message))
 
           return false
         }
 
         try {
-          await runDelete()
+          await runCommit()
 
           return true
         } catch (retryError) {
-          notify('Section delete failed', userFacingError(retryError, 'This selected range could not be deleted.'))
+          notify(failure.title, userFacingError(retryError, failure.message))
 
           return false
         }
       }
     }
 
-    const deleted = await commitDelete()
+    const committed = await commitOnce()
 
     // The control commit rewrote the stored clips beside the timeline, so the timeline reads them again.
-    if (deleted && isLocalId('project', rid)) await refreshLocalTimeline()
+    if (committed && isLocalId('project', rid)) await refreshLocalTimeline()
 
-    return deleted
+    return committed
+  }
+
+  const rangeTracks = (range: RangeSelection) => range.trackIds.map((id) => ({ source: 'persisted', id }) satisfies TrackRefV1)
+
+  const deleteRange = (range: RangeSelection) => commitRangeAction(
+    range,
+    { kind: 'timeline.range.delete', tracks: rangeTracks(range), startSec: range.startSec, endSec: range.endSec },
+    { title: 'Section delete failed', message: 'This selected range could not be deleted.' },
+  )
+
+  // Moves what the range covers to toStartSec and selects the range there. A refused move leaves the selection where it was.
+  const moveRange = async (range: RangeSelection, toStartSec: number) => {
+    const rid = projectId()
+
+    const moved = await commitRangeAction(
+      range,
+      { kind: 'timeline.range.move', tracks: rangeTracks(range), startSec: range.startSec, endSec: range.endSec, toStartSec },
+      { title: 'Section move failed', message: 'This selected range could not be moved.' },
+    )
+
+    if (moved && projectId() === rid) selection.selectTimeRange({ ...range, startSec: toStartSec, endSec: toStartSec + range.endSec - range.startSec })
+
+    return moved
   }
 
   const deleteTimelineSelection = async () => {
@@ -426,6 +444,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     pasteTimelineSelection,
     duplicateTimelineSelection,
     deleteTimelineSelection,
+    moveTimelineRange: moveRange,
     hasTimelineClipboard,
   }
 }
