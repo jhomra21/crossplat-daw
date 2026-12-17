@@ -1,0 +1,48 @@
+{
+  "app": "/Users/juan/.t3/worktrees/daw-browser-convex/t3-fb165077-eb395698ec0e084a/apps/desktop/out/Crossplat DAW-darwin-arm64/Crossplat DAW.app/Contents/MacOS/Crossplat-DAW",
+  "tries": 10,
+  "played": 10,
+  "cancelledLines": [],
+  "attempts": [
+    {
+      "pressToPlayingMs": 52.5,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 41.09999996423721,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 52.10000002384186,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 52.40000003576279,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 40.799999952316284,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 40.89999997615814,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 51.80000001192093,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 50.19999998807907,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 51.19999998807907,
+      "hostState": "playing"
+    },
+    {
+      "pressToPlayingMs": 40,
+      "hostState": "playing"
+    }
+  ]
+}

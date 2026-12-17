@@ -1,0 +1,133 @@
+{
+  "app": "/Users/juan/.t3/worktrees/daw-browser-convex/t3-fb165077-eb395698ec0e084a/apps/desktop/out/Crossplat DAW-darwin-arm64/Crossplat DAW.app/Contents/MacOS/Crossplat-DAW",
+  "closeLimitMs": 15000,
+  "passed": true,
+  "results": [
+    {
+      "label": "a-create",
+      "closedMs": 93,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "b-create",
+      "closedMs": 91,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "a-open-empty",
+      "closedMs": 77,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "b-open-midi",
+      "closedMs": 79,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "c-open-A",
+      "closedMs": 785,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "c-open-B",
+      "closedMs": 332,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "c-reopen-A",
+      "closedMs": 825,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "d-open-A-and-play",
+      "closedMs": 799,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": 52
+    },
+    {
+      "label": "d-open-B-after-playing",
+      "closedMs": 221,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "e-open-1",
+      "closedMs": 714,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "e-open-2",
+      "closedMs": 227,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "g-open-B-after-abandoning-A",
+      "closedMs": 203,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "g-open-A-after-B",
+      "closedMs": 732,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "f1-create",
+      "closedMs": 89,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "f2-create",
+      "closedMs": 82,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "f-open-empty-1",
+      "closedMs": 70,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "f-open-empty-2",
+      "closedMs": 79,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    },
+    {
+      "label": "f-reopen-empty-1",
+      "closedMs": 64,
+      "dialogSeen": true,
+      "stuckPhase": null,
+      "playedMs": null
+    }
+  ]
+}
