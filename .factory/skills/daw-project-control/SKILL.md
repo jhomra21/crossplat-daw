@@ -40,6 +40,12 @@ assets; its fingerprints must come from the track as the fresh snapshot shows it
 or preview returns `validation`. Read frozen tracks from `trackFreezes` in the V2
 snapshot. `track.freeze.clear` removes the record and needs no approval.
 
+Move the material of a time range on the same tracks with `timeline.range.move`
+(`tracks`, `startSec`, `endSec`, `toStartSec`). It keeps the ID of a clip wholly inside the range, replaces what it
+lands on, and moves track and device automation points with it. It needs approval only when it overwrites persisted clips
+or automation. Its recovery is a `timeline.range.delete` recovery. Build it from a fresh snapshot; after a
+`revision-conflict` rebuild it from a new snapshot rather than retrying the stale request.
+
 Do not access Convex, IndexedDB, native frames, raw stores, or internal
 invokers directly when a public client exists. Do not invent mutation tools,
 alternate validators, IDs, or local-only cloud actions. Keep approval tokens,

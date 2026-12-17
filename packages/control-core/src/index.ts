@@ -23,7 +23,11 @@ export {
   resolveControlMidiActionV1,
 } from './midi'
 
-export { buildTimelineRangeDeletePatchV1 } from './timeline-range-delete'
+export {
+  buildTimelineRangeEditPatchV1,
+  isTimelineRangeEditAction,
+  timelineRangeEditBoundsV1,
+} from './timeline-range-move'
 
 export { rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
 

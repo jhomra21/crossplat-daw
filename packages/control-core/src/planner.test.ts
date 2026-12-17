@@ -244,6 +244,89 @@ test("plans an atomic selected-track range split with automation boundaries", ()
   expect(plan.snapshot.clips).toHaveLength(2)
 })
 
+const clipSpans = (clips: Array<{ startSec: number; duration: number }>) => (
+  clips.map((clip) => [clip.startSec, clip.startSec + clip.duration]).sort((left, right) => left[0]! - right[0]!)
+)
+
+test("plans a range move as one patch that keeps the lifted clip's identity", () => {
+  const base = snapshot()
+  base.version = "v2"
+  base.clips[0].duration = 8
+  base.automation = [{
+    target: { trackId: "track-1" },
+    parameterId: "volume",
+    enabled: true,
+    points: [
+      { id: "a", timeSec: 1, value: 0, interpolation: "linear" },
+      { id: "b", timeSec: 3, value: 1, interpolation: "linear" },
+    ],
+  }]
+
+  const plan = planControlRequestV1(base, {
+    projectId: "project-1",
+    actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 2, endSec: 4, toStartSec: 10 }],
+  })
+
+  const entry = plan.actions[0]
+  expect(entry?.changed).toBe(true)
+  expect(entry?.timelineRangeDelete?.clipUpdates.map((update) => update.clipId)).toEqual(["clip-1"])
+  expect(entry?.timelineRangeDelete?.clipCreates).toHaveLength(2)
+  expect(clipSpans(plan.snapshot.clips)).toEqual([[0, 2], [4, 8], [10, 12]])
+  expect(plan.snapshot.clips.filter((clip: { id: string }) => clip.id.startsWith("control:"))).toHaveLength(2)
+  expect(plan.snapshot.automation[0]?.points.map((point: { timeSec: number }) => point.timeSec)).toEqual([1, 2, 4, 10, 11, 12])
+  expect(controlApprovalRequirementV1(plan, "a".repeat(64)).required).toBe(false)
+})
+
+test("a range move onto persisted material needs approval and a move into free space does not", () => {
+  const base = snapshot()
+  base.version = "v2"
+  base.clips.push({ ...base.clips[0], id: "clip-2", startSec: 10, duration: 4 })
+
+  const overwrite = planControlRequestV1(base, {
+    projectId: "project-1",
+    actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 0, endSec: 2, toStartSec: 11 }],
+  })
+
+  expect(controlApprovalRequirementV1(overwrite, "a".repeat(64))).toMatchObject({
+    required: true,
+    actionIndexes: [0],
+    actionKinds: ["timeline.range.move"],
+  })
+
+  const free = planControlRequestV1(base, {
+    projectId: "project-1",
+    actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 0, endSec: 2, toStartSec: 20 }],
+  })
+
+  expect(controlApprovalRequirementV1(free, "a".repeat(64)).required).toBe(false)
+})
+
+test("a range move onto an unchanged position plans no change", () => {
+  const plan = planControlRequestV1({ ...snapshot(), version: "v2" }, {
+    projectId: "project-1",
+    actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 1, endSec: 2, toStartSec: 1 }],
+  })
+
+  expect(plan.actions[0]?.changed).toBe(false)
+})
+
+test("two range actions in one request see each other's created clips", () => {
+  const base = snapshot()
+  base.version = "v2"
+  base.clips[0].duration = 8
+
+  const plan = planControlRequestV1(base, {
+    projectId: "project-1",
+    actions: [
+      { kind: "timeline.range.delete", tracks: [persisted("track-1")], startSec: 3, endSec: 5 },
+      { kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 5, endSec: 8, toStartSec: 20 },
+    ],
+  })
+
+  expect(plan.actions.map((entry) => entry.changed)).toEqual([true, true])
+  expect(clipSpans(plan.snapshot.clips)).toEqual([[0, 3], [20, 23]])
+})
+
 test("preserves the planned snapshot version and V2 MIDI envelope", () => {
   const v1 = projectSnapshotSchemaV1.parse({
     ...snapshot(),

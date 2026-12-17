@@ -12,14 +12,16 @@ import {
   type RecoveryOwnershipV1,
 } from "@daw-browser/control";
 import {
-  buildTimelineRangeDeletePatchV1,
+  buildTimelineRangeEditPatchV1,
   collectDeletedTrackIdsV1,
   deriveTrackDeletionAfterStatesV1,
   deriveTrackUngroupAfterStatesV1,
+  isTimelineRangeEditAction,
   mergeRecoveryTrackOrderV1,
   rangeRecoveryAtTempo,
   rangeRecoveryAutomationDigest,
   rangeRecoveryClipDigest,
+  timelineRangeEditBoundsV1,
 } from "@daw-browser/control-core";
 import type { NormalizedTrackControlStateV1, TimelineRangeDeletePatchV1 } from "@daw-browser/control-core";
 import {
@@ -73,7 +75,7 @@ type RecoveryResolver = <TableName extends "tracks" | "clips" | "effects">(
 type RecoverableAction = Extract<ControlActionV1, { kind:
   | "clip.delete" | "effect.remove" | "instrument.remove" | "arpeggiator.remove"
   | "automation.delete" | "sidechain.remove" | "asset.delete" | "track.delete" | "track.ungroup"
-  | "timeline.range.delete" | "track.freeze.set" | "track.freeze.clear" | "locator.remove"
+  | "timeline.range.delete" | "timeline.range.move" | "track.freeze.set" | "track.freeze.clear" | "locator.remove"
 }>;
 
 type EffectBundle = Extract<RecoveryPayload, {
@@ -318,7 +320,14 @@ const removeInstrumentAutomation = (rows: CurrentAutomationDoc[], instruments: D
   });
 };
 
-export const isRecoverableAction = (action: ControlActionV1): action is RecoverableAction => recoveryKinds.has(action.kind);
+// A range move is recovered by the range delete recovery: it is the same inverse patch over the hull of source and destination.
+export const isRecoverableAction = (action: ControlActionV1): action is RecoverableAction => (
+  recoveryKinds.has(action.kind) || action.kind === "timeline.range.move"
+);
+
+export const recoveryKindOf = (action: RecoverableAction) => (
+  action.kind === "timeline.range.move" ? "timeline.range.delete" : action.kind
+);
 
 export const captureRecoveryPayload = async (
   ctx: RecoveryCtx,
@@ -342,15 +351,14 @@ export const captureRecoveryPayload = async (
     return captureTrackFreezeRecovery(ctx, { trackId: input.resolveRef("tracks", action.track), action, changed: input.changed ?? false });
   }
 
-  if (action.kind === "timeline.range.delete") {
+  if (isTimelineRangeEditAction(action)) {
     const snapshot = await readProjectControlSnapshotV2(ctx, input.projectId);
     const trackIds = action.tracks.map((track) => String(input.resolveRef("tracks", track)));
 
-    const plannedPatch = input.timelineRangeDelete ?? buildTimelineRangeDeletePatchV1(
+    const plannedPatch = input.timelineRangeDelete ?? buildTimelineRangeEditPatchV1(
       snapshot,
       trackIds,
-      action.startSec,
-      action.endSec,
+      action,
       input.actionIndex ?? 0,
     );
 
@@ -427,7 +435,7 @@ export const captureRecoveryPayload = async (
 
     return {
       tempoBpm,
-      range: { trackIds: patch.trackIds, startSec: action.startSec, endSec: action.endSec },
+      range: { trackIds: patch.trackIds, ...timelineRangeEditBoundsV1(action) },
       deletedClips: deleted.filter((entry) => entry !== null).map((entry) => ({
         id: entry.id,
         before: entry.clip,

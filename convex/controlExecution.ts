@@ -1,5 +1,5 @@
 import type { ControlPlanV1 } from "@daw-browser/control-core";
-import { collectDeletedTrackIdsV1, projectMidiMappingFromDraft, resolveControlMidiActionV1 } from "@daw-browser/control-core";
+import { collectDeletedTrackIdsV1, isTimelineRangeEditAction, projectMidiMappingFromDraft, resolveControlMidiActionV1 } from "@daw-browser/control-core";
 import {
   automationValuesVersionStamp,
   createAudioEffectInstanceId,
@@ -64,7 +64,7 @@ import { requireProjectRow, type ProjectEdit } from "./projectRows";
 import { enqueueR2DeleteRows } from "./r2Deletes";
 import { currentEffectRows } from "./effectRowParams";
 import { clearControlTrackFreeze, setControlTrackFreeze } from "./controlTrackFreezes";
-import { captureRecoveryPayload, createRecovery, isRecoverableAction, restoreRecovery } from "./controlRecovery";
+import { captureRecoveryPayload, createRecovery, isRecoverableAction, recoveryKindOf, restoreRecovery } from "./controlRecovery";
 
 type ExecutedActionChange = { changed: boolean; revision?: number }
 
@@ -155,7 +155,7 @@ export async function executeControlPlanV1(
   for (const entry of input.plan.actions) {
     const action = entry.action
 
-    const timelineRangeDelete = action.kind === "timeline.range.delete" && entry.timelineRangeDelete
+    const timelineRangeDelete = isTimelineRangeEditAction(action) && entry.timelineRangeDelete
       ? resolveRangeDeletePatch(ctx, entry.timelineRangeDelete, clipRefs)
       : undefined
 
@@ -173,7 +173,7 @@ export async function executeControlPlanV1(
       })
 
       if (payload) {
-        if (action.kind === "timeline.range.delete") {
+        if (isTimelineRangeEditAction(action)) {
           deferredRangeRecovery = payload
         } else {
           const recovery = await createRecovery(ctx, {
@@ -513,7 +513,8 @@ export async function executeControlPlanV1(
         break
       }
 
-      case "timeline.range.delete": {
+      case "timeline.range.delete":
+      case "timeline.range.move": {
         const patch = timelineRangeDelete
 
         if (!patch) throw new Error("Timeline range delete patch is unavailable.")
@@ -845,12 +846,12 @@ export async function executeControlPlanV1(
       }
     }
 
-    if (action.kind === "timeline.range.delete" && deferredRangeRecovery) {
+    if (isTimelineRangeEditAction(action) && deferredRangeRecovery) {
       const recovery = await createRecovery(ctx, {
         projectId: input.projectId,
         actorSubject: input.actorId,
         sourceActionIndex: entry.actionIndex,
-        kind: action.kind,
+        kind: recoveryKindOf(action),
         data: {
           ...deferredRangeRecovery,
           createdClips: deferredRangeRecovery.createdClips.map((creation: any) => {

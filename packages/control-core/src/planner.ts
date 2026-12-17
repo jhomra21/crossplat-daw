@@ -48,7 +48,8 @@ import { removeProjectMidiMapping, restoreProjectMidiMapping, setProjectMidiMapp
 import { ControlMidiResolutionError, resolveControlMidiActionV1 } from './midi'
 import { collectDeletedTrackIdsV1, collectTrackDeletionAffectedIdsV1 } from './trackDeletion'
 import { mergeRecoveryTrackOrderV1 } from './recovery-track-order'
-import { buildTimelineRangeDeletePatchV1, type TimelineRangeDeletePatchV1 } from './timeline-range-delete'
+import type { TimelineRangeDeletePatchV1 } from './timeline-range-delete'
+import { buildTimelineRangeEditPatchV1, timelineRangeEditDestroysPersistedV1 } from './timeline-range-move'
 import { applyTempoChange, type TempoChangePatchV1 } from './tempo-change'
 import { retempoLoopRange } from '@daw-browser/timeline-core/retempo'
 import { rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
@@ -146,6 +147,7 @@ export const destructiveControlActionKindsV1 = [
   'sidechain.remove',
   'asset.delete',
   'timeline.range.delete',
+  'timeline.range.move',
 ] as const
 
 const destructiveKinds = new Set<string>(destructiveControlActionKindsV1)
@@ -1252,28 +1254,23 @@ export function planControlRequestV1(
         break
       }
 
-      case 'timeline.range.delete': {
+      case 'timeline.range.delete':
+      case 'timeline.range.move': {
         const targetIds = action.tracks.map((track: TrackRefV1) => (
           requireTrack(track, tracks, trackRefs, actionIndex).id
         ))
 
-        const patch = buildTimelineRangeDeletePatchV1(
-          snapshot,
-          targetIds,
-          action.startSec,
-          action.endSec,
-          actionIndex,
-        )
+        const patch = buildTimelineRangeEditPatchV1(snapshot, targetIds, action, actionIndex)
 
         for (const deletion of patch.clipDeletes) clips.delete(deletion.clipId)
 
         for (const update of patch.clipUpdates) clips.set(update.clipId, update.after)
 
         for (const creation of patch.clipCreates) clips.set(creation.placeholderId, creation.after)
+        const placeholderIds = new Set(patch.clipCreates.map((creation) => creation.placeholderId))
+
         snapshot.clips = [
-          ...Array.from(clips.values()).filter((clip) => (
-            !patch.clipCreates.some((creation) => creation.placeholderId === clip.id)
-          )),
+          ...Array.from(clips.values()).filter((clip) => !placeholderIds.has(clip.id)),
           ...patch.clipCreates.map((creation) => creation.after),
         ]
 
@@ -1297,13 +1294,14 @@ export function planControlRequestV1(
           || patch.automationUpdates.length > 0
         const baseClipIds = new Set(base.clips.map((clip) => clip.id))
 
-        const destructivePersisted = patch.clipDeletes.some((entry) => baseClipIds.has(entry.clipId))
-          || patch.clipUpdates.some((entry) => baseClipIds.has(entry.clipId))
-          || patch.automationUpdates.some((update) => base.automation.some((entry) => (
-            same(entry.target, update.identity.target)
-            && entry.effectInstanceId === update.identity.effectInstanceId
-            && entry.parameterId === update.identity.parameterId
-          )))
+        const destructivePersisted = timelineRangeEditDestroysPersistedV1(patch, action, {
+          clip: (clipId) => baseClipIds.has(clipId),
+          automation: (update) => base.automation.some((entry) => (
+            same(entry.target, update.target)
+            && entry.effectInstanceId === update.effectInstanceId
+            && entry.parameterId === update.parameterId
+          )),
+        })
 
         planned.push({
           actionIndex,

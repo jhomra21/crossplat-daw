@@ -11,6 +11,7 @@ import { LOCATOR_ROW_KIND, TRACK_FREEZE_ROW_KIND } from '~/lib/local-project-row
 import { captureLocalLocatorRecovery } from './local-control-locators'
 import { assertLocalTrackFreezes, captureLocalTrackFreezeRecovery } from './local-control-track-freezes'
 import {
+  isTimelineRangeEditAction,
   planControlRequestV1,
   rebaseRecoveryAutomationParameterIdV1,
   type ControlPlannerCapabilities,
@@ -114,7 +115,7 @@ export const isRecoverableAction = (action: ControlActionV1) => (
   || action.kind === 'automation.delete'
   || action.kind === 'sidechain.remove'
   || action.kind === 'asset.delete'
-  || action.kind === 'timeline.range.delete'
+  || isTimelineRangeEditAction(action)
 )
 
 const recoveryMappings = (
@@ -576,7 +577,7 @@ export const executeLocalControlRequestInTransactionV1 = (
       throw new Error(`Local control action parity disagrees for action ${actionIndex}.`)
     }
 
-    if (action.kind === 'timeline.range.delete' && entry.timelineRangeDelete) {
+    if (isTimelineRangeEditAction(action) && entry.timelineRangeDelete) {
       for (const creation of entry.timelineRangeDelete.clipCreates) {
         if (!ids.has(creation.placeholderId)) ids.set(creation.placeholderId, createLocalClipId())
       }

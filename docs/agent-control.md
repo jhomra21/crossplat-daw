@@ -156,7 +156,18 @@ clip.fades.set
 clip.audioWarp.set
 clip.color.set
 timeline.range.delete
+timeline.range.move
 ```
+
+`timeline.range.move` takes `tracks`, `startSec`, `endSec` and `toStartSec`. On those tracks it lifts the material in
+`[startSec, endSec)` and places it at `toStartSec`, on the same tracks. Clips are cut at the range edges. A clip wholly
+inside the range is updated in place and keeps its ID and owner; for a clip that is cut, its earliest remaining piece keeps
+the ID and the other pieces are new clips with the same source, owner, and content offsets. The lifted material replaces
+what it lands on (those clips are trimmed, split or deleted); empty space inside the range does not erase the destination.
+Track and device automation points in the range move with it, and the points they land on are replaced. A move to the same
+position, or an empty range, changes nothing. Approval is required only when persisted clip time or automation points
+outside the source range are overwritten; moving into free space needs none. The recovery is a `timeline.range.delete`
+recovery whose `range` is the hull of the source and the destination.
 
 ### Built-in processors
 
@@ -328,6 +339,8 @@ track.delete
 track.ungroup
 timeline.range.delete
 ```
+
+`timeline.range.move` has no recovery kind of its own: it creates a `timeline.range.delete` recovery.
 
 `track.freeze.clear` captures the removed freeze record; `track.freeze.set` captures the record it replaced (nothing, when the track was not frozen). Restoring puts the record back unless its track is gone or its assets are missing or used by another freeze. `locator.remove` captures the removed locator; restoring puts it back unless a locator with that ID exists again.
 

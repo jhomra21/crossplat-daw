@@ -155,6 +155,7 @@ const actionTrackIds = (
       addClipTrack(action.clip);
       break;
     case "timeline.range.delete":
+    case "timeline.range.move":
       for (const track of action.tracks) addTrack(trackIds, track);
       break;
     case "effect.upsert":

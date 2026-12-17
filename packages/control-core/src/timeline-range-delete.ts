@@ -2,9 +2,11 @@ import { splitClip } from '@daw-browser/timeline-core/split-clip'
 import { valueAtAutomationTime } from '@daw-browser/shared'
 import type { ProjectSnapshotV2 } from '@daw-browser/control'
 
-type SnapshotClip = ProjectSnapshotV2['clips'][number]
+export type SnapshotClip = ProjectSnapshotV2['clips'][number]
 
-type SnapshotAutomation = ProjectSnapshotV2['automation'][number]
+export type SnapshotAutomation = ProjectSnapshotV2['automation'][number]
+
+export type RangeEditSnapshot = Omit<ProjectSnapshotV2, 'version' | 'midiMappings' | 'trackFreezes' | 'locators'>
 
 export type TimelineRangeDeletePatchV1 = {
   trackIds: string[]
@@ -18,10 +20,15 @@ export type TimelineRangeDeletePatchV1 = {
   }>
 }
 
-const same = <Value>(left: Value, right: Value) => JSON.stringify(left) === JSON.stringify(right)
-const endSec = (clip: SnapshotClip) => clip.startSec + clip.duration
+export const same = <Value>(left: Value, right: Value) => JSON.stringify(left) === JSON.stringify(right)
+export const clipEndSec = (clip: SnapshotClip) => clip.startSec + clip.duration
 
-const splitSnapshotClip = (clip: SnapshotClip, atSec: number, tempoBpm: number) => splitClip({
+export const splitSnapshotClip = (
+  clip: SnapshotClip,
+  atSec: number,
+  tempoBpm: number,
+  rightFadeMode: 'fragment' | 'trim' = 'trim',
+) => splitClip({
   startSec: clip.startSec,
   duration: clip.duration,
   leftPadSec: clip.leftPadSec,
@@ -33,16 +40,16 @@ const splitSnapshotClip = (clip: SnapshotClip, atSec: number, tempoBpm: number) 
   audioWarp: clip.audioWarp,
   fades: clip.fades,
   midi: clip.midi,
-}, atSec, tempoBpm, 'trim')
+}, atSec, tempoBpm, rightFadeMode)
 
-const boundaryPoint = (
+export const boundaryPoint = (
   id: string,
   timeSec: number,
   value: number,
   interpolation: SnapshotAutomation['points'][number]['interpolation'],
 ): SnapshotAutomation['points'][number] => ({ id, timeSec, value, interpolation })
 
-const interpolationAtBoundary = (
+export const interpolationAtBoundary = (
   points: readonly SnapshotAutomation['points'][number][],
   timeSec: number,
 ) => {
@@ -57,7 +64,7 @@ const interpolationAtBoundary = (
 }
 
 export const buildTimelineRangeDeletePatchV1 = (
-  snapshot: Omit<ProjectSnapshotV2, 'version' | 'midiMappings' | 'trackFreezes' | 'locators'>,
+  snapshot: RangeEditSnapshot,
   trackIds: readonly string[],
   startSec: number,
   rangeEndSec: number,
@@ -76,11 +83,11 @@ export const buildTimelineRangeDeletePatchV1 = (
   let fragmentIndex = 0
 
   for (const clip of snapshot.clips) {
-    if (!selected.has(clip.trackId) || clip.startSec >= rangeEndSec || endSec(clip) <= startSec) continue
+    if (!selected.has(clip.trackId) || clip.startSec >= rangeEndSec || clipEndSec(clip) <= startSec) continue
 
-    if (clip.startSec >= startSec && endSec(clip) <= rangeEndSec) {
+    if (clip.startSec >= startSec && clipEndSec(clip) <= rangeEndSec) {
       patch.clipDeletes.push({ clipId: clip.id, before: clip })
-    } else if (clip.startSec < startSec && endSec(clip) > rangeEndSec) {
+    } else if (clip.startSec < startSec && clipEndSec(clip) > rangeEndSec) {
       const left = splitSnapshotClip(clip, startSec, snapshot.project.tempoBpm)?.left
       const right = splitSnapshotClip(clip, rangeEndSec, snapshot.project.tempoBpm)?.right
 

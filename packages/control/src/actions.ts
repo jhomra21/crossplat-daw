@@ -315,12 +315,12 @@ const clipDeleteActionSchema = z.object({
   clip: clipRefSchemaV1,
 }).strict()
 
-const timelineRangeDeleteActionSchema = z.object({
-  kind: z.literal('timeline.range.delete'),
-  tracks: z.array(trackRefSchemaV1).min(1).max(500),
-  startSec: secondsSchema,
-  endSec: secondsSchema,
-}).strict().superRefine((action, context) => {
+const rangeTracksSchema = z.array(trackRefSchemaV1).min(1).max(500)
+
+const refineTimelineRange = (
+  action: { tracks: z.infer<typeof rangeTracksSchema>; startSec: number; endSec: number },
+  context: z.RefinementCtx,
+) => {
   if (action.endSec <= action.startSec) {
     context.addIssue({ code: 'custom', message: 'Range end must be greater than range start.', path: ['endSec'] })
   }
@@ -332,7 +332,22 @@ const timelineRangeDeleteActionSchema = z.object({
   if (new Set(identifiers).size !== identifiers.length) {
     context.addIssue({ code: 'custom', message: 'Range tracks must be unique.', path: ['tracks'] })
   }
-})
+}
+
+const timelineRangeDeleteActionSchema = z.object({
+  kind: z.literal('timeline.range.delete'),
+  tracks: rangeTracksSchema,
+  startSec: secondsSchema,
+  endSec: secondsSchema,
+}).strict().superRefine(refineTimelineRange)
+
+const timelineRangeMoveActionSchema = z.object({
+  kind: z.literal('timeline.range.move'),
+  tracks: rangeTracksSchema,
+  startSec: secondsSchema,
+  endSec: secondsSchema,
+  toStartSec: secondsSchema,
+}).strict().superRefine(refineTimelineRange)
 
 const masterVolumeActionSchema = z.object({
   kind: z.literal('master.volume.set'),
@@ -519,7 +534,7 @@ export const controlActionSchemaV1 = z.union([
   trackCollapsedSetActionSchema, trackColorSetActionSchema, trackColorCascadeActionSchema, trackUngroupActionSchema,
   clipCreateMidiActionSchema, clipCreateAudioActionSchema, clipSourceSetActionSchema, clipMidiSetActionSchema,
   clipFadesSetActionSchema, clipAudioWarpSetActionSchema, clipColorSetActionSchema, clipMoveActionSchema, clipTimingActionSchema,
-  clipNameActionSchema, clipDeleteActionSchema, timelineRangeDeleteActionSchema, masterVolumeActionSchema,
+  clipNameActionSchema, clipDeleteActionSchema, timelineRangeDeleteActionSchema, timelineRangeMoveActionSchema, masterVolumeActionSchema,
   effectUpsertActionSchema, effectRemoveActionSchema, effectReorderActionSchema,
   externalPluginParametersSetActionSchema,
   instrumentSetActionSchema, instrumentRemoveActionSchema, arpeggiatorSetActionSchema, arpeggiatorRemoveActionSchema,
