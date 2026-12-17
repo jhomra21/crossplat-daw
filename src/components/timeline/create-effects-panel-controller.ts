@@ -255,6 +255,9 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     return { block, channel };
   }, { equals: (previous, next) => previous.block === next.block && previous.channel === next.channel });
 
+  // The EQ and the Spectrum device are what draw an analyser frame: a target with neither is not measured.
+  const hasSpectrumConsumer = createMemo(() => audioEffects.orderedEffects().some((effect) => effect.kind === "spectrum" || effect.kind === "eq"));
+
   const { flushPending: flushSampledInstrumentWork, spectrum } = useEffectsPanelAudioSync({
     pendingWorkOwner,
     syncInstrumentForTarget: instrument.syncRemoteInstrumentForTarget,
@@ -273,7 +276,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     samplerBufferSync,
     drumRackBufferSync,
     spectrumSettings,
-    spectrumProvider: options.spectrumProvider,
+    spectrumProvider: () => hasSpectrumConsumer() ? options.spectrumProvider?.() : undefined,
   });
 
   let observedCloudTrackIds = new Set<string>();

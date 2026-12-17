@@ -459,11 +459,9 @@ export function useTimelinePlayback(
     return createSpectrumFrameDelivery({
       isNativePrepared: () => nativePlayback.isPrepared(),
       subscribeNative: (onFrame) => nativePlayback.subscribeSpectrum(targetId, onFrame, settings),
-      readBrowserFrame: requiresNativeAudio
-        ? () => null
-        : () => targetId === "master"
-          ? audioEngine.getMasterSpectrum?.(settings) ?? null
-          : audioEngine.getTrackSpectrum?.(targetId, settings) ?? null,
+      hasBrowserSource: () => !requiresNativeAudio && portableBrowserPlayback.hasSpectrumSource(targetId),
+      subscribeBrowserSource: portableBrowserPlayback.subscribeSpectrumSource,
+      readBrowserFrame: () => portableBrowserPlayback.readSpectrum(targetId, settings),
       scheduler: {
         request: (callback) => requestAnimationFrame(callback),
         cancel: (id) => cancelAnimationFrame(id),

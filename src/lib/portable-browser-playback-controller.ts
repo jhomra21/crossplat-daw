@@ -8,6 +8,7 @@ import { createPlaybackRecording } from "~/lib/portable-playback-recording"
 import { createPlaybackLive } from "~/lib/portable-playback-live"
 import { createPlaybackDeviceTap } from "~/lib/portable-playback-device-tap"
 import { createPlaybackMeters } from "~/lib/portable-playback-meters"
+import { createPlaybackSpectrum } from "~/lib/portable-playback-spectrum"
 
 export type { PortableAdoptionResult, PortableLiveNoteHandle, PortableRecordingDiagnostics } from "~/lib/portable-playback-state"
 
@@ -21,7 +22,8 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
   const stretchRepository = input.createPreparedStretchRepository?.() ?? createPreparedStretchArtifactRepository()
   const deviceTap = createPlaybackDeviceTap(playback)
   const meters = createPlaybackMeters(() => playback.activeGraph)
-  const shared = { input, playback, stretchRepository, deviceTap, meters }
+  const spectrum = createPlaybackSpectrum(() => playback.active)
+  const shared = { input, playback, stretchRepository, deviceTap, meters, spectrum }
   const lifecycle = createSessionLifecycle(shared)
   const seeking = createPlaybackSeek(shared, lifecycle)
   const { refreshSchedule, adoptSchedule } = createPlaybackSchedule(shared, lifecycle)
@@ -53,6 +55,9 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
     subscribeInstrumentActivity: deviceTap.subscribeActivity,
     subscribeTrackLevels: meters.subscribeTracks,
     subscribeMasterLevels: meters.subscribeMaster,
+    hasSpectrumSource: spectrum.hasSource,
+    readSpectrum: spectrum.read,
+    subscribeSpectrumSource: spectrum.subscribeSource,
     isActive: () => playback.playing,
     isPrepared: () => playback.active !== undefined,
     preparedInstrumentIdentity: (targetId: string) => {

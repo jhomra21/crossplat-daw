@@ -24,6 +24,8 @@ test("coalesces native frames and cancels pending delivery on cleanup", () => {
         nativeListener = undefined;
       };
     },
+    hasBrowserSource: () => true,
+    subscribeBrowserSource: () => () => undefined,
     readBrowserFrame: () => null,
     scheduler: {
       request: (callback) => {
@@ -66,6 +68,8 @@ test("owns one browser sampling frame and cancels it on native takeover", () => 
         nativeListener = undefined;
       };
     },
+    hasBrowserSource: () => true,
+    subscribeBrowserSource: () => () => undefined,
     readBrowserFrame: () => frame(4),
     scheduler: {
       request: (callback) => {
@@ -88,4 +92,57 @@ test("owns one browser sampling frame and cancels it on native takeover", () => 
   callbacks.shift()?.();
   expect(delivered).toEqual([frame(5)]);
   unsubscribe();
+});
+
+test("requests no browser frame without a source, starts when one appears and stops, clearing the display, when it goes", () => {
+  const callbacks: Array<() => void> = [];
+  const delivered: Array<SpectrumFrame | null> = [];
+  const cancelled: number[] = [];
+  let hasSource = false;
+  let sourceChanged = () => {};
+  let reads = 0;
+
+  const unsubscribe = createSpectrumFrameDelivery({
+    isNativePrepared: () => false,
+    subscribeNative: () => () => undefined,
+    hasBrowserSource: () => hasSource,
+    subscribeBrowserSource: (listener) => {
+      sourceChanged = listener;
+
+      return () => {
+        sourceChanged = () => {};
+      };
+    },
+    readBrowserFrame: () => {
+      reads += 1;
+
+      return frame(7);
+    },
+    scheduler: {
+      request: (callback) => callbacks.push(callback),
+      cancel: (id) => cancelled.push(id),
+    },
+    deliver: (value) => delivered.push(value),
+  });
+
+  expect(callbacks).toHaveLength(0);
+
+  hasSource = true;
+  sourceChanged();
+  sourceChanged();
+  expect(callbacks).toHaveLength(1);
+  callbacks.shift()?.();
+  expect(delivered).toEqual([frame(7)]);
+  expect(callbacks).toHaveLength(1);
+
+  hasSource = false;
+  sourceChanged();
+  expect(cancelled).toEqual([1]);
+  expect(delivered).toEqual([frame(7), null]);
+
+  hasSource = true;
+  unsubscribe();
+  sourceChanged();
+  expect(reads).toBe(1);
+  expect(callbacks).toHaveLength(1);
 });

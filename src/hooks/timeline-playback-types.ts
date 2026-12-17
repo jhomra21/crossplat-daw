@@ -89,8 +89,6 @@ export type TimelinePlaybackAudioEngine = Pick<
   | 'stopAllSources'
 > & {
   getAudioContext?: () => AudioContext | null
-  getTrackSpectrum?: AudioEngine['getTrackSpectrum']
-  getMasterSpectrum?: AudioEngine['getMasterSpectrum']
 }
 
 export type RecoveryAttempt = {
