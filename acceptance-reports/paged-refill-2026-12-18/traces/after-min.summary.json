@@ -1,0 +1,542 @@
+{
+  "base": "/Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/acceptance-reports/paged-refill-2026-12-18/traces/after-min",
+  "windowS": 20,
+  "longTasksOver16ms": [
+    {
+      "atS": 0,
+      "ms": 191.95,
+      "biggestFunctionCall": "U 191.76ms"
+    },
+    {
+      "atS": 1.28,
+      "ms": 18.67,
+      "biggestFunctionCall": "i 0ms"
+    },
+    {
+      "atS": 5.99,
+      "ms": 16.04,
+      "biggestFunctionCall": "i 0ms"
+    },
+    {
+      "atS": 10.76,
+      "ms": 16.21,
+      "biggestFunctionCall": "i 0ms"
+    }
+  ],
+  "mainThread": {
+    "busyMsPerSec": 42.62,
+    "busyExcludingLongTasksMsPerSec": 30.47,
+    "busyPct": 4.26,
+    "sampledNonIdlePct": 1.98,
+    "idlePct": 97.06
+  },
+  "frames": {
+    "beginMainFrames": 2378,
+    "perSec": 118.89,
+    "committedPerSec": 20.1,
+    "abortedNoUpdatePerSec": 98.79,
+    "abortedPct": 83.1,
+    "framesWithRafPerSec": 118.89,
+    "abortedAfterRunningRafPerSec": 98.79,
+    "frameMsAll": {
+      "mean": 0.26,
+      "p50": 0.05,
+      "p95": 0.81,
+      "p99": 0.96,
+      "max": 191.93,
+      "over16ms": 1
+    },
+    "frameMsCommitted": {
+      "mean": 0.78,
+      "p50": 0.74,
+      "p95": 0.98
+    },
+    "frameMsAborted": {
+      "mean": 0.15,
+      "p50": 0.05,
+      "p95": 0.08
+    },
+    "mainFrameMsPerSecCommitted": 15.73,
+    "mainFrameMsPerSecAborted": 15.04,
+    "rafCallbacksPerSec": 122.59,
+    "rafCallbacksPerFrame": 1.03,
+    "drawAndSwapPerSec": 20.05,
+    "viz_presentedPerSec": 20.05
+  },
+  "stagesMsPerSec": {
+    "FireAnimationFrame": 15.91,
+    "UpdateLayoutTree": 0.38,
+    "Layout": 1.83,
+    "PrePaint": 0.98,
+    "Paint": 3.83,
+    "Layerize": 3.4,
+    "Commit": 2.19,
+    "UpdateLayer": 0.07,
+    "IntersectionObserverController::computeIntersections": 0.08
+  },
+  "topFunctionCalls": [
+    {
+      "fn": "U /assets/EffectShell-Cd1xX0SU.js:1",
+      "perSec": 118.89,
+      "steadyUsMean": 15.67,
+      "steadyUsP50": 14,
+      "steadyMsPerSec": 1.86,
+      "longCalls": 1,
+      "longMs": 191.76,
+      "totalMsPerSec": 11.45
+    },
+    {
+      "fn": "On /assets/solid-BKbDkvEC.js:1",
+      "perSec": 20.45,
+      "steadyUsMean": 218.38,
+      "steadyUsP50": 160,
+      "steadyMsPerSec": 4.47,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 4.47
+    },
+    {
+      "fn": "SW.e.port.onmessage /assets/routes-BsyFrNSh.js:5",
+      "perSec": 128.74,
+      "steadyUsMean": 10.14,
+      "steadyUsP50": 10,
+      "steadyMsPerSec": 1.3,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 1.3
+    },
+    {
+      "fn": "(anon) /assets/routes-BsyFrNSh.js:39",
+      "perSec": 3.7,
+      "steadyUsMean": 130.32,
+      "steadyUsP50": 2,
+      "steadyMsPerSec": 0.48,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0.48
+    },
+    {
+      "fn": "i /assets/local-project-db-CtqfqSBp.js:1",
+      "perSec": 0.8,
+      "steadyUsMean": 11,
+      "steadyUsP50": 6,
+      "steadyMsPerSec": 0.01,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0.01
+    },
+    {
+      "fn": "e.onmessage /assets/convex-BcaJX5NV.js:2",
+      "perSec": 0.05,
+      "steadyUsMean": 33,
+      "steadyUsP50": 33,
+      "steadyMsPerSec": 0,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0
+    }
+  ],
+  "cpuProfile": {
+    "selfTop": [
+      {
+        "fn": "(program)",
+        "msPerSec": 6.6,
+        "pctOfWindow": 0.66
+      },
+      {
+        "fn": "tF /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 1.03,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "B /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 0.93,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "Gu /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.7,
+        "pctOfWindow": 0.07
+      },
+      {
+        "fn": "decode /assets/src-C0jq8BpV.js:0",
+        "msPerSec": 0.55,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "copyTo /assets/src-C0jq8BpV.js:0",
+        "msPerSec": 0.37,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "Oe /assets/portable-export-snapshot-CXJcWXmW.js:0",
+        "msPerSec": 0.36,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "Mt /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.29,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "requestAnimationFrame",
+        "msPerSec": 0.28,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "(garbage collector)",
+        "msPerSec": 0.26,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "_t /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.22,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "(anon) /assets/routes-BsyFrNSh.js:38",
+        "msPerSec": 0.21,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "(anon) /assets/portable-export-snapshot-CXJcWXmW.js:0",
+        "msPerSec": 0.21,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "Z /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.2,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "o /assets/routes-BsyFrNSh.js:38",
+        "msPerSec": 0.2,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "Yn /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 0.19,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "SW.e.port.onmessage /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.18,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "(anon) /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.18,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "F /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 0.18,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "u /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.17,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "arrayBuffer",
+        "msPerSec": 0.16,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "postMessage",
+        "msPerSec": 0.16,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "(anon) /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.16,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "fu /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.14,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "In /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 0.13,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "U /assets/EffectShell-Cd1xX0SU.js:0",
+        "msPerSec": 0.13,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "De /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.12,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "J /assets/media-pages-ySYJlB-a.js:1",
+        "msPerSec": 0.11,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "d /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.11,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "Be /assets/portable-export-snapshot-CXJcWXmW.js:0",
+        "msPerSec": 0.11,
+        "pctOfWindow": 0.01
+      }
+    ],
+    "totalTop": [
+      {
+        "fn": "(program)",
+        "msPerSec": 6.6,
+        "pctOfWindow": 0.66
+      },
+      {
+        "fn": "flush /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 4.13,
+        "pctOfWindow": 0.41
+      },
+      {
+        "fn": "On /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 4.13,
+        "pctOfWindow": 0.41
+      },
+      {
+        "fn": "(anon) /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 4.01,
+        "pctOfWindow": 0.4
+      },
+      {
+        "fn": "In /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 3.68,
+        "pctOfWindow": 0.37
+      },
+      {
+        "fn": "F /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 3.54,
+        "pctOfWindow": 0.35
+      },
+      {
+        "fn": "EG /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 2.99,
+        "pctOfWindow": 0.3
+      },
+      {
+        "fn": "r /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 2.83,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "ZW /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 2.78,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "compile /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 2.75,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "LW /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 2.73,
+        "pctOfWindow": 0.27
+      },
+      {
+        "fn": "Ge /assets/portable-export-snapshot-CXJcWXmW.js:0",
+        "msPerSec": 2.39,
+        "pctOfWindow": 0.24
+      },
+      {
+        "fn": "(anon) /assets/routes-BsyFrNSh.js:38",
+        "msPerSec": 2.08,
+        "pctOfWindow": 0.21
+      },
+      {
+        "fn": "get timeline /assets/routes-BsyFrNSh.js:38",
+        "msPerSec": 1.6,
+        "pctOfWindow": 0.16
+      },
+      {
+        "fn": "(anon) /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 1.21,
+        "pctOfWindow": 0.12
+      },
+      {
+        "fn": "rF /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 1.05,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "B /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 1.04,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "tF /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 1.03,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "U /assets/EffectShell-Cd1xX0SU.js:0",
+        "msPerSec": 0.94,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "SW.e.port.onmessage /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.9,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "(anon) /assets/src-C0jq8BpV.js:0",
+        "msPerSec": 0.88,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "Mt /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.87,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "J /assets/media-pages-ySYJlB-a.js:1",
+        "msPerSec": 0.82,
+        "pctOfWindow": 0.08
+      },
+      {
+        "fn": "Gu /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.81,
+        "pctOfWindow": 0.08
+      },
+      {
+        "fn": "onMessage /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.71,
+        "pctOfWindow": 0.07
+      },
+      {
+        "fn": "Oe /assets/portable-export-snapshot-CXJcWXmW.js:0",
+        "msPerSec": 0.57,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "decode /assets/src-C0jq8BpV.js:0",
+        "msPerSec": 0.56,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "xP /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 0.44,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "get viewport /assets/routes-BsyFrNSh.js:40",
+        "msPerSec": 0.44,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "x /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.43,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "U /assets/routes-BsyFrNSh.js:38",
+        "msPerSec": 0.42,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "kn /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 0.39,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "mu /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.39,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "zt /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.39,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "Bt /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.39,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "ki /assets/solid-BKbDkvEC.js:0",
+        "msPerSec": 0.39,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "O /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 0.38,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "(anon) /assets/routes-BsyFrNSh.js:20",
+        "msPerSec": 0.38,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "copyTo /assets/src-C0jq8BpV.js:0",
+        "msPerSec": 0.37,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "(anon) /assets/device-pixel-ratio-agyLZyFT.js:1",
+        "msPerSec": 0.36,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "_t /assets/graph-contract-BQKcU3iC.js:0",
+        "msPerSec": 0.34,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "IW /assets/routes-BsyFrNSh.js:4",
+        "msPerSec": 0.33,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "Be /assets/portable-export-snapshot-CXJcWXmW.js:0",
+        "msPerSec": 0.33,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "Gb /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 0.32,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "Kb /assets/routes-BsyFrNSh.js:1",
+        "msPerSec": 0.32,
+        "pctOfWindow": 0.03
+      }
+    ]
+  },
+  "worklet": [
+    {
+      "fn": "daw-portable-audio-core-processor-v2.js process",
+      "perSec": 375.08,
+      "msPerSec": 89.44,
+      "usPerCall": 238.45
+    },
+    {
+      "fn": "track-meter-processor-v2.js process",
+      "perSec": 375.08,
+      "msPerSec": 0.58,
+      "usPerCall": 1.55
+    },
+    {
+      "fn": "daw-portable-audio-core-processor-v2.js DawPortableAudioCoreProcessor.port.onmessage",
+      "perSec": 51.3,
+      "msPerSec": 0.41,
+      "usPerCall": 7.9
+    }
+  ],
+  "rasterMsPerSec": 0.24,
+  "gpuTaskMsPerSec": 1.38
+}
