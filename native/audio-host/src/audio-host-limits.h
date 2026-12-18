@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "daw/spectrum_meter.h"
+
 namespace daw::audio_host_macos {
 
 inline std::uint64_t InstrumentResidentBudget() {
@@ -32,7 +34,7 @@ inline constexpr std::size_t kMaximumDeviceTapQueueEntries = 16;
 inline constexpr std::uint64_t kMinimumDeviceTapFrames = 1600;
 // The default analysis block, and the most frames one observed render block may carry.
 inline constexpr std::uint32_t kSpectrumFftSize = 2048;
-inline constexpr std::uint32_t kMaximumSpectrumFftSize = 16384;
+using daw::audio_core::kMaximumSpectrumFftSize;
 static_assert(kMaximumSpectrumFftSize / 2 == kMaximumSpectrumBins);
 
 }  // namespace daw::audio_host_macos

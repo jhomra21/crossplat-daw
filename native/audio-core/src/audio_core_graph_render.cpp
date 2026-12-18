@@ -497,6 +497,8 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
     core.device_tap.applied_node = tap_selection;
     core.device_tap.block = {};
   }
+  const uint64_t spectrum_selection = core.spectrum_tap.selected_node.load(std::memory_order_acquire);
+  if (core.spectrum_tap.block.node_id != 0) core.spectrum_tap.block = {};
   const bool metered = core.meter.enabled.load(std::memory_order_acquire) != 0;
   if (metered) meter_begin(core.meter, graph.node_count, block.frame_count);
   else if (core.meter.block.entry_count != 0) core.meter.block = {};
@@ -819,6 +821,10 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
     if (metered && !ghost_node) {
       meter_measure(core.meter, node_index, node.id, graph_stage_sample(core, kGraphOutputStage, node_index, 0, 0),
         graph_stage_sample(core, kGraphOutputStage, node_index, 1, 0), block.frame_count);
+    }
+    if (!ghost_node && spectrum_selection != 0 && node.id == spectrum_selection) {
+      core.spectrum_tap.block = {.node_id = node.id, .frame_count = block.frame_count, .sample_rate_hz = core.config.sample_rate_hz,
+        .planes = {graph_stage_sample(core, kGraphOutputStage, node_index, 0, 0), graph_stage_sample(core, kGraphOutputStage, node_index, 1, 0)}};
     }
 #if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
     if (!ghost_node && core.published_native_hooks->observer != nullptr) {

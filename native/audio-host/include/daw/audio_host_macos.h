@@ -16,6 +16,7 @@
 #include <utility>
 
 #include "daw/audio_core.h"
+#include "daw/spectrum_meter.h"
 #include "daw/audio_host_protocol_generated.h"
 #include "../../backends/device-backend.h"
 #include "../../src/recording-spool.h"
@@ -399,7 +400,7 @@ struct MeterBatch {
   std::array<MeterEntry, kMaximumMeterEntries> entries{};
 };
 
-enum class SpectrumChannel : std::uint32_t { kBoth = 0, kLeft = 1, kRight = 2 };
+using daw::audio_core::SpectrumChannel;
 
 struct SpectrumSettings {
   std::uint32_t block_size = 2048;

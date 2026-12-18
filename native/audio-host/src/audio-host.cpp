@@ -198,10 +198,7 @@ bool AudioHost::Configure(const HostConfig& config) {
   impl_->meter_observer.Clear();
   impl_->spectrum_observer.Clear();
   impl_->spectrum_selected_node.store(0, std::memory_order_release);
-  impl_->spectrum_analyzer.Reset();
-    impl_->spectrum_history_left.fill(0.0F);
-    impl_->spectrum_history_right.fill(0.0F);
-    impl_->spectrum_history_count = 0;
+  impl_->spectrum_meter.Reset();
   impl_->meter_sequence = 0;
   impl_->spectrum_sequence = 0;
   impl_->device_tap_observer.Clear();

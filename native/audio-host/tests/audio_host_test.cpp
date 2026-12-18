@@ -7,7 +7,6 @@
 #include "../src/revision-publication-wait.h"
 #include "../src/offline-failure-message.h"
 #include "../src/recording-spool.h"
-#include "../src/spectrum-analyzer.h"
 #include "worker-supervisor.h"
 #include "vst3-worker.h"
 #include <algorithm>
@@ -1365,7 +1364,7 @@ void TestSpectrumLevelsAreCalibrated() {
     for (const double level : {-6.0, -20.0, -60.0}) {
       const auto decibels = SpectrumDecibelsAfter(hertz, std::pow(10.0, level / 20.0), 128, 300);
       const auto peak = static_cast<std::uint32_t>(std::max_element(decibels.begin(), decibels.end()) - decibels.begin());
-      const auto [offset, peak_level] = daw::audio_host_macos::SpectrumAnalyzer::InterpolatedPeak(
+      const auto [offset, peak_level] = daw::audio_core::SpectrumMeter::InterpolatedPeak(
         decibels[peak - 1], decibels[peak], decibels[peak + 1]);
       const double frequency = (peak + offset) * 48000.0 / 2048.0;
       std::fprintf(stderr, "spectrum %.0f Hz %.0f dBFS: level %.3f dB, frequency %.3f Hz, raw peak %.3f dB\n",
