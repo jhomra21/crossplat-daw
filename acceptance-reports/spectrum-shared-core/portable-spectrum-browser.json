@@ -1,0 +1,35 @@
+{
+  "change": "a 440 Hz Synth track beside a silent track played through the portable worklet and WASM core: the track and master spectrum subscriptions, one selection at a time, cleared on pause, and the worklet told to stop when the last subscriber leaves",
+  "results": {
+    "no session: nothing is requested from the browser and nothing is selected": true,
+    "master: a frame arrives while the tone plays": true,
+    "master: the peak is the 440 Hz tone": true,
+    "master: the curve canvas draws the frame": true,
+    "track: the synth track delivers its own frame": true,
+    "track: the peak is the 440 Hz tone": true,
+    "track: the master hears the selection move, so its display clears": true,
+    "silent track: no bin is above the floor": true,
+    "master: still peaks at 440 Hz once the tracks are released": true,
+    "pause: the display clears and the worklet frames that keep arriving are not shown": true,
+    "unsubscribed: the worklet is told to stop (node 0)": true,
+    "unsubscribed: no further frame arrives": true,
+    "no selection message named a node twice in a row": true
+  },
+  "measurements": {
+    "masterHertz": 445.3125,
+    "synthHertz": 445.3125,
+    "selections": [
+      "4888210172718766513",
+      "9197285948284027065",
+      "5433505076253505751",
+      "9197285948284027065",
+      "4888210172718766513",
+      "0"
+    ],
+    "requested": 16,
+    "frames": {
+      "master": 9,
+      "quiet": 2
+    }
+  }
+}

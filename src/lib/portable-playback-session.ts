@@ -71,7 +71,7 @@ const clearActiveSessionState = () => {
     playback.active = undefined
     deviceTap.attach(undefined)
     meters.attach(undefined)
-    spectrum.sourceChanged()
+    spectrum.attach(undefined)
     playback.activeProjectGeneration = undefined
     playback.activeTransport = undefined
     playback.positionSegments = []

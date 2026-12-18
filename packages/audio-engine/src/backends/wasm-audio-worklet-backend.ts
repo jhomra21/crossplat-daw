@@ -47,7 +47,6 @@ import {
 } from './portable-wasm-request-status'
 import { encodePortableGraphEnvelope } from '../native-host-wire'
 import { safeDisconnect } from '../safe-disconnect'
-import { createSpectrumTap } from '../spectrum-analyser'
 import type { SpectrumSettings } from '@daw-browser/shared'
 import { decodeDeviceTapBlock, type DeviceTapBlock } from '../device-tap'
 import { decodeSpectrumFrame, type SpectrumTapFrame } from '../spectrum-tap'
@@ -150,7 +149,6 @@ export class PortableWasmPlaybackSession {
   private deviceTapListeners = new Set<(block: DeviceTapBlock) => void>()
   private outputMeterListeners = new Set<(entries: readonly OutputMeterEntry[]) => void>()
   private spectrumListeners = new Set<(frame: SpectrumTapFrame) => void>()
-  private spectrumTap: ReturnType<typeof createSpectrumTap> | undefined
   private active = false
   private disposed = false
 
@@ -604,15 +602,6 @@ export class PortableWasmPlaybackSession {
     return () => this.spectrumListeners.delete(listener)
   }
 
-  // The master mix as the worklet node hands it to its output, read through an AnalyserNode. The core exposes the levels of a
-  // track, not its audio, so no track has a spectrum here.
-  readMasterSpectrum(settings: SpectrumSettings) {
-    if (this.disposed) return null
-    this.spectrumTap ??= createSpectrumTap(this.node.context, this.node, () => () => undefined)
-
-    return this.spectrumTap.read(settings)
-  }
-
   // The post-fader level of every live node, the master included, about thirty times a second while a listener is attached.
   onOutputMeters(listener: (entries: readonly OutputMeterEntry[]) => void) {
     if (this.disposed) throw new Error('Portable playback session was disposed.')
@@ -655,7 +644,6 @@ export class PortableWasmPlaybackSession {
     this.deviceTapListeners.clear()
     this.outputMeterListeners.clear()
     this.spectrumListeners.clear()
-    this.spectrumTap?.dispose()
     disposePortableWorkletNode(this.node, this.output)
   }
 
