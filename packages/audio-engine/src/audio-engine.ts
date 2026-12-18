@@ -3,7 +3,7 @@ import { closeAudioRuntime, createAudioRuntime, decodeAudioData, getOutputLatenc
 import { isPlanarPcmForAsset, type AudioAssetRef, type PlanarPcm } from '../../audio-core-contract/src/index'
 import type { AudioAssetRegistration, AudioAssetRelease } from './audio-asset-types'
 import { createAudioStretchCache, isStretchQualityWarning, type AudioStretchRenderState } from './audio-stretch-cache'
-import { arpeggiatorParamsEqual, getAutomationParameterDescriptor, normalizeMasterVolume, parseSynthAutomationKey, type ArpParams, type AudioPcmSourceDescriptor, type AutomationEnvelope, type SpectrumSettings, type SynthParamsInput, type TrackInstrumentParams } from '@daw-browser/shared'
+import { arpeggiatorParamsEqual, getAutomationParameterDescriptor, normalizeMasterVolume, parseSynthAutomationKey, type ArpParams, type AudioPcmSourceDescriptor, type AutomationEnvelope, type SynthParamsInput, type TrackInstrumentParams } from '@daw-browser/shared'
 import { createLiveMixerRuntime } from './live-mixer-runtime'
 import { createMasterFxRuntime } from './master-fx-runtime'
 import { createMeteringRuntime, type MasterStereoLevelsListener, type SpectrumFrame, type TrackMeterFrame, type TrackMeterFrameBatch, type TrackStereoLevels, type TrackStereoLevelsBatch, type TrackStereoLevelsListener } from './metering-runtime'
@@ -817,15 +817,5 @@ export class AudioEngine {
     this.faultGeneration = this.runtimeFaultCounter.reset()
     this.inferredApplicationStallCount = 0
     this.publishRuntimeSnapshot()
-  }
-
-  getTrackSpectrum(trackId: string, settings: SpectrumSettings): SpectrumFrame | null {
-    const output = this.mixer.getTrackOutput(trackId)
-
-    return this.metering.getTrackSpectrum(this.audioCtx, trackId, output, settings)
-  }
-
-  getMasterSpectrum(settings: SpectrumSettings): SpectrumFrame | null {
-    return this.masterFx.getSpectrum(this.audioCtx, this.masterGain, settings)
   }
 }

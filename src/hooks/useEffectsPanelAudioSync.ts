@@ -66,6 +66,7 @@ export const createSpectrumSubscriptionOwner = (
   let activeProvider: SpectrumProvider | undefined;
   let activeTargetId = "";
   let activeSettings: SpectrumSettings | undefined;
+  let subscribed = false;
 
   const update = (
     isOpen: boolean,
@@ -87,8 +88,12 @@ export const createSpectrumSubscriptionOwner = (
     activeTargetId = targetId;
     activeSettings = settings;
 
+    const wasSubscribed = subscribed;
+    subscribed = isOpen && provider !== undefined;
+
     if (!isOpen || !provider) {
-      setFrame(null);
+      // The frame is already null until a subscription delivered one; update() also runs while the panel is being created, where a write is not allowed.
+      if (wasSubscribed) setFrame(null);
 
       return;
     }

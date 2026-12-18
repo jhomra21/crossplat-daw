@@ -1,10 +1,12 @@
 import type { SpectrumFrame } from '@daw-browser/audio-engine/audio-engine'
-import { SPECTRUM_FLOOR_DB } from '@daw-browser/audio-engine/spectrum-analyser'
 
 export const SPECTRUM_MIN_HZ = 20
 export const SPECTRUM_MAX_HZ = 20000
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
+
+// The display runs from SPECTRUM_FLOOR_DB to 0 dBFS, the same range the native host's analyzer reports.
+const SPECTRUM_FLOOR_DB = -90
 
 // Frame levels run 0..1 across SPECTRUM_FLOOR_DB..0 dBFS.
 const levelToDecibels = (level: number) => SPECTRUM_FLOOR_DB + level * -SPECTRUM_FLOOR_DB

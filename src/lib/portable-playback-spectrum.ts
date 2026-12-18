@@ -6,7 +6,7 @@ import type { PortablePlaybackState } from "~/lib/portable-playback-state"
 
 type SpectrumListener = (frame: SpectrumFrame | null) => void
 
-type Subscriber = { targetId: string; settings: SpectrumSettings; listener: SpectrumListener }
+type Subscriber = { targetId: string; settings: SpectrumSettings; listener: SpectrumListener; framed: boolean }
 
 // The spectrum of the browser renderer: the core analyses the output of one graph node at a time, the one subscribed last,
 // and its frames go to the subscribers of that node. A subscriber that leaves hands the analysis back to the one before it;
@@ -25,8 +25,13 @@ export const createPlaybackSpectrum = (playback: Pick<PortablePlaybackState, "pl
     return masterNodeId === undefined ? undefined : nativeGraphNodeId(masterNodeId)
   }
 
+  // A subscriber that never received a frame is already empty, so subscribing notifies nobody.
   const clear = () => {
-    for (const { listener } of subscribers) listener(null)
+    for (const subscriber of subscribers) {
+      if (!subscriber.framed) continue
+      subscriber.framed = false
+      subscriber.listener(null)
+    }
   }
 
   const push = (frame: SpectrumFrame) => {
@@ -34,7 +39,9 @@ export const createPlaybackSpectrum = (playback: Pick<PortablePlaybackState, "pl
     if (!playback.playing || frame.nodeId !== selected?.nodeId) return
 
     for (const subscriber of subscribers) {
-      if (nodeOf(subscriber) === frame.nodeId) subscriber.listener(frame)
+      if (nodeOf(subscriber) !== frame.nodeId) continue
+      subscriber.framed = true
+      subscriber.listener(frame)
     }
   }
 
@@ -60,7 +67,7 @@ export const createPlaybackSpectrum = (playback: Pick<PortablePlaybackState, "pl
 
   return {
     subscribe: (targetId: string, settings: SpectrumSettings, listener: SpectrumListener) => {
-      const subscriber = { targetId, settings, listener }
+      const subscriber = { targetId, settings, listener, framed: false }
       subscribers.push(subscriber)
       sync()
 
