@@ -22,7 +22,7 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
   const stretchRepository = input.createPreparedStretchRepository?.() ?? createPreparedStretchArtifactRepository()
   const deviceTap = createPlaybackDeviceTap(playback)
   const meters = createPlaybackMeters(() => playback.activeGraph)
-  const spectrum = createPlaybackSpectrum(() => playback.active)
+  const spectrum = createPlaybackSpectrum(playback)
   const shared = { input, playback, stretchRepository, deviceTap, meters, spectrum }
   const lifecycle = createSessionLifecycle(shared)
   const seeking = createPlaybackSeek(shared, lifecycle)
@@ -55,9 +55,7 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
     subscribeInstrumentActivity: deviceTap.subscribeActivity,
     subscribeTrackLevels: meters.subscribeTracks,
     subscribeMasterLevels: meters.subscribeMaster,
-    hasSpectrumSource: spectrum.hasSource,
-    readSpectrum: spectrum.read,
-    subscribeSpectrumSource: spectrum.subscribeSource,
+    subscribeSpectrum: spectrum.subscribe,
     isActive: () => playback.playing,
     isPrepared: () => playback.active !== undefined,
     preparedInstrumentIdentity: (targetId: string) => {

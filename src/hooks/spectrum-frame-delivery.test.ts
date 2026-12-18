@@ -7,142 +7,139 @@ const frame = (value: number): SpectrumFrame => ({
   sampleRate: 44100,
 });
 
-test("coalesces native frames and cancels pending delivery on cleanup", () => {
-  const callbacks: Array<() => void> = [];
+type Listener = (value: SpectrumFrame | null) => void;
+
+const harness = (nativePrepared: () => boolean = () => false) => {
+  const callbacks = new Map<number, () => void>();
   const cancelled: number[] = [];
   const delivered: Array<SpectrumFrame | null> = [];
-  const nativePrepared = true;
-  let nativeListener: ((value: SpectrumFrame | null) => void) | undefined;
   let nextId = 0;
+  let nativeListener: Listener | undefined;
+  let browserListener: Listener | undefined;
+  let released = { native: false, browser: false };
 
-  const unsubscribe = createSpectrumFrameDelivery({
-    isNativePrepared: () => nativePrepared,
+  const release = createSpectrumFrameDelivery({
+    isNativePrepared: nativePrepared,
     subscribeNative: (listener) => {
       nativeListener = listener;
 
-      return () => {
-        nativeListener = undefined;
-      };
+      return () => { released = { ...released, native: true }; };
     },
-    hasBrowserSource: () => true,
-    subscribeBrowserSource: () => () => undefined,
-    readBrowserFrame: () => null,
+    subscribeBrowser: (listener) => {
+      browserListener = listener;
+
+      return () => { released = { ...released, browser: true }; };
+    },
     scheduler: {
       request: (callback) => {
-        callbacks.push(callback);
         nextId += 1;
+        callbacks.set(nextId, callback);
 
         return nextId;
       },
-      cancel: (id) => cancelled.push(id),
-    },
-    deliver: (value) => delivered.push(value),
-  });
-
-  nativeListener?.(frame(1));
-  nativeListener?.(frame(2));
-  expect(callbacks).toHaveLength(1);
-  callbacks.shift()?.();
-  expect(delivered).toEqual([frame(2)]);
-
-  nativeListener?.(frame(3));
-  unsubscribe();
-  expect(cancelled).toEqual([2]);
-  callbacks.shift()?.();
-  expect(delivered).toEqual([frame(2)]);
-});
-
-test("owns one browser sampling frame and cancels it on native takeover", () => {
-  const callbacks: Array<() => void> = [];
-  const cancelled: number[] = [];
-  const delivered: Array<SpectrumFrame | null> = [];
-  let nativePrepared = false;
-  let nativeListener: ((value: SpectrumFrame | null) => void) | undefined;
-
-  const unsubscribe = createSpectrumFrameDelivery({
-    isNativePrepared: () => nativePrepared,
-    subscribeNative: (listener) => {
-      nativeListener = listener;
-
-      return () => {
-        nativeListener = undefined;
-      };
-    },
-    hasBrowserSource: () => true,
-    subscribeBrowserSource: () => () => undefined,
-    readBrowserFrame: () => frame(4),
-    scheduler: {
-      request: (callback) => {
-        callbacks.push(callback);
-
-        return callbacks.length;
+      cancel: (id) => {
+        cancelled.push(id);
+        callbacks.delete(id);
       },
-      cancel: (id) => cancelled.push(id),
     },
     deliver: (value) => delivered.push(value),
   });
 
-  expect(callbacks).toHaveLength(1);
-  nativePrepared = true;
-  nativeListener?.(frame(5));
-  expect(cancelled).toEqual([1]);
-  expect(callbacks).toHaveLength(2);
-  callbacks.shift()?.();
-  expect(delivered).toEqual([]);
-  callbacks.shift()?.();
-  expect(delivered).toEqual([frame(5)]);
-  unsubscribe();
+  const runNextFrame = () => {
+    const [id, callback] = [...callbacks][0] ?? [];
+
+    if (id === undefined || !callback) return;
+    callbacks.delete(id);
+    callback();
+  };
+
+  return {
+    release,
+    runNextFrame,
+    delivered,
+    cancelled,
+    pendingFrames: () => callbacks.size,
+    native: (value: SpectrumFrame | null) => nativeListener?.(value),
+    browser: (value: SpectrumFrame | null) => browserListener?.(value),
+    released: () => released,
+  };
+};
+
+test("requests nothing from the scheduler until a frame arrives", () => {
+  const delivery = harness();
+
+  expect(delivery.pendingFrames()).toBe(0);
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([]);
+  delivery.release();
 });
 
-test("requests no browser frame without a source, starts when one appears and stops, clearing the display, when it goes", () => {
-  const callbacks: Array<() => void> = [];
-  const delivered: Array<SpectrumFrame | null> = [];
-  const cancelled: number[] = [];
-  let hasSource = false;
-  let sourceChanged = () => {};
-  let reads = 0;
+test("coalesces pushed browser frames to the latest, one delivery per animation frame", () => {
+  const delivery = harness();
 
-  const unsubscribe = createSpectrumFrameDelivery({
-    isNativePrepared: () => false,
-    subscribeNative: () => () => undefined,
-    hasBrowserSource: () => hasSource,
-    subscribeBrowserSource: (listener) => {
-      sourceChanged = listener;
+  delivery.browser(frame(1));
+  delivery.browser(frame(2));
+  delivery.browser(frame(3));
+  expect(delivery.pendingFrames()).toBe(1);
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([frame(3)]);
+  expect(delivery.pendingFrames()).toBe(0);
 
-      return () => {
-        sourceChanged = () => {};
-      };
-    },
-    readBrowserFrame: () => {
-      reads += 1;
+  delivery.browser(frame(4));
+  expect(delivery.pendingFrames()).toBe(1);
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([frame(3), frame(4)]);
+  delivery.release();
+});
 
-      return frame(7);
-    },
-    scheduler: {
-      request: (callback) => callbacks.push(callback),
-      cancel: (id) => cancelled.push(id),
-    },
-    deliver: (value) => delivered.push(value),
-  });
+test("a cleared display reaches the listener the same way a frame does", () => {
+  const delivery = harness();
 
-  expect(callbacks).toHaveLength(0);
+  delivery.browser(frame(1));
+  delivery.browser(null);
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([null]);
+  delivery.release();
+});
 
-  hasSource = true;
-  sourceChanged();
-  sourceChanged();
-  expect(callbacks).toHaveLength(1);
-  callbacks.shift()?.();
-  expect(delivered).toEqual([frame(7)]);
-  expect(callbacks).toHaveLength(1);
+test("coalesces native frames and cancels the pending delivery on cleanup", () => {
+  const delivery = harness(() => true);
 
-  hasSource = false;
-  sourceChanged();
-  expect(cancelled).toEqual([1]);
-  expect(delivered).toEqual([frame(7), null]);
+  delivery.native(frame(1));
+  delivery.native(frame(2));
+  expect(delivery.pendingFrames()).toBe(1);
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([frame(2)]);
 
-  hasSource = true;
-  unsubscribe();
-  sourceChanged();
-  expect(reads).toBe(1);
-  expect(callbacks).toHaveLength(1);
+  delivery.native(frame(3));
+  delivery.release();
+  expect(delivery.cancelled).toEqual([2]);
+  expect(delivery.pendingFrames()).toBe(0);
+  expect(delivery.released()).toEqual({ native: true, browser: true });
+  delivery.native(frame(4));
+  expect(delivery.pendingFrames()).toBe(0);
+  expect(delivery.delivered).toEqual([frame(2)]);
+});
+
+test("the native host wins while a native session is prepared, and the browser frame it held back never lands", () => {
+  let nativePrepared = false;
+  const delivery = harness(() => nativePrepared);
+
+  delivery.browser(frame(5));
+  nativePrepared = true;
+  delivery.browser(frame(6));
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([]);
+
+  delivery.native(frame(7));
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([frame(7)]);
+
+  nativePrepared = false;
+  delivery.native(frame(8));
+  expect(delivery.pendingFrames()).toBe(0);
+  delivery.browser(frame(9));
+  delivery.runNextFrame();
+  expect(delivery.delivered).toEqual([frame(7), frame(9)]);
+  delivery.release();
 });

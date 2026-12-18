@@ -8,113 +8,50 @@ type SpectrumFrameScheduler = {
 type SpectrumFrameDeliveryOptions = {
   isNativePrepared: () => boolean;
   subscribeNative: (listener: (frame: SpectrumFrame | null) => void) => () => void;
-  // Whether the browser has anything to read, and when that changes. Nothing is requested while it has not.
-  hasBrowserSource: () => boolean;
-  subscribeBrowserSource: (listener: () => void) => () => void;
-  readBrowserFrame: () => SpectrumFrame | null;
+  subscribeBrowser: (listener: (frame: SpectrumFrame | null) => void) => () => void;
   scheduler: SpectrumFrameScheduler;
   deliver: (frame: SpectrumFrame | null) => void;
 };
 
+// Both engines push frames. The newest waits for the next animation frame, so nothing is requested while none is pending,
+// and the engine that is not playing now is not heard.
 export const createSpectrumFrameDelivery = ({
   isNativePrepared,
   subscribeNative,
-  hasBrowserSource,
-  subscribeBrowserSource,
-  readBrowserFrame,
+  subscribeBrowser,
   scheduler,
   deliver,
 }: SpectrumFrameDeliveryOptions) => {
-  let browserFrame: number | null = null;
-  let nativeFrame: SpectrumFrame | null = null;
-  let nativeFramePending = false;
-  let nativeDeliveryFrame: number | null = null;
+  let pending: { frame: SpectrumFrame | null; native: boolean } | undefined;
+  let deliveryFrame: number | null = null;
   let released = false;
 
-  function scheduleBrowserSample() {
-    if (released || isNativePrepared() || browserFrame !== null || !hasBrowserSource()) return;
-    browserFrame = scheduler.request(sampleBrowser);
+  function deliverPending() {
+    deliveryFrame = null;
+    const latest = pending;
+    pending = undefined;
+
+    if (released || !latest || latest.native !== isNativePrepared()) return;
+    deliver(latest.frame);
   }
 
-  function sampleBrowser() {
-    browserFrame = null;
+  const receive = (native: boolean) => (frame: SpectrumFrame | null) => {
+    if (released || native !== isNativePrepared()) return;
+    pending = { frame, native };
+    deliveryFrame ??= scheduler.request(deliverPending);
+  };
 
-    if (released || isNativePrepared()) return;
-
-    try {
-      deliver(readBrowserFrame());
-    } catch {
-      deliver(null);
-    }
-
-    scheduleBrowserSample();
-  }
-
-  function deliverNativeFrame() {
-    nativeDeliveryFrame = null;
-
-    if (released || !nativeFramePending) return;
-
-    if (!isNativePrepared()) {
-      nativeFramePending = false;
-      scheduleBrowserSample();
-
-      return;
-    }
-
-    nativeFramePending = false;
-    deliver(nativeFrame);
-  }
-
-  const unsubscribeNative = subscribeNative((frame) => {
-    if (released) return;
-
-    if (isNativePrepared()) {
-      if (browserFrame !== null) {
-        scheduler.cancel(browserFrame);
-        browserFrame = null;
-      }
-
-      nativeFrame = frame;
-      nativeFramePending = true;
-
-      if (nativeDeliveryFrame === null) {
-        nativeDeliveryFrame = scheduler.request(deliverNativeFrame);
-      }
-
-      return;
-    }
-
-    scheduleBrowserSample();
-  });
-
-  const unsubscribeBrowserSource = subscribeBrowserSource(() => {
-    if (released || isNativePrepared()) return;
-
-    if (hasBrowserSource()) {
-      scheduleBrowserSample();
-
-      return;
-    }
-
-    if (browserFrame !== null) scheduler.cancel(browserFrame);
-    browserFrame = null;
-    deliver(null);
-  });
-
-  scheduleBrowserSample();
+  const unsubscribeNative = subscribeNative(receive(true));
+  const unsubscribeBrowser = subscribeBrowser(receive(false));
 
   return () => {
     if (released) return;
     released = true;
     unsubscribeNative();
-    unsubscribeBrowserSource();
+    unsubscribeBrowser();
 
-    if (browserFrame !== null) scheduler.cancel(browserFrame);
-
-    if (nativeDeliveryFrame !== null) scheduler.cancel(nativeDeliveryFrame);
-    browserFrame = null;
-    nativeDeliveryFrame = null;
-    nativeFramePending = false;
+    if (deliveryFrame !== null) scheduler.cancel(deliveryFrame);
+    deliveryFrame = null;
+    pending = undefined;
   };
 };

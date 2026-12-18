@@ -323,7 +323,6 @@ const commitRuntime = (runtime: PreparedRuntime, runTransport: boolean) => {
     playback.active = runtime.session
     deviceTap.attach(runtime.session)
     meters.attach(runtime.session)
-    spectrum.sourceChanged()
     playback.activeProjectGeneration = runtime.projectGeneration
     playback.activeTransport = runtime.transport
     playback.positionSegments = initialPositionSegments(runtime.transport, runtime.prepared.schedule.sampleRateHz)
@@ -331,6 +330,7 @@ const commitRuntime = (runtime: PreparedRuntime, runTransport: boolean) => {
     playback.activeFrameSchedule = runtime.prepared.schedule
     playback.activeRevision = runtime.prepared.graph.revision
     playback.activeGraph = runtime.prepared.graph
+    spectrum.attach(runtime.session)
     playback.activeSnapshot = runtime.snapshot
     playback.activeOrdinarySources = runtime.ordinarySources
     playback.activeOrdinaryDescriptors = runtime.ordinaryDescriptors
@@ -518,6 +518,7 @@ const pause = async (playheadSec: number) => {
       if (playback.active === session) {
         playback.playing = false
         meters.reset()
+        spectrum.reset()
       }
     } catch (error) {
       if (playback.active === session) {
