@@ -18,6 +18,7 @@ import {
 } from './portable-frame-scheduling'
 
 import { outputMeterBlockBytes } from './output-meter'
+import { spectrumFrameBytesValid } from './spectrum-tap'
 
 export const portableWasmProtocolVersion = 2
 export const portableWasmMaxPendingEvents = 256
@@ -106,6 +107,8 @@ export type PortableWasmControlMessage =
   | { version: typeof portableWasmProtocolVersion; type: 'tempo'; bpm: number }
   // The graph node whose chain the core measures, as a decimal u64; "0" stops it.
   | { version: typeof portableWasmProtocolVersion; type: 'device-tap-node'; nodeId: string }
+  // The graph node whose output the core analyses, as a decimal u64 ("0" stops), and the analysis's block size and channel; its frames reach the main thread as 'spectrum'.
+  | { version: typeof portableWasmProtocolVersion; type: 'spectrum-node'; nodeId: string; block: number; channel: 'both' | 'left' | 'right' }
   // Whether the core measures every live node's output; its blocks reach the main thread as 'output-meters' while on.
   | { version: typeof portableWasmProtocolVersion; type: 'meters'; enabled: boolean }
   | { version: typeof portableWasmProtocolVersion; type: 'instrument-events'; epoch: number; events: readonly PortableWasmInstrumentEvent[] }
@@ -160,6 +163,8 @@ export type PortableWasmStatusMessage =
   | { version: typeof portableWasmProtocolVersion; type: 'transport-position'; sessionId: number; epoch: number; sequence: number; running: boolean; frame: number }
   // The core's device tap block folded over the interval since the last message (little-endian, deviceTapBlockBytes long).
   | { version: typeof portableWasmProtocolVersion; type: 'device-tap'; bytes: Uint8Array }
+  // One finished spectrum analysis of the selected node (little-endian, spectrumFrameHeaderBytes plus one float32 level per bin).
+  | { version: typeof portableWasmProtocolVersion; type: 'spectrum'; bytes: Uint8Array }
   // The core's output meter block folded over the interval since the last message (little-endian, outputMeterBlockBytes long).
   | { version: typeof portableWasmProtocolVersion; type: 'output-meters'; bytes: Uint8Array }
   | { version: typeof portableWasmProtocolVersion; type: 'schedule-installed'; requestId: number; revision: number; epoch: number; result: 'installed' | 'rejected' }
@@ -482,6 +487,15 @@ export const readPortableWasmDeviceTapMessage = (
   isRecord(value) && value.version === portableWasmProtocolVersion && value.type === 'device-tap'
     && value.bytes instanceof Uint8Array && value.bytes.byteLength === deviceTapBlockBytes
     ? { version: portableWasmProtocolVersion, type: 'device-tap', bytes: value.bytes }
+    : null
+)
+
+export const readPortableWasmSpectrumMessage = (
+  value: ProtocolValue,
+): Extract<PortableWasmStatusMessage, { type: 'spectrum' }> | null => (
+  isRecord(value) && value.version === portableWasmProtocolVersion && value.type === 'spectrum'
+    && value.bytes instanceof Uint8Array && spectrumFrameBytesValid(value.bytes)
+    ? { version: portableWasmProtocolVersion, type: 'spectrum', bytes: value.bytes }
     : null
 )
 

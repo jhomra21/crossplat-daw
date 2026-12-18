@@ -72,6 +72,13 @@ const TAP_PLAYHEAD_COUNT_OFFSET = 932
 const TAP_PLAYHEADS_OFFSET = 936
 const TAP_POST_HZ = 30
 
+// The core's spectrum frame (daw_audio_core_wasm_graph_spectrum_poll): a 24-byte header whose bin count sits at byte 16, then one
+// float32 level per bin. The core starts an analysis thirty times a second and runs at most this many butterflies of it per quantum.
+const SPECTRUM_HEADER_BYTES = 24
+const SPECTRUM_BIN_COUNT_OFFSET = 16
+const SPECTRUM_CHANNELS = ['both', 'left', 'right']
+const SPECTRUM_BUTTERFLIES_PER_QUANTUM = 8192
+
 // The core measures every block; the main thread gets one message per ~33 ms. This folds the blocks between two messages:
 // mean squares weighted by frame count, peaks and gain reduction at their maximum, every note struck, and the latest voices
 // and playheads. Allocation-free until the message itself.
@@ -364,6 +371,10 @@ export class DawPortableAudioCoreHost {
     this.deviceTapView = null
     this.deviceTapFold = new DeviceTapFold()
     this.deviceTapSelected = false
+    this.spectrumSelect = null
+    this.spectrumPoll = null
+    this.spectrumSelected = false
+    this.spectrumButterflies = SPECTRUM_BUTTERFLIES_PER_QUANTUM
     this.metersEnable = null
     this.metersBlock = null
     this.metersView = null
@@ -922,6 +933,19 @@ export class DawPortableAudioCoreHost {
       return
     }
 
+    // The node whose output the core analyses (decimal string; "0" stops), with the analysis's block size and channel.
+    if (message.type === 'spectrum-node') {
+      const channel = SPECTRUM_CHANNELS.indexOf(message.channel)
+
+      if (!this.spectrumSelect || !isString(message.nodeId) || !/^[0-9]{1,20}$/.test(message.nodeId) || !Number.isInteger(message.block) || channel < 0) return this.fault('malformed-message')
+      const nodeId = BigInt(message.nodeId)
+
+      if (this.spectrumSelect(nodeId, message.block, channel) !== CORE_OK) return this.fault('malformed-message')
+      this.spectrumSelected = nodeId !== 0n
+
+      return
+    }
+
     if (message.type === 'instrument-events') {
       if (!this.queueInstrumentEvents(message)) this.fault('event-overflow')
 
@@ -1180,6 +1204,8 @@ export class DawPortableAudioCoreHost {
       this.graphSetTransport = exports.daw_audio_core_wasm_graph_set_transport
       this.deviceTapSelect = exports.daw_audio_core_wasm_graph_set_device_tap_node
       this.deviceTapBlock = exports.daw_audio_core_wasm_graph_device_tap
+      this.spectrumSelect = exports.daw_audio_core_wasm_graph_set_spectrum
+      this.spectrumPoll = exports.daw_audio_core_wasm_graph_spectrum_poll
       this.metersEnable = exports.daw_audio_core_wasm_graph_set_meters_enabled
       this.metersBlock = exports.daw_audio_core_wasm_graph_meters
       this.sourceSchedule = exports.daw_audio_core_wasm_graph_schedule_sample_source
@@ -3195,6 +3221,17 @@ export class DawPortableAudioCoreHost {
     if (fold.frames >= this.sampleRate / TAP_POST_HZ) this.postMessage({ version: PROTOCOL_VERSION, type: 'device-tap', bytes: fold.take() })
   }
 
+  // Advances the core's analysis by one quantum's budget and posts its levels when one finished. The core paces the analyses.
+  postSpectrum() {
+    const address = this.spectrumPoll(this.spectrumButterflies)
+
+    if (!address) return
+    const binCount = new DataView(this.memory.buffer, address, SPECTRUM_HEADER_BYTES).getUint32(SPECTRUM_BIN_COUNT_OFFSET, true)
+    const bytes = new Uint8Array(SPECTRUM_HEADER_BYTES + binCount * Float32Array.BYTES_PER_ELEMENT)
+    bytes.set(new Uint8Array(this.memory.buffer, address, bytes.byteLength))
+    this.postMessage({ version: PROTOCOL_VERSION, type: 'spectrum', bytes })
+  }
+
   // Folds the block the core just measured and posts the fold at METER_POST_HZ. The core's block stays at one address for its life.
   postOutputMeters() {
     if (!this.metersView) {
@@ -3349,6 +3386,8 @@ export class DawPortableAudioCoreHost {
     this.flushProcessorAutomationAcks('applied')
 
     if (this.deviceTapSelected) this.postDeviceTap()
+
+    if (this.spectrumSelected) this.postSpectrum()
 
     if (this.metersEnabled) this.postOutputMeters()
 

@@ -31,6 +31,7 @@ class SpectrumMeter {
 
   [[nodiscard]] uint32_t FftSize() const noexcept { return size_; }
   [[nodiscard]] uint32_t BinCount() const noexcept { return size_ / 2U; }
+  [[nodiscard]] bool Running() const noexcept { return running_; }
 
   // Forgets the averaging and the history.
   void Reset() {

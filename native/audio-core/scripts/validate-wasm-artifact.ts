@@ -81,6 +81,8 @@ for (const requiredExport of [
   'daw_audio_core_wasm_graph_process_planar',
   'daw_audio_core_wasm_graph_set_device_tap_node',
   'daw_audio_core_wasm_graph_device_tap',
+  'daw_audio_core_wasm_graph_set_spectrum',
+  'daw_audio_core_wasm_graph_spectrum_poll',
   'daw_audio_core_wasm_graph_set_meters_enabled',
   'daw_audio_core_wasm_graph_meters',
   'daw_audio_core_wasm_recording_capture_initialize',

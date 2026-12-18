@@ -1,6 +1,23 @@
 #include "audio_core_internal.h"
+#include "daw/spectrum_poller.h"
 
 namespace {
+
+/* The browser's spectrum analysis (see daw/spectrum_poller.h), allocated when the first node is selected. */
+std::unique_ptr<daw::audio_core::SpectrumPoller> wasm_spectrum_poller{};
+
+/* What daw_audio_core_wasm_graph_spectrum_poll returns: the levels (0..1 over -90..0 dBFS) of one finished analysis. */
+struct wasm_spectrum_frame {
+  uint64_t node_id;
+  uint32_t sample_rate_hz;
+  uint32_t fft_size;
+  uint32_t bin_count;
+  uint32_t reserved;
+  float levels[daw::audio_core::kMaximumSpectrumFftSize / 2U];
+};
+static_assert(sizeof(wasm_spectrum_frame) == 24 + 4 * (daw::audio_core::kMaximumSpectrumFftSize / 2U),
+  "the worklet posts this frame as 24 header bytes and bin_count float32 levels");
+wasm_spectrum_frame wasm_spectrum_out{};
 
 std::unique_ptr<Core> wasm_utility_core{};
 bool wasm_utility_initialized = false;
@@ -685,6 +702,32 @@ extern "C" const daw_audio_meter_block *daw_audio_core_wasm_graph_meters(void) {
 
 extern "C" const daw_audio_device_tap_block *daw_audio_core_wasm_graph_device_tap(void) {
   return wasm_graph_initialized ? daw_audio_core_device_tap(to_handle(wasm_graph_core)) : nullptr;
+}
+
+/* node_id 0 stops. channel: 0 both, 1 left, 2 right. block_size: a power of two up to 16384. */
+extern "C" daw_audio_core_result daw_audio_core_wasm_graph_set_spectrum(uint64_t node_id, uint32_t block_size, uint32_t channel) {
+  if (!wasm_graph_initialized) return DAW_AUDIO_CORE_NOT_PREPARED;
+  if (wasm_spectrum_poller == nullptr) wasm_spectrum_poller.reset(new (std::nothrow) daw::audio_core::SpectrumPoller{});
+  if (wasm_spectrum_poller == nullptr) return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
+  if (channel > 2U || !wasm_spectrum_poller->Select(node_id, block_size, static_cast<daw::audio_core::SpectrumChannel>(channel))) {
+    return DAW_AUDIO_CORE_INVALID_ARGUMENT;
+  }
+  return daw_audio_core_set_spectrum_tap_node(to_handle(wasm_graph_core), node_id);
+}
+
+/* Call after each process call while a node is selected. Runs at most max_butterflies of the analysis and returns its frame
+ * when one finished in this call, else null. The frame stays valid until the next call. */
+extern "C" const wasm_spectrum_frame *daw_audio_core_wasm_graph_spectrum_poll(uint32_t max_butterflies) {
+  if (!wasm_graph_initialized || wasm_spectrum_poller == nullptr) return nullptr;
+  const daw_audio_spectrum_tap_block *tap = daw_audio_core_spectrum_tap(to_handle(wasm_graph_core));
+  if (tap == nullptr || !wasm_spectrum_poller->Poll(*tap, max_butterflies)) return nullptr;
+  const daw::audio_core::SpectrumMeter &meter = wasm_spectrum_poller->Meter();
+  wasm_spectrum_out.node_id = wasm_spectrum_poller->NodeId();
+  wasm_spectrum_out.sample_rate_hz = tap->sample_rate_hz;
+  wasm_spectrum_out.fft_size = meter.FftSize();
+  wasm_spectrum_out.bin_count = meter.BinCount();
+  for (uint32_t bin = 0; bin < meter.BinCount(); ++bin) wasm_spectrum_out.levels[bin] = meter.Level(bin);
+  return &wasm_spectrum_out;
 }
 
 extern "C" daw_audio_core_result daw_audio_core_wasm_graph_configure_granular(
