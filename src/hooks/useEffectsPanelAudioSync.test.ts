@@ -871,6 +871,19 @@ test("keeps the spectrum subscription across unrelated panel updates", () => {
   expect(frames).toEqual([null]);
 });
 
+test("the spectrum subscription writes no frame until a subscription it held is closed", () => {
+  const frames: Array<SpectrumFrame | null> = [];
+  const owner = createSpectrumSubscriptionOwner((frame) => frames.push(frame));
+  owner.update(false, undefined, "track");
+  owner.update(true, undefined, "master");
+  expect(frames).toEqual([]);
+
+  owner.update(true, () => () => undefined, "master");
+  owner.update(true, undefined, "master");
+  expect(frames).toEqual([null]);
+  owner.dispose();
+});
+
 test("the spectrum subscription follows the analyser settings and ignores unchanged ones", () => {
   const subscribed: string[] = [];
 
