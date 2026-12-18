@@ -97,7 +97,7 @@ const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) 
     const capacityError = pagedCapacityError({
       pageCount: new Set([
         ...playback.activePreparations.flatMap((preparation) => preparation.pageKeys),
-        ...plan.pageKeys,
+        ...plan.pageKeys(),
       ]).size,
       pageCapacity: playbackSession.pagedCapabilities?.slotCount ?? portableWasmPagedSlotCount,
       preparationCount: plan.preparationCount,

@@ -3,7 +3,7 @@ import { audioCoreContractVersion } from '@daw-browser/audio-core-contract'
 import type { AudioAssetRef } from '@daw-browser/audio-core-contract'
 import type { PreparedStretchArtifactRepository } from '@daw-browser/audio-engine/prepared-stretch-store'
 import type { AudioPcmSourceDescriptor } from '@daw-browser/shared'
-import { fitPagedWindow, preparePagedSources } from '~/lib/portable-paged-sources'
+import { fitPagedWindow, preparePagedSources, requiredPagedPagePlan } from '~/lib/portable-paged-sources'
 import type { PortableSession } from '~/lib/portable-paged-sources'
 import type { PreparedPortableSource } from '@daw-browser/audio-engine/portable-session-compiler'
 import { portableWasmPagedPageFrames as pageFrames } from '@daw-browser/audio-engine/portable-wasm-protocol'
@@ -216,4 +216,32 @@ test('a window shrinks until its new sources fit beside the held ones', async ()
   })
 
   expect(fit === 'refused' || fit === 'no-fit' || fit === 'no-extension' ? fit : fit.sources.length).toBe(20)
+})
+
+// A refresh costs two windows (own and doubled) per candidate horizon, so planning must not scale with the pages a source spans:
+// 30 s of 30 tracks is thousands of pages, and the plan runs on the main thread.
+test('a page plan counts the pages of overlapping sources without visiting each page', () => {
+  const huge: AudioAssetRef = { ...asset, frameCount: 1_000_000 * pageFrames }
+  const other: AudioAssetRef = { ...asset, assetId: 'asset:2', frameCount: 10 * pageFrames }
+
+  const from = (offsetPages: number, pages: number, assetId: string): PreparedPortableSource => ({
+    ...source(`${assetId}:${offsetPages}`, offsetPages),
+    assetId,
+    sourceOffsetFrame: offsetPages * pageFrames + 1,
+    sourceFrameCount: pages * pageFrames - 2,
+  })
+
+  const startedAt = performance.now()
+
+  const plan = requiredPagedPagePlan(
+    [from(0, 900_000, huge.assetId), from(400_000, 600_000, huge.assetId), from(2, 3, other.assetId), from(4, 2, other.assetId)],
+    [],
+    new Map([huge, other].map((entry) => [entry.assetId, { asset: entry, descriptor: { ...descriptor, frameCount: entry.frameCount } }])),
+  )
+
+  const elapsedMs = performance.now() - startedAt
+  // The resampler margin reaches one page past each side: [0, 1_000_000) on the huge asset, [1, 7) on the other.
+  expect(plan?.pageCount).toBe(1_000_000 + 6)
+  expect(plan?.preparationCount).toBe(4)
+  expect(elapsedMs).toBeLessThan(50)
 })

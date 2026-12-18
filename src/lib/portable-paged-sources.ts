@@ -79,12 +79,26 @@ const pagedSourceCoverage = (
   const firstPage = Math.floor(coverageStart / asset.pageFrames)
   const lastPage = Math.floor((coverageEnd - 1) / asset.pageFrames)
 
-  const pageKeys = Array.from(
-    { length: lastPage - firstPage + 1 },
-    (_, index) => `${asset.asset.assetId}:${firstPage + index}`,
-  )
 
-  return { firstPage, lastPage, coverageStart, coverageEnd, pageKeys }
+  return { firstPage, lastPage, coverageStart, coverageEnd }
+}
+
+const pageKeysOfRun = (assetId: string, run: readonly [number, number]) =>
+  Array.from({ length: run[1] - run[0] + 1 }, (_, index) => `${assetId}:${run[0] + index}`)
+
+// Pages are counted as merged runs per asset: the plan runs on the main thread for every window a refresh costs, and a
+// window spans thousands of pages, so it must not visit each one. `pageKeys` is for the callers that compare against
+// held preparations.
+const mergedRunLength = (runs: [number, number][]) => {
+  let length = 0
+  let end = -1
+
+  for (const [first, last] of runs.toSorted((left, right) => left[0] - right[0])) {
+    length += Math.max(0, last - Math.max(first, end + 1) + 1)
+    end = Math.max(end, last)
+  }
+
+  return length
 }
 
 export const requiredPagedPagePlan = (
@@ -110,7 +124,7 @@ export const requiredPagedPagePlan = (
     }] as const] : []),
   ])
 
-  const keys = new Set<string>()
+  const runsByAsset = new Map<string, [number, number][]>()
   let preparationCount = 0
 
   for (const source of sources) {
@@ -122,10 +136,14 @@ export const requiredPagedPagePlan = (
     if (!coverage) return undefined
     preparationCount += 1
 
-    for (const key of coverage.pageKeys) keys.add(key)
+    runsByAsset.set(source.assetId, [...runsByAsset.get(source.assetId) ?? [], [coverage.firstPage, coverage.lastPage]])
   }
 
-  return { pageKeys: keys, preparationCount }
+  return {
+    pageCount: [...runsByAsset.values()].reduce((count, runs) => count + mergedRunLength(runs), 0),
+    pageKeys: () => new Set([...runsByAsset].flatMap(([assetId, runs]) => runs.flatMap((run) => pageKeysOfRun(assetId, run)))),
+    preparationCount,
+  }
 }
 
 type PagePlan = NonNullable<ReturnType<typeof requiredPagedPagePlan>>
@@ -146,7 +164,7 @@ const leavesRoomForNextWindow = (
   const continuationPlan = plan(doubledSources.filter((source) => source.stopFrame > own.endFrame))
 
   return !ownPlan || !doubledPlan || !continuationPlan || (
-    doubledPlan.pageKeys.size <= capacity.pageCount
+    doubledPlan.pageCount <= capacity.pageCount
     && ownPlan.preparationCount + continuationPlan.preparationCount <= capacity.preparationCount
   )
 }
@@ -262,7 +280,7 @@ export const fitPortableStartupHorizon = (input: {
       if (!plan) throw new Error("Portable paged source range is outside its prepared asset.")
 
       if (
-        plan.pageKeys.size <= input.pageSlotCapacity
+        plan.pageCount <= input.pageSlotCapacity
         && plan.preparationCount <= input.preparationCapacity
         && (!reserveRoom || leavesRoomForNextWindow(planOf, { sources: prepared.sources, endFrame: prepared.scheduleRange.endFrame }, doubledSourcesOf(horizonFrames), capacity))
       ) return prepared
@@ -292,7 +310,7 @@ export const fitPortableStartupHorizon = (input: {
   if (!minimumPlan) throw new Error("Portable paged source range is outside its prepared asset.")
 
   const capacityError = pagedCapacityError({
-    pageCount: minimumPlan.pageKeys.size,
+    pageCount: minimumPlan.pageCount,
     pageCapacity: input.pageSlotCapacity,
     preparationCount: minimumPlan.preparationCount,
     preparationCapacity: input.preparationCapacity,
@@ -490,9 +508,8 @@ export const preparePagedSources = async (input: {
   const pagePlan = requiredPagedPagePlan(input.sources, input.preparedStretchAssets, input.ordinaryDescriptors)
 
   if (!pagePlan) throw new Error("Portable Stretch source range is outside its prepared asset.")
-  const pageKeys = pagePlan.pageKeys
   const pinnedPageKeys = input.pinnedPageKeys ?? new Set<string>()
-  const unionPageCount = new Set([...pinnedPageKeys, ...pageKeys]).size
+  const unionPageCount = new Set([...pinnedPageKeys, ...pagePlan.pageKeys()]).size
 
   const capacityError = pagedCapacityError({
     pageCount: unionPageCount,
@@ -668,7 +685,7 @@ export const preparePagedSources = async (input: {
         assetId: source.assetId,
         sourceOffsetFrame: source.sourceOffsetFrame,
         coverageEnd: coverage.coverageEnd,
-        pageKeys: coverage.pageKeys,
+        pageKeys: pageKeysOfRun(source.assetId, [coverage.firstPage, coverage.lastPage]),
         stopFrame: source.stopFrame,
         released: false,
       }

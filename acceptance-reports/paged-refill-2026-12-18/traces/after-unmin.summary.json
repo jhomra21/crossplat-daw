@@ -1,0 +1,557 @@
+{
+  "base": "/Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/acceptance-reports/paged-refill-2026-12-18/traces/after-unmin",
+  "windowS": 20,
+  "longTasksOver16ms": [
+    {
+      "atS": 0,
+      "ms": 228.83,
+      "biggestFunctionCall": "tick 228.63ms"
+    },
+    {
+      "atS": 1.29,
+      "ms": 19.45,
+      "biggestFunctionCall": "complete 0.01ms"
+    },
+    {
+      "atS": 6,
+      "ms": 16.43,
+      "biggestFunctionCall": "complete 0.01ms"
+    },
+    {
+      "atS": 10.76,
+      "ms": 16.06,
+      "biggestFunctionCall": "complete 0ms"
+    },
+    {
+      "atS": 15.47,
+      "ms": 16.5,
+      "biggestFunctionCall": "complete 0.01ms"
+    }
+  ],
+  "mainThread": {
+    "busyMsPerSec": 45.32,
+    "busyExcludingLongTasksMsPerSec": 30.46,
+    "busyPct": 4.53,
+    "sampledNonIdlePct": 2.05,
+    "idlePct": 96.74
+  },
+  "frames": {
+    "beginMainFrames": 2375,
+    "perSec": 118.73,
+    "committedPerSec": 20.1,
+    "abortedNoUpdatePerSec": 98.63,
+    "abortedPct": 83.07,
+    "framesWithRafPerSec": 118.73,
+    "abortedAfterRunningRafPerSec": 98.63,
+    "frameMsAll": {
+      "mean": 0.28,
+      "p50": 0.06,
+      "p95": 0.84,
+      "p99": 1.05,
+      "max": 228.82,
+      "over16ms": 1
+    },
+    "frameMsCommitted": {
+      "mean": 0.8,
+      "p50": 0.75,
+      "p95": 1.06
+    },
+    "frameMsAborted": {
+      "mean": 0.17,
+      "p50": 0.05,
+      "p95": 0.08
+    },
+    "mainFrameMsPerSecCommitted": 16.18,
+    "mainFrameMsPerSecAborted": 17.1,
+    "rafCallbacksPerSec": 122.48,
+    "rafCallbacksPerFrame": 1.03,
+    "drawAndSwapPerSec": 20.1,
+    "viz_presentedPerSec": 20.1
+  },
+  "stagesMsPerSec": {
+    "FireAnimationFrame": 17.9,
+    "UpdateLayoutTree": 0.38,
+    "Layout": 1.83,
+    "PrePaint": 0.99,
+    "Paint": 3.9,
+    "Layerize": 3.64,
+    "Commit": 2.32,
+    "UpdateLayer": 0.07,
+    "IntersectionObserverController::computeIntersections": 0.08
+  },
+  "topFunctionCalls": [
+    {
+      "fn": "tick Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/frame-loop.ts:10",
+      "perSec": 118.73,
+      "steadyUsMean": 16.25,
+      "steadyUsP50": 14,
+      "steadyMsPerSec": 1.93,
+      "longCalls": 1,
+      "longMs": 228.63,
+      "totalMsPerSec": 13.36
+    },
+    {
+      "fn": "flush Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/scheduler.js:1258",
+      "perSec": 20.45,
+      "steadyUsMean": 215.48,
+      "steadyUsP50": 159,
+      "steadyMsPerSec": 4.4,
+      "longCalls": 1,
+      "longMs": 2.08,
+      "totalMsPerSec": 4.5
+    },
+    {
+      "fn": "PortableWasmPlaybackSession.node.port.onmessage Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts:168",
+      "perSec": 128.73,
+      "steadyUsMean": 10.7,
+      "steadyUsP50": 9,
+      "steadyMsPerSec": 1.38,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 1.38
+    },
+    {
+      "fn": "(anon) Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/ClipComponent.tsx:593",
+      "perSec": 3.75,
+      "steadyUsMean": 133.8,
+      "steadyUsP50": 5,
+      "steadyMsPerSec": 0.5,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0.5
+    },
+    {
+      "fn": "success Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/idb/build/index.js:35",
+      "perSec": 0.6,
+      "steadyUsMean": 15.08,
+      "steadyUsP50": 8,
+      "steadyMsPerSec": 0.01,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0.01
+    },
+    {
+      "fn": "complete Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/idb/build/index.js:61",
+      "perSec": 0.2,
+      "steadyUsMean": 5,
+      "steadyUsP50": 5,
+      "steadyMsPerSec": 0,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0
+    },
+    {
+      "fn": "ws.onmessage Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/convex/dist/esm/browser/sync/web_socket_manager.js:239",
+      "perSec": 0.05,
+      "steadyUsMean": 32,
+      "steadyUsP50": 32,
+      "steadyMsPerSec": 0,
+      "longCalls": 0,
+      "longMs": 0,
+      "totalMsPerSec": 0
+    }
+  ],
+  "cpuProfile": {
+    "selfTop": [
+      {
+        "fn": "(program)",
+        "msPerSec": 6.87,
+        "pctOfWindow": 0.69
+      },
+      {
+        "fn": "read Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/core.js:947",
+        "msPerSec": 1.13,
+        "pctOfWindow": 0.11
+      },
+      {
+        "fn": "aggregateWaveformDataToBackingPixels Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/retained-waveform.ts:107",
+        "msPerSec": 1.02,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "decode Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/mediabunny/dist/modules/src/media-sink.js:1863",
+        "msPerSec": 0.64,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "readPcm Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/waveforms/src/select-waveform-window.ts:108",
+        "msPerSec": 0.59,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "prepareSources Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/portable-session-sources.ts:20",
+        "msPerSec": 0.45,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "requestAnimationFrame",
+        "msPerSec": 0.38,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "createPortableGraphSnapshot Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/mixer/graph-contract.ts:613",
+        "msPerSec": 0.36,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "resolveMixerTiming Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/mixer/resolve-timing.ts:38",
+        "msPerSec": 0.35,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "copyTo Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/mediabunny/dist/modules/src/sample.js:1801",
+        "msPerSec": 0.33,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "PortableWasmPlaybackSession.node.port.onmessage Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts:167",
+        "msPerSec": 0.31,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "paint Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/TrackMeter.tsx:22",
+        "msPerSec": 0.3,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "(garbage collector)",
+        "msPerSec": 0.21,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "postMessage",
+        "msPerSec": 0.2,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "link Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/graph.js:126",
+        "msPerSec": 0.2,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "arrayBuffer",
+        "msPerSec": 0.16,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "smoothDenseAnchors Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/waveforms/src/draw-waveform-signal.ts:124",
+        "msPerSec": 0.16,
+        "pctOfWindow": 0.02
+      },
+      {
+        "fn": "processorInstanceId Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/mixer/graph-contract.ts:108",
+        "msPerSec": 0.15,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "slice",
+        "msPerSec": 0.14,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "tick Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/frame-loop.ts:9",
+        "msPerSec": 0.14,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "recompute Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/core.js:122",
+        "msPerSec": 0.14,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "push Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-playback-meters.ts:37",
+        "msPerSec": 0.13,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "drawWaveformSignal Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/waveforms/src/draw-waveform-signal.ts:249",
+        "msPerSec": 0.12,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "isAudioCoreSynthState Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-core-contract/src/index.ts:922",
+        "msPerSec": 0.12,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "decodeAudioPages Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/media-pages.ts:585",
+        "msPerSec": 0.11,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "isNew Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-playback-schedule.ts:200",
+        "msPerSec": 0.1,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "assemble Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/waveforms/src/arrangement-waveform.ts:541",
+        "msPerSec": 0.09,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "markNode Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/heap.js:90",
+        "msPerSec": 0.09,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "compilePortableSessionInput Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/portable-session-compiler.ts:456",
+        "msPerSec": 0.09,
+        "pctOfWindow": 0.01
+      },
+      {
+        "fn": "(anon)",
+        "msPerSec": 0.08,
+        "pctOfWindow": 0.01
+      }
+    ],
+    "totalTop": [
+      {
+        "fn": "(program)",
+        "msPerSec": 6.87,
+        "pctOfWindow": 0.69
+      },
+      {
+        "fn": "flush Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/scheduler.js:1257",
+        "msPerSec": 4.23,
+        "pctOfWindow": 0.42
+      },
+      {
+        "fn": "flush Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/scheduler.js:690",
+        "msPerSec": 4.21,
+        "pctOfWindow": 0.42
+      },
+      {
+        "fn": "runHeap Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/heap.js:99",
+        "msPerSec": 3.7,
+        "pctOfWindow": 0.37
+      },
+      {
+        "fn": "recompute Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/core.js:122",
+        "msPerSec": 3.61,
+        "pctOfWindow": 0.36
+      },
+      {
+        "fn": "(anon) Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-playback-schedule.ts:135",
+        "msPerSec": 3.16,
+        "pctOfWindow": 0.32
+      },
+      {
+        "fn": "fitPagedWindow Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-paged-sources.ts:736",
+        "msPerSec": 3.05,
+        "pctOfWindow": 0.31
+      },
+      {
+        "fn": "compileWindow Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-playback-schedule.ts:177",
+        "msPerSec": 2.82,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "preparedSession Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-playback-assets.ts:250",
+        "msPerSec": 2.81,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "compilePreparedPortableLiveSession Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-live-session.ts:51",
+        "msPerSec": 2.78,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "compile Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-playback-schedule.ts:201",
+        "msPerSec": 2.76,
+        "pctOfWindow": 0.28
+      },
+      {
+        "fn": "compilePreparedPortableSession Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/portable-session-compiler.ts:738",
+        "msPerSec": 2.36,
+        "pctOfWindow": 0.24
+      },
+      {
+        "fn": "get timeline Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/timeline-workspace.tsx:614",
+        "msPerSec": 1.77,
+        "pctOfWindow": 0.18
+      },
+      {
+        "fn": "read Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/core.js:947",
+        "msPerSec": 1.28,
+        "pctOfWindow": 0.13
+      },
+      {
+        "fn": "tick Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/frame-loop.ts:9",
+        "msPerSec": 1.19,
+        "pctOfWindow": 0.12
+      },
+      {
+        "fn": "(anon) Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/hooks/useClipWaveformViewModel.ts:360",
+        "msPerSec": 1.05,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "aggregateWaveformDataToBackingPixels Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/retained-waveform.ts:107",
+        "msPerSec": 1.02,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "projectRetainedWaveformData Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/retained-waveform.ts:308",
+        "msPerSec": 1.02,
+        "pctOfWindow": 0.1
+      },
+      {
+        "fn": "createPortableGraphSnapshot Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/mixer/graph-contract.ts:613",
+        "msPerSec": 0.93,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "PortableWasmPlaybackSession.node.port.onmessage Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts:167",
+        "msPerSec": 0.93,
+        "pctOfWindow": 0.09
+      },
+      {
+        "fn": "(anon) Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/mediabunny/dist/modules/src/media-sink.js:327",
+        "msPerSec": 0.78,
+        "pctOfWindow": 0.08
+      },
+      {
+        "fn": "decodeAudioPages Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/media-pages.ts:585",
+        "msPerSec": 0.74,
+        "pctOfWindow": 0.07
+      },
+      {
+        "fn": "readPcm Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/waveforms/src/select-waveform-window.ts:108",
+        "msPerSec": 0.73,
+        "pctOfWindow": 0.07
+      },
+      {
+        "fn": "prepareSources Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/portable-session-sources.ts:20",
+        "msPerSec": 0.68,
+        "pctOfWindow": 0.07
+      },
+      {
+        "fn": "decode Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/mediabunny/dist/modules/src/media-sink.js:1863",
+        "msPerSec": 0.65,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "onMessage Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/backends/wasm-audio-worklet-backend.ts:188",
+        "msPerSec": 0.6,
+        "pctOfWindow": 0.06
+      },
+      {
+        "fn": "value Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/hooks/useProjectPersistedState.ts:92",
+        "msPerSec": 0.47,
+        "pctOfWindow": 0.05
+      },
+      {
+        "fn": "get viewport Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/Timeline.tsx:2959",
+        "msPerSec": 0.47,
+        "pctOfWindow": 0.05
+      },
+      {
+        "fn": "drawWaveform Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/ClipComponent.tsx:383",
+        "msPerSec": 0.46,
+        "pctOfWindow": 0.05
+      },
+      {
+        "fn": "measurePerformanceBenchmark Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/performance-benchmark-telemetry.ts:25",
+        "msPerSec": 0.46,
+        "pctOfWindow": 0.05
+      },
+      {
+        "fn": "(anon) Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/ClipComponent.tsx:592",
+        "msPerSec": 0.46,
+        "pctOfWindow": 0.05
+      },
+      {
+        "fn": "viewport Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/hooks/useTimelineViewport.ts:169",
+        "msPerSec": 0.41,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "compilePortableLiveFrameSchedule Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-live-session.ts:15",
+        "msPerSec": 0.41,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "drawWaveformSignal Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/waveforms/src/draw-waveform-signal.ts:249",
+        "msPerSec": 0.4,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "tick Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/create-track-sidebar-meters.ts:39",
+        "msPerSec": 0.4,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "requestAnimationFrame",
+        "msPerSec": 0.38,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "compilePortableFrameSchedule Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-frame-schedule.ts:213",
+        "msPerSec": 0.38,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "compileSinglePortableFrameSchedule Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/lib/portable-frame-schedule.ts:87",
+        "msPerSec": 0.37,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "_runWorker Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/mediabunny/dist/modules/src/source.js:1027",
+        "msPerSec": 0.37,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "resolveMixerTiming Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/mixer/resolve-timing.ts:38",
+        "msPerSec": 0.36,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "(anon) Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/src/components/timeline/timeline-overlays.tsx:146",
+        "msPerSec": 0.36,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "read Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/media-pages.ts:427",
+        "msPerSec": 0.35,
+        "pctOfWindow": 0.04
+      },
+      {
+        "fn": "runQueue Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/@solidjs/signals/dist/prod/core/scheduler.js:1287",
+        "msPerSec": 0.34,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "copyTo Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/node_modules/mediabunny/dist/modules/src/sample.js:1801",
+        "msPerSec": 0.33,
+        "pctOfWindow": 0.03
+      },
+      {
+        "fn": "parsePortableWasmControlMessage Users/juan/.t3/worktrees/daw-browser-convex/t3-cbfdd115-a3b57436413bc806/packages/audio-engine/src/portable-wasm-protocol.ts:586",
+        "msPerSec": 0.33,
+        "pctOfWindow": 0.03
+      }
+    ]
+  },
+  "worklet": [
+    {
+      "fn": "daw-portable-audio-core-processor-v2.js process",
+      "perSec": 375.04,
+      "msPerSec": 87.52,
+      "usPerCall": 233.36
+    },
+    {
+      "fn": "track-meter-processor-v2.js process",
+      "perSec": 375.04,
+      "msPerSec": 0.61,
+      "usPerCall": 1.63
+    },
+    {
+      "fn": "daw-portable-audio-core-processor-v2.js DawPortableAudioCoreProcessor.port.onmessage",
+      "perSec": 51.29,
+      "msPerSec": 0.41,
+      "usPerCall": 8.08
+    }
+  ],
+  "rasterMsPerSec": 0.26,
+  "gpuTaskMsPerSec": 1.45
+}
