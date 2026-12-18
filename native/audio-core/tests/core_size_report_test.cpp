@@ -104,6 +104,7 @@ constexpr std::array kCoreMembers{
   CORE_MEMBER(prepare_step_count),
   CORE_MEMBER(graph_stage_buffers),
   CORE_MEMBER(device_tap),
+  CORE_MEMBER(spectrum_tap),
   CORE_MEMBER(meter),
   CORE_MEMBER(graph_tap_histories),
   CORE_MEMBER(tap_ring_owners),

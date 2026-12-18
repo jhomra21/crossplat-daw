@@ -1559,6 +1559,21 @@ daw_audio_core_result daw_audio_core_set_device_tap_node(daw_audio_core_handle c
 /* The core's own block, rewritten by every process call. Read it from the thread that processes, after process returned. */
 const daw_audio_device_tap_block *daw_audio_core_device_tap(daw_audio_core_handle core);
 
+/* The output stage (after the node's fader, mute and solo) of the one node the host selects, for a spectrum analysis. No copy:
+ * the planes are the buffers the callback rendered, so they hold the block only until the next process call. node_id is 0
+ * while nothing is selected, the selected node is not in the published graph or it is still fading out as a deleted node. */
+typedef struct daw_audio_spectrum_tap_block {
+  uint64_t node_id;
+  uint32_t frame_count;
+  uint32_t sample_rate_hz;
+  const float *planes[2];
+} daw_audio_spectrum_tap_block;
+
+/* Selects the node whose output the core exposes; 0 stops. The selection is by id and survives graph revisions. Control thread. */
+daw_audio_core_result daw_audio_core_set_spectrum_tap_node(daw_audio_core_handle core, uint64_t node_id);
+/* The core's own block, rewritten by every process call. Read it from the thread that processes, after process returned. */
+const daw_audio_spectrum_tap_block *daw_audio_core_spectrum_tap(daw_audio_core_handle core);
+
 #define DAW_AUDIO_CORE_METER_MAX_NODES 64u
 
 /* What the core measured of one live node's output (after its fader, mute and solo) in the last block. Mean square is over

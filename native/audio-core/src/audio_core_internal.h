@@ -9,6 +9,7 @@
 #endif
 
 #include "audio_core_device_tap.h"
+#include "audio_core_spectrum_tap.h"
 #include "audio_core_meter_tap.h"
 #include "dsp/biquad.h"
 #include "dsp/eq_band.h"
@@ -922,6 +923,7 @@ struct Core {
 #endif
   std::unique_ptr<float[]> graph_stage_buffers{};
   DeviceTap device_tap{};
+  SpectrumTap spectrum_tap{};
   MeterTap meter{};
   // Zero-delay ghosts consume current-block stages. Delayed ghosts reserve
   // only their actual readers, until the deletion fade and reader epoch finish.

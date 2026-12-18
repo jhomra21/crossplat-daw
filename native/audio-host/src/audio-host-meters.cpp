@@ -57,15 +57,13 @@ bool AudioHost::SetSpectrumNode(const std::uint64_t node_id, const SpectrumSetti
   if (node_id == 0) {
     impl_->spectrum_selected_node.store(0, std::memory_order_release);
     impl_->spectrum_observer.Clear();
-    impl_->spectrum_analyzer.Reset();
-    impl_->spectrum_history_count = 0;
+    impl_->spectrum_meter.Reset();
     return true;
   }
   if (!impl_->observation_lookups[impl_->active_observation_lookup.load(
     std::memory_order_acquire)].Contains(node_id)) return false;
   impl_->spectrum_observer.Clear();
-  impl_->spectrum_analyzer.Reset();
-  impl_->spectrum_history_count = 0;
+  impl_->spectrum_meter.Reset();
   impl_->spectrum_selected_node.store(node_id, std::memory_order_release);
   return true;
 }
@@ -88,42 +86,12 @@ std::optional<SpectrumFrame> AudioHost::DrainSpectrumFrame() {
     latest = event;
     drained_frames += event.frame_count;
     has_event = true;
-    const auto count = std::min<std::uint32_t>(event.frame_count, kSpectrumFftSize);
-    const auto retained = std::min<std::uint32_t>(impl_->spectrum_history_count, kMaximumSpectrumFftSize - count);
-    if (retained > 0) {
-      std::copy(
-        impl_->spectrum_history_left.begin() + (impl_->spectrum_history_count - retained),
-        impl_->spectrum_history_left.begin() + impl_->spectrum_history_count,
-        impl_->spectrum_history_left.begin());
-      std::copy(
-        impl_->spectrum_history_right.begin() + (impl_->spectrum_history_count - retained),
-        impl_->spectrum_history_right.begin() + impl_->spectrum_history_count,
-        impl_->spectrum_history_right.begin());
-    }
-    for (std::uint32_t frame = 0; frame < count; ++frame) {
-      impl_->spectrum_history_left[retained + frame] = event.left[frame];
-      impl_->spectrum_history_right[retained + frame] = event.right[frame];
-    }
-    impl_->spectrum_history_count = retained + count;
+    impl_->spectrum_meter.Push(event.left.data(), event.right.data(), event.frame_count);
   }
   if (!has_event) return std::nullopt;
   const auto block_size = impl_->spectrum_block_size.load(std::memory_order_acquire);
-  const auto channel = impl_->spectrum_channel.load(std::memory_order_acquire);
-  if (block_size != impl_->spectrum_analyzer.FftSize() || channel != impl_->spectrum_analyzed_channel) {
-    impl_->spectrum_analyzer = SpectrumAnalyzer(block_size);
-    impl_->spectrum_analyzed_channel = channel;
-  }
-  // The newest block_size frames, zero-padded in front until the history has filled.
-  std::vector<double> block(block_size, 0.0);
-  const auto available = std::min(impl_->spectrum_history_count, block_size);
-  const auto first = impl_->spectrum_history_count - available;
-  for (std::uint32_t index = 0; index < available; ++index) {
-    const double left = impl_->spectrum_history_left[first + index];
-    const double right = impl_->spectrum_history_right[first + index];
-    block[block_size - available + index] = channel == SpectrumChannel::kLeft ? left
-      : channel == SpectrumChannel::kRight ? right : (left + right) * 0.5;
-  }
-  impl_->spectrum_analyzer.Analyze(block, static_cast<double>(drained_frames) / latest.sample_rate_hz);
+  impl_->spectrum_meter.Configure(block_size, impl_->spectrum_channel.load(std::memory_order_acquire));
+  impl_->spectrum_meter.Analyze(drained_frames, latest.sample_rate_hz);
   SpectrumFrame output{};
   output.graph_revision = latest.graph_revision;
   output.transport_epoch = latest.transport_epoch;
@@ -132,7 +100,7 @@ std::optional<SpectrumFrame> AudioHost::DrainSpectrumFrame() {
   output.sample_rate_hz = latest.sample_rate_hz;
   output.fft_size = block_size;
   output.bin_count = block_size / 2U;
-  for (std::uint32_t bin = 0; bin < output.bin_count; ++bin) output.data[bin] = impl_->spectrum_analyzer.Level(bin);
+  for (std::uint32_t bin = 0; bin < output.bin_count; ++bin) output.data[bin] = impl_->spectrum_meter.Level(bin);
   return output;
 }
 

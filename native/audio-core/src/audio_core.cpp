@@ -41,6 +41,18 @@ extern "C" daw_audio_core_result daw_audio_core_set_device_tap_node(daw_audio_co
   return DAW_AUDIO_CORE_OK;
 }
 
+extern "C" daw_audio_core_result daw_audio_core_set_spectrum_tap_node(daw_audio_core_handle core, uint64_t node_id) {
+  Core *target = to_core(core);
+  if (target == nullptr) return DAW_AUDIO_CORE_INVALID_ARGUMENT;
+  target->spectrum_tap.selected_node.store(node_id, std::memory_order_release);
+  return DAW_AUDIO_CORE_OK;
+}
+
+extern "C" const daw_audio_spectrum_tap_block *daw_audio_core_spectrum_tap(daw_audio_core_handle core) {
+  const Core *target = to_core(core);
+  return target == nullptr ? nullptr : &target->spectrum_tap.block;
+}
+
 static_assert(sizeof(daw_audio_meter_entry) == 24 && sizeof(daw_audio_meter_block) == 8 + 24 * DAW_AUDIO_CORE_METER_MAX_NODES
     && DAW_AUDIO_CORE_METER_MAX_NODES == kMaximumLiveNodes,
   "the meter block is read from Wasm memory at these offsets, one entry for each live node");
