@@ -1,10 +1,9 @@
-import { isJsonBoolean, isJsonNumber, isJsonObject, type JsonValue, type SpectrumSettings } from '@daw-browser/shared'
+import { isJsonBoolean, isJsonNumber, isJsonObject, type JsonValue } from '@daw-browser/shared'
 import { disconnectAudioNodes } from './effects/chain'
 import { loadWorkletModule } from './worklet-loader'
 import { resolveWorkletModuleUrl, trackMeterWorklet } from './worklet-manifest'
 import { observeResource, type ResourceObserver } from './runtime-diagnostics'
 import { safeDisconnect } from './safe-disconnect'
-import { createSpectrumTap } from './spectrum-analyser'
 
 export type SpectrumFrame = {
   data: Float32Array
@@ -94,7 +93,6 @@ export function createMeteringRuntime(options: {
   onWorkletFault?: (generation: number, trackId: string) => void
   resourceObserver?: ResourceObserver
 } = {}) {
-  const spectrumTaps = new Map<string, ReturnType<typeof createSpectrumTap>>()
   const workletNodes = new Map<string, AudioWorkletNode>()
   const workletGenerations = new Map<string, number>()
   const retriedWorkletGenerations = new Map<string, number>()
@@ -457,23 +455,6 @@ export function createMeteringRuntime(options: {
     reconnectMasterMeter: (ctx: AudioContext, input: GainNode, isCurrentOutput: () => boolean) => {
       ensureMasterMeterWorklet(ctx, input, isCurrentOutput)
     },
-    getTrackSpectrum: (ctx: AudioContext | null, trackId: string, output: GainNode | undefined, settings: SpectrumSettings) => {
-      if (!ctx || !output) return null
-      let tap = spectrumTaps.get(trackId)
-
-      // The mixer rebuilds a track's output node; the tap follows the current one.
-      if (tap && tap.source !== output) {
-        tap.dispose()
-        tap = undefined
-      }
-
-      if (!tap) {
-        tap = createSpectrumTap(ctx, output, (node) => observeResource(options.resourceObserver, 'audio-nodes', node))
-        spectrumTaps.set(trackId, tap)
-      }
-
-      return tap.read(settings)
-    },
     disposeTrack: (trackId: string) => {
       workletGenerations.set(trackId, (workletGenerations.get(trackId) ?? 0) + 1)
       releaseTrackMeterWorklet(trackId)
@@ -486,8 +467,6 @@ export function createMeteringRuntime(options: {
       workletLevels.delete(trackId)
       workletFrames.delete(trackId)
       pendingFrames.delete(trackId)
-      spectrumTaps.get(trackId)?.dispose()
-      spectrumTaps.delete(trackId)
     },
     close: () => {
       closed = true
@@ -531,9 +510,6 @@ export function createMeteringRuntime(options: {
         releaseFlush()
         releaseFlush = () => undefined
       }
-
-      for (const tap of spectrumTaps.values()) tap.dispose()
-      spectrumTaps.clear()
     },
   }
 }

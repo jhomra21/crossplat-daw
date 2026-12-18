@@ -1,7 +1,5 @@
-import type { SpectrumSettings } from '@daw-browser/shared'
 import { DEFAULT_BPM } from '@daw-browser/timeline-core/project-defaults'
 import { connectFxChain, createGainTransitionOwner, disconnectAudioNodes, type GainTransitionOwner, type GainTransitionScheduler } from './effects/chain'
-import { createSpectrumTap } from './spectrum-analyser'
 import type { AutomationAudioBinding } from './automation'
 import { normalizeAudioEffectRuntimeInstances, type AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import type { ResolveMixerGraphOptions } from './mixer/types'
@@ -29,8 +27,6 @@ const joinedOutcome = (underlying: MasterFxOutcome): MasterFxOutcome => (
 )
 
 export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
-  let spectrumTap: ReturnType<typeof createSpectrumTap> | null = null
-  let analyserConnected = false
   let masterFxInstances: AudioEffectRuntimeInstance[] = []
   let masterChainInstances: AudioEffectRuntimeInstance[] = []
   const admission = createChainAdmission<MasterFxOutcome>(joinedOutcome)
@@ -59,10 +55,6 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       routingTransitionOwner = createGainTransitionOwner(nextRoutingGain, () => ctx.currentTime, options.transitionScheduler)
     }
 
-    if (analyserConnected) spectrumTap?.detach()
-
-    analyserConnected = false
-
     const reconnect = () => {
       wasPending = graphPublicationPending
       graphPublicationPending = true
@@ -70,11 +62,6 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       connectFxChain(nextRoutingGain, destination, {
         instances: instanceState.stageConfigs(masterChainInstances),
       })
-
-      if (spectrumTap) {
-        spectrumTap.attach()
-        analyserConnected = true
-      }
 
       instanceState.drainRetired()
     }
@@ -85,22 +72,6 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
         if (!wasPending) graphPublicationPending = false
       },
     )
-  }
-
-  const ensureSpectrumTap = (ctx: AudioContext | null, masterGain: GainNode | null) => {
-    if (!ctx || !masterGain) return
-
-    if (spectrumTap && spectrumTap.source !== masterGain) {
-      spectrumTap.dispose()
-      spectrumTap = null
-    }
-
-    spectrumTap ??= createSpectrumTap(ctx, masterGain, (node) => observeResource(options.resourceObserver, 'audio-nodes', node))
-
-    if (!analyserConnected) {
-      spectrumTap.attach()
-      analyserConnected = true
-    }
   }
 
   const bypassStaticWorklet = (
@@ -230,11 +201,6 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       return instanceState.automationBindings(parameterId, effectInstanceId)
     },
     rebuildRouting,
-    getSpectrum: (ctx: AudioContext | null, masterGain: GainNode | null, settings: SpectrumSettings) => {
-      ensureSpectrumTap(ctx, masterGain)
-
-      return spectrumTap?.read(settings) ?? null
-    },
     close: () => {
       releaseRoutingGain()
       releaseRoutingGain = () => undefined
@@ -250,9 +216,6 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       instanceState.closeAll()
       instanceState.drainRetired()
       options.workletBudget.releaseOwner('master')
-      spectrumTap?.dispose()
-      spectrumTap = null
-      analyserConnected = false
     },
   }
 }
