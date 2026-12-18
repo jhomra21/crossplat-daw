@@ -188,6 +188,10 @@ if(BUILD_TESTING)
   foreach(group calibration delivery-rate sliced history-and-reset)
     add_test(NAME daw-spectrum-meter-${group} COMMAND daw-spectrum-meter-test ${group})
   endforeach()
+  # Not a test: the native side of the spectrum's native/wasm parity test (tests/spectrum-wasm-parity.test.ts).
+  add_executable(daw-spectrum-parity tests/spectrum_parity_cli.cpp)
+  target_compile_features(daw-spectrum-parity PRIVATE cxx_std_20)
+  target_link_libraries(daw-spectrum-parity PRIVATE daw-audio-core)
   # The output meter block (post-fader level and peak of every live node): one ctest per group.
   add_executable(daw-meter-test tests/meter_test.cpp)
   target_compile_features(daw-meter-test PRIVATE cxx_std_20)
@@ -483,6 +487,8 @@ if(DAW_AUDIO_CORE_BUILD_WASM OR DAW_AUDIO_CORE_BUILD_WASM_HARNESS)
     _daw_audio_core_wasm_graph_set_transport
     _daw_audio_core_wasm_graph_set_device_tap_node
     _daw_audio_core_wasm_graph_device_tap
+    _daw_audio_core_wasm_graph_set_spectrum
+    _daw_audio_core_wasm_graph_spectrum_poll
     _daw_audio_core_wasm_graph_set_meters_enabled
     _daw_audio_core_wasm_graph_meters
     _daw_audio_core_wasm_graph_schedule_sample_source

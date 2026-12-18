@@ -25,6 +25,7 @@ import {
   readPortableWasmRecordingStatusMessage,
   readPortableWasmTransportPositionMessage,
   readPortableWasmDeviceTapMessage,
+  readPortableWasmSpectrumMessage,
   readPortableWasmOutputMetersMessage,
   type PortableWasmControlMessage,
   type PortableWasmPreparedSourceEvent,
@@ -49,6 +50,7 @@ import { safeDisconnect } from '../safe-disconnect'
 import { createSpectrumTap } from '../spectrum-analyser'
 import type { SpectrumSettings } from '@daw-browser/shared'
 import { decodeDeviceTapBlock, type DeviceTapBlock } from '../device-tap'
+import { decodeSpectrumFrame, type SpectrumTapFrame } from '../spectrum-tap'
 import { decodeOutputMeterBlock, type OutputMeterEntry } from '../output-meter'
 
 export type PortableWasmPagedCapabilities = {
@@ -147,6 +149,7 @@ export class PortableWasmPlaybackSession {
   private transportPositionListeners = new Set<(message: Extract<PortableWasmStatusMessage, { type: 'transport-position' }>) => void>()
   private deviceTapListeners = new Set<(block: DeviceTapBlock) => void>()
   private outputMeterListeners = new Set<(entries: readonly OutputMeterEntry[]) => void>()
+  private spectrumListeners = new Set<(frame: SpectrumTapFrame) => void>()
   private spectrumTap: ReturnType<typeof createSpectrumTap> | undefined
   private active = false
   private disposed = false
@@ -221,6 +224,16 @@ export class PortableWasmPlaybackSession {
       const block = decodeDeviceTapBlock(new DataView(deviceTap.bytes.buffer, deviceTap.bytes.byteOffset, deviceTap.bytes.byteLength), 0, true)
 
       if (block) for (const listener of this.deviceTapListeners) listener(block)
+
+      return
+    }
+
+    const spectrum = readPortableWasmSpectrumMessage(value)
+
+    if (spectrum) {
+      const frame = decodeSpectrumFrame(new DataView(spectrum.bytes.buffer, spectrum.bytes.byteOffset, spectrum.bytes.byteLength), 0, true)
+
+      if (frame) for (const listener of this.spectrumListeners) listener(frame)
 
       return
     }
@@ -579,6 +592,18 @@ export class PortableWasmPlaybackSession {
     return () => this.deviceTapListeners.delete(listener)
   }
 
+  // Analyse the output of one graph node (null: none). Its frames reach onSpectrum about thirty times a second.
+  selectSpectrum(nodeId: bigint | null, settings: SpectrumSettings) {
+    if (this.disposed) throw new Error('Portable playback session was disposed.')
+    this.node.port.postMessage({ version: portableWasmProtocolVersion, type: 'spectrum-node', nodeId: String(nodeId ?? 0n), block: settings.block, channel: settings.channel })
+  }
+
+  onSpectrum(listener: (frame: SpectrumTapFrame) => void) {
+    this.spectrumListeners.add(listener)
+
+    return () => this.spectrumListeners.delete(listener)
+  }
+
   // The master mix as the worklet node hands it to its output, read through an AnalyserNode. The core exposes the levels of a
   // track, not its audio, so no track has a spectrum here.
   readMasterSpectrum(settings: SpectrumSettings) {
@@ -629,6 +654,7 @@ export class PortableWasmPlaybackSession {
     this.transportPositionListeners.clear()
     this.deviceTapListeners.clear()
     this.outputMeterListeners.clear()
+    this.spectrumListeners.clear()
     this.spectrumTap?.dispose()
     disposePortableWorkletNode(this.node, this.output)
   }
