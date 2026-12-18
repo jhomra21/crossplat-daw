@@ -413,6 +413,8 @@ export const createAttachedHostController = (input: {
   audioEngine: AudioEngine
   schedulerDiagnostics?: () => { progressCount: number; compileCount: number; compileTotalMs: number; compileMaxMs: number; submittedVstSegments: number } | undefined
   requestPlay: () => Promise<void>
+  // The project load gate: Play is refused while it is up, as it is from the transport bar and the keyboard.
+  isLoading?: Accessor<boolean>
   pause: () => Promise<void>
   stop: () => Promise<void>
   finishRecording: () => Promise<void>
@@ -974,6 +976,8 @@ export const createAttachedHostController = (input: {
     "transport.status": (request_) => ok(request_, transport()),
     "transport.play": async (request_) => {
       if (request_.signal.aborted) return cancelled(request_.id)
+
+      if (input.isLoading?.()) return { id: request_.id, error: hostError("unavailable", "The project is still loading.") }
       await input.requestPlay()
 
       return ok(request_, transport())
