@@ -2,7 +2,7 @@ import EffectShell from '~/components/effects/EffectShell'
 import { DeviceToggleButton } from '~/components/ui/device-control'
 import AutomatedKnob from '~/components/effects/AutomatedKnob'
 import type { Track } from '@daw-browser/timeline-core/types'
-import { For, createSignal, createUniqueId } from 'solid-js'
+import { For, createEffect, createSignal, createUniqueId } from 'solid-js'
 import type { DeviceLevel } from '@daw-browser/audio-engine/device-tap'
 import { GainReduction } from '~/components/effects/device-meters'
 import { reductionOf, stageOf, useDevicePainter, type DeviceRef } from '~/components/effects/device-signal'
@@ -64,7 +64,6 @@ const SIDECHAIN_FILTER_TYPES: { type: CompressorSidechainFilterType; label: stri
 
 const VIEW_MODES: ViewMode[] = ['transfer', 'gain-reduction', 'output']
 const HISTORY_SIZE = 96
-const HISTORY_INTERVAL_MS = 33
 
 type HistorySample = { inputDb: number; outputDb: number; gainReductionDb: number }
 
@@ -91,9 +90,7 @@ function MiniStatus(props: { label: string; value: string; tone?: 'cyan' | 'yell
 
 function CompressorGraph(props: { params: CompressorParams; makeupDb: number; viewMode: ViewMode; device: DeviceRef }) {
   const patternId = createUniqueId()
-  let inputLine: SVGPolylineElement | undefined
-  let outputLine: SVGPolylineElement | undefined
-  let reductionLine: SVGPolylineElement | undefined
+  let history: HistorySample[] = []
 
   const transferPoints = () => {
     const values: string[] = []
@@ -113,24 +110,38 @@ function CompressorGraph(props: { params: CompressorParams; makeupDb: number; vi
     return history.map((sample, index) => `${(index / denominator) * 180},${yForValue(value(sample))}`).join(' ')
   }
 
-  // The history scrolls at the core's pace and is drawn into the polylines directly; it keeps running until the trace has gone quiet.
+  // Only the polylines the view mode shows are written, and only when their points changed.
+  const lines: { visibleIn: (viewMode: ViewMode) => boolean; value: (sample: HistorySample) => number; y: (value: number) => number; element?: SVGPolylineElement; written: string }[] = [
+    { visibleIn: (viewMode) => viewMode === 'gain-reduction', value: (sample) => sample.inputDb, y: normalizeDbY, written: '' },
+    { visibleIn: (viewMode) => viewMode === 'output', value: (sample) => sample.outputDb, y: normalizeDbY, written: '' },
+    { visibleIn: (viewMode) => viewMode !== 'transfer', value: (sample) => sample.gainReductionDb, y: normalizeGainReductionY, written: '' },
+  ]
+
+  const drawHistory = (viewMode: ViewMode) => {
+    for (const line of lines) {
+      if (!line.element || !line.visibleIn(viewMode)) continue
+      const points = historyPoints(history, line.value, line.y)
+
+      if (points === line.written) continue
+      line.written = points
+      line.element.setAttribute('points', points)
+    }
+  }
+
+  // The history scrolls at the core's pace, one sample per report; it keeps running until the trace has gone quiet.
   useDevicePainter(() => props.device, (device) => {
-    let history: HistorySample[] = []
-    let lastSampleMs = Number.NEGATIVE_INFINITY
+    history = []
 
     return (frame) => {
-      if (frame.nowMs - lastSampleMs >= HISTORY_INTERVAL_MS) {
-        const stage = stageOf(frame.chain, device)
-        lastSampleMs = frame.nowMs
-        history = [...history.slice(1 - HISTORY_SIZE), stage ? { inputDb: peakDb(stage.input), outputDb: peakDb(stage.output), gainReductionDb: reductionOf(stage) } : silentSample]
-        inputLine?.setAttribute('points', historyPoints(history, (sample) => sample.inputDb, normalizeDbY))
-        outputLine?.setAttribute('points', historyPoints(history, (sample) => sample.outputDb, normalizeDbY))
-        reductionLine?.setAttribute('points', historyPoints(history, (sample) => sample.gainReductionDb, normalizeGainReductionY))
-      }
+      const stage = stageOf(frame.chain, device)
+      history = [...history.slice(1 - HISTORY_SIZE), stage ? { inputDb: peakDb(stage.input), outputDb: peakDb(stage.output), gainReductionDb: reductionOf(stage) } : silentSample]
+      drawHistory(props.viewMode)
 
       return history.some((sample) => sample !== silentSample)
     }
   })
+
+  createEffect(() => props.viewMode, drawHistory)
 
   const thresholdY = () => normalizeDbY(props.params.thresholdDb)
 
@@ -147,9 +158,9 @@ function CompressorGraph(props: { params: CompressorParams; makeupDb: number; vi
         <line x1="0" y1="50" x2="180" y2="50" stroke="var(--device-graph-grid)" stroke-width="1" />
         <line x1="0" y1={thresholdY()} x2="180" y2={thresholdY()} stroke="var(--device-graph-accent)" stroke-width="1" opacity="0.75" vector-effect="non-scaling-stroke" />
         <polyline points={transferPoints()} fill="none" stroke="var(--device-graph-accent)" stroke-width="2.25" vector-effect="non-scaling-stroke" display={props.viewMode === 'transfer' ? undefined : 'none'} />
-        <polyline ref={(element) => { inputLine = element }} fill="none" stroke="#a3a3a3" stroke-width="1.5" opacity="0.75" vector-effect="non-scaling-stroke" display={props.viewMode === 'gain-reduction' ? undefined : 'none'} />
-        <polyline ref={(element) => { outputLine = element }} fill="none" stroke="#a3a3a3" stroke-width="1.5" opacity="0.75" vector-effect="non-scaling-stroke" display={props.viewMode === 'output' ? undefined : 'none'} />
-        <polyline ref={(element) => { reductionLine = element }} fill="none" stroke="#facc15" stroke-width="1.8" vector-effect="non-scaling-stroke" display={props.viewMode === 'transfer' ? 'none' : undefined} />
+        <polyline ref={(element) => { lines[0].element = element }} fill="none" stroke="#a3a3a3" stroke-width="1.5" opacity="0.75" vector-effect="non-scaling-stroke" display={props.viewMode === 'gain-reduction' ? undefined : 'none'} />
+        <polyline ref={(element) => { lines[1].element = element }} fill="none" stroke="#a3a3a3" stroke-width="1.5" opacity="0.75" vector-effect="non-scaling-stroke" display={props.viewMode === 'output' ? undefined : 'none'} />
+        <polyline ref={(element) => { lines[2].element = element }} fill="none" stroke="#facc15" stroke-width="1.8" vector-effect="non-scaling-stroke" display={props.viewMode === 'transfer' ? 'none' : undefined} />
       </svg>
     </div>
   )
