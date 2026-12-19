@@ -16,11 +16,11 @@
   "path": "tools/certification/manifest-7a.json",
   "sha256": "efc72e432e6bf4716ac10f6971096347ca62ffbd219721544b5d03a6ab300376",
   "entries": {
-   "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
+   "src/lib/desktop/native-playback-controller.ts": "d1125f72a929ce874f68089531e4c3cf397958f106b244e8b2444bf654c6abfc",
    "src/lib/desktop/native-processor-state-owner.ts": "c871c24801d8b2a0456bfffb7d59036092770c79a75b4a4f4d43ff8000b31dea",
-   "src/hooks/useTimelinePlayback.ts": "e572a188608a05dcd591611c7e54aefc2822163783361189771cc67cafbf6c5b",
-   "src/lib/desktop/native-playback-controller.test.ts": "babbd53c61bb5e2857903de940ed83544c8854ef5d9853f0f9821b7691afe459",
-   "src/hooks/useTimelinePlayback.test.ts": "aad33024affd7bae83f75e78698cbdf94cad4dc666b7a51127a3a027c4e7697a",
+   "src/hooks/useTimelinePlayback.ts": "db416fc27ade51d16d666c412f1b9d4baacbdfc092a2779992bedc6d67966608",
+   "src/lib/desktop/native-playback-controller.test.ts": "defd708c482163d669ab79fcb3cc74a0224b704caa09760c767ac1968ced2da8",
+   "src/hooks/useTimelinePlayback.test.ts": "8a4f4535cd226a2a484da7fe64eec56076f6346904208953d1a8d87f82c02222",
    "tools/acceptance/ae-08-processor-state-fuzz-hook-waiters.ts": "551caf24fefa2b5c697faff9c3b37053c095364366d68cc26c24254628d9fac3",
    "tools/acceptance/ae-08-processor-state-fuzz-host.ts": "1ae12466f83be196dbe58784688fa5983bd725ffbbc44a984920bb937a7573a8",
    "src/components/timeline/create-timeline-effect-commit.ts": "d484104548d68392c418cb02098eebbfc0880cb18e65d3cee92fd57a557beef9",
@@ -39,14 +39,14 @@
    "src/components/timeline/create-persisted-effect-state.ts": "200343a8ef20a412aabdef8c0e8c057cb9e96b0b42db9487e337448de800628d",
    "src/components/timeline/create-effects-panel-state.ts": "450478c7f91e256dfd6b971eda67a6761ae18cac0a34bc6febb78db65a777b20",
    "src/components/timeline/create-effects-panel-controller.ts": "c32732954ad8b274f742f7134aceaea6d3c4fb104fd590cf88d515db2809bff9",
-   "src/lib/portable-browser-playback-controller.ts": "179c8734455b5011976d6b54742db11366af78b8ecd28164bd6babddd967f6fd",
+   "src/lib/portable-browser-playback-controller.ts": "fad126f5daeb6f9b0e2a8fe206be2151e0905790dab7da2e810b20904a2509a2",
    "src/components/effects/Sampler.tsx": "834ef4e4ebca267e0b338584a25969631352185832afd6392e34fa1d30d8f626",
    "src/components/effects/Granular.tsx": "079e17fa47cf33207565cb25cc359d91fe3ccbf812190f83af8572f0416270f6",
    "src/lib/when-number.ts": "3e57f1361e8651d60c0be138c61db9577c7179f689b0b47607770536e6eb44e5",
    "tools/acceptance/device-control-cost.browser-runtime.tsx": "a8a9861f9a3786ecb198fb33a0adb2aa620f398c0dda5d8833ed01abc8de0d7d",
    "tools/acceptance/device-control-cost.ts": "ab97ddaff19cee82638c77af7393e6a3ddc914ce4b636de730fee18b57257bd0",
    "src/hooks/useEffectsPanelAudioSync.test.ts": "d169c8a4aa39159045fb191d1fcdcab1cb730fc4c9a71ad6d4ec6a93379c317e",
-   "src/lib/portable-browser-playback-controller.test.ts": "c196ca27ff8db9a9713a843f4f26aa72572884d5ecf3f046e86bd40597af6bc5",
+   "src/lib/portable-browser-playback-controller.test.ts": "dc7aeeb296865c8467d242d03f6cace379043d3a2389c65343ee1930cf9d78c5",
    "src/components/timeline/create-persisted-effect-state.test.ts": "4015e82cc121cb819afb990b2078c06ca996e0732fcb9184592f324682c5eead",
    "src/components/timeline/create-effects-panel-audio-effects-state.test.ts": "b273de73915011fd7ad2e5703658077e835ac3319eea71db68963c8590421c01",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
@@ -125,7 +125,7 @@
  },
  "fuzzSources": {
   "controller": {
-   "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
+   "src/lib/desktop/native-playback-controller.ts": "d1125f72a929ce874f68089531e4c3cf397958f106b244e8b2444bf654c6abfc",
    "src/lib/desktop/native-schedule-coordinator.ts": "6dc1a33a1662e5188510f09c8381dddf3a5d33e845fbedab81937165b076f7bf",
    "src/lib/desktop/native-processor-state-owner.ts": "c871c24801d8b2a0456bfffb7d59036092770c79a75b4a4f4d43ff8000b31dea",
    "src/lib/desktop/native-built-in-parameter-mapper.ts": "290b96c145acc9cd9c312268379531e571fb8e15ffbf7e73dab4732f456e0774",
@@ -155,9 +155,9 @@
    "src/lib/desktop/native-parameter-events.ts": "6446e1be2f6a318f5edd6307c12ebe5bbd1006d60aaff5d1e3257ab7e234d84b"
   },
   "hook": {
-   "src/hooks/useTimelinePlayback.ts": "e572a188608a05dcd591611c7e54aefc2822163783361189771cc67cafbf6c5b",
+   "src/hooks/useTimelinePlayback.ts": "db416fc27ade51d16d666c412f1b9d4baacbdfc092a2779992bedc6d67966608",
    "src/components/timeline/create-effects-panel-audio-effects-state.ts": "570d5822e9ccb5620da58e92f4086bb9cf12857037ef84470cc7006165ecc9ed",
-   "src/lib/desktop/native-playback-controller.ts": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
+   "src/lib/desktop/native-playback-controller.ts": "d1125f72a929ce874f68089531e4c3cf397958f106b244e8b2444bf654c6abfc",
    "src/lib/local-effects.ts": "d32a600acb05169ac938cd0e8a4e5f33a3a5c67774258bfc9670273d730bc538",
    "src/lib/desktop/native-processor-state-owner.ts": "c871c24801d8b2a0456bfffb7d59036092770c79a75b4a4f4d43ff8000b31dea",
    "src/lib/desktop/native-built-in-parameter-mapper.ts": "290b96c145acc9cd9c312268379531e571fb8e15ffbf7e73dab4732f456e0774",
@@ -1614,7 +1614,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 275,
+     "pass": 279,
      "skip": 1,
      "fail": 0
     },
@@ -1645,7 +1645,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 745,
+     "pass": 746,
      "skip": 1,
      "fail": 0
     },
@@ -2071,7 +2071,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 230,
+     "pass": 231,
      "skip": 0,
      "fail": 0
     },
@@ -2802,7 +2802,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 779,
+     "pass": 780,
      "skip": 1,
      "fail": 0
     },
@@ -2867,7 +2867,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 275,
+     "pass": 279,
      "skip": 1,
      "fail": 0
     },
@@ -2972,7 +2972,7 @@
     "kind": "tests",
     "exit": 0,
     "counts": {
-     "pass": 591,
+     "pass": 592,
      "skip": 3,
      "fail": 0
     },
@@ -3799,9 +3799,9 @@
     "kind": "dp",
     "exit": 0,
     "files": {
-     "results.json": "22343060ef8fb52920ff86f18a589db3d2b9cd390439469541a3e44791f9ab49",
+     "results.json": "b8be7bf7faed5d7c99d0e28886ef6c3942fe56461d763c42672532df76ad6eaa",
      "engine-controls.json": "e838e07a7e6e78f2f3f4199c293d775220071a578deca75f2927ba2bae939212",
-     "README.md": "ac14409add030b96c724fdac117760563c606fe3256ebcc91c26824fbb02221c"
+     "README.md": "a4462b011161f2b0f5df30edc7390ab21983f332c32c151292c2f77046b622b3"
     }
    }
   },
@@ -3827,9 +3827,9 @@
     "kind": "dp",
     "exit": 0,
     "files": {
-     "results.json": "22343060ef8fb52920ff86f18a589db3d2b9cd390439469541a3e44791f9ab49",
+     "results.json": "b8be7bf7faed5d7c99d0e28886ef6c3942fe56461d763c42672532df76ad6eaa",
      "engine-controls.json": "e838e07a7e6e78f2f3f4199c293d775220071a578deca75f2927ba2bae939212",
-     "README.md": "ac14409add030b96c724fdac117760563c606fe3256ebcc91c26824fbb02221c"
+     "README.md": "a4462b011161f2b0f5df30edc7390ab21983f332c32c151292c2f77046b622b3"
     }
    }
   },
@@ -4303,9 +4303,9 @@
    "judge": {
     "kind": "campaign",
     "exit": 0,
-    "logSha256": "2794d7465d7511c8f56c1d72cfae49c2b58834d91368d1f40e1a2a1d60c91bd1",
+    "logSha256": "3adf9a461d5abd792f0ee2a62c3d54873c3724e10dee9965a24e4ebecbb47d7d",
     "gateSha256": "c83cf025f591a6b2fb031e626a64ba0ca3433b201b0a3e1a78a6bb64d501d2cb",
-    "summarySha256": "977304bf3500ad50270f2b937d9d3679c9b4093847c4ac0b7e4d2b96810dd4fd"
+    "summarySha256": "e776ee7258159ce94bc9ae00d525f13fcc77e0874afdcb7e5b418d88a01ab6e6"
    }
   },
   {
@@ -4343,21 +4343,21 @@
    "judge": {
     "kind": "campaign",
     "exit": 0,
-    "logSha256": "2794d7465d7511c8f56c1d72cfae49c2b58834d91368d1f40e1a2a1d60c91bd1",
+    "logSha256": "3adf9a461d5abd792f0ee2a62c3d54873c3724e10dee9965a24e4ebecbb47d7d",
     "gateSha256": "c83cf025f591a6b2fb031e626a64ba0ca3433b201b0a3e1a78a6bb64d501d2cb",
-    "summarySha256": "977304bf3500ad50270f2b937d9d3679c9b4093847c4ac0b7e4d2b96810dd4fd"
+    "summarySha256": "e776ee7258159ce94bc9ae00d525f13fcc77e0874afdcb7e5b418d88a01ab6e6"
    }
   }
  ],
  "traces": {
   "controller": {
-   "treeSha256": "aba80ca009301d8f236da7caa4e085af04205431244cf66b61e71c3b31d902e9",
+   "treeSha256": "5c7b6a3303d05d5c1e55f3d8e41bad2e9e10e1164b7cdd8737b89894816635b9",
    "files": 701,
    "a": "trace-controller-a",
    "b": "trace-controller-b"
   },
   "hook": {
-   "treeSha256": "01d5b9a29881c63aaaf3e743b26088706aeb87c4760b4afaad4cd53831d338ed",
+   "treeSha256": "bdcd851293e2728e6a8662d9c8729b9b176dca28b1171944cfdb7dc41979fa57",
    "files": 4459,
    "a": "trace-hook-a",
    "b": "trace-hook-b"
@@ -16537,7 +16537,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 745,
+      "pass": 746,
       "skip": 1,
       "fail": 0
      },
@@ -16598,7 +16598,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 744,
+      "pass": 745,
       "skip": 1,
       "fail": 1
      },
@@ -17184,7 +17184,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -17251,7 +17251,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -17314,7 +17314,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -17381,7 +17381,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -17861,7 +17861,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -17928,7 +17928,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 847,
+      "pass": 848,
       "skip": 1,
       "fail": 2
      },
@@ -18267,7 +18267,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -18334,7 +18334,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -18492,7 +18492,7 @@
       "--fixture",
       "hook",
       "--seed",
-      "77",
+      "119",
       "--seeds",
       "1",
       "--steps",
@@ -18526,7 +18526,7 @@
      "counts": null,
      "fails": null,
      "fuzz": {
-      "seed": 77,
+      "seed": 119,
       "status": "pass",
       "failures": []
      },
@@ -18558,7 +18558,7 @@
       "--fixture",
       "hook",
       "--seed",
-      "77",
+      "119",
       "--seeds",
       "1",
       "--steps",
@@ -18598,7 +18598,7 @@
      "counts": null,
      "fails": null,
      "fuzz": {
-      "seed": 77,
+      "seed": 119,
       "status": "fail",
       "failures": [
        {
@@ -18672,7 +18672,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -18739,7 +18739,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -19062,7 +19062,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -19129,7 +19129,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -22495,7 +22495,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -22556,9 +22556,9 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 262,
+      "pass": 264,
       "skip": 1,
-      "fail": 13
+      "fail": 15
      },
      "fails": [
       "B6d3 a paused structural replacement prepares at the playhead a Stop published while it waited",
@@ -22573,6 +22573,8 @@
       "B6f5 renaming a track while paused on native does not recompile the paused preview; a volume edit does",
       "C0G the clip fingerprint names every clip field a playback compile reads, and no name, colour or waveform key",
       "fingerprints all playback-relevant audio clip compiler fields for paused preview",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none",
       "preserves an explicitly captured native owner across queued generation rebuilds"
      ],
      "fuzz": null,
@@ -22753,7 +22755,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -22820,7 +22822,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -23000,7 +23002,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -23061,7 +23063,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -23249,7 +23251,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -23316,7 +23318,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -23494,7 +23496,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -23555,7 +23557,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -24101,7 +24103,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -24162,16 +24164,18 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 270,
+      "pass": 272,
       "skip": 1,
-      "fail": 5
+      "fail": 7
      },
      "fails": [
       "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
       "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
       "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
       "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
-      "B6d5 a Play replayed from a locate stays pending until it plays"
+      "B6d5 a Play replayed from a locate stays pending until it plays",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -24351,7 +24355,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -24418,7 +24422,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -24603,7 +24607,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -24670,7 +24674,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -24850,7 +24854,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -24911,7 +24915,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -25092,7 +25096,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -25153,13 +25157,15 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 275,
       "skip": 1,
-      "fail": 2
+      "fail": 4
      },
      "fails": [
       "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
-      "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
+      "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -25336,7 +25342,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -25397,16 +25403,18 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 270,
+      "pass": 272,
       "skip": 1,
-      "fail": 5
+      "fail": 7
      },
      "fails": [
       "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
       "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
       "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
       "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
-      "B6d5 a Play replayed from a locate stays pending until it plays"
+      "B6d5 a Play replayed from a locate stays pending until it plays",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -25730,7 +25738,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -25803,15 +25811,17 @@
      "exit": 1,
      "applied": 3,
      "counts": {
-      "pass": 271,
+      "pass": 273,
       "skip": 1,
-      "fail": 4
+      "fail": 6
      },
      "fails": [
       "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
       "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
       "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
-      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
+      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -26001,7 +26011,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -26074,9 +26084,9 @@
      "exit": 1,
      "applied": 3,
      "counts": {
-      "pass": 267,
+      "pass": 269,
       "skip": 1,
-      "fail": 8
+      "fail": 10
      },
      "fails": [
       "B6d4 a Stop issued after a locate superseded a waiting Play still stops",
@@ -26086,7 +26096,9 @@
       "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (begin released first) and leaves nothing running and a live paused graph at the start",
       "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
       "B6d7 a locate during a Pause that cancels a pending Play keeps its paused rebuild and reports no fault",
-      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
+      "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -26260,7 +26272,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -26321,7 +26333,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -27354,7 +27366,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 849,
+      "pass": 850,
       "skip": 1,
       "fail": 0
      },
@@ -27421,7 +27433,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 848,
+      "pass": 849,
       "skip": 1,
       "fail": 1
      },
@@ -27601,7 +27613,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -27662,7 +27674,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -27966,7 +27978,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -28027,7 +28039,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 256,
+      "pass": 260,
       "skip": 1,
       "fail": 19
      },
@@ -28222,7 +28234,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -28283,7 +28295,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -28462,7 +28474,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -28523,7 +28535,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -29062,7 +29074,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -29123,7 +29135,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -29302,7 +29314,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -29363,7 +29375,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -29666,7 +29678,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -29727,7 +29739,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -30029,7 +30041,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -30090,7 +30102,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -30511,7 +30523,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -30572,7 +30584,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -30737,7 +30749,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -30924,7 +30936,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 268,
+      "pass": 272,
       "skip": 1,
       "fail": 7
      },
@@ -31095,7 +31107,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -31279,7 +31291,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -32785,7 +32797,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -32970,7 +32982,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -33137,7 +33149,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -33322,12 +33334,14 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 276,
       "skip": 1,
-      "fail": 1
+      "fail": 3
      },
      "fails": [
-      "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits"
+      "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -33489,7 +33503,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -33680,7 +33694,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 259,
+      "pass": 263,
       "skip": 1,
       "fail": 16
      },
@@ -33862,7 +33876,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -34049,7 +34063,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -34218,7 +34232,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -34403,7 +34417,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -34571,7 +34585,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -34756,7 +34770,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 275,
       "skip": 1,
       "fail": 4
      },
@@ -34926,7 +34940,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -35111,7 +35125,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -35226,7 +35240,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -35280,7 +35294,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -35407,7 +35421,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 227,
+      "pass": 228,
       "skip": 0,
       "fail": 3
      },
@@ -35471,7 +35485,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 275,
       "skip": 1,
       "fail": 4
      },
@@ -35641,7 +35655,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -35828,13 +35842,15 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 275,
       "skip": 1,
-      "fail": 2
+      "fail": 4
      },
      "fails": [
       "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
-      "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
+      "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -35996,7 +36012,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -36181,7 +36197,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -36348,7 +36364,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -36533,7 +36549,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -36700,7 +36716,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -36885,7 +36901,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -37052,7 +37068,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -37237,7 +37253,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -37404,7 +37420,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -37589,7 +37605,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -37811,7 +37827,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -38057,7 +38073,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -38281,7 +38297,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -38529,7 +38545,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -38752,7 +38768,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -38998,7 +39014,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -39275,7 +39291,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -39583,7 +39599,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 275,
       "skip": 1,
       "fail": 4
      },
@@ -39863,7 +39879,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -40174,7 +40190,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 255,
+      "pass": 259,
       "skip": 1,
       "fail": 20
      },
@@ -40470,7 +40486,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -40777,7 +40793,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -41054,7 +41070,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -41361,7 +41377,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 255,
+      "pass": 259,
       "skip": 1,
       "fail": 20
      },
@@ -41498,7 +41514,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -41630,7 +41646,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 215,
+      "pass": 216,
       "skip": 0,
       "fail": 15
      },
@@ -41762,7 +41778,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -41897,7 +41913,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 208,
+      "pass": 209,
       "skip": 0,
       "fail": 22
      },
@@ -42036,7 +42052,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -42167,7 +42183,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 228,
+      "pass": 229,
       "skip": 0,
       "fail": 2
      },
@@ -42410,7 +42426,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -42542,7 +42558,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 222,
+      "pass": 223,
       "skip": 0,
       "fail": 8
      },
@@ -42723,7 +42739,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -42961,16 +42977,18 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 270,
+      "pass": 272,
       "skip": 1,
-      "fail": 5
+      "fail": 7
      },
      "fails": [
       "B6f5 B an edit during a Play whose compile has run reaches the session that Play commits",
       "B6f5 C an edit during a resuming rebuild reaches the session the rebuild commits",
       "B6f5 D a structural edit during a warm Play keeps the Play and reaches its session",
       "B6f5 E with native playback on, an edit during a pending browser Play keeps the session that Play starts from",
-      "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits"
+      "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -43139,7 +43157,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -43362,15 +43380,17 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 273,
       "skip": 1,
-      "fail": 4
+      "fail": 6
      },
      "fails": [
       "B6f5 B an edit during a Play whose compile has run reaches the session that Play commits",
       "B6f5 D a structural edit during a warm Play keeps the Play and reaches its session",
       "B6f5 E with native playback on, an edit during a pending browser Play keeps the session that Play starts from",
-      "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits"
+      "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -43539,7 +43559,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -43733,7 +43753,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -43907,7 +43927,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -44129,7 +44149,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -44304,7 +44324,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -44496,7 +44516,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -44672,7 +44692,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -44889,9 +44909,9 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 217,
+      "pass": 219,
       "skip": 1,
-      "fail": 58
+      "fail": 60
      },
      "fails": [
       "B6d2 a paused structural change requested while the pause is pending is not dropped",
@@ -44951,7 +44971,9 @@
       "adopted snapshot stop preserves the latest live intent",
       "adopted snapshot tempo preserves the latest live intent",
       "adopted snapshot time-signature preserves the latest live intent",
-      "pending save hydration restarts silently after a real host loss and honors project retirement"
+      "pending save hydration restarts silently after a real host loss and honors project retirement",
+      "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+      "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
      ],
      "fuzz": null,
      "rejection": null,
@@ -45120,7 +45142,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -45334,7 +45356,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 275,
       "skip": 1,
       "fail": 4
      },
@@ -45514,7 +45536,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -45774,7 +45796,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -46010,7 +46032,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -46211,7 +46233,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -46694,7 +46716,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -46750,7 +46772,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -46880,7 +46902,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 224,
+      "pass": 225,
       "skip": 0,
       "fail": 6
      },
@@ -46949,7 +46971,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 267,
+      "pass": 271,
       "skip": 1,
       "fail": 8
      },
@@ -47070,7 +47092,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -47197,7 +47219,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 228,
+      "pass": 229,
       "skip": 0,
       "fail": 2
      },
@@ -47312,7 +47334,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -47509,7 +47531,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 184,
+      "pass": 185,
       "skip": 0,
       "fail": 46
      },
@@ -47770,7 +47792,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -47896,7 +47918,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 229,
+      "pass": 230,
       "skip": 0,
       "fail": 1
      },
@@ -48064,7 +48086,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -48250,7 +48272,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -48929,7 +48951,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -49115,7 +49137,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -49523,7 +49545,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -49709,7 +49731,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 275,
       "skip": 1,
       "fail": 4
      },
@@ -49826,7 +49848,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -49953,7 +49975,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 224,
+      "pass": 225,
       "skip": 0,
       "fail": 6
      },
@@ -50072,7 +50094,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 230,
+      "pass": 231,
       "skip": 0,
       "fail": 0
      },
@@ -50199,7 +50221,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 211,
+      "pass": 212,
       "skip": 0,
       "fail": 19
      },
@@ -50929,7 +50951,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -51052,7 +51074,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 271,
+      "pass": 275,
       "skip": 1,
       "fail": 4
      },
@@ -51165,7 +51187,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -51287,7 +51309,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -51397,7 +51419,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -51517,7 +51539,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -51627,7 +51649,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -51805,7 +51827,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -51977,7 +51999,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -52155,7 +52177,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -52327,7 +52349,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -52505,7 +52527,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -52677,7 +52699,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -52855,7 +52877,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -53027,7 +53049,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -53149,7 +53171,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -63771,7 +63793,7 @@
      "exit": 0,
      "applied": 1,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -63838,7 +63860,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 254,
+      "pass": 258,
       "skip": 1,
       "fail": 21
      },
@@ -63921,7 +63943,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 256,
+      "pass": 260,
       "skip": 1,
       "fail": 19
      },
@@ -64002,7 +64024,7 @@
      "exit": 0,
      "applied": 1,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -64069,7 +64091,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -64139,7 +64161,7 @@
      "exit": 0,
      "applied": 2,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -64206,7 +64228,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -64276,7 +64298,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -64345,7 +64367,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 256,
+      "pass": 260,
       "skip": 1,
       "fail": 19
      },
@@ -64426,7 +64448,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 256,
+      "pass": 260,
       "skip": 1,
       "fail": 19
      },
@@ -64513,7 +64535,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -64584,7 +64606,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -64722,7 +64744,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -64791,7 +64813,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -64860,7 +64882,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -64930,7 +64952,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -64999,7 +65021,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -65063,7 +65085,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -65118,7 +65140,7 @@
      "exit": 0,
      "applied": 0,
      "counts": {
-      "pass": 275,
+      "pass": 279,
       "skip": 1,
       "fail": 0
      },
@@ -65179,7 +65201,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -65711,7 +65733,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -65780,7 +65802,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -65845,7 +65867,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -65915,7 +65937,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 273,
+      "pass": 277,
       "skip": 1,
       "fail": 2
      },
@@ -65979,7 +66001,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },
@@ -66048,7 +66070,7 @@
      "exit": 1,
      "applied": 2,
      "counts": {
-      "pass": 272,
+      "pass": 276,
       "skip": 1,
       "fail": 3
      },
@@ -66113,7 +66135,7 @@
      "exit": 1,
      "applied": 1,
      "counts": {
-      "pass": 274,
+      "pass": 278,
       "skip": 1,
       "fail": 1
      },

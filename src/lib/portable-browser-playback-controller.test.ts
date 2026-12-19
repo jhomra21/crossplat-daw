@@ -6150,3 +6150,40 @@ test('a failed preparation of the paused session is reported once, as a plain se
     expect(f.faults).toEqual([playbackStoppedText])
   } finally { f.controller.dispose() }
 })
+
+test('position listeners hear every accepted report and every way an active session stops being active', async () => {
+  const calls: string[] = []
+  const faults: string[] = []
+  const session = createSession(calls, async () => undefined)
+
+  const controller = createPortableBrowserPlaybackController({
+    compileSnapshot: async () => compilation(),
+    getAudioContext: () => context,
+    backend: { createPlaybackSession: async () => session },
+    select: async () => selected,
+    reportFault: (message) => faults.push(message),
+  })
+
+  let heard = 0
+  const stop = controller.subscribePosition(() => { heard += 1 })
+  await expect(controller.start(compilation().snapshot.transport)).resolves.toBe('started')
+  expect(controller.isActive()).toBe(true)
+  const started = heard
+  session.emitPosition(48_000, 1)
+  expect(heard).toBe(started + 1)
+  // A repeated report is dropped before it moves anything.
+  session.emitPosition(48_000, 1)
+  expect(heard).toBe(started + 1)
+  session.fail(new Error('worklet fault'))
+  expect(controller.isActive()).toBe(false)
+  expect(heard).toBe(started + 2)
+  await expect(controller.start(compilation().snapshot.transport)).resolves.toBe('started')
+  const restarted = heard
+  controller.dispose()
+  expect(controller.isActive()).toBe(false)
+  expect(heard).toBe(restarted + 1)
+  stop()
+  session.emitPosition(96_000, 2)
+  expect(heard).toBe(restarted + 1)
+  expect(faults).toEqual(['worklet fault'])
+})

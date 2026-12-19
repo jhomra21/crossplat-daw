@@ -1,0 +1,218 @@
+[
+ {
+  "name": "30track-plain-1",
+  "abortedPerSec": 26.62,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 2.1,
+  "committedPerSec": 20.21,
+  "committedMeanMs": 0.82,
+  "committedMsPerSec": 16.59,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.25,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.04,
+   "Paint": 0.19,
+   "Layerize": 0.16,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "devices-plain-1",
+  "abortedPerSec": 22.76,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 1.91,
+  "committedPerSec": 24.26,
+  "committedMeanMs": 0.8,
+  "committedMsPerSec": 19.51,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.25,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.08,
+   "PrePaint": 0.04,
+   "Paint": 0.18,
+   "Layerize": 0.17,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "devices-panel-1",
+  "abortedPerSec": 69.49,
+  "abortedMeanMs": 0.1,
+  "abortedMsPerSec": 6.65,
+  "committedPerSec": 47.4,
+  "committedMeanMs": 0.84,
+  "committedMsPerSec": 39.72,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.38,
+   "UpdateLayoutTree": 0.01,
+   "Layout": 0.05,
+   "PrePaint": 0.04,
+   "Paint": 0.11,
+   "Layerize": 0.16,
+   "Commit": 0.05
+  }
+ },
+ {
+  "name": "devices-hidden-1",
+  "abortedPerSec": 24.51,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 1.95,
+  "committedPerSec": 22.41,
+  "committedMeanMs": 0.82,
+  "committedMsPerSec": 18.4,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.24,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.04,
+   "Paint": 0.2,
+   "Layerize": 0.17,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "30track-plain-2",
+  "abortedPerSec": 26.45,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 2.06,
+  "committedPerSec": 20.34,
+  "committedMeanMs": 0.85,
+  "committedMsPerSec": 17.35,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.28,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.04,
+   "Paint": 0.2,
+   "Layerize": 0.17,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "devices-plain-2",
+  "abortedPerSec": 22.66,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 1.76,
+  "committedPerSec": 23.86,
+  "committedMeanMs": 0.79,
+  "committedMsPerSec": 18.86,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.23,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.04,
+   "Paint": 0.18,
+   "Layerize": 0.18,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "devices-panel-2",
+  "abortedPerSec": 69.88,
+  "abortedMeanMs": 0.09,
+  "abortedMsPerSec": 6.6,
+  "committedPerSec": 46.89,
+  "committedMeanMs": 0.84,
+  "committedMsPerSec": 39.44,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.38,
+   "UpdateLayoutTree": 0.01,
+   "Layout": 0.05,
+   "PrePaint": 0.04,
+   "Paint": 0.11,
+   "Layerize": 0.16,
+   "Commit": 0.05
+  }
+ },
+ {
+  "name": "devices-hidden-2",
+  "abortedPerSec": 24.52,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 1.94,
+  "committedPerSec": 22.21,
+  "committedMeanMs": 0.86,
+  "committedMsPerSec": 19.11,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.26,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.05,
+   "Paint": 0.2,
+   "Layerize": 0.18,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "30track-plain-3",
+  "abortedPerSec": 26.51,
+  "abortedMeanMs": 0.07,
+  "abortedMsPerSec": 1.9,
+  "committedPerSec": 20.31,
+  "committedMeanMs": 0.82,
+  "committedMsPerSec": 16.71,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.27,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.04,
+   "Paint": 0.19,
+   "Layerize": 0.16,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "devices-plain-3",
+  "abortedPerSec": 23.15,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 1.94,
+  "committedPerSec": 23.65,
+  "committedMeanMs": 0.8,
+  "committedMsPerSec": 18.93,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.23,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.05,
+   "Paint": 0.19,
+   "Layerize": 0.18,
+   "Commit": 0.03
+  }
+ },
+ {
+  "name": "devices-panel-3",
+  "abortedPerSec": 68.72,
+  "abortedMeanMs": 0.1,
+  "abortedMsPerSec": 6.97,
+  "committedPerSec": 48.02,
+  "committedMeanMs": 0.86,
+  "committedMsPerSec": 41.25,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.39,
+   "UpdateLayoutTree": 0.01,
+   "Layout": 0.05,
+   "PrePaint": 0.04,
+   "Paint": 0.11,
+   "Layerize": 0.17,
+   "Commit": 0.05
+  }
+ },
+ {
+  "name": "devices-hidden-3",
+  "abortedPerSec": 24.32,
+  "abortedMeanMs": 0.08,
+  "abortedMsPerSec": 1.99,
+  "committedPerSec": 22.52,
+  "committedMeanMs": 0.84,
+  "committedMsPerSec": 18.97,
+  "perCommittedFrameMs": {
+   "FireAnimationFrame": 0.25,
+   "UpdateLayoutTree": 0.02,
+   "Layout": 0.09,
+   "PrePaint": 0.05,
+   "Paint": 0.2,
+   "Layerize": 0.18,
+   "Commit": 0.03
+  }
+ }
+]

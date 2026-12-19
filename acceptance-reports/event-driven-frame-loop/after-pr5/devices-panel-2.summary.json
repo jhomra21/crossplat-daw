@@ -1,0 +1,106 @@
+{
+  "run": "devices-panel-2",
+  "windowS": 10,
+  "mainThread": {
+    "busyMsPerSec": 90.79,
+    "busyExcludingLongTasksMsPerSec": 62.74
+  },
+  "longTasksOver16ms": [
+    {
+      "atS": 0.01,
+      "ms": 199.18
+    },
+    {
+      "atS": 4.29,
+      "ms": 41.45
+    },
+    {
+      "atS": 9,
+      "ms": 39.9
+    }
+  ],
+  "frames": {
+    "mainPerSec": 117.06,
+    "committedPerSec": 47.09,
+    "abortedNoUpdatePerSec": 69.98,
+    "abortedSharePct": 59.78,
+    "framesRunningRafPerSec": 117.06,
+    "rafCallbacksPerSec": 298.21,
+    "abortedMsPerSec": 26.51,
+    "committedMsPerSec": 40.59,
+    "frameMsCommitted": {
+      "mean": 0.86,
+      "p50": 0.59,
+      "p95": 1.58
+    },
+    "frameMsAborted": {
+      "mean": 0.38,
+      "p50": 0.08,
+      "p95": 0.16
+    },
+    "drawAndSwapPerSec": 47.19,
+    "presentedPerSec": 47.19
+  },
+  "stagesMsPerSec": {
+    "FireAnimationFrame": 41.77,
+    "UpdateLayoutTree": 0.68,
+    "Layout": 2.57,
+    "PrePaint": 1.98,
+    "Paint": 5.39,
+    "Layerize": 7.68,
+    "Commit": 4.27,
+    "UpdateLayer": 0.27
+  },
+  "topFunctionCalls": [
+    {
+      "fn": "Ce",
+      "perSec": 117.06,
+      "msPerSec": 21.98,
+      "longCalls": 1
+    },
+    {
+      "fn": "(anon)",
+      "perSec": 35.79,
+      "msPerSec": 12.14,
+      "longCalls": 0
+    },
+    {
+      "fn": "On",
+      "perSec": 49.28,
+      "msPerSec": 7.53,
+      "longCalls": 2
+    },
+    {
+      "fn": "SW.e.port.onmessage",
+      "perSec": 156.15,
+      "msPerSec": 2.42,
+      "longCalls": 0
+    },
+    {
+      "fn": "Re",
+      "perSec": 117.06,
+      "msPerSec": 0.65,
+      "longCalls": 0
+    },
+    {
+      "fn": "c",
+      "perSec": 28.29,
+      "msPerSec": 0.14,
+      "longCalls": 0
+    },
+    {
+      "fn": "i",
+      "perSec": 0.8,
+      "msPerSec": 0.04,
+      "longCalls": 0
+    },
+    {
+      "fn": "e.onmessage",
+      "perSec": 0.1,
+      "msPerSec": 0.01,
+      "longCalls": 0
+    }
+  ],
+  "rasterMsPerSec": 0.31,
+  "gpuTaskMsPerSec": 7.93
+}

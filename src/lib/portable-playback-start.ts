@@ -30,8 +30,8 @@ import { perfMark } from "~/lib/perf-marks"
 
 const audioOutputNotReady = "Playback is unavailable: the browser audio output is not ready."
 
-export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters, spectrum }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
-  const { compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
+export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters, spectrum, position: positionEvents }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
+  const { watchContext, compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
   const { seek } = seeking
 
 const backend = input.backend ?? new WasmAudioWorkletBackend()
@@ -260,6 +260,7 @@ const prepareRuntime = async (
 
         playback.positionSequence = position.sequence
         playback.positionFrame = position.frame
+        positionEvents.notify()
         void releaseExpiredPreparations(playbackSession, position.frame).catch(() => undefined)
 
         for (const [kind, retry] of playback.retries) {
@@ -331,6 +332,7 @@ const commitRuntime = (runtime: PreparedRuntime, runTransport: boolean) => {
     playback.activeRevision = runtime.prepared.graph.revision
     playback.activeGraph = runtime.prepared.graph
     spectrum.attach(runtime.session)
+    watchContext(input.getAudioContext() ?? undefined)
     playback.activeSnapshot = runtime.snapshot
     playback.activeOrdinarySources = runtime.ordinarySources
     playback.activeOrdinaryDescriptors = runtime.ordinaryDescriptors
@@ -517,6 +519,7 @@ const pause = async (playheadSec: number) => {
 
       if (playback.active === session) {
         playback.playing = false
+        positionEvents.notify()
         meters.reset()
         spectrum.reset()
       }

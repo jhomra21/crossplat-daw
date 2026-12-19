@@ -22,6 +22,7 @@ import type { PortableSession, PortablePagedPreparation, PortablePreparedSource 
 import type { PlaybackDeviceTap } from "~/lib/portable-playback-device-tap"
 import type { PlaybackMeters } from "~/lib/portable-playback-meters"
 import type { PlaybackSpectrum } from "~/lib/portable-playback-spectrum"
+import type { PositionEvents } from "~/lib/playback-position-events"
 
 export type PortableStartResult = "started" | "unavailable"
 
@@ -316,4 +317,5 @@ export type PortableControllerContext = {
   deviceTap: PlaybackDeviceTap
   meters: PlaybackMeters
   spectrum: PlaybackSpectrum
+  position: PositionEvents
 }

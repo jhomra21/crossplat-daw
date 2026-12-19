@@ -1,0 +1,106 @@
+{
+  "run": "devices-panel-1",
+  "windowS": 10,
+  "mainThread": {
+    "busyMsPerSec": 89.87,
+    "busyExcludingLongTasksMsPerSec": 61.65
+  },
+  "longTasksOver16ms": [
+    {
+      "atS": 0,
+      "ms": 200.93
+    },
+    {
+      "atS": 4.3,
+      "ms": 42.35
+    },
+    {
+      "atS": 9.02,
+      "ms": 38.96
+    }
+  ],
+  "frames": {
+    "mainPerSec": 117.19,
+    "committedPerSec": 47.7,
+    "abortedNoUpdatePerSec": 69.49,
+    "abortedSharePct": 59.3,
+    "framesRunningRafPerSec": 117.19,
+    "rafCallbacksPerSec": 298.77,
+    "abortedMsPerSec": 6.65,
+    "committedMsPerSec": 60.97,
+    "frameMsCommitted": {
+      "mean": 1.28,
+      "p50": 0.59,
+      "p95": 1.57
+    },
+    "frameMsAborted": {
+      "mean": 0.1,
+      "p50": 0.08,
+      "p95": 0.16
+    },
+    "drawAndSwapPerSec": 47.4,
+    "presentedPerSec": 47.4
+  },
+  "stagesMsPerSec": {
+    "FireAnimationFrame": 41.85,
+    "UpdateLayoutTree": 0.69,
+    "Layout": 2.6,
+    "PrePaint": 2.01,
+    "Paint": 5.36,
+    "Layerize": 7.95,
+    "Commit": 4.33,
+    "UpdateLayer": 0.27
+  },
+  "topFunctionCalls": [
+    {
+      "fn": "Ce",
+      "perSec": 117.19,
+      "msPerSec": 21.98,
+      "longCalls": 1
+    },
+    {
+      "fn": "(anon)",
+      "perSec": 36,
+      "msPerSec": 12.15,
+      "longCalls": 0
+    },
+    {
+      "fn": "On",
+      "perSec": 49.4,
+      "msPerSec": 7.65,
+      "longCalls": 2
+    },
+    {
+      "fn": "SW.e.port.onmessage",
+      "perSec": 155.88,
+      "msPerSec": 2.48,
+      "longCalls": 0
+    },
+    {
+      "fn": "Re",
+      "perSec": 117.19,
+      "msPerSec": 0.65,
+      "longCalls": 0
+    },
+    {
+      "fn": "c",
+      "perSec": 28.4,
+      "msPerSec": 0.14,
+      "longCalls": 0
+    },
+    {
+      "fn": "i",
+      "perSec": 0.8,
+      "msPerSec": 0.03,
+      "longCalls": 0
+    },
+    {
+      "fn": "e.onmessage",
+      "perSec": 0.1,
+      "msPerSec": 0,
+      "longCalls": 0
+    }
+  ],
+  "rasterMsPerSec": 0.32,
+  "gpuTaskMsPerSec": 7.85
+}

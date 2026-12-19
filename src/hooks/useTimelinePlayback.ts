@@ -7,7 +7,7 @@ import { nativeControllerObserver } from '~/lib/desktop/acceptance-observer'
 import { createNativePlaybackController, nativePlaybackFaultText } from '~/lib/desktop/native-playback-controller'
 import { createPortableBrowserPlaybackController } from '~/lib/portable-browser-playback-controller'
 import type { LivePlaybackCompileContext, LivePlaybackTransport } from '~/lib/live-playback-snapshot'
-import { subscribeFrame } from '~/lib/frame-loop'
+import { framePainter } from '~/lib/frame-loop'
 import { createAudioLifecycle } from './playback-audio-lifecycle'
 import { createScheduleReconciliation } from './playback-session-reconciliation'
 import { projectLoadScope } from '~/lib/project-load-state'
@@ -151,8 +151,16 @@ export function useTimelinePlayback(
     unsubscribeTick = undefined
   }
 
-  // The playhead follows the audio clock on the page's shared frame loop; stopTick is the matching stop.
-  const startTick = () => { unsubscribeTick ??= subscribeFrame(tick) }
+  // A position event or a lost session is the only thing that asks the shared frame loop for a playhead frame; stopTick is the matching stop.
+  const startTick = () => {
+    if (unsubscribeTick) return
+    const painter = framePainter(tick)
+    const onPosition = () => { if (playheadFrameDue()) painter.invalidate() }
+    const stops = [nativePlayback.subscribePosition(onPosition), portableBrowserPlayback.subscribePosition(onPosition)]
+    unsubscribeTick = () => { for (const stop of stops) stop(); painter.stop() }
+
+    painter.invalidate()
+  }
 
   const desktopAudioHostBridge = globalThis.window?.dawDesktop?.audioHost
 
@@ -488,6 +496,15 @@ export function useTimelinePlayback(
     lastPublishedPlayheadSec = sec
     lastPlayheadUiUpdateMs = readNowMs()
     setPlayheadSec(sec)
+  }
+
+  // What tick would do with this position event: stop, or publish; an event inside the publish interval costs no frame.
+  const playheadFrameDue = () => {
+    if (!playing || !(nativePlayback.isActive() || portableBrowserPlayback.isActive())) return true
+    const sec = nativePlayback.isActive() ? nativePlayback.currentPositionSec() : portableBrowserPlayback.currentPositionSec()
+
+    return readNowMs() - lastPlayheadUiUpdateMs >= PLAYHEAD_UI_UPDATE_INTERVAL_MS
+      || (sec !== undefined && Math.abs(sec - lastPublishedPlayheadSec) >= PLAYHEAD_PUBLISH_JUMP_SEC)
   }
 
   const tick = () => {
