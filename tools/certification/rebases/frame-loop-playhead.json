@@ -1,0 +1,9714 @@
+{
+ "name": "frame-loop-playhead",
+ "sequence": 243,
+ "createdAt": "2026-12-19T07:14:21.111Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "src/hooks/useTimelinePlayback.test.ts",
+   "from": "aad33024affd7bae83f75e78698cbdf94cad4dc666b7a51127a3a027c4e7697a",
+   "to": "8a4f4535cd226a2a484da7fe64eec56076f6346904208953d1a8d87f82c02222"
+  },
+  {
+   "file": "src/hooks/useTimelinePlayback.ts",
+   "from": "e572a188608a05dcd591611c7e54aefc2822163783361189771cc67cafbf6c5b",
+   "to": "db416fc27ade51d16d666c412f1b9d4baacbdfc092a2779992bedc6d67966608"
+  },
+  {
+   "file": "src/lib/desktop/native-playback-controller.test.ts",
+   "from": "babbd53c61bb5e2857903de940ed83544c8854ef5d9853f0f9821b7691afe459",
+   "to": "defd708c482163d669ab79fcb3cc74a0224b704caa09760c767ac1968ced2da8"
+  },
+  {
+   "file": "src/lib/desktop/native-playback-controller.ts",
+   "from": "f20d6025d22127e1006b7f284e6ecc321467599e343a8cdee1c2afa3293d8bbd",
+   "to": "d1125f72a929ce874f68089531e4c3cf397958f106b244e8b2444bf654c6abfc"
+  },
+  {
+   "file": "src/lib/portable-browser-playback-controller.test.ts",
+   "from": "c196ca27ff8db9a9713a843f4f26aa72572884d5ecf3f046e86bd40597af6bc5",
+   "to": "dc7aeeb296865c8467d242d03f6cace379043d3a2389c65343ee1930cf9d78c5"
+  },
+  {
+   "file": "src/lib/portable-browser-playback-controller.ts",
+   "from": "179c8734455b5011976d6b54742db11366af78b8ecd28164bd6babddd967f6fd",
+   "to": "fad126f5daeb6f9b0e2a8fe206be2151e0905790dab7da2e810b20904a2509a2"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "campaigns",
+    "name=trace-hook-b",
+    "judge",
+    "logSha256"
+   ],
+   "old": "2794d7465d7511c8f56c1d72cfae49c2b58834d91368d1f40e1a2a1d60c91bd1",
+   "new": "3adf9a461d5abd792f0ee2a62c3d54873c3724e10dee9965a24e4ebecbb47d7d"
+  },
+  {
+   "path": [
+    "campaigns",
+    "name=trace-hook-b",
+    "judge",
+    "summarySha256"
+   ],
+   "old": "977304bf3500ad50270f2b937d9d3679c9b4093847c4ac0b7e4d2b96810dd4fd",
+   "new": "e776ee7258159ce94bc9ae00d525f13fcc77e0874afdcb7e5b418d88a01ab6e6"
+  },
+  {
+   "path": [
+    "campaigns",
+    "name=trace-hook-a",
+    "judge",
+    "logSha256"
+   ],
+   "old": "2794d7465d7511c8f56c1d72cfae49c2b58834d91368d1f40e1a2a1d60c91bd1",
+   "new": "3adf9a461d5abd792f0ee2a62c3d54873c3724e10dee9965a24e4ebecbb47d7d"
+  },
+  {
+   "path": [
+    "campaigns",
+    "name=trace-hook-a",
+    "judge",
+    "summarySha256"
+   ],
+   "old": "977304bf3500ad50270f2b937d9d3679c9b4093847c4ac0b7e4d2b96810dd4fd",
+   "new": "e776ee7258159ce94bc9ae00d525f13fcc77e0874afdcb7e5b418d88a01ab6e6"
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:382:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:424:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:383:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:385:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:279:0:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:384:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:424:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:383:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:385:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:279:0:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:384:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:405:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:411:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:412:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:382:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 847,
+   "new": 848
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:275:0:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 745,
+   "new": 746
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:405:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:411:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "traces",
+    "controller",
+    "treeSha256"
+   ],
+   "old": "aba80ca009301d8f236da7caa4e085af04205431244cf66b61e71c3b31d902e9",
+   "new": "5c7b6a3303d05d5c1e55f3d8e41bad2e9e10e1164b7cdd8737b89894816635b9"
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:412:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:275:0:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 744,
+   "new": 745
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-controller",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 745,
+   "new": 746
+  },
+  {
+   "path": [
+    "traces",
+    "hook",
+    "treeSha256"
+   ],
+   "old": "01d5b9a29881c63aaaf3e743b26088706aeb87c4760b4afaad4cd53831d338ed",
+   "new": "bdcd851293e2728e6a8662d9c8729b9b176dca28b1171944cfdb7dc41979fa57"
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:418:418-repeat-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:418:418-plus-427-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 254,
+   "new": 258
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:418:427-alone-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 256,
+   "new": 260
+  },
+  {
+   "path": [
+    "gates",
+    "name=rc1-g-controller",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 779,
+   "new": 780
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-repeat",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-423",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-424",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-425",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-426",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-427",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 256,
+   "new": 260
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:427-alone",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 256,
+   "new": 260
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-428",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-429",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-433",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-434",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-436",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-435",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:437-alone",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:428:control-repeat",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:428:428-repeat",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:434-repeat-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:434-plus-436-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:436-alone-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:434-plus-435-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:435-alone-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:434-plus-437-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:434:437-alone-playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=diag:419:419-plus-437",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:467:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:502:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:462:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "gates",
+    "name=rc1-g-playback",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:468:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:505:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:470:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:417:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:468:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:507:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:464:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:450:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:460:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:464:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 2,
+   "new": 4
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:459:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
+   ],
+   "new": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:455:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:508:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:509:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:466:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:508:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:466:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:481:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:481:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:492:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:413:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 2,
+   "new": 4
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:414:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate"
+   ],
+   "new": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "B6f a locate during a pending Play or a rebuild's Play plays from the locate",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:428:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:433:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:428:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:504:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:457:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:504:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:457:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:467:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:479:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:452:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:479:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:471:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:462:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:495:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:503:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:503:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:439:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:439:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 268,
+   "new": 272
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:440:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:440:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:484:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:484:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:497:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:454:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:455:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:461:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:506:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:463:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:463:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:471:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 255,
+   "new": 259
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 262,
+   "new": 264
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:404:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d3 a paused structural replacement prepares at the playhead a Stop published while it waited",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d4 a Stop in the same tick as a paused structural edit reports no fault",
+    "B6d4 a Stop while the paused replacement is starting keeps a live graph at the start",
+    "B6d5 a Stop after a locate during an uncommitted paused preview still returns it to the start",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits while Stop waits on it",
+    "B6f a mixer edit without a Timeline rebuild leaves a live paused portable session carrying it",
+    "B6f5 renaming a track while paused on native does not recompile the paused preview; a volume edit does",
+    "C0G the clip fingerprint names every clip field a playback compile reads, and no name, colour or waveform key",
+    "fingerprints all playback-relevant audio clip compiler fields for paused preview",
+    "preserves an explicitly captured native owner across queued generation rebuilds"
+   ],
+   "new": [
+    "B6d3 a paused structural replacement prepares at the playhead a Stop published while it waited",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d4 a Stop in the same tick as a paused structural edit reports no fault",
+    "B6d4 a Stop while the paused replacement is starting keeps a live graph at the start",
+    "B6d5 a Stop after a locate during an uncommitted paused preview still returns it to the start",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits",
+    "B6d5 a locate during an uncommitted paused preview reaches native once it commits while Stop waits on it",
+    "B6f a mixer edit without a Timeline rebuild leaves a live paused portable session carrying it",
+    "B6f5 renaming a track while paused on native does not recompile the paused preview; a volume edit does",
+    "C0G the clip fingerprint names every clip field a playback compile reads, and no name, colour or waveform key",
+    "fingerprints all playback-relevant audio clip compiler fields for paused preview",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none",
+    "preserves an explicitly captured native owner across queued generation rebuilds"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:454:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:406:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:407:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:406:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:408:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 270,
+   "new": 272
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 5,
+   "new": 7
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:415:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays"
+   ],
+   "new": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:279:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 849,
+   "new": 850
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:425:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:427:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 267,
+   "new": 269
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 8,
+   "new": 10
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:421:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a Stop issued after a locate superseded a waiting Play still stops",
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d5 a Stop while a Play waits on an uncommitted preview leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (begin released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a locate during a Pause that cancels a pending Play keeps its paused rebuild and reports no fault",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
+   ],
+   "new": [
+    "B6d4 a Stop issued after a locate superseded a waiting Play still stops",
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d5 a Stop while a Play waits on an uncommitted preview leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (begin released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "B6d7 a locate during a Pause that cancels a pending Play keeps its paused rebuild and reports no fault",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:429:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:427:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 256,
+   "new": 260
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:434:1:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:436:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:435:2:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:450:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:435:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:478:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:483:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:477:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:483:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:478:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 273
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:478:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 4,
+   "new": 6
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:478:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6f5 B an edit during a Play whose compile has run reaches the session that Play commits",
+    "B6f5 D a structural edit during a warm Play keeps the Play and reaches its session",
+    "B6f5 E with native playback on, an edit during a pending browser Play keeps the session that Play starts from",
+    "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits"
+   ],
+   "new": [
+    "B6f5 B an edit during a Play whose compile has run reaches the session that Play commits",
+    "B6f5 D a structural edit during a warm Play keeps the Play and reaches its session",
+    "B6f5 E with native playback on, an edit during a pending browser Play keeps the session that Play starts from",
+    "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:452:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 259,
+   "new": 263
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:485:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:477:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 270,
+   "new": 272
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:477:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 5,
+   "new": 7
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:477:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6f5 B an edit during a Play whose compile has run reaches the session that Play commits",
+    "B6f5 C an edit during a resuming rebuild reaches the session the rebuild commits",
+    "B6f5 D a structural edit during a warm Play keeps the Play and reaches its session",
+    "B6f5 E with native playback on, an edit during a pending browser Play keeps the session that Play starts from",
+    "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits"
+   ],
+   "new": [
+    "B6f5 B an edit during a Play whose compile has run reaches the session that Play commits",
+    "B6f5 C an edit during a resuming rebuild reaches the session the rebuild commits",
+    "B6f5 D a structural edit during a warm Play keeps the Play and reaches its session",
+    "B6f5 E with native playback on, an edit during a pending browser Play keeps the session that Play starts from",
+    "UD7n W-S11d-A2 an edit that lands while a native Play is starting is adopted once the start commits",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:506:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:492:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:485:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 1,
+   "new": 3
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:451:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits"
+   ],
+   "new": [
+    "B6d4 a locate made while Play waits on an uncommitted preview is applied once the start commits",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:469:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:407:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 270,
+   "new": 272
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 5,
+   "new": 7
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:410:2:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays"
+   ],
+   "new": [
+    "B6d3 a seek made while Play waits on a mount preview leaves the hook and native in agreement",
+    "B6d3 a seek made while Play waits on a structural replacement preview leaves the hook and native in agreement",
+    "B6d4 a Play superseded by a locate on a mount preview keeps playing from the locate",
+    "B6d4 a Play superseded by a locate on a structural replacement preview keeps playing from the locate",
+    "B6d5 a Play replayed from a locate stays pending until it plays",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:413:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 273
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:mutant",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 4,
+   "new": 6
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:420:1:mutant",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending"
+   ],
+   "new": [
+    "B6d5 a Stop over a Play at any point of its start keeps the prepared graph",
+    "B6d5 a Stop that cancels a pending Play keeps the prepared graph at the start",
+    "B6d7 a Stop that joins a held project-switch dispose cancels the Play started inside it (teardown released first) and leaves nothing running and a live paused graph at the start",
+    "a locate that cancels a Play resuming behind a delayed Pause, after a second Pause, leaves no Play pending",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:417:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:429:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:433:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:434:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:436:2:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:437:3:control",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:465:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:437:3:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:507:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:465:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:480:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:497:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 275
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:453:control:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:480:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:453:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:470:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:495:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:461:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:425:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 273,
+   "new": 277
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:460:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:505:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:509:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 272,
+   "new": 276
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:408:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 274,
+   "new": 278
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:502:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 271,
+   "new": 275
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-playback",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 275,
+   "new": 279
+  },
+  {
+   "path": [
+    "gates",
+    "name=rc1-i4-consumers",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 591,
+   "new": 592
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:279:1:mutant",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 848,
+   "new": 849
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:469:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 255,
+   "new": 259
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 267,
+   "new": 271
+  },
+  {
+   "path": [
+    "gates",
+    "name=f-portable",
+    "judge",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:499:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:490:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:489:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:476:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:474:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:490:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 184,
+   "new": 185
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:491:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:474:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 228,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:476:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 222,
+   "new": 223
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:499:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 211,
+   "new": 212
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:491:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 229,
+   "new": 230
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:489:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 228,
+   "new": 229
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:498:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:473:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:488:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 224,
+   "new": 225
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:498:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 224,
+   "new": 225
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:458:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 227,
+   "new": 228
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:473:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 208,
+   "new": 209
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:472:control:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 230,
+   "new": 231
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:472:mutant:portable",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 215,
+   "new": 216
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:mutant:playback",
+    "expect",
+    "counts",
+    "pass"
+   ],
+   "old": 217,
+   "new": 219
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:mutant:playback",
+    "expect",
+    "counts",
+    "fail"
+   ],
+   "old": 58,
+   "new": 60
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=ledger:482:mutant:playback",
+    "expect",
+    "fails"
+   ],
+   "old": [
+    "B6d2 a paused structural change requested while the pause is pending is not dropped",
+    "B6f5 A a mixer, master, automation or instrument edit while playing is adopted by the playing portable session",
+    "B6f5 A an edit the playing portable session cannot take live is adopted once at a seam, with no rebuild",
+    "B6f5 E5 a note and a tempo edit while playing are adopted at a seam without a dispose or a restart",
+    "B6f5 a mute or solo edit while playing is adopted by the playing portable session",
+    "B6f5 a rename coalesced with an edit and its undo is neither adopted nor rebuilt",
+    "B6f5 a resume after an adoption and a paused locate plays the newest state on the same session",
+    "B6f5 a resume after an adoption plays the newest state",
+    "B6f5 an edit back to the adopted state while the previous edit compiles leaves the session on that state",
+    "B6f5 twenty settled volume commits while playing are twenty adoptions and no rebuild; a burst coalesces",
+    "B6f5c a failed take followed by the caller stop or cancel adopts each edit once",
+    "B6f5c a send, output target, channel role or group edit while playing reaches the playing session",
+    "B6f5c a structural edit during a portable take is adopted in place and the take stops or is cancelled afterwards",
+    "B6f5c an instrument or unrelated edit during a portable take is adopted and keeps the take",
+    "B6f5c recolouring or renaming a clip while playing is neither adopted nor rebuilt; a MIDI clip move is adopted at a seam",
+    "C0F Pause then Play after a staged live publication resumes warm through the hook",
+    "C9b W-C9-clip-6 an audio clip move while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9c W-C9-asset-7 an audio clip asset swap while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9d W-C9-warp-8 a tempo or warp marker edit under a Stretch clip while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9e W-C9-track-11 a track added, reordered and deleted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9f W-C9-fx-5 an effect inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9g W-C9-inst-7 an instrument replaced or a processor parameter edited while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9h W-C9-fx-8 a limiter inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "F20 W-F20b changing the loop end while playing is adopted at a seam and the schedule loops at the new end",
+    "F20 W-F20f toggling the loop on and off while playing is adopted without a dispose or a restart",
+    "STEP7B3 real paused structural edit during held publication",
+    "STEP7B3 real paused structural edit during held publication that replaces the preview",
+    "STEP7B3 real paused structural edit during held publication then queued start",
+    "STEP7B3 real paused structural edit during held publication then queued start that replaces the preview",
+    "W-FB-2 a refused adopting publish while playing keeps the session and a later adoption carries the edit",
+    "adopted snapshot add preserves the latest live intent",
+    "adopted snapshot automation-only preserves the latest live intent",
+    "adopted snapshot burst preserves the latest live intent",
+    "adopted snapshot burst-during-compile preserves the latest live intent",
+    "adopted snapshot capacity-release preserves the latest live intent",
+    "adopted snapshot compile-error preserves the latest live intent",
+    "adopted snapshot delete preserves the latest live intent",
+    "adopted snapshot duplicate preserves the latest live intent",
+    "adopted snapshot failure preserves the latest live intent",
+    "adopted snapshot inputs-during-compile preserves the latest live intent",
+    "adopted snapshot loop-adopted preserves the latest live intent",
+    "adopted snapshot loop-clip preserves the latest live intent",
+    "adopted snapshot loop-inflight preserves the latest live intent",
+    "adopted snapshot loop-ui preserves the latest live intent",
+    "adopted snapshot mixer-only preserves the latest live intent",
+    "adopted snapshot move-trim preserves the latest live intent",
+    "adopted snapshot pending-exhaustion preserves the latest live intent",
+    "adopted snapshot progress-retry preserves the latest live intent",
+    "adopted snapshot project preserves the latest live intent",
+    "adopted snapshot publish-error preserves the latest live intent",
+    "adopted snapshot rebase-exhaustion preserves the latest live intent",
+    "adopted snapshot rejection preserves the latest live intent",
+    "adopted snapshot seek preserves the latest live intent",
+    "adopted snapshot stale-compile preserves the latest live intent",
+    "adopted snapshot stop preserves the latest live intent",
+    "adopted snapshot tempo preserves the latest live intent",
+    "adopted snapshot time-signature preserves the latest live intent",
+    "pending save hydration restarts silently after a real host loss and honors project retirement"
+   ],
+   "new": [
+    "B6d2 a paused structural change requested while the pause is pending is not dropped",
+    "B6f5 A a mixer, master, automation or instrument edit while playing is adopted by the playing portable session",
+    "B6f5 A an edit the playing portable session cannot take live is adopted once at a seam, with no rebuild",
+    "B6f5 E5 a note and a tempo edit while playing are adopted at a seam without a dispose or a restart",
+    "B6f5 a mute or solo edit while playing is adopted by the playing portable session",
+    "B6f5 a rename coalesced with an edit and its undo is neither adopted nor rebuilt",
+    "B6f5 a resume after an adoption and a paused locate plays the newest state on the same session",
+    "B6f5 a resume after an adoption plays the newest state",
+    "B6f5 an edit back to the adopted state while the previous edit compiles leaves the session on that state",
+    "B6f5 twenty settled volume commits while playing are twenty adoptions and no rebuild; a burst coalesces",
+    "B6f5c a failed take followed by the caller stop or cancel adopts each edit once",
+    "B6f5c a send, output target, channel role or group edit while playing reaches the playing session",
+    "B6f5c a structural edit during a portable take is adopted in place and the take stops or is cancelled afterwards",
+    "B6f5c an instrument or unrelated edit during a portable take is adopted and keeps the take",
+    "B6f5c recolouring or renaming a clip while playing is neither adopted nor rebuilt; a MIDI clip move is adopted at a seam",
+    "C0F Pause then Play after a staged live publication resumes warm through the hook",
+    "C9b W-C9-clip-6 an audio clip move while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9c W-C9-asset-7 an audio clip asset swap while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9d W-C9-warp-8 a tempo or warp marker edit under a Stretch clip while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9e W-C9-track-11 a track added, reordered and deleted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9f W-C9-fx-5 an effect inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9g W-C9-inst-7 an instrument replaced or a processor parameter edited while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "C9h W-C9-fx-8 a limiter inserted while playing or paused is adopted by the same session with no dispose and no rebuild",
+    "F20 W-F20b changing the loop end while playing is adopted at a seam and the schedule loops at the new end",
+    "F20 W-F20f toggling the loop on and off while playing is adopted without a dispose or a restart",
+    "STEP7B3 real paused structural edit during held publication",
+    "STEP7B3 real paused structural edit during held publication that replaces the preview",
+    "STEP7B3 real paused structural edit during held publication then queued start",
+    "STEP7B3 real paused structural edit during held publication then queued start that replaces the preview",
+    "W-FB-2 a refused adopting publish while playing keeps the session and a later adoption carries the edit",
+    "adopted snapshot add preserves the latest live intent",
+    "adopted snapshot automation-only preserves the latest live intent",
+    "adopted snapshot burst preserves the latest live intent",
+    "adopted snapshot burst-during-compile preserves the latest live intent",
+    "adopted snapshot capacity-release preserves the latest live intent",
+    "adopted snapshot compile-error preserves the latest live intent",
+    "adopted snapshot delete preserves the latest live intent",
+    "adopted snapshot duplicate preserves the latest live intent",
+    "adopted snapshot failure preserves the latest live intent",
+    "adopted snapshot inputs-during-compile preserves the latest live intent",
+    "adopted snapshot loop-adopted preserves the latest live intent",
+    "adopted snapshot loop-clip preserves the latest live intent",
+    "adopted snapshot loop-inflight preserves the latest live intent",
+    "adopted snapshot loop-ui preserves the latest live intent",
+    "adopted snapshot mixer-only preserves the latest live intent",
+    "adopted snapshot move-trim preserves the latest live intent",
+    "adopted snapshot pending-exhaustion preserves the latest live intent",
+    "adopted snapshot progress-retry preserves the latest live intent",
+    "adopted snapshot project preserves the latest live intent",
+    "adopted snapshot publish-error preserves the latest live intent",
+    "adopted snapshot rebase-exhaustion preserves the latest live intent",
+    "adopted snapshot rejection preserves the latest live intent",
+    "adopted snapshot seek preserves the latest live intent",
+    "adopted snapshot stale-compile preserves the latest live intent",
+    "adopted snapshot stop preserves the latest live intent",
+    "adopted snapshot tempo preserves the latest live intent",
+    "adopted snapshot time-signature preserves the latest live intent",
+    "pending save hydration restarts silently after a real host loss and honors project retirement",
+    "playhead: a native stream of about 94 position events a second requests at most one frame per publish interval",
+    "playhead: a position report publishes in one frame and a report inside the publish interval requests none"
+   ]
+  },
+  {
+   "path": [
+    "gates",
+    "name=dp",
+    "judge",
+    "files",
+    "results.json"
+   ],
+   "old": "22343060ef8fb52920ff86f18a589db3d2b9cd390439469541a3e44791f9ab49",
+   "new": "b8be7bf7faed5d7c99d0e28886ef6c3942fe56461d763c42672532df76ad6eaa"
+  },
+  {
+   "path": [
+    "gates",
+    "name=dp",
+    "judge",
+    "files",
+    "README.md"
+   ],
+   "old": "ac14409add030b96c724fdac117760563c606fe3256ebcc91c26824fbb02221c",
+   "new": "a4462b011161f2b0f5df30edc7390ab21983f332c32c151292c2f77046b622b3"
+  },
+  {
+   "path": [
+    "gates",
+    "name=dp-repeat",
+    "judge",
+    "files",
+    "results.json"
+   ],
+   "old": "22343060ef8fb52920ff86f18a589db3d2b9cd390439469541a3e44791f9ab49",
+   "new": "b8be7bf7faed5d7c99d0e28886ef6c3942fe56461d763c42672532df76ad6eaa"
+  },
+  {
+   "path": [
+    "gates",
+    "name=dp-repeat",
+    "judge",
+    "files",
+    "README.md"
+   ],
+   "old": "ac14409add030b96c724fdac117760563c606fe3256ebcc91c26824fbb02221c",
+   "new": "a4462b011161f2b0f5df30edc7390ab21983f332c32c151292c2f77046b622b3"
+  }
+ ],
+ "seedRecordChanges": [
+  {
+   "path": [
+    "hook",
+    "#0",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#1",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#2",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 9
+  },
+  {
+   "path": [
+    "hook",
+    "#3",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#3",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#5",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#6",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#8",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#10",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#11",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#14",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#15",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#16",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#16",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#18",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#19",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#23",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#24",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#27",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#27",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#32",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#32",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#33",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#33",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#34",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#37",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#38",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#40",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#43",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#43",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#44",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#45",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#48",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#51",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#52",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#55",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#55",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#59",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#60",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#63",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#64",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#65",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#68",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#70",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#72",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#74",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 8,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#76",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#78",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#80",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#86",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#88",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#90",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#93",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#93",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#95",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#97",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#98",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#101",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#102",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#105",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#108",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#110",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#111",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#113",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#113",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#117",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#120",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#121",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#123",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 23
+  },
+  {
+   "path": [
+    "hook",
+    "#125",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#131",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#132",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 23
+  },
+  {
+   "path": [
+    "hook",
+    "#136",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#136",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#137",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#139",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#140",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#141",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#145",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#145",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#148",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#149",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#150",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#150",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#154",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#155",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#159",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#160",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#162",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#163",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#164",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#164",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#166",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#169",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#170",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "flush|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#173",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#175",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#181",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 8,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#184",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#185",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#185",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#186",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#187",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#188",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#189",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#191",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#193",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#195",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#197",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#199",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#202",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#204",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#204",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#206",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#207",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#208",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#209",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#209",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#211",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#212",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#215",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#219",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#222",
+    "exercised"
+   ],
+   "old": [
+    "I1",
+    "I10",
+    "I2",
+    "I3",
+    "I4",
+    "I5",
+    "I6",
+    "I7",
+    "I8"
+   ],
+   "new": [
+    "I1",
+    "I10",
+    "I2",
+    "I3",
+    "I4",
+    "I5",
+    "I6",
+    "I7",
+    "I8",
+    "I9"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#222",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#226",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#230",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#231",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#231",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#232",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#234",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#234",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#236",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#238",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 8
+  },
+  {
+   "path": [
+    "hook",
+    "#239",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#240",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#243",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#244",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#244",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#245",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#248",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#252",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#254",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#254",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#255",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#255",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#256",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#257",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#261",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#263",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#267",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 25,
+   "new": 23
+  },
+  {
+   "path": [
+    "hook",
+    "#269",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#270",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#270",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#273",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#274",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#276",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#277",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#278",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#279",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#280",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#281",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#282",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#283",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#286",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#287",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#291",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#291",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#292",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#296",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#298",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#300",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#301",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#302",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#304",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#306",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#306",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#309",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#310",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#312",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#313",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#317",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#317",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#318",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#323",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#323",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#324",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 25
+  },
+  {
+   "path": [
+    "hook",
+    "#325",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#326",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#328",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#328",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#329",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#329",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#331",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#333",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#334",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#337",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#340",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#340",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 24
+  },
+  {
+   "path": [
+    "hook",
+    "#342",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#342",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#343",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#345",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#345",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#347",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#349",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#349",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#353",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#355",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#359",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#360",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#362",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#362",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#363",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#363",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#365",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#365",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#366",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#369",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#370",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#371",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#372",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#377",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#379",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#380",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#384",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#386",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#387",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#388",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#390",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#393",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#395",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#397",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#398",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#399",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#400",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#403",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#404",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#404",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#410",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#411",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#416",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#417",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#418",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#418",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#419",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#421",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#423",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#423",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#425",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#426",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#427",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#428",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#429",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#430",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#431",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#433",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#434",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#435",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#436",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#436",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#437",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#439",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#440",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#443",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#444",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#447",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#448",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#451",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 24
+  },
+  {
+   "path": [
+    "hook",
+    "#452",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#454",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#455",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#456",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 8
+  },
+  {
+   "path": [
+    "hook",
+    "#457",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#458",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#458",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#496",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#497",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#497",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 25
+  },
+  {
+   "path": [
+    "hook",
+    "#498",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#498",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#502",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#509",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#510",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#511",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#513",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#514",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#515",
+    "rejections"
+   ],
+   "old": [
+    "flush|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#515",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#518",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#519",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#460",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#461",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 24
+  },
+  {
+   "path": [
+    "hook",
+    "#463",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#465",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#469",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#470",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#471",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#472",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#472",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#474",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#475",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#476",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#478",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#479",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#483",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#483",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#486",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#487",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#487",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#488",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#520",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#522",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#523",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#525",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#526",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#526",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#527",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#529",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#531",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#534",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#535",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#536",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#538",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#540",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#541",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#542",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#543",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#544",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#544",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#547",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#553",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#558",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#560",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#561",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#562",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#563",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#565",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#566",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#568",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#570",
+    "rejections"
+   ],
+   "old": [
+    "flush|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#570",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#573",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#574",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#575",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#575",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#576",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#577",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#581",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#583",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#584",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#586",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#587",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#588",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#590",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#591",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#591",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#592",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#593",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#594",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#598",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#598",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#599",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#601",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#602",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#603",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#605",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#607",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#609",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#650",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#651",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#653",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#657",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#660",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#660",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#663",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#663",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#664",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#668",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#669",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#613",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#613",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#617",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#618",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#622",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#623",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#625",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#630",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#630",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#631",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#632",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#633",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#633",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#635",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#636",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#636",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#637",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#638",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 9
+  },
+  {
+   "path": [
+    "hook",
+    "#639",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#670",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#671",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#671",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 8,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#677",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#682",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#683",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#685",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#688",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#694",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#695",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#695",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#696",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#699",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#701",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#703",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#703",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#705",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#706",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#708",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#708",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 26,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#709",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#710",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#712",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#715",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#719",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#720",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#721",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#722",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#723",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#724",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#725",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#725",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#727",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#732",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#735",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#738",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#739",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#740",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#741",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#744",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#745",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#746",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#747",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": [
+    "latency|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#747",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#748",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#749",
+    "exercised"
+   ],
+   "old": [
+    "I1",
+    "I10",
+    "I2",
+    "I3",
+    "I4",
+    "I5",
+    "I6",
+    "I7",
+    "I8"
+   ],
+   "new": [
+    "I1",
+    "I10",
+    "I2",
+    "I3",
+    "I4",
+    "I5",
+    "I6",
+    "I7",
+    "I8",
+    "I9"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#751",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#753",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#754",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#756",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#757",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#758",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#759",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#790",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#794",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#796",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#800",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#806",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#807",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#808",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#809",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#810",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#812",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#812",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 7,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#814",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#814",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#815",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#816",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#819",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#760",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#760",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#763",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 10,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#766",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#769",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#770",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 25
+  },
+  {
+   "path": [
+    "hook",
+    "#771",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#774",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#776",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#777",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#778",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#780",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#782",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#785",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 11,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#786",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#787",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#788",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#788",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#789",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 24,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#820",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#821",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#822",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#823",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#824",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 24,
+   "new": 23
+  },
+  {
+   "path": [
+    "hook",
+    "#827",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#828",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#830",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#830",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#831",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#835",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#835",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 26
+  },
+  {
+   "path": [
+    "hook",
+    "#836",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#838",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#839",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 25
+  },
+  {
+   "path": [
+    "hook",
+    "#843",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 12,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#844",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#845",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#848",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#849",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#850",
+    "rejections"
+   ],
+   "old": [
+    "flush|cancelled|ending-transport-domain",
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#851",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#855",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#856",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#857",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#858",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#859",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#860",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#861",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#863",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#864",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#866",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#867",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#868",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#869",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#870",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#871",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#873",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#874",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#874",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#879",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#880",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#881",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#883",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 10
+  },
+  {
+   "path": [
+    "hook",
+    "#884",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#885",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#887",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#887",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#888",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#888",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#891",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#894",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#897",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#898",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#898",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#900",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#900",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#904",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#906",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#907",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 19
+  },
+  {
+   "path": [
+    "hook",
+    "#908",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 9,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#909",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#910",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#910",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#911",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#912",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#915",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 24,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#916",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 22
+  },
+  {
+   "path": [
+    "hook",
+    "#917",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#918",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#921",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#922",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#925",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#926",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#927",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#931",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#934",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#934",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#935",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#937",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#941",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#942",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 22,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#943",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#946",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#950",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#951",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#952",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#953",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#953",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 24
+  },
+  {
+   "path": [
+    "hook",
+    "#954",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#955",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#957",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#958",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 16,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#960",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#961",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#962",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#963",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 12
+  },
+  {
+   "path": [
+    "hook",
+    "#964",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#965",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#970",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#971",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#972",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#974",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 23,
+   "new": 25
+  },
+  {
+   "path": [
+    "hook",
+    "#975",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#977",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 17,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#978",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 11
+  },
+  {
+   "path": [
+    "hook",
+    "#979",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#979",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 17
+  },
+  {
+   "path": [
+    "hook",
+    "#980",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 24
+  },
+  {
+   "path": [
+    "hook",
+    "#981",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#983",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 18,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#984",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 13,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#986",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 21,
+   "new": 20
+  },
+  {
+   "path": [
+    "hook",
+    "#987",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 21
+  },
+  {
+   "path": [
+    "hook",
+    "#988",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 13
+  },
+  {
+   "path": [
+    "hook",
+    "#990",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 20,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#992",
+    "rejections"
+   ],
+   "old": [],
+   "new": [
+    "latency|cancelled|ending-transport-domain"
+   ]
+  },
+  {
+   "path": [
+    "hook",
+    "#992",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  },
+  {
+   "path": [
+    "hook",
+    "#993",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 14
+  },
+  {
+   "path": [
+    "hook",
+    "#994",
+    "rejections"
+   ],
+   "old": [
+    "latency|cancelled|ending-transport-domain"
+   ],
+   "new": []
+  },
+  {
+   "path": [
+    "hook",
+    "#994",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 15,
+   "new": 16
+  },
+  {
+   "path": [
+    "hook",
+    "#996",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 19,
+   "new": 18
+  },
+  {
+   "path": [
+    "hook",
+    "#999",
+    "ceilings",
+    "compileCount"
+   ],
+   "old": 14,
+   "new": 15
+  }
+ ],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [
+   "hook:4:latency|cancelled|ending-transport-domain",
+   "hook:17:latency|cancelled|ending-transport-domain",
+   "hook:28:latency|cancelled|ending-transport-domain",
+   "hook:33:latency|cancelled|ending-transport-domain",
+   "hook:34:latency|cancelled|ending-transport-domain",
+   "hook:44:latency|cancelled|ending-transport-domain",
+   "hook:56:latency|cancelled|ending-transport-domain",
+   "hook:94:latency|cancelled|ending-transport-domain",
+   "hook:114:latency|cancelled|ending-transport-domain",
+   "hook:137:latency|cancelled|ending-transport-domain",
+   "hook:146:latency|cancelled|ending-transport-domain",
+   "hook:151:latency|cancelled|ending-transport-domain",
+   "hook:165:latency|cancelled|ending-transport-domain",
+   "hook:171:flush|cancelled|ending-transport-domain",
+   "hook:186:latency|cancelled|ending-transport-domain",
+   "hook:194:latency|cancelled|ending-transport-domain",
+   "hook:205:latency|cancelled|ending-transport-domain",
+   "hook:210:latency|cancelled|ending-transport-domain",
+   "hook:232:latency|cancelled|ending-transport-domain",
+   "hook:235:latency|cancelled|ending-transport-domain",
+   "hook:245:latency|cancelled|ending-transport-domain",
+   "hook:255:latency|cancelled|ending-transport-domain",
+   "hook:256:latency|cancelled|ending-transport-domain",
+   "hook:264:latency|cancelled|ending-transport-domain",
+   "hook:271:latency|cancelled|ending-transport-domain",
+   "hook:274:latency|cancelled|ending-transport-domain",
+   "hook:292:latency|cancelled|ending-transport-domain",
+   "hook:307:latency|cancelled|ending-transport-domain",
+   "hook:318:latency|cancelled|ending-transport-domain",
+   "hook:324:latency|cancelled|ending-transport-domain",
+   "hook:326:latency|cancelled|ending-transport-domain",
+   "hook:329:latency|cancelled|ending-transport-domain",
+   "hook:330:latency|cancelled|ending-transport-domain",
+   "hook:341:latency|cancelled|ending-transport-domain",
+   "hook:343:latency|cancelled|ending-transport-domain",
+   "hook:346:latency|cancelled|ending-transport-domain",
+   "hook:350:latency|cancelled|ending-transport-domain",
+   "hook:363:latency|cancelled|ending-transport-domain",
+   "hook:364:latency|cancelled|ending-transport-domain",
+   "hook:366:latency|cancelled|ending-transport-domain",
+   "hook:405:latency|cancelled|ending-transport-domain",
+   "hook:419:latency|cancelled|ending-transport-domain",
+   "hook:424:latency|cancelled|ending-transport-domain",
+   "hook:437:latency|cancelled|ending-transport-domain",
+   "hook:459:latency|cancelled|ending-transport-domain",
+   "hook:473:latency|cancelled|ending-transport-domain",
+   "hook:476:latency|cancelled|ending-transport-domain",
+   "hook:484:latency|cancelled|ending-transport-domain",
+   "hook:488:latency|cancelled|ending-transport-domain",
+   "hook:498:latency|cancelled|ending-transport-domain",
+   "hook:499:latency|cancelled|ending-transport-domain",
+   "hook:516:flush|cancelled|ending-transport-domain",
+   "hook:516:latency|cancelled|ending-transport-domain",
+   "hook:527:latency|cancelled|ending-transport-domain",
+   "hook:545:latency|cancelled|ending-transport-domain",
+   "hook:566:latency|cancelled|ending-transport-domain",
+   "hook:571:flush|cancelled|ending-transport-domain",
+   "hook:576:latency|cancelled|ending-transport-domain",
+   "hook:582:latency|cancelled|ending-transport-domain",
+   "hook:592:latency|cancelled|ending-transport-domain",
+   "hook:599:latency|cancelled|ending-transport-domain",
+   "hook:614:latency|cancelled|ending-transport-domain",
+   "hook:631:latency|cancelled|ending-transport-domain",
+   "hook:634:latency|cancelled|ending-transport-domain",
+   "hook:637:latency|cancelled|ending-transport-domain",
+   "hook:661:latency|cancelled|ending-transport-domain",
+   "hook:664:latency|cancelled|ending-transport-domain",
+   "hook:669:latency|cancelled|ending-transport-domain",
+   "hook:672:latency|cancelled|ending-transport-domain",
+   "hook:696:latency|cancelled|ending-transport-domain",
+   "hook:704:latency|cancelled|ending-transport-domain",
+   "hook:709:latency|cancelled|ending-transport-domain",
+   "hook:711:latency|cancelled|ending-transport-domain",
+   "hook:726:latency|cancelled|ending-transport-domain",
+   "hook:736:latency|cancelled|ending-transport-domain",
+   "hook:748:latency|cancelled|ending-transport-domain",
+   "hook:761:latency|cancelled|ending-transport-domain",
+   "hook:789:latency|cancelled|ending-transport-domain",
+   "hook:791:latency|cancelled|ending-transport-domain",
+   "hook:813:latency|cancelled|ending-transport-domain",
+   "hook:815:latency|cancelled|ending-transport-domain",
+   "hook:829:latency|cancelled|ending-transport-domain",
+   "hook:831:latency|cancelled|ending-transport-domain",
+   "hook:836:latency|cancelled|ending-transport-domain",
+   "hook:849:latency|cancelled|ending-transport-domain",
+   "hook:851:flush|cancelled|ending-transport-domain",
+   "hook:851:latency|cancelled|ending-transport-domain",
+   "hook:875:latency|cancelled|ending-transport-domain",
+   "hook:882:latency|cancelled|ending-transport-domain",
+   "hook:888:latency|cancelled|ending-transport-domain",
+   "hook:889:latency|cancelled|ending-transport-domain",
+   "hook:899:latency|cancelled|ending-transport-domain",
+   "hook:901:latency|cancelled|ending-transport-domain",
+   "hook:911:latency|cancelled|ending-transport-domain",
+   "hook:923:latency|cancelled|ending-transport-domain",
+   "hook:935:latency|cancelled|ending-transport-domain",
+   "hook:944:latency|cancelled|ending-transport-domain",
+   "hook:954:latency|cancelled|ending-transport-domain",
+   "hook:980:latency|cancelled|ending-transport-domain",
+   "hook:993:latency|cancelled|ending-transport-domain",
+   "hook:995:latency|cancelled|ending-transport-domain"
+  ],
+  "rejectionRuling": "acceptance-reports/ae-08-phase-5-2026-10-18/PARENT-RULING-SEED-274.md",
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master --allow-rejection hook:4:latency|cancelled|ending-transport-domain --allow-rejection hook:17:latency|cancelled|ending-transport-domain --allow-rejection hook:28:latency|cancelled|ending-transport-domain --allow-rejection hook:33:latency|cancelled|ending-transport-domain --allow-rejection hook:34:latency|cancelled|ending-transport-domain --allow-rejection hook:44:latency|cancelled|ending-transport-domain --allow-rejection hook:56:latency|cancelled|ending-transport-domain --allow-rejection hook:94:latency|cancelled|ending-transport-domain --allow-rejection hook:114:latency|cancelled|ending-transport-domain --allow-rejection hook:137:latency|cancelled|ending-transport-domain --allow-rejection hook:146:latency|cancelled|ending-transport-domain --allow-rejection hook:151:latency|cancelled|ending-transport-domain --allow-rejection hook:165:latency|cancelled|ending-transport-domain --allow-rejection hook:171:flush|cancelled|ending-transport-domain --allow-rejection hook:186:latency|cancelled|ending-transport-domain --allow-rejection hook:194:latency|cancelled|ending-transport-domain --allow-rejection hook:205:latency|cancelled|ending-transport-domain --allow-rejection hook:210:latency|cancelled|ending-transport-domain --allow-rejection hook:232:latency|cancelled|ending-transport-domain --allow-rejection hook:235:latency|cancelled|ending-transport-domain --allow-rejection hook:245:latency|cancelled|ending-transport-domain --allow-rejection hook:255:latency|cancelled|ending-transport-domain --allow-rejection hook:256:latency|cancelled|ending-transport-domain --allow-rejection hook:264:latency|cancelled|ending-transport-domain --allow-rejection hook:271:latency|cancelled|ending-transport-domain --allow-rejection hook:274:latency|cancelled|ending-transport-domain --allow-rejection hook:292:latency|cancelled|ending-transport-domain --allow-rejection hook:307:latency|cancelled|ending-transport-domain --allow-rejection hook:318:latency|cancelled|ending-transport-domain --allow-rejection hook:324:latency|cancelled|ending-transport-domain --allow-rejection hook:326:latency|cancelled|ending-transport-domain --allow-rejection hook:329:latency|cancelled|ending-transport-domain --allow-rejection hook:330:latency|cancelled|ending-transport-domain --allow-rejection hook:341:latency|cancelled|ending-transport-domain --allow-rejection hook:343:latency|cancelled|ending-transport-domain --allow-rejection hook:346:latency|cancelled|ending-transport-domain --allow-rejection hook:350:latency|cancelled|ending-transport-domain --allow-rejection hook:363:latency|cancelled|ending-transport-domain --allow-rejection hook:364:latency|cancelled|ending-transport-domain --allow-rejection hook:366:latency|cancelled|ending-transport-domain --allow-rejection hook:405:latency|cancelled|ending-transport-domain --allow-rejection hook:419:latency|cancelled|ending-transport-domain --allow-rejection hook:424:latency|cancelled|ending-transport-domain --allow-rejection hook:437:latency|cancelled|ending-transport-domain --allow-rejection hook:459:latency|cancelled|ending-transport-domain --allow-rejection hook:473:latency|cancelled|ending-transport-domain --allow-rejection hook:476:latency|cancelled|ending-transport-domain --allow-rejection hook:484:latency|cancelled|ending-transport-domain --allow-rejection hook:488:latency|cancelled|ending-transport-domain --allow-rejection hook:498:latency|cancelled|ending-transport-domain --allow-rejection hook:499:latency|cancelled|ending-transport-domain --allow-rejection hook:516:flush|cancelled|ending-transport-domain --allow-rejection hook:516:latency|cancelled|ending-transport-domain --allow-rejection hook:527:latency|cancelled|ending-transport-domain --allow-rejection hook:545:latency|cancelled|ending-transport-domain --allow-rejection hook:566:latency|cancelled|ending-transport-domain --allow-rejection hook:571:flush|cancelled|ending-transport-domain --allow-rejection hook:576:latency|cancelled|ending-transport-domain --allow-rejection hook:582:latency|cancelled|ending-transport-domain --allow-rejection hook:592:latency|cancelled|ending-transport-domain --allow-rejection hook:599:latency|cancelled|ending-transport-domain --allow-rejection hook:614:latency|cancelled|ending-transport-domain --allow-rejection hook:631:latency|cancelled|ending-transport-domain --allow-rejection hook:634:latency|cancelled|ending-transport-domain --allow-rejection hook:637:latency|cancelled|ending-transport-domain --allow-rejection hook:661:latency|cancelled|ending-transport-domain --allow-rejection hook:664:latency|cancelled|ending-transport-domain --allow-rejection hook:669:latency|cancelled|ending-transport-domain --allow-rejection hook:672:latency|cancelled|ending-transport-domain --allow-rejection hook:696:latency|cancelled|ending-transport-domain --allow-rejection hook:704:latency|cancelled|ending-transport-domain --allow-rejection hook:709:latency|cancelled|ending-transport-domain --allow-rejection hook:711:latency|cancelled|ending-transport-domain --allow-rejection hook:726:latency|cancelled|ending-transport-domain --allow-rejection hook:736:latency|cancelled|ending-transport-domain --allow-rejection hook:748:latency|cancelled|ending-transport-domain --allow-rejection hook:761:latency|cancelled|ending-transport-domain --allow-rejection hook:789:latency|cancelled|ending-transport-domain --allow-rejection hook:791:latency|cancelled|ending-transport-domain --allow-rejection hook:813:latency|cancelled|ending-transport-domain --allow-rejection hook:815:latency|cancelled|ending-transport-domain --allow-rejection hook:829:latency|cancelled|ending-transport-domain --allow-rejection hook:831:latency|cancelled|ending-transport-domain --allow-rejection hook:836:latency|cancelled|ending-transport-domain --allow-rejection hook:849:latency|cancelled|ending-transport-domain --allow-rejection hook:851:flush|cancelled|ending-transport-domain --allow-rejection hook:851:latency|cancelled|ending-transport-domain --allow-rejection hook:875:latency|cancelled|ending-transport-domain --allow-rejection hook:882:latency|cancelled|ending-transport-domain --allow-rejection hook:888:latency|cancelled|ending-transport-domain --allow-rejection hook:889:latency|cancelled|ending-transport-domain --allow-rejection hook:899:latency|cancelled|ending-transport-domain --allow-rejection hook:901:latency|cancelled|ending-transport-domain --allow-rejection hook:911:latency|cancelled|ending-transport-domain --allow-rejection hook:923:latency|cancelled|ending-transport-domain --allow-rejection hook:935:latency|cancelled|ending-transport-domain --allow-rejection hook:944:latency|cancelled|ending-transport-domain --allow-rejection hook:954:latency|cancelled|ending-transport-domain --allow-rejection hook:980:latency|cancelled|ending-transport-domain --allow-rejection hook:993:latency|cancelled|ending-transport-domain --allow-rejection hook:995:latency|cancelled|ending-transport-domain",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master",
+    "--allow-rejection",
+    "hook:4:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:17:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:28:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:33:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:34:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:44:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:56:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:94:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:114:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:137:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:146:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:151:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:165:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:171:flush|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:186:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:194:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:205:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:210:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:232:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:235:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:245:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:255:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:256:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:264:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:271:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:274:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:292:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:307:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:318:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:324:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:326:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:329:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:330:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:341:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:343:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:346:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:350:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:363:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:364:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:366:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:405:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:419:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:424:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:437:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:459:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:473:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:476:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:484:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:488:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:498:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:499:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:516:flush|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:516:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:527:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:545:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:566:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:571:flush|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:576:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:582:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:592:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:599:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:614:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:631:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:634:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:637:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:661:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:664:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:669:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:672:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:696:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:704:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:709:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:711:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:726:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:736:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:748:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:761:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:789:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:791:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:813:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:815:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:829:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:831:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:836:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:849:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:851:flush|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:851:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:875:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:882:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:888:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:889:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:899:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:901:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:911:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:923:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:935:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:944:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:954:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:980:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:993:latency|cancelled|ending-transport-domain",
+    "--allow-rejection",
+    "hook:995:latency|cancelled|ending-transport-domain"
+   ],
+   "head": "0a453c8f25baee6b606769b9db1f4c36b06e7835",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "6853a0a30c80b15d80a0d91e56247f05209243bdea24d81e32dbfebe24c2f156",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "6853a0a30c80b15d80a0d91e56247f05209243bdea24d81e32dbfebe24c2f156",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-frame-loop-playhead-2026-12-19T06-45-53.509Z/live",
+   "resultSha256": "ccb55cf2b1284c83f7d6c02aec2c7d4ef40525bd8d6ed7e58e0d1e8b3fadc41d",
+   "seconds": 1707.488329042,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
