@@ -2170,3 +2170,27 @@ test("maps the main-process native diagnostics reply through strict diagnostics 
 
   expect(mapped.native.status).toBe("available")
 })
+
+test("transport.play is refused while the project loads and starts once it is ready", async () => {
+  let loading = true
+  let plays = 0
+
+  const { controller, dispose } = createController(() => "project-1", undefined, undefined, undefined, undefined, undefined, undefined, undefined, {
+    isLoading: () => loading,
+    requestPlay: async () => { plays += 1 },
+  })
+
+  installBridge([])
+  registerController(controller)
+
+  const play = () => controller.request({ id: crypto.randomUUID(), operation: "transport.play", input: {}, signal: new AbortController().signal })
+  const refused = await play()
+
+  expect(refused.error?.code).toBe("unavailable")
+  expect(plays).toBe(0)
+
+  loading = false
+  expect((await play()).error).toBeUndefined()
+  expect(plays).toBe(1)
+  dispose()
+})

@@ -1,0 +1,42 @@
+{
+ "name": "transport-play-loading-gate",
+ "sequence": 241,
+ "createdAt": "2026-12-19T03:07:06.136Z",
+ "revert": [],
+ "watched": [],
+ "changes": [],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "e88ce8d873f3f342537ab1095fdac70245c8e328",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "48701ce6278c47b6808876ef32172dd430d077f9cbaa69c1f248a809273c0e71",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "48701ce6278c47b6808876ef32172dd430d077f9cbaa69c1f248a809273c0e71",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-transport-play-loading-gate-2026-12-19T02-39-30.707Z/live",
+   "resultSha256": "09d114029a38582e2754f6b46358e5eb20f822d359440e659d1d60ee01e29d5a",
+   "seconds": 1655.373218584,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}

@@ -2432,6 +2432,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       audioEngine,
       schedulerDiagnostics,
       requestPlay,
+      isLoading: loadGate.isLoading,
       pause: handleTransportPause,
       stop: handleTransportStop,
       finishRecording: async () => {
