@@ -1,0 +1,63 @@
+{
+ "name": "frame-loop-playhead-rc2-384-reseed",
+ "sequence": 242,
+ "createdAt": "2026-12-19T06:44:41.000Z",
+ "revert": [],
+ "watched": [],
+ "changes": [
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:384:1:control",
+    "command",
+    "argv",
+    "#8"
+   ],
+   "old": "77",
+   "new": "119"
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:384:1:control",
+    "expect",
+    "fuzz",
+    "seed"
+   ],
+   "old": 77,
+   "new": 119
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:384:1:mutant",
+    "command",
+    "argv",
+    "#8"
+   ],
+   "old": "77",
+   "new": "119"
+  },
+  {
+   "path": [
+    "mutations",
+    "arms",
+    "id=rc2:384:1:mutant",
+    "expect",
+    "fuzz",
+    "seed"
+   ],
+   "old": 77,
+   "new": 119
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "anchor",
+  "reason": "Frame-loop playhead (PR 385, hand record, no --bless). The playhead no longer re-arms a requestAnimationFrame per frame, so the hook schedule moved: hook seed 77 no longer kills rc2:384:1:mutant (control and mutant both pass; the bless refused it as the 108th measurement). Searched hook seeds 1-300 with --steps 2000 --drain-steps 1000 --trace failures, one process, with the arm's exact mutation applied in the source: the mutant fails on 119 (I1 retained-override + I4 latency-starvation), 231 (I1+I4), 258 (I1+I4), 264 (I4 only). Seed 119 is the lowest and kills with the same two failures as the original arm (I1 retained-override 'Native differs from desired', I4 latency-starvation 'Unsettled controller request at logical drain bound'); its control passes alone. The arm and its control move from seed 77 to 119: argv #8 and expect.fuzz.seed. The mutant's expected failures are unchanged.",
+  "expectationsSha256": "48701ce6278c47b6808876ef32172dd430d077f9cbaa69c1f248a809273c0e71"
+ }
+}
