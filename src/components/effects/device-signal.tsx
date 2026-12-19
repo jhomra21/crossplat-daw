@@ -50,7 +50,7 @@ export type DevicePainter = (frame: DeviceFrame) => boolean
 export type DeviceSignal = { watch: (painter: DevicePainter) => () => void }
 
 // The core reports at about 30 Hz, so the painters run at most that often: once per report, or, while a ballistic tail runs after
-// the reports stopped mattering, once per this gap.
+// the reports ended (the core delivers null), once per this gap.
 const paintGapMs = 1000 / 30 - 2
 
 const reportsSignal = (chain: DeviceChainLevels | null, activity: InstrumentActivity | null) =>
@@ -75,6 +75,7 @@ export const createDeviceSignal = (input: { source: Accessor<DeviceTapSource | u
   const frames = framePainter((nowMs) => {
     if (!reported && lastTickMs !== undefined && nowMs - lastTickMs < paintGapMs) return true
     const frame: DeviceFrame = { chain, activity, noteOns, dtMs: lastTickMs === undefined ? 16 : Math.min(100, nowMs - lastTickMs), nowMs }
+    const reportCarriesSignal = reported && reportsSignal(chain, activity)
     let busy = false
 
     reported = false
@@ -85,7 +86,9 @@ export const createDeviceSignal = (input: { source: Accessor<DeviceTapSource | u
 
     if (!busy) lastTickMs = undefined
 
-    return busy
+    // A report that carries signal is followed by the next report, which is the next frame. Only a tail, which no report is
+    // coming to drive (the traces falling after the signal went silent, or after the core stopped reporting), asks for frames itself.
+    return busy && !reportCarriesSignal
   })
 
   const wake = () => {
