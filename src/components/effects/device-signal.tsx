@@ -1,7 +1,7 @@
 import { createContext, createEffect, createMemo, useContext, type Accessor } from 'solid-js'
 import { deviceInstanceId } from '@daw-browser/audio-engine/device-tap'
 import type { DeviceChainLevels, DeviceStageLevels, InstrumentActivity } from '@daw-browser/audio-engine/device-tap'
-import { subscribeFrame } from '~/lib/frame-loop'
+import { framePainter } from '~/lib/frame-loop'
 
 // The two subscriptions useTimelinePlayback offers (the browser engine and the Mac host answer both): the newest subscriber is the
 // track the core measures, and the one it replaces hears null.
@@ -49,8 +49,9 @@ export type DevicePainter = (frame: DeviceFrame) => boolean
 
 export type DeviceSignal = { watch: (painter: DevicePainter) => () => void }
 
-// The core reports at about 30 Hz while it plays; a report older than this is not the signal any more.
-const staleMs = 250
+// The core reports at about 30 Hz, so the painters run at most that often: once per report, or, while a ballistic tail runs after
+// the reports stopped mattering, once per this gap.
+const paintGapMs = 1000 / 30 - 2
 
 const reportsSignal = (chain: DeviceChainLevels | null, activity: InstrumentActivity | null) =>
   (chain?.stages.some((stage) => reductionOf(stage) > 0.01 || stage.input.peak.left > silentInput || stage.input.peak.right > silentInput || stage.output.peak.left > silentInput || stage.output.peak.right > silentInput) ?? false)
@@ -58,34 +59,46 @@ const reportsSignal = (chain: DeviceChainLevels | null, activity: InstrumentActi
 
 // The signal of the device panel: it follows `trackId` (undefined while the panel is closed) and hands what the core measures to the
 // painters of the devices on screen. Reports go into plain fields, never into signals, so a report re-renders nothing; the painters
-// write transforms and opacities from one shared frame loop, which runs only while a report is moving something.
+// write transforms and opacities from one shared frame loop. A report requests one frame unless it and the one before it were both
+// silent; the core keeps reporting while a session lives, so the levels never go stale without a report saying so.
 export const createDeviceSignal = (input: { source: Accessor<DeviceTapSource | undefined>; trackId: Accessor<string | undefined> }): DeviceSignal => {
   const painters = new Set<DevicePainter>()
   const noteOns = new Set<number>()
   let chain: DeviceChainLevels | null = null
   let activity: InstrumentActivity | null = null
-  let arrivedAtMs = Number.NEGATIVE_INFINITY
   let lastTickMs: number | undefined
-  let stopFrames: (() => void) | undefined
+  let reported = false
+  let quiet = true
 
-  const tick = (nowMs: number) => {
-    const fresh = nowMs - arrivedAtMs <= staleMs
-    const frame: DeviceFrame = { chain: fresh ? chain : null, activity: fresh ? activity : null, noteOns, dtMs: lastTickMs === undefined ? 16 : Math.min(100, nowMs - lastTickMs), nowMs }
-    let busy = painters.size > 0 && fresh && reportsSignal(chain, activity)
+  // A report, a new painter or a released track asks for a paint now. Without one, a frame that arrives is a ballistic tail: it
+  // waits out the gap and asks again, so a tail paints at the report rate and needs no timer.
+  const frames = framePainter((nowMs) => {
+    if (!reported && lastTickMs !== undefined && nowMs - lastTickMs < paintGapMs) return true
+    const frame: DeviceFrame = { chain, activity, noteOns, dtMs: lastTickMs === undefined ? 16 : Math.min(100, nowMs - lastTickMs), nowMs }
+    let busy = false
 
+    reported = false
     lastTickMs = nowMs
 
     for (const painter of painters) busy = painter(frame) || busy
     noteOns.clear()
 
-    if (busy) return
-    stopFrames?.()
-    stopFrames = undefined
-    lastTickMs = undefined
-  }
+    if (!busy) lastTickMs = undefined
+
+    return busy
+  })
 
   const wake = () => {
-    stopFrames ??= subscribeFrame(tick)
+    reported = true
+    frames.invalidate()
+  }
+
+  const received = () => {
+    const wasQuiet = quiet
+
+    quiet = !reportsSignal(chain, activity)
+
+    if (!wasQuiet || !quiet) wake()
   }
 
   // Props-backed inputs are notified whenever anything their props are built from changes. The memos pass on only a different
@@ -100,16 +113,14 @@ export const createDeviceSignal = (input: { source: Accessor<DeviceTapSource | u
 
       const stopChain = source.subscribeChain(trackId, (levels) => {
         chain = levels
-        arrivedAtMs = performance.now()
-        wake()
+        received()
       })
 
       const stopActivity = source.subscribeActivity(trackId, (next) => {
         activity = next
-        arrivedAtMs = performance.now()
 
         for (const note of next?.noteOns ?? []) noteOns.add(note)
-        wake()
+        received()
       })
 
       return () => {
@@ -118,6 +129,7 @@ export const createDeviceSignal = (input: { source: Accessor<DeviceTapSource | u
         chain = null
         activity = null
         noteOns.clear()
+        quiet = true
         wake()
       }
     },
