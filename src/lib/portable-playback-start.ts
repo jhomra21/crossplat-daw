@@ -31,7 +31,7 @@ import { perfMark } from "~/lib/perf-marks"
 const audioOutputNotReady = "Playback is unavailable: the browser audio output is not ready."
 
 export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters, spectrum, position: positionEvents }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
-  const { compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
+  const { watchContext, compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
   const { seek } = seeking
 
 const backend = input.backend ?? new WasmAudioWorkletBackend()
@@ -332,6 +332,7 @@ const commitRuntime = (runtime: PreparedRuntime, runTransport: boolean) => {
     playback.activeRevision = runtime.prepared.graph.revision
     playback.activeGraph = runtime.prepared.graph
     spectrum.attach(runtime.session)
+    watchContext(input.getAudioContext() ?? undefined)
     playback.activeSnapshot = runtime.snapshot
     playback.activeOrdinarySources = runtime.ordinarySources
     playback.activeOrdinaryDescriptors = runtime.ordinaryDescriptors
