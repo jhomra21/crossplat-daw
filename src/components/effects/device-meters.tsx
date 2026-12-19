@@ -35,13 +35,17 @@ export const ChainMeter: Component<{ device: DeviceRef; edge: 'input' | 'output'
         states[index] = state
         busy ||= !meterSettled(state, peak)
 
-        if (fill && state.level !== drawn[index]) {
-          drawn[index] = state.level
+        // Compared as written, so a change below the written precision writes nothing.
+        const levelMilli = Math.round(state.level * 1000)
+        const holdBasisPoints = Math.round(state.hold * 10_000)
+
+        if (fill && levelMilli !== drawn[index]) {
+          drawn[index] = levelMilli
           fill.style.transform = `scaleY(${state.level.toFixed(3)})`
         }
 
-        if (hold && state.hold !== drawnHold[index]) {
-          drawnHold[index] = state.hold
+        if (hold && holdBasisPoints !== drawnHold[index]) {
+          drawnHold[index] = holdBasisPoints
           hold.style.transform = `translateY(${((1 - state.hold) * 100).toFixed(2)}%)`
           hold.style.opacity = state.hold > 0.01 ? '1' : '0'
         }
@@ -83,7 +87,7 @@ export const GainReduction: Component<{ device: DeviceRef; class?: string }> = (
       const target = reductionOf(stageOf(frame.chain, device))
 
       reduction = stepReduction(reduction, target, frame.dtMs)
-      const scale = Math.min(1, reduction / reductionRangeDb)
+      const scale = Math.round(Math.min(1, reduction / reductionRangeDb) * 1000) / 1000
       const tenths = Math.round(reduction * 10)
 
       if (fill && scale !== drawn) {
@@ -161,22 +165,32 @@ export const PlayheadLines: Component = () => {
   const signal = useDeviceSignal()
   const lines: HTMLElement[] = []
 
-  onSettled(() => signal?.watch((frame) => {
-    const playheads = frame.activity?.playheads ?? []
+  onSettled(() => {
+    const drawn: string[] = []
 
-    for (const [index, line] of lines.entries()) {
-      const playhead = playheads[index]
+    return signal?.watch((frame) => {
+      const playheads = frame.activity?.playheads ?? []
 
-      if (playhead === undefined) {
-        if (line.style.opacity !== '0') line.style.opacity = '0'
-      } else {
-        line.style.opacity = '1'
-        line.style.transform = `translateX(${(playhead * 100).toFixed(2)}%)`
+      for (const [index, line] of lines.entries()) {
+        const playhead = playheads[index]
+
+        if (playhead === undefined) {
+          if (line.style.opacity !== '0') line.style.opacity = '0'
+        } else {
+          const transform = `translateX(${(playhead * 100).toFixed(2)}%)`
+
+          if (line.style.opacity !== '1') line.style.opacity = '1'
+
+          if (drawn[index] !== transform) {
+            drawn[index] = transform
+            line.style.transform = transform
+          }
+        }
       }
-    }
 
-    return false
-  }))
+      return false
+    })
+  })
 
   return (
     <div aria-hidden="true" class="pointer-events-none absolute inset-0 overflow-hidden">

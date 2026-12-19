@@ -17,7 +17,7 @@ import type { AudioEffectRuntimeInstance } from '@daw-browser/audio-engine/audio
 import '~/index.css'
 import Compressor from '~/components/effects/Compressor'
 import { ChainMeter } from '~/components/effects/device-meters'
-import { createDeviceSignal, DeviceSignalContext, type DeviceTapSource } from '~/components/effects/device-signal'
+import { createDeviceSignal, DeviceSignalContext, type DeviceSignal, type DeviceTapSource } from '~/components/effects/device-signal'
 import DrumRack from '~/components/effects/DrumRack'
 import Gate from '~/components/effects/Gate'
 import Limiter from '~/components/effects/Limiter'
@@ -28,6 +28,16 @@ import { compileLivePlaybackSnapshot, type LivePlaybackTransport } from '~/lib/l
 import { createPortableBrowserPlaybackController } from '~/lib/portable-browser-playback-controller'
 import { defaultAppPreferences } from '~/lib/preferences/app-preferences'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
+
+// The page's own frame requests, counted: the fixture waits on the real requestAnimationFrame so its waits are not counted.
+const nativeFrame = window.requestAnimationFrame.bind(window)
+let frameRequests = 0
+
+window.requestAnimationFrame = (callback) => {
+  frameRequests += 1
+
+  return nativeFrame(callback)
+}
 
 const sampleRate = 48_000
 const padNote = 36
@@ -165,6 +175,8 @@ const run = async () => {
     },
   }
 
+  const noop = () => undefined
+
   const until = (label: string, predicate: () => boolean, timeoutMs = 20_000) => new Promise<void>((resolve, reject) => {
     const started = performance.now()
 
@@ -172,16 +184,16 @@ const run = async () => {
       if (predicate()) return resolve()
 
       if (performance.now() - started > timeoutMs) return reject(new Error(`Timed out waiting for ${label}. Meters ${JSON.stringify(meters())}, bars ${JSON.stringify(reductions())}.`))
-      requestAnimationFrame(check)
+      nativeFrame(check)
     }
 
     check()
   })
 
+  let recordedWatch: DeviceSignal['watch'] = () => noop
   const [open, setOpen] = createSignal(true)
   const [scene, setScene] = createSignal<Scene>('chain')
   const [recorded, setRecorded] = createSignal(false)
-  const noop = () => undefined
   const sceneHost = document.createElement('div')
   sceneHost.id = 'scene'
   sceneHost.style.cssText = 'padding:8px;display:flex;flex-direction:column;gap:8px;width:max-content'
@@ -190,6 +202,7 @@ const run = async () => {
   render(() => {
     const signal = createDeviceSignal({ source: () => engine, trackId: () => open() ? trackOf[scene()] : undefined })
     const recordedSignal = createDeviceSignal({ source: () => recordedSource, trackId: () => recorded() ? 'recorded' : undefined })
+    recordedWatch = (painter) => recordedSignal.watch(painter)
 
     return (
       <ColorModeProvider>
@@ -422,8 +435,79 @@ const run = async () => {
   await until('the recorded meters', () => recordedLevels().every((level) => level > 0.2))
   results['vst3: a stage the host renders itself has a meter that moves'] = recordedLevels().every((level) => level > 0.2)
   clearInterval(player)
+  // The hub tells a subscriber its levels are gone (null) when the session ends or the track is replaced; the replay does the same.
+
+  for (const listener of recordedChain) listener(null)
+
   await until('the recorded meters to fall back once frames stop', () => recordedLevels().every((level) => level < 0.01), 15_000)
   results['vst3: the meters fall back when the frames stop'] = recordedLevels().every((level) => level < 0.01)
+
+  // 9b. Frames follow reports: the painters run once per report, a held or silent signal writes nothing, and no report means no frame.
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+  const recordedHost = sceneHost.querySelector('#recorded')
+
+  const runUntilIdle = async (send: () => void) => {
+    const timer = setInterval(send, 33)
+    let seen = frameRequests
+    let changedAt = performance.now()
+
+    try {
+      await until('frame requests to stop', () => {
+        if (frameRequests !== seen) { seen = frameRequests; changedAt = performance.now() }
+
+        return performance.now() - changedAt > 500
+      }, 15_000)
+
+      return true
+    } catch {
+      return false
+    } finally {
+      clearInterval(timer)
+    }
+  }
+
+  const measure = async (windowMs: number, send: (() => void) | undefined) => {
+    let calls = 0
+    let reports = 0
+    let mutations = 0
+
+    const stopCounting = recordedWatch(() => {
+      calls += 1
+
+      return false
+    })
+
+    const observer = new MutationObserver((records) => { mutations += records.length })
+
+    await sleep(100)
+    calls = 0
+    observer.observe(recordedHost ?? sceneHost, { attributes: true, childList: true, subtree: true, characterData: true })
+    const before = frameRequests
+    const timer = send ? setInterval(() => { reports += 1; send() }, 33) : undefined
+
+    await sleep(windowMs)
+    clearInterval(timer)
+    observer.disconnect()
+    stopCounting()
+
+    return { reports, calls, frames: frameRequests - before, mutations }
+  }
+
+  const sendTone = () => { for (const listener of recordedChain) listener(frame(0.5)) }
+  const sendSilence = () => { for (const listener of recordedChain) listener(frame(0)) }
+
+  await runUntilIdle(sendTone)
+  const steady = await measure(2000, sendTone)
+  const toneEnded = await runUntilIdle(sendSilence)
+  const silent = await measure(2000, sendSilence)
+  const none = await measure(1000, undefined)
+
+  data.frames = { steady, silent, none, toneEnded }
+  results['frames: a held tone paints at most once per report'] = steady.reports > 30 && steady.calls <= steady.reports + 2 && steady.frames <= steady.reports + 2
+  results['frames: a held tone writes nothing to the DOM'] = steady.mutations === 0
+  results['frames: the tail of a tone that stopped ends in a frame that requests no more'] = toneEnded
+  results['frames: reports of silence over settled meters request no frame and write nothing'] = silent.reports > 30 && silent.frames === 0 && silent.mutations === 0
+  results['frames: no report, no frame'] = none.frames === 0 && none.mutations === 0
   setRecorded(false)
   await until('the recorded subscription to be released', () => recordedChain.size === 0 && recordedActivityListeners === 0)
   results['vst3: the recorded subscription is released'] = recordedChain.size === 0 && recordedActivityListeners === 0

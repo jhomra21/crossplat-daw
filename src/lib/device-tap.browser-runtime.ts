@@ -148,6 +148,11 @@ const run = async () => {
   await controller.pause(0)
   await controller.ensurePrepared(transport('paused'))
   results['stopped: the transport is not running'] = !controller.isActive()
+  // A paused session still renders, so the core keeps reporting: a pause leaves no silence for the device meters to detect.
+  const paused = watch('synth')
+  await until('three reports of the paused chain', () => paused.seen.chains >= 3)
+  results['stopped: the core keeps reporting while the transport is paused'] = paused.seen.chains >= 3
+  paused.stop()
   const stoppedDrums = watch('drums')
   controller.startLiveNote({ trackId: 'drums', pitch: padNote, velocity: 1 })
   await until('a live pad note-on with the transport stopped', () => stoppedDrums.seen.noteOns.has(padNote))
