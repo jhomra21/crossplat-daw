@@ -8,6 +8,18 @@ const playMs = 5000
 // The painted height of a bar may differ from its level by this much.
 const heightToleranceCssPx = 1
 
+// The page's own frame requests are counted from here; the fixture waits on the real one so its waits are not counted.
+const nativeFrame = window.requestAnimationFrame.bind(window)
+let frameRequests = 0
+
+window.requestAnimationFrame = (callback) => {
+  frameRequests += 1
+
+  return nativeFrame(callback)
+}
+
+const nextFrame = () => new Promise<void>((resolve) => nativeFrame(() => resolve()))
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const bars = () => [...document.querySelectorAll<HTMLElement>('.track-meter-strip div.bg-meter-well')].map((well) => {
@@ -59,7 +71,8 @@ const play = async (level: (index: number, t: number) => number) => {
     await sleep(Math.max(0, next + batchIntervalMs - performance.now()))
   }
 
-  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+  await nextFrame()
+  await nextFrame()
   observer.takeRecords()
   observer.disconnect()
 
@@ -82,7 +95,23 @@ const paintedMatches = (levels: number[]) => {
   })
 }
 
-const settle = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+const settle = async () => {
+  await nextFrame()
+  await nextFrame()
+  await nextFrame()
+}
+
+// Frames the page requests while `act` runs and the page then settles.
+const framesRequestedBy = async (act: () => void) => {
+  await settle()
+
+  const before = frameRequests
+
+  act()
+  await settle()
+
+  return frameRequests - before
+}
 
 const run = async () => {
   const heldRun = await play(held)
@@ -103,6 +132,13 @@ const run = async () => {
 
   const zeroed = paintedHeights().every(({ bar }) => bar <= 0.5)
 
+  // Frame requests: a meter asks for a frame when a report moved a level, and for nothing else.
+  const idleRequests = await framesRequestedBy(() => {})
+  const changedBatchRequests = await framesRequestedBy(() => emit(held, 0.5))
+  const repeatedBatchRequests = await framesRequestedBy(() => { for (let batch = 0; batch < 5; batch++) emit(held, 0.5) })
+  const burstRequests = await framesRequestedBy(() => { for (let batch = 0; batch < 5; batch++) emit(moving, batch) })
+  const idleAfterRequests = await framesRequestedBy(() => {})
+
   // Leave levels on the bars for the screenshot.
   emit(moving, 1)
   await settle()
@@ -114,6 +150,7 @@ const run = async () => {
     batchesPerSecond: Math.round(1000 / batchIntervalMs),
     held: { mutationsPerSecond: heldRun.perSecond },
     moving: { mutationsPerSecond: movingRun.perSecond },
+    frameRequests: { idleRequests, changedBatchRequests, repeatedBatchRequests, burstRequests, idleAfterRequests },
   })
 
   Reflect.set(window, '__browserFixtureResults', {
@@ -125,6 +162,10 @@ const run = async () => {
     'held bars are painted at their last level': heldPainted,
     'moving bars are painted at their last level': movingPainted,
     'bars return to zero on pause': zeroed,
+    'no frame is requested while no report arrives': idleRequests === 0 && idleAfterRequests === 0,
+    'a batch that moves a level requests one frame': changedBatchRequests === 1,
+    'batches that repeat the levels request no frame': repeatedBatchRequests === 0,
+    'a burst of batches before one frame requests one frame': burstRequests === 1,
   })
 }
 

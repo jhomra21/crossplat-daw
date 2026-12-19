@@ -5,7 +5,11 @@
     "moving signal writes at most one mutation per bar per frame": true,
     "held bars are painted at their last level": true,
     "moving bars are painted at their last level": true,
-    "bars return to zero on pause": true
+    "bars return to zero on pause": true,
+    "no frame is requested while no report arrives": true,
+    "a batch that moves a level requests one frame": true,
+    "batches that repeat the levels request no frame": true,
+    "a burst of batches before one frame requests one frame": true
   },
   "data": {
     "barCount": 62,
@@ -16,7 +20,14 @@
       "mutationsPerSecond": 88.6
     },
     "moving": {
-      "mutationsPerSecond": 3404.6
+      "mutationsPerSecond": 3405.2
+    },
+    "frameRequests": {
+      "idleRequests": 0,
+      "changedBatchRequests": 1,
+      "repeatedBatchRequests": 0,
+      "burstRequests": 1,
+      "idleAfterRequests": 0
     }
   }
 }
