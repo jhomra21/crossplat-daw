@@ -1,0 +1,410 @@
+{
+ "30track-plain-1": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 93.11
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 47.3
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 9.34
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.12
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.49
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.16
+  },
+  {
+   "thread": "Browser / CrBrowserMain",
+   "msPerSec": 0.51
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.44
+  }
+ ],
+ "devices-plain-1": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 244.37
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 53.86
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 10.9
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.78
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.99
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.2
+  },
+  {
+   "thread": "Renderer / StackSamplingProfiler",
+   "msPerSec": 0.52
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.46
+  }
+ ],
+ "devices-panel-1": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 251.19
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 82.62
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 19.45
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 13.3
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 9.64
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.18
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.55
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.45
+  }
+ ],
+ "devices-hidden-1": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 242.93
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 52.63
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 9.99
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.48
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.71
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.17
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.46
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.4
+  }
+ ],
+ "30track-plain-2": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 93.53
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 47.29
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 9.8
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.23
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.6
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.16
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.47
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.37
+  }
+ ],
+ "devices-plain-2": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 244.25
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 54.35
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 10.38
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.72
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.93
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.18
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.5
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.41
+  }
+ ],
+ "devices-panel-2": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 250.18
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 83.52
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 19.76
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 13.32
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 9.63
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.17
+  },
+  {
+   "thread": "Renderer / StackSamplingProfiler",
+   "msPerSec": 0.54
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.49
+  }
+ ],
+ "devices-hidden-2": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 242.6
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 52.86
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 9.39
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.53
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.81
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.18
+  },
+  {
+   "thread": "Renderer / StackSamplingProfiler",
+   "msPerSec": 0.47
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.45
+  }
+ ],
+ "30track-plain-3": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 93.37
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 45.86
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 8.81
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 5.9
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.29
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.16
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.46
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.38
+  }
+ ],
+ "devices-plain-3": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 243.38
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 54
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 10.49
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.85
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 6.03
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.18
+  },
+  {
+   "thread": "Renderer / StackSamplingProfiler",
+   "msPerSec": 0.55
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.5
+  }
+ ],
+ "devices-panel-3": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 250.31
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 87.37
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 20.59
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 13.95
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 10.25
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.28
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.55
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.49
+  }
+ ],
+ "devices-hidden-3": [
+  {
+   "thread": "Renderer / Realtime AudioWorklet thread",
+   "msPerSec": 243.77
+  },
+  {
+   "thread": "Renderer / CrRendererMain",
+   "msPerSec": 52.94
+  },
+  {
+   "thread": "GPU Process / CrGpuMain",
+   "msPerSec": 11.11
+  },
+  {
+   "thread": "Renderer / Compositor",
+   "msPerSec": 6.63
+  },
+  {
+   "thread": "GPU Process / VizCompositorThread",
+   "msPerSec": 5.86
+  },
+  {
+   "thread": "Browser / Chrome_IOThread",
+   "msPerSec": 1.18
+  },
+  {
+   "thread": "GPU Process / StackSamplingProfiler",
+   "msPerSec": 0.49
+  },
+  {
+   "thread": "Browser / StackSamplingProfiler",
+   "msPerSec": 0.41
+  }
+ ]
+}
