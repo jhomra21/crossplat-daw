@@ -11,6 +11,8 @@ export const createPlaybackDeviceTap = (playback: PortablePlaybackState) => {
   return {
     subscribeChain: hub.subscribeChain,
     subscribeActivity: hub.subscribeActivity,
+    // Whatever the tap measured is gone (the context stopped rendering); the selection stays.
+    reset: () => hub.reset(),
     // Call after `playback.active` changed: the new session measures the subscribed track, and the old one's levels are gone.
     attach: (session: PortableSession | undefined) => {
       unsubscribe?.()
