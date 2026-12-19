@@ -1,0 +1,94 @@
+{
+  "run": "30track-plain-2",
+  "windowS": 9.98,
+  "mainThread": {
+    "busyMsPerSec": 67.69,
+    "busyExcludingLongTasksMsPerSec": 42.25
+  },
+  "longTasksOver16ms": [
+    {
+      "atS": 0.03,
+      "ms": 218.45
+    },
+    {
+      "atS": 4.3,
+      "ms": 18.7
+    },
+    {
+      "atS": 9.02,
+      "ms": 16.8
+    }
+  ],
+  "frames": {
+    "mainPerSec": 46.59,
+    "committedPerSec": 20.34,
+    "abortedNoUpdatePerSec": 26.25,
+    "abortedSharePct": 56.34,
+    "framesRunningRafPerSec": 46.59,
+    "rafCallbacksPerSec": 53.3,
+    "abortedMsPerSec": 3.51,
+    "committedMsPerSec": 24.47,
+    "frameMsCommitted": {
+      "mean": 1.2,
+      "p50": 1.13,
+      "p95": 1.38
+    },
+    "frameMsAborted": {
+      "mean": 0.13,
+      "p50": 0.13,
+      "p95": 0.17
+    },
+    "drawAndSwapPerSec": 20.44,
+    "presentedPerSec": 20.44
+  },
+  "stagesMsPerSec": {
+    "FireAnimationFrame": 8.81,
+    "UpdateLayoutTree": 0.71,
+    "Layout": 2.72,
+    "PrePaint": 1.44,
+    "Paint": 5.72,
+    "Layerize": 4,
+    "Commit": 2.15,
+    "UpdateLayer": 0.08
+  },
+  "topFunctionCalls": [
+    {
+      "fn": "SW.e.port.onmessage",
+      "perSec": 127.34,
+      "msPerSec": 24.98,
+      "longCalls": 1
+    },
+    {
+      "fn": "On",
+      "perSec": 21.04,
+      "msPerSec": 7.45,
+      "longCalls": 2
+    },
+    {
+      "fn": "Ce",
+      "perSec": 45.79,
+      "msPerSec": 1.37,
+      "longCalls": 0
+    },
+    {
+      "fn": "(anon)",
+      "perSec": 7.51,
+      "msPerSec": 1.22,
+      "longCalls": 0
+    },
+    {
+      "fn": "i",
+      "perSec": 0.8,
+      "msPerSec": 0.01,
+      "longCalls": 0
+    },
+    {
+      "fn": "e.onmessage",
+      "perSec": 0.1,
+      "msPerSec": 0,
+      "longCalls": 0
+    }
+  ],
+  "rasterMsPerSec": 0.34,
+  "gpuTaskMsPerSec": 2.25
+}
