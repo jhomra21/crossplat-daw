@@ -30,7 +30,7 @@ import { perfMark } from "~/lib/perf-marks"
 
 const audioOutputNotReady = "Playback is unavailable: the browser audio output is not ready."
 
-export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters, spectrum }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
+export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters, spectrum, position: positionEvents }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
   const { compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
   const { seek } = seeking
 
@@ -260,6 +260,7 @@ const prepareRuntime = async (
 
         playback.positionSequence = position.sequence
         playback.positionFrame = position.frame
+        positionEvents.notify()
         void releaseExpiredPreparations(playbackSession, position.frame).catch(() => undefined)
 
         for (const [kind, retry] of playback.retries) {
@@ -517,6 +518,7 @@ const pause = async (playheadSec: number) => {
 
       if (playback.active === session) {
         playback.playing = false
+        positionEvents.notify()
         meters.reset()
         spectrum.reset()
       }

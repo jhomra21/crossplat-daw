@@ -864,9 +864,13 @@ if (timelineJourney) {
       settlePlaying: async () => { await Promise.allSettled(operations);
 
  return snapshot() },
-      advance: () => { emitProgress(512);
+      // The host's next progress report comes after the playhead's publish interval, as its stream does.
+      advance: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 40))
+        emitProgress(512)
 
- return snapshot() },
+        return snapshot()
+      },
       advanceFrames: (frames: number) => { emitProgress(frames);
 
  return snapshot() },

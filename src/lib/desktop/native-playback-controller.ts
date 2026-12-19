@@ -25,6 +25,7 @@ import {
   prepareNativeStretchArtifacts,
   type NativePreparedStretchAsset,
 } from "@daw-browser/audio-engine/native-stretch-preparation"
+import { createPositionEvents } from "~/lib/playback-position-events"
 import { createAudioStretchCache, type AudioStretchCacheOptions } from "@daw-browser/audio-engine/audio-stretch-cache"
 import {
   createPreparedStretchArtifactRepository,
@@ -279,6 +280,7 @@ export const createNativePlaybackController = (input: {
   }
 }) => {
   let active = false
+  const position = createPositionEvents()
   let prepared = false
   let nativeSessionStarted = false
   let livePreviewActive = false
@@ -971,6 +973,7 @@ export const createNativePlaybackController = (input: {
       },
       onRenderedFrame: (renderedFrame) => {
         if (renderedFrame >= transportFrame) transportFrame = renderedFrame
+        position.notify()
       },
       collectRefillDiagnostics: true,
       onHostLoss: (error) => {
@@ -1023,6 +1026,10 @@ export const createNativePlaybackController = (input: {
 
     if (hostLost) nativeRecording.loseHost(hostLoss.message)
     active = false
+
+    // A lost host that is restarting is not a stop: its caller says whether the transport ended.
+    if (!hostLost) position.notify()
+
     prepared = false
     loopAppliesAtTransportPosition = true
     nativeSessionStarted = false
@@ -1235,8 +1242,12 @@ export const createNativePlaybackController = (input: {
 
     invalidateNativeOwnership(true, true)
 
-    if (resume && hostLoss.canRecover()) void start(resume).catch(reportEngineFailure)
-    else hostLoss.reportFault()
+    if (resume && hostLoss.canRecover()) {
+      void start(resume).catch(reportEngineFailure)
+    } else {
+      hostLoss.reportFault()
+      position.notify()
+    }
   }
 
   const startAttempt = async (
@@ -1495,8 +1506,10 @@ export const createNativePlaybackController = (input: {
         }
 
         if (ownsAttemptedCoordinator && !wasCancelled) {
-          if (hostLoss.isLost()) invalidateNativeOwnership(true, true)
-          else await disposeNativeSession(undefined, "native-start-resume-failure")
+          if (hostLoss.isLost()) {
+            invalidateNativeOwnership(true, true)
+            position.notify()
+          } else await disposeNativeSession(undefined, "native-start-resume-failure")
         }
 
         return "unavailable"
@@ -1521,6 +1534,7 @@ export const createNativePlaybackController = (input: {
       observation.clear()
       clearVstInstanceEvents()
       active = false
+      position.notify()
       prepared = false
       nativeSessionStarted = false
       livePreviewActive = false
@@ -2121,7 +2135,11 @@ export const createNativePlaybackController = (input: {
         }
       }
       else if (!wasCancelled && !hostLost) await disposeNativeSession(undefined, "native-start-failure")
-      else if (!wasCancelled && hostLost) invalidateNativeOwnership(true, true)
+      else if (!wasCancelled && hostLost) {
+        invalidateNativeOwnership(true, true)
+        position.notify()
+      }
+
       const result = wasCancelled ? "cancelled" : requiresNative ? "blocked" : "unavailable"
       console.error("[native-vst3] native start failed", {
         result,
@@ -2714,6 +2732,8 @@ export const createNativePlaybackController = (input: {
       // the session stays, and the next Play primes the loop again.
       if (hostLoss.isLost()) await disposeNativeSession(undefined, "native-loop-transition-failure")
       else active = false
+
+      position.notify()
       throw error
     } finally { pendingLoopUpdates-- }
   }
@@ -3624,6 +3644,7 @@ export const createNativePlaybackController = (input: {
     dispose,
     destroy,
     isActive: () => active,
+    subscribePosition: position.subscribe,
     isAvailable: () => input.bridge !== undefined && !hostLoss.isLost(),
     canProcessLiveMidi: () => livePreviewActive,
     canHoldLiveMidiFrames: () => liveTransportFrameAt(0) !== undefined,

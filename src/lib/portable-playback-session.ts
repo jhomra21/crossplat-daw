@@ -20,7 +20,7 @@ import { releasePreparations } from "~/lib/portable-paged-sources"
 import type { PortableSession } from "~/lib/portable-paged-sources"
 import { type PortableRecordingSession, type PreparedRuntime, type PortableControllerContext, safeProjectGeneration } from "~/lib/portable-playback-state"
 
-export const createSessionLifecycle = ({ input, stretchRepository, playback, deviceTap, meters, spectrum }: PortableControllerContext) => {
+export const createSessionLifecycle = ({ input, stretchRepository, playback, deviceTap, meters, spectrum, position }: PortableControllerContext) => {
 // A paused preview that fails the same way again (a live note per key press) says so once; a Play always does.
   const reportFault = (message: string, runTransport: boolean) => {
     if (runTransport || message !== playback.lastUnavailableMessage) input.reportFault?.(message)
@@ -103,6 +103,7 @@ const clearActiveSessionState = () => {
     cleanup.push(releasePreparedStretchAssets(playback.activePreparedStretchAssets))
     playback.activePreparedStretchAssets = []
     playback.playing = false
+    position.notify()
 
     return Promise.all(cleanup)
   }

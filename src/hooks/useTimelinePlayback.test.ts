@@ -7987,6 +7987,8 @@ type B6f5Session = { createdSeq: number; closed: boolean; graph: AudioCoreGraphS
   parameters: string; adoptions: number; installedBpm: number[]; installedNoteOns: number[]
   // The worklet's transport-position report at a raw frame, on the epoch of the last transport it took.
   report: (frame: number) => void
+  // The worklet's fault message.
+  fault: () => void
   installedRevisions: number[]
   // The `running` of each transport message the worklet took.
   transports: boolean[]
@@ -8357,7 +8359,7 @@ const runB6f5 = async (body: (live: ReturnType<typeof mountB6f5>, world: B6f5Wor
     readonly port: { onmessage: ((event: { data: PortableWasmStatusMessage }) => void) | null; postMessage: (message: PortableWasmControlMessage) => void; close: () => void }
     constructor() {
       const session: B6f5Session = { createdSeq: ++world.seq, closed: false, graph: undefined, publishedRevision: undefined, parameters: '',
-        adoptions: 0, installedBpm: [], installedNoteOns: [], installedRevisions: [], transports: [], report: () => {}, positions: [], proc: [], inst: [] }
+        adoptions: 0, installedBpm: [], installedNoteOns: [], installedRevisions: [], transports: [], report: () => {}, fault: () => {}, positions: [], proc: [], inst: [] }
 
       world.sessions.push(session)
       world.onNode?.()
@@ -8365,6 +8367,7 @@ const runB6f5 = async (body: (live: ReturnType<typeof mountB6f5>, world: B6f5Wor
       let positionSequence = 0
       session.report = (frame) => this.port.onmessage?.({ data: { version: portableWasmProtocolVersion, type: 'transport-position', sessionId: 1,
         epoch: transportEpoch, sequence: ++positionSequence, running: true, frame } })
+      session.fault = () => this.port.onmessage?.({ data: { version: portableWasmProtocolVersion, type: 'fault', code: 'core-error' } })
       this.port = {
         onmessage: null,
         postMessage: (message) => {
@@ -10462,6 +10465,123 @@ test('UD7n W-S11d-E2 the browser limit notice clears when the native session hos
     }))
   } finally {
     clearInstanceLimits()
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: previousWindow })
+  }
+})
+
+// Event-driven playhead: a frame is requested by a position event or by a session that stopped, never by the display.
+const withRafRequests = (run: (raf: { requests: () => number; flushRaf: () => void }) => Promise<void>) => withFakeRaf(async (flushRaf) => {
+  const inner = globalThis.requestAnimationFrame
+  let requests = 0
+
+  globalThis.requestAnimationFrame = (callback) => {
+    requests += 1
+
+    return inner(callback)
+  }
+
+  await run({ requests: () => requests, flushRaf })
+})
+
+// Frames stay on the page clock; the playhead's publish interval reads performance.now.
+const withClock = async (run: (advance: (ms: number) => void) => Promise<void>) => {
+  let nowMs = 1_000
+  const clock = spyOn(performance, 'now').mockImplementation(() => nowMs)
+
+  try {
+    await run((ms) => { nowMs += ms })
+  } finally {
+    clock.mockRestore()
+  }
+}
+
+test('playhead: a playing portable session requests no frame until the worklet reports a position', async () => {
+  await runB6f5(async (live) => {
+    await withRafRequests(async ({ requests, flushRaf }) => {
+      await live.playFrom(1)
+      flushRaf()
+      const settled = requests()
+
+      for (let frame = 0; frame < 10; frame += 1) flushRaf()
+      await flushMicrotasks()
+      expect(requests()).toBe(settled)
+    })
+  }, false)
+})
+
+test('playhead: a position report publishes in one frame and a report inside the publish interval requests none', async () => {
+  await runB6f5(async (live) => {
+    await withClock(async (advance) => {
+      await withRafRequests(async ({ requests, flushRaf }) => {
+        await live.playFrom(1)
+        flushRaf()
+        const session = live.liveSession()
+        const settled = requests()
+        advance(50)
+        session?.report(1.5 * 48_000)
+        expect(requests()).toBe(settled + 1)
+        flushRaf()
+        flush()
+        expect(live.playback.playheadSec()).toBe(1.5)
+        advance(5)
+        session?.report(1.51 * 48_000)
+        expect(requests()).toBe(settled + 1)
+        advance(30)
+        session?.report(1.52 * 48_000)
+        expect(requests()).toBe(settled + 2)
+      })
+    })
+  }, false)
+})
+
+test('playhead: a portable session that faults while playing ends the transport on the next frame without a position report', async () => {
+  await runB6f5(async (live, _world, flushRaf) => {
+    await live.playFrom(1)
+    flushRaf()
+    live.liveSession()?.fault()
+    await flushMicrotasks()
+    flushRaf()
+    flush()
+    expect(live.playback.isPlaying()).toBeFalse()
+    expect(live.playback.isPortableBrowserPlayback()).toBeFalse()
+  }, false)
+})
+
+test('playhead: a native stream of about 94 position events a second requests at most one frame per publish interval', async () => {
+  const previousWindow = globalThis.window
+  const fixture = createNativeHookBridge()
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { dawDesktop: { audioHost: fixture.audioHost } } })
+
+  try {
+    await withClock(async (advance) => {
+      await withRafRequests(async ({ requests, flushRaf }) => {
+        await createRoot(async (dispose) => {
+          const playback = useTimelinePlayback(createFakeEngine().engine, { getTracks: () => [track] },
+            { requiresNativeAudio: true, enabled: () => true, projectId: () => 'project', compileSnapshot: nativeRequiredSnapshot })
+
+          try {
+            await flushMicrotasks()
+            await playback.handlePlay([track])
+            expect(playback.isNativePlayback()).toBeTrue()
+            flushRaf()
+            const settled = requests()
+
+            for (let event = 0; event < 94; event += 1) {
+              advance(1000 / 94)
+              fixture.emitScheduleProgress()
+              flushRaf()
+            }
+
+            expect(requests() - settled).toBeLessThanOrEqual(31)
+            expect(requests() - settled).toBeGreaterThanOrEqual(20)
+          } finally {
+            dispose()
+            await flushMicrotasks()
+          }
+        })
+      })
+    })
+  } finally {
     Object.defineProperty(globalThis, 'window', { configurable: true, value: previousWindow })
   }
 })

@@ -57,16 +57,3 @@ export const framePainter = (paint: FramePaint) => {
     },
   }
 }
-
-// A painter that wants every frame until unsubscribed.
-export const subscribeFrame = (listener: (nowMs: number) => void) => {
-  const painter = framePainter((nowMs) => {
-    listener(nowMs)
-
-    return true
-  })
-
-  painter.invalidate()
-
-  return painter.stop
-}

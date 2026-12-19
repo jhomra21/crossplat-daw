@@ -20391,3 +20391,30 @@ test("a frozen track with Stretch-warped clips resumes at an unchanged tempo wit
     expect(fixture.calls.filter((call) => call === "begin")).toHaveLength(prepares)
   } finally { await controller.dispose() }
 }, 60_000)
+
+test("position listeners hear the rendered frames and the session that stops being active", async () => {
+  const fixture = createBridge()
+  const controller = createObservedController({ bridge: fixture.bridge, compileSnapshot: async (transport) => compileLivePlaybackSnapshot({ ...input(), transport }) })
+  let heard = 0
+  const stop = controller.subscribePosition(() => { heard += 1 })
+
+  try {
+    await expect(controller.start(input().transport)).resolves.toBe("started")
+    expect(controller.isActive()).toBe(true)
+    const before = heard
+    fixture.emitScheduleProgress({ revision: 1, epoch: 1, progressSequence: 900n, renderedThroughFrame: 2048n, acceptedThroughFrame: 100000n, lastAcceptedWindowId: 1n, appliedTransportTransitionId: 1n,
+      appliedUrgentSequence: 0n, appliedProcessorSequence: 0n, running: true, scheduleComplete: false, instrumentCredits: 256, sourceCredits: 256,
+      admissionCapacityGeneration: 0n, latencyCompletionGeneration: 0n, automationCredits: 256 })
+    expect(heard).toBeGreaterThan(before)
+    const running = heard
+    await controller.dispose()
+    expect(controller.isActive()).toBe(false)
+    expect(heard).toBeGreaterThan(running)
+    stop()
+    const stopped = heard
+    fixture.emitScheduleProgress({ revision: 1, epoch: 1, progressSequence: 901n, renderedThroughFrame: 4096n, acceptedThroughFrame: 100000n, lastAcceptedWindowId: 1n, appliedTransportTransitionId: 1n,
+      appliedUrgentSequence: 0n, appliedProcessorSequence: 0n, running: true, scheduleComplete: false, instrumentCredits: 256, sourceCredits: 256,
+      admissionCapacityGeneration: 0n, latencyCompletionGeneration: 0n, automationCredits: 256 })
+    expect(heard).toBe(stopped)
+  } finally { await controller.dispose() }
+})

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { framePainter, subscribeFrame } from '~/lib/frame-loop'
+import { framePainter } from '~/lib/frame-loop'
 
 type Pending = { id: number; callback: FrameRequestCallback }
 
@@ -185,16 +185,4 @@ test('the painter receives the animation frame timestamp', () => {
   a.invalidate()
   fireFrame(1234.5)
   expect(seen).toEqual([1234.5])
-})
-
-test('subscribeFrame paints every frame until unsubscribed, then cancels the pending frame', () => {
-  let paints = 0
-  const stop = subscribeFrame(() => { paints += 1 })
-
-  stops.push(stop)
-  fireFrame()
-  fireFrame()
-  expect(paints).toBe(2)
-  stop()
-  expect(pending).toHaveLength(0)
 })
