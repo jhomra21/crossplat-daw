@@ -1,6 +1,6 @@
 import { createEffect, createSignal, createStore, onCleanup, type Accessor } from "solid-js";
 import type { TrackStereoLevels } from "@daw-browser/audio-engine/audio-engine";
-import { subscribeFrame } from "~/lib/frame-loop";
+import { framePainter } from "~/lib/frame-loop";
 
 export const clampUnit = (value: number) => Math.max(0, Math.min(1, value));
 
@@ -20,8 +20,8 @@ const trackLevel = (value: number) => {
 };
 
 // The track and master meter levels, and their clip lights: a clipped frame latches its row's light until the user resets it.
-// Levels go into plain fields and the bars paint from the shared frame loop, which runs only while a report is arriving, so a
-// batch re-renders nothing. The clip lights are signals: a clip is an event and changes rarely. Both forget tracks that are gone.
+// Levels go into plain fields and the bars paint from the shared frame loop, which a report requests only when it moved a level, so
+// a batch re-renders nothing and a silent or held project requests no frame. The clip lights are signals: a clip is an event and changes rarely. Both forget tracks that are gone.
 export const createTrackSidebarMeters = (sidebar: Accessor<{
   allTracks: readonly { id: string }[];
   subscribeTrackLevels: (listener: (levels: ReadonlyMap<string, TrackStereoLevels>) => void) => () => void;
@@ -32,25 +32,18 @@ export const createTrackSidebarMeters = (sidebar: Accessor<{
   const painters = new Set<{ read: () => TrackStereoLevels; paint: (levels: TrackStereoLevels) => void }>();
   const [clippedTracks, setClippedTracks] = createStore<Record<string, boolean>>({});
   const [masterClipped, setMasterClipped] = createSignal(false);
-  let reported = false;
-  let stopFrames: (() => void) | undefined;
 
-  // A frame after the last report paints it, and the loop stops one frame later, so a bar never rests short of its final level.
-  const tick = () => {
-    const moving = reported;
-
-    reported = false;
-
+  const frames = framePainter(() => {
     for (const { read, paint } of painters) paint(read());
+  });
 
-    if (moving) return;
-    stopFrames?.();
-    stopFrames = undefined;
-  };
+  const setLevels = (levels: TrackStereoLevels, left: number, right: number) => {
+    if (levels.left === left && levels.right === right) return false;
 
-  const wake = () => {
-    reported = true;
-    stopFrames ??= subscribeFrame(tick);
+    levels.left = left;
+    levels.right = right;
+
+    return true;
   };
 
   const watch = (read: () => TrackStereoLevels): MeterWatch => (paint) => {
@@ -62,7 +55,7 @@ export const createTrackSidebarMeters = (sidebar: Accessor<{
     return () => { painters.delete(painter); };
   };
 
-  onCleanup(() => stopFrames?.());
+  onCleanup(frames.stop);
 
   createEffect(
     () => sidebar(),
@@ -73,18 +66,22 @@ export const createTrackSidebarMeters = (sidebar: Accessor<{
         }
       });
 
+      let moved = false;
+
       for (const [trackId, levels] of levelsByTrackId) {
+        const left = trackLevel(levels.left);
+        const right = trackLevel(levels.right);
         const current = trackLevels.get(trackId);
 
         if (current) {
-          current.left = trackLevel(levels.left);
-          current.right = trackLevel(levels.right);
+          moved = setLevels(current, left, right) || moved;
         } else {
-          trackLevels.set(trackId, { left: trackLevel(levels.left), right: trackLevel(levels.right) });
+          trackLevels.set(trackId, { left, right });
+          moved ||= left !== 0 || right !== 0;
         }
       }
 
-      wake();
+      if (moved) frames.invalidate();
     }),
   );
 
@@ -92,9 +89,8 @@ export const createTrackSidebarMeters = (sidebar: Accessor<{
     () => sidebar(),
     (model) => model.subscribeMasterLevels((levels) => {
       if (levels.clipped) setMasterClipped(true);
-      master.left = clampUnit(levels.left);
-      master.right = clampUnit(levels.right);
-      wake();
+
+      if (setLevels(master, clampUnit(levels.left), clampUnit(levels.right))) frames.invalidate();
     }),
   );
 
