@@ -1,0 +1,106 @@
+{
+  "run": "devices-panel-2",
+  "windowS": 10,
+  "mainThread": {
+    "busyMsPerSec": 112.17,
+    "busyExcludingLongTasksMsPerSec": 83.01
+  },
+  "longTasksOver16ms": [
+    {
+      "atS": 0,
+      "ms": 210.36
+    },
+    {
+      "atS": 4.29,
+      "ms": 42.47
+    },
+    {
+      "atS": 9.01,
+      "ms": 38.8
+    }
+  ],
+  "frames": {
+    "mainPerSec": 117,
+    "committedPerSec": 45.8,
+    "abortedNoUpdatePerSec": 71.2,
+    "abortedSharePct": 60.85,
+    "framesRunningRafPerSec": 117,
+    "rafCallbacksPerSec": 298.4,
+    "abortedMsPerSec": 14.8,
+    "committedMsPerSec": 70.93,
+    "frameMsCommitted": {
+      "mean": 1.55,
+      "p50": 0.81,
+      "p95": 1.86
+    },
+    "frameMsAborted": {
+      "mean": 0.21,
+      "p50": 0.19,
+      "p95": 0.34
+    },
+    "drawAndSwapPerSec": 45.4,
+    "presentedPerSec": 45.4
+  },
+  "stagesMsPerSec": {
+    "FireAnimationFrame": 51.39,
+    "UpdateLayoutTree": 0.82,
+    "Layout": 2.96,
+    "PrePaint": 2.75,
+    "Paint": 6.06,
+    "Layerize": 8.21,
+    "Commit": 6.49,
+    "UpdateLayer": 0.26
+  },
+  "topFunctionCalls": [
+    {
+      "fn": "U",
+      "perSec": 117,
+      "msPerSec": 27.43,
+      "longCalls": 1
+    },
+    {
+      "fn": "(anon)",
+      "perSec": 36.1,
+      "msPerSec": 13.62,
+      "longCalls": 1
+    },
+    {
+      "fn": "On",
+      "perSec": 49.6,
+      "msPerSec": 9.55,
+      "longCalls": 3
+    },
+    {
+      "fn": "SW.e.port.onmessage",
+      "perSec": 155.9,
+      "msPerSec": 3.28,
+      "longCalls": 0
+    },
+    {
+      "fn": "Re",
+      "perSec": 117,
+      "msPerSec": 1.22,
+      "longCalls": 0
+    },
+    {
+      "fn": "c",
+      "perSec": 28.3,
+      "msPerSec": 0.22,
+      "longCalls": 0
+    },
+    {
+      "fn": "i",
+      "perSec": 0.8,
+      "msPerSec": 0.03,
+      "longCalls": 0
+    },
+    {
+      "fn": "e.onmessage",
+      "perSec": 0.1,
+      "msPerSec": 0.01,
+      "longCalls": 0
+    }
+  ],
+  "rasterMsPerSec": 0.42,
+  "gpuTaskMsPerSec": 10.58
+}

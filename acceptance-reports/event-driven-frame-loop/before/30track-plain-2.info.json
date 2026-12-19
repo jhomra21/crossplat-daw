@@ -1,0 +1,128 @@
+{
+  "fixture": "30-track",
+  "scenario": "plain",
+  "messageRates": null,
+  "dist": "/Users/juan/.t3/worktrees/daw-browser-convex/t3-acf9c06a-c0abdc514af9b7bd/dist/client",
+  "info": {
+    "dpr": 2,
+    "w": 1432,
+    "h": 830,
+    "vis": "visible",
+    "shells": [],
+    "canvases": 9,
+    "playhead": null
+  },
+  "raf": {
+    "frames": 241,
+    "medianDeltaMs": 8.300000000000182,
+    "hz": 120
+  },
+  "mutations": {
+    "seconds": 5,
+    "total": 538,
+    "top": [
+      [
+        "attributes:style div|ruler",
+        117
+      ],
+      [
+        "attributes:style div|absolute top-0 bottom-0 z-[25] w-px bg-r",
+        100
+      ],
+      [
+        "attributes:aria-valuenow div|ruler",
+        99
+      ],
+      [
+        "characterData: span|Arrangement position sixteenths",
+        40
+      ],
+      [
+        "attributes:aria-valuenow span|Arrangement position sixteenths",
+        40
+      ],
+      [
+        "attributes:aria-valuetext div|ruler",
+        40
+      ],
+      [
+        "characterData: span|Arrangement position beats",
+        10
+      ],
+      [
+        "attributes:aria-valuenow span|Arrangement position beats",
+        10
+      ],
+      [
+        "characterData: div|ruler",
+        5
+      ],
+      [
+        "childList: div|ruler",
+        4
+      ],
+      [
+        "characterData: span|Arrangement position bars",
+        3
+      ],
+      [
+        "attributes:aria-valuenow span|Arrangement position bars",
+        3
+      ],
+      [
+        "attributes:style div|absolute left-0 top-0 pointer-events-non",
+        3
+      ],
+      [
+        "childList: div|Tier 2 Synth Clip, Tier 2 Synth, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 01 Clip, Benchmark 01, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 02 Clip, Benchmark 02, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 03 Clip, Benchmark 03, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 04 Clip, Benchmark 04, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 05 Clip, Benchmark 05, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 06 Clip, Benchmark 06, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 07 Clip, Benchmark 07, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 08 Clip, Benchmark 08, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 09 Clip, Benchmark 09, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 10 Clip, Benchmark 10, bar 1",
+        2
+      ],
+      [
+        "childList: div|Benchmark 11 Clip, Benchmark 11, bar 1",
+        2
+      ]
+    ]
+  },
+  "loadAtStart": "{ 2.63 3.66 5.15 }",
+  "events": 247642
+}
