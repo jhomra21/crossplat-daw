@@ -77,7 +77,6 @@ const EDIT_CURVE_LABELS: Record<EqChannelMode, readonly [string, string]> = {
   midSide: ['M', 'S'],
 }
 
-const SPECTRUM_DECAY_GRACE_MS = 90
 const SPECTRUM_DECAY_PER_SECOND = 0.04
 const SPECTRUM_SILENCE_THRESHOLD = 0.003
 const SPECTRUM_SMOOTHING_RADIUS = 8
@@ -128,7 +127,6 @@ export default function Eq(props: EqProps) {
   // Plain variable: the pointer-down handler reads it in the same call that picks the band.
   let draggedId: string | null = null
   const [canvasSize, setCanvasSize] = createSignal({ width: 640, height: 160 })
-  const [spectrumTick, setSpectrumTick] = createSignal(0)
 
   // canvas + container refs
   let canvasRef: HTMLCanvasElement | undefined
@@ -138,7 +136,8 @@ export default function Eq(props: EqProps) {
   let spectrumYBuf: Float32Array | undefined
   let smoothedYBuf: Float32Array | undefined
   let displayedSpectrumSampleRate = DEFAULT_SAMPLE_RATE
-  let lastFreshSpectrumAt = 0
+  // True from a frame until the null that ends delivery; only a spectrum nobody is feeding any more decays.
+  let delivering = false
   let lastSpectrumDecayAt = 0
   let spectrumDecayFrame: number | null = null
   let initialDrawFrame: number | null = null
@@ -177,7 +176,7 @@ export default function Eq(props: EqProps) {
   onCleanup(() => {
     try { resizeObs?.disconnect() } catch {}
 
-    if (spectrumDecayFrame !== null) cancelAnimationFrame(spectrumDecayFrame)
+    stopSpectrumDecay()
 
     if (initialDrawFrame !== null) cancelAnimationFrame(initialDrawFrame)
 
@@ -194,34 +193,31 @@ export default function Eq(props: EqProps) {
 
     if (!data || untrack(collapsed)) return
 
-    const elapsedSinceFresh = time - lastFreshSpectrumAt
-    const elapsed = Math.max(0, time - lastSpectrumDecayAt) / 1000
+    const decay = Math.pow(SPECTRUM_DECAY_PER_SECOND, Math.max(0, time - lastSpectrumDecayAt) / 1000)
     lastSpectrumDecayAt = time
 
-    if (elapsedSinceFresh > SPECTRUM_DECAY_GRACE_MS) {
-      const decay = Math.pow(SPECTRUM_DECAY_PER_SECOND, elapsed)
-
-      for (let index = 0; index < data.length; index++) data[index] *= decay
-      setSpectrumTick((tick) => tick + 1)
-    }
+    for (let index = 0; index < data.length; index++) data[index] *= decay
+    draw()
 
     if (hasAudibleSpectrum(data)) spectrumDecayFrame = requestAnimationFrame(runSpectrumDecay)
   }
 
+  const stopSpectrumDecay = () => {
+    if (spectrumDecayFrame !== null) cancelAnimationFrame(spectrumDecayFrame)
+    spectrumDecayFrame = null
+  }
+
+  // The analyser delivers a null frame when transport pauses; this bounded RAF lets the displayed spectrum decay to silence instead of
+  // freezing, and ends there. It never runs while frames arrive: each frame draws itself.
   const startSpectrumDecay = () => {
-    if (spectrumDecayFrame !== null || untrack(collapsed)) return
-    // The analyser stops producing fresh frames when transport pauses; this visual-only RAF lets the displayed spectrum decay to silence instead of freezing.
+    if (spectrumDecayFrame !== null || delivering || untrack(collapsed) || !displayedSpectrum || !hasAudibleSpectrum(displayedSpectrum)) return
     lastSpectrumDecayAt = performance.now()
     spectrumDecayFrame = requestAnimationFrame(runSpectrumDecay)
   }
 
   createEffect(collapsed, (isCollapsed) => {
-    if (isCollapsed) {
-      if (spectrumDecayFrame !== null) cancelAnimationFrame(spectrumDecayFrame)
-      spectrumDecayFrame = null
-    } else if (displayedSpectrum && hasAudibleSpectrum(displayedSpectrum)) {
-      startSpectrumDecay()
-    }
+    if (isCollapsed) stopSpectrumDecay()
+    else startSpectrumDecay()
   }, { defer: true })
 
   createEffect(
@@ -230,6 +226,7 @@ export default function Eq(props: EqProps) {
       const data = frame?.data
 
       if (!data || data.length === 0) {
+        delivering = false
         startSpectrumDecay()
 
         return
@@ -241,8 +238,8 @@ export default function Eq(props: EqProps) {
 
       displayedSpectrum.set(data)
       displayedSpectrumSampleRate = frame.sampleRate
-      lastFreshSpectrumAt = performance.now()
-      startSpectrumDecay()
+      delivering = true
+      stopSpectrumDecay()
     },
   )
 
@@ -507,7 +504,6 @@ export default function Eq(props: EqProps) {
       void selectedId()
       void canvasSize()
       void props.spectrumData
-      void spectrumTick()
     },
     () => {
       scheduleDraw()

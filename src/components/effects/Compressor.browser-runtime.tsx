@@ -21,6 +21,15 @@ const chainOf = (inputPeak: number, reductionDb: number): DeviceChainLevels => (
   { instanceId: deviceInstanceId(effectInstanceId), stageIndex: 0, gainReductionDb: reductionDb, input: levelOf(inputPeak), output: levelOf(inputPeak / 2) },
 ] })
 
+// Counts the animation frame callbacks that run, the browser's own and the shared frame loop's alike.
+let callbacks = 0
+const nativeRequest = window.requestAnimationFrame.bind(window)
+
+window.requestAnimationFrame = (callback) => nativeRequest((time) => {
+  callbacks++
+  callback(time)
+})
+
 const run = async () => {
   const compressing: CompressorParams = { ...createDefaultCompressorParams(), thresholdDb: -30, ratio: 4 }
   const [params, setParams] = createSignal(compressing)
@@ -104,6 +113,23 @@ const run = async () => {
   await report(60, () => 0.5)
   scenarios['a-held-tone-writes-no-points'] = [inputLine, outputLine, reductionLine].every((line) => (line ? written.get(line) ?? 0 : -1) === 0)
   observer.disconnect()
+
+  // Reports of a held tone arrive every 33 ms: each costs one frame, and nothing runs between them.
+  const beforeHeld = callbacks
+  await report(60, () => 0.5)
+  scenarios['a-held-tone-costs-at-most-one-frame-per-report'] = callbacks - beforeHeld <= 66
+
+  // The core stops reporting the tone: the traces fall to silence, and then no frame is requested.
+  for (const listener of chainListeners) listener(null)
+  let settled = false
+
+  for (let attempt = 0; attempt < 40 && !settled; attempt++) {
+    const before = callbacks
+    await sleep(250)
+    settled = callbacks === before
+  }
+
+  scenarios['the-frame-requests-stop-once-the-traces-are-silent'] = settled
 
   Object.defineProperty(window, '__browserFixtureResults', { value: scenarios })
 }
