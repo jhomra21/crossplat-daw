@@ -22,7 +22,6 @@ export const readTrackExternalDevices = async (input: {
   preflight: ((request: NativeVst3InsertionPreflightRequest) => Promise<NativeVst3InsertionPreflightResult>) | undefined
   // Saves the live state of these plug-ins into the project, and throws when it cannot.
   captureState: (instanceIds: readonly string[]) => Promise<void>
-  isEditorOpen: (instanceId: string) => boolean
 }): Promise<ReadonlyMap<Track['id'], ExternalDeviceSnapshot[]>> => {
   const listed = (await listLocalExternalProcessors(input.projectId)).filter((processor) => input.trackIds.has(processor.targetId))
   const devices = new Map<Track['id'], ExternalDeviceSnapshot[]>()
@@ -30,10 +29,6 @@ export const readTrackExternalDevices = async (input: {
   if (listed.length === 0) return devices
 
   if (!input.preflight) throw new Error('A track with a VST3 plug-in can only be duplicated in the desktop app.')
-
-  const open = listed.find((processor) => input.isEditorOpen(processor.instanceId))
-
-  if (open) throw new Error(`Close the editor of ${open.manifest.identity.name} to duplicate this track.`)
 
   await input.captureState(listed.filter((processor) => processor.manifest.supportsState).map((processor) => processor.instanceId))
     .catch((error) => { throw new Error(error instanceof Error ? error.message : "A plug-in's state could not be saved.") })

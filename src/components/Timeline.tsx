@@ -1213,18 +1213,17 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeLocalTrack: projection.removeLocalTrack,
     });
 
-  // The plug-ins whose editor is open: its state is only saved when it closes.
+  // The plug-ins whose editor is open: an editor opened without playback holds the live state in its own session.
   const openVstEditors = new Set<string>();
 
   const readExternalDevices = (trackIds: ReadonlySet<Track["id"]>) => readTrackExternalDevices({
     projectId: projectId(),
     trackIds,
     preflight: desktopBridge()?.pluginCatalog?.preflightInsertion,
-    // Only a prepared native session can hold state the project has not seen.
-    captureState: (instanceIds) => isNativePlaybackPrepared()
-      ? captureNativeVstStates(projectId(), (processors) => processors.filter((processor) => instanceIds.includes(processor.instanceId)))
-      : Promise.resolve(),
-    isEditorOpen: (instanceId) => openVstEditors.has(instanceId),
+    // Only a prepared native session or an open editor can hold state the project has not seen.
+    captureState: (instanceIds) => captureNativeVstStates(projectId(), (processors) => processors.filter(
+      (processor) => instanceIds.includes(processor.instanceId) && (isNativePlaybackPrepared() || openVstEditors.has(processor.instanceId)),
+    )),
   });
 
   const {

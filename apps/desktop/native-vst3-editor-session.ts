@@ -84,6 +84,8 @@ const initializationCommand = (command: NativeVstEditorCommand) => (
 export type NativeVst3EditorSessionManager = {
   execute(input: EditorCommandInput): Promise<NativeVstEditorStatus>
   captureAll(): Promise<void>
+  // The state of an instance this session holds while its editor is open, or undefined when playback owns it or no session holds it.
+  readState(instanceId: string): Promise<{ bytes: Uint8Array; sha256: string } | undefined>
   suspendAll(): Promise<void>
   teardownAll(): Promise<void>
 }
@@ -393,6 +395,14 @@ export const createNativeVst3EditorSessionManager = (
           throw error
         }
       })
+    },
+    readState: async (instanceId) => {
+      const entry = entries.get(instanceId)
+
+      if (!entry) return undefined
+      await entry.queue.catch(() => undefined)
+
+      return entry.supervisor?.getVstState && !input.playbackOwns(instanceId) ? entry.supervisor.getVstState(instanceId) : undefined
     },
     captureAll: async () => {
       try {

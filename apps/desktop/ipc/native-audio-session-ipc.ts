@@ -336,7 +336,8 @@ export const registerNativeAudioSessionIpc = (options: {
     if (!supervisor || !instanceId.success) return { ok: false as const, error: "The native VST state request is invalid." }
 
     try {
-      const state = await supervisor.getVstState(instanceId.data)
+      // An editor opened without playback keeps the plug-in in its own session, which the playback host does not know.
+      const state = await audio.editorSessions?.readState(instanceId.data) ?? await supervisor.getVstState(instanceId.data)
 
       if (
         state.bytes.byteLength > maxVst3WorkerStateBytes

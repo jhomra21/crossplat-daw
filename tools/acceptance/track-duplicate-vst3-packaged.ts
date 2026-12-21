@@ -1,13 +1,15 @@
 #!/usr/bin/env bun
-// Packaged campaign for Duplicate Track with a real VST3 (ValhallaSupermassive): duplicate a track that holds the plug-in with a live changed
-// state, check the copy's parameters, state artifact and audio, edit the copy, Undo and Redo twice, then save and cold-restart.
+// Packaged campaign for Duplicate Track with a real VST3 (ValhallaSupermassive): duplicate a track that holds the plug-in while its editor is open,
+// with a live changed state, check the copy's parameters, state artifact and audio, edit the copy, Undo and Redo twice, then save and cold-restart.
 // Needs a freshly packaged unsigned app (cd apps/desktop && bun run package), the control CLI (packages/control-cli: bun run build) and the real
 // plug-in at /Library/Audio/Plug-Ins/VST3. Environment: DAW_DUP_OUT (evidence directory, default /tmp/track-duplicate-vst3).
 // How Duplicate Track could fail with a plug-in, and the step that catches it
+// - Duplicate is refused or fails while the editor is open, or the plug-in reports no state (the state path would pass vacuously)
+//                                                                    -> 1-duplicate-with-editor-open-carries-latest-state
 // - the copy has no plug-in, or another one                          -> 2-copy-has-its-own-plugin
 // - the copy keeps stale state / the original's artifact is shared   -> 3-copy-state-is-the-live-state-in-its-own-artifact
 // - parameters differ                                                -> 4-copy-parameters-equal-the-original
-// - the copy is silent                                               -> 5-copy-processes-audio
+// - the copy loses a parameter that only the saved state holds       -> 5-copy-processes-audio (the original has no override for Mix)
 // - editing the copy changes the original                            -> 6-editing-the-copy-leaves-the-original
 // - Undo leaves the plug-in or deletes the original's artifact       -> 7-undo-redo-twice
 // - the plug-ins or their state do not survive a restart             -> 8-cold-restart
@@ -255,6 +257,22 @@ const readStored = async (cdp: Cdp, projectId: string): Promise<Stored> => store
   });
 })()`))))
 
+// Removes one parameter override from the stored row, so the saved state is the only place that holds the value.
+const stripOverride = async (cdp: Cdp, projectId: string, instanceId: string, parameterId: number) => {
+  const stripped = await evaluate(cdp, `(async()=>{
+    const database=await new Promise((resolve,reject)=>{const open=indexedDB.open('daw-browser-project-'+${JSON.stringify(projectId)});open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error)});
+    const done=await new Promise((resolve,reject)=>{
+      const transaction=database.transaction('entities','readwrite');const request=transaction.objectStore('entities').openCursor();let changed=false;
+      request.onsuccess=()=>{const cursor=request.result;if(!cursor)return;const row=cursor.value;
+        if(row.kind==='external-plugin'){const text=typeof row.value==='string';const value=text?JSON.parse(row.value):row.value;
+          if(value.instanceId===${JSON.stringify(instanceId)}&&String(${parameterId}) in value.parameterOverrides){delete value.parameterOverrides[String(${parameterId})];cursor.update({...row,value:text?JSON.stringify(value):value});changed=true}}
+        cursor.continue()};
+      transaction.oncomplete=()=>resolve(changed);transaction.onerror=()=>reject(transaction.error)});
+    database.close();return done})()`)
+
+  if (stripped !== true) throw new Error("The stored plug-in row has no override to remove")
+}
+
 const exportRms = async (profile: string, file: string, endSec: number) => {
   const request = { mode: "mixdown", format: "wav", destination: { kind: "file", path: file }, range: { mode: "custom", startSec: 0, endSec }, render: { sampleRate: 48000, channels: 2, normalization: { mode: "none" }, tail: { mode: "none" } }, encoding: { wav: { codec: "pcm-f32", dither: "none" } } }
   const job = z.record(z.string(), z.json()).parse(await command(profile, ["host", "export", "--request", "-"], request))
@@ -333,45 +351,53 @@ const main = async () => {
     if (!original) throw new Error("No stored plug-in row")
     await log(`original instance ${original.instanceId}`)
 
-    // Inserting opens the plug-in's editor, and Duplicate refuses while an editor is open (its state is only saved when it closes).
+    // Inserting opens the plug-in's editor.
     await waitFor(async () => (await evaluate(cdp, `Boolean([...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI'))`)) === true, 90_000, "editor open")
     await screenshot(cdp, "00-editor-open.png")
-    await selectTrack(cdp, trackIndex, leadName)
-    await pressKey(cdp, "d", "KeyD", 68, modifier.ctrl)
-    await waitFor(async () => (await evaluate(cdp, `document.body.innerText.includes('Close the editor of ValhallaSupermassive')`)) === true, 15_000, "refusal while the editor is open")
-    await screenshot(cdp, "00-refused-editor-open.png")
-    await evaluate(cdp, `([...document.querySelectorAll('[role="dialog"] button, [role="alertdialog"] button')].find(b=>b.textContent?.trim()==='OK'))?.click()`)
-    await record("1-refused-while-editor-open", (await readStored(cdp, projectId)).processors.length === 1, {})
-    await evaluate(cdp, `[...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI').click()`)
-    await waitFor(async () => (await evaluate(cdp, `!document.querySelector('[data-external-effect-id] button')||![...document.querySelectorAll('[data-external-effect-id] button')].some(b=>b.textContent?.trim()==='Close UI')`)) === true, 30_000, "editor closed")
 
-    // Play so a native session holds the plug-in, then change its parameters while it plays: the saved state predates them.
+    const closeEditor = async () => {
+      await evaluate(cdp, `[...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI').click()`)
+      await waitFor(async () => (await evaluate(cdp, `![...document.querySelectorAll('[data-external-effect-id] button')].some(b=>b.textContent?.trim()==='Close UI')`)) === true, 30_000, "editor closed")
+    }
+
+    // The original alone at the plug-in's defaults, as the control for the state-only parameter below.
+    await closeEditor()
+    const defaultAudio = await exportRms(profile, path.join(out, "original-default.wav"), 6)
+
+    // Play so a native session holds the plug-in, reopen its editor, and change its parameters: the saved state predates them.
     await command(profile, ["host", "play"])
-    await waitFor(async () => z.object({ state: z.string().optional(), status: z.string().optional() }).passthrough().parse(await command(profile, ["host", "transport-status"])).state === "playing" || true, 15_000, "transport")
     await Bun.sleep(2_000)
+    await evaluate(cdp, `[...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Open UI').click()`)
+    await waitFor(async () => (await evaluate(cdp, `Boolean([...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI'))`)) === true, 90_000, "editor reopened")
     const before = await readStored(cdp, projectId)
     await mutate(profile, projectId, [{ kind: "external-plugin.parameters.set", target: { kind: "track", track: { source: "persisted", id: lead.id } }, processor: { source: "persisted", id: processor.id }, changes: [{ parameterId: paramIds.mix, normalizedValue: 0.8 }, { parameterId: paramIds.feedback, normalizedValue: 0.85 }, { parameterId: paramIds.density, normalizedValue: 0.7 }] }])
     await Bun.sleep(1_000)
+    await stripOverride(cdp, projectId, original.instanceId, paramIds.mix)
     await screenshot(cdp, "01-before-duplicate.png")
 
-    // Duplicate while it plays.
+    // Duplicate with the editor still open.
     await selectTrack(cdp, trackIndex, leadName)
     await pressKey(cdp, "d", "KeyD", 68, modifier.ctrl)
     await waitFor(async () => (await readStored(cdp, projectId)).processors.length === 2, 60_000, "copy plug-in row")
+    const editorStillOpen = await evaluate(cdp, `Boolean([...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI'))`)
     await Bun.sleep(1_500)
     await screenshot(cdp, "02-after-duplicate.png")
     await command(profile, ["host", "stop"]).catch(() => undefined)
+
+    if (editorStillOpen === true) await closeEditor().catch(() => undefined)
     const after = await readStored(cdp, projectId)
     const originalRow = after.processors.find((row) => row.instanceId === original.instanceId)
     const copyRow = after.processors.find((row) => row.instanceId !== original.instanceId)
     const copyTrack = after.tracks.find((track) => track.id === copyRow?.targetId)
     await writeFile(path.join(out, "stored-after-duplicate.json"), JSON.stringify({ before, after }, null, 2))
 
+    const baselineSha = before.processors[0]?.stateSha256 ?? null
+    await record("1-duplicate-with-editor-open-carries-latest-state", after.processors.length === 2 && after.processors.every((row) => row.supportsState) && baselineSha !== null && Boolean(originalRow?.stateSha256) && originalRow?.stateSha256 !== baselineSha, { editorWasOpen: true, supportsState: after.processors.map((row) => row.supportsState), baselineSha, savedAfter: originalRow?.stateSha256 ?? null })
     await record("2-copy-has-its-own-plugin", Boolean(originalRow && copyRow && copyTrack && copyRow.targetId !== original.targetId && copyTrack.name === `${leadName} 2` && copyRow.index === originalRow.index), { originalTrack: original.targetId, copyTrack: copyRow?.targetId ?? null, copyName: copyTrack?.name ?? null, copyInstance: copyRow?.instanceId ?? null })
     const originalArtifact = after.artifacts.find((artifact) => artifact.id === originalRow?.stateArtifactId)
     const copyArtifact = after.artifacts.find((artifact) => artifact.id === copyRow?.stateArtifactId)
-    await record("3-copy-state-is-the-live-state-in-its-own-artifact", originalRow?.supportsState ? Boolean(originalArtifact && copyArtifact && originalArtifact.id !== copyArtifact.id && originalArtifact.sha256 === copyArtifact.sha256 && originalArtifact.sha256 !== before.processors[0]?.stateSha256) : !originalArtifact && !copyArtifact, { supportsState: originalRow?.supportsState ?? null, savedBefore: before.processors[0]?.stateSha256 ?? null, originalAfter: originalArtifact?.sha256 ?? null, copy: copyArtifact?.sha256 ?? null, bytes: copyArtifact?.byteLength ?? null, distinctArtifacts: originalArtifact?.id !== copyArtifact?.id })
-    const paramsEqual = same(originalRow?.parameterOverrides, copyRow?.parameterOverrides) && Object.keys(copyRow?.parameterOverrides ?? {}).length >= 3
+    await record("3-copy-state-is-the-live-state-in-its-own-artifact", originalRow?.supportsState === true && Boolean(originalArtifact && copyArtifact && originalArtifact.id !== copyArtifact.id && originalArtifact.sha256 === copyArtifact.sha256 && originalArtifact.sha256 !== before.processors[0]?.stateSha256), { supportsState: originalRow?.supportsState ?? null, savedBefore: before.processors[0]?.stateSha256 ?? null, originalAfter: originalArtifact?.sha256 ?? null, copy: copyArtifact?.sha256 ?? null, bytes: copyArtifact?.byteLength ?? null, distinctArtifacts: originalArtifact?.id !== copyArtifact?.id })
+    const paramsEqual = same(originalRow?.parameterOverrides, copyRow?.parameterOverrides) && Object.keys(copyRow?.parameterOverrides ?? {}).length >= 2 && !(String(paramIds.mix) in (copyRow?.parameterOverrides ?? {}))
     await record("4-copy-parameters-equal-the-original", paramsEqual, { original: originalRow?.parameterOverrides ?? null, copy: copyRow?.parameterOverrides ?? null })
 
     if (!copyRow || !originalRow || !copyTrack) throw new Error("The copy is missing")
@@ -387,7 +413,7 @@ const main = async () => {
       const undone = await readStored(cdp, projectId)
       const survivor = undone.processors[0]
       const survivorArtifact = undone.artifacts.find((artifact) => artifact.id === survivor?.stateArtifactId)
-      const undoOk = survivor?.instanceId === original.instanceId && (!originalRow.supportsState || Boolean(survivorArtifact)) && !undone.artifacts.some((artifact) => artifact.id === copyRow.stateArtifactId) && !undone.tracks.some((track) => track.id === copyRow.targetId)
+      const undoOk = survivor?.instanceId === original.instanceId && Boolean(survivorArtifact) && !undone.artifacts.some((artifact) => artifact.id === copyRow.stateArtifactId) && !undone.tracks.some((track) => track.id === copyRow.targetId)
       await screenshot(cdp, `0${2 + round}-undo-${round}.png`)
       await pressRedo(cdp)
       await waitFor(async () => (await readStored(cdp, projectId)).processors.length === 2, 30_000, `redo ${round}`)
@@ -395,7 +421,7 @@ const main = async () => {
       const redone = await readStored(cdp, projectId)
       const redoneCopy = redone.processors.find((row) => row.instanceId !== original.instanceId)
       const redoneArtifact = redone.artifacts.find((artifact) => artifact.id === redoneCopy?.stateArtifactId)
-      const redoOk = Boolean(redoneCopy && same(redoneCopy.parameterOverrides, originalRow.parameterOverrides) && (!originalRow.supportsState || (redoneArtifact && redoneArtifact.sha256 === originalArtifact?.sha256 && redone.artifacts.some((artifact) => artifact.id === survivor?.stateArtifactId))))
+      const redoOk = Boolean(redoneCopy && same(redoneCopy.parameterOverrides, originalRow.parameterOverrides) && Boolean(redoneArtifact && redoneArtifact.sha256 === originalArtifact?.sha256 && redone.artifacts.some((artifact) => artifact.id === survivor?.stateArtifactId)))
       cycles.push({ round, undoOk, redoOk, survivorSha: survivorArtifact?.sha256 ?? null, redoneSha: redoneArtifact?.sha256 ?? null })
       cyclesPass &&= undoOk && redoOk
       await screenshot(cdp, `0${4 + round}-redo-${round}.png`)
@@ -419,7 +445,9 @@ const main = async () => {
     const originalAudio = await exportRms(profile, path.join(out, "original-only.wav"), 6)
     await mutate(profile, projectId, [{ kind: "track.mix.set", track: { source: "persisted", id: redoneRow.targetId }, muted: false }])
     const ratioDb = 20 * Math.log10(Math.max(1e-12, copyAudio.rms) / Math.max(1e-12, originalAudio.rms))
-    await record("5-copy-processes-audio", copyAudio.rms > 1e-4 && Math.abs(ratioDb) < 3, { copy: copyAudio, original: originalAudio, ratioDb })
+    // Mix has no override on either plug-in: only the saved state holds it, so the copy matches the original only when the state was applied, and the original must differ from its defaults.
+    const stateDb = 20 * Math.log10(Math.max(1e-12, originalAudio.rms) / Math.max(1e-12, defaultAudio.rms))
+    await record("5-copy-processes-audio", copyAudio.rms > 1e-4 && Math.abs(ratioDb) < 0.5 && Math.abs(stateDb) > 1, { copy: copyAudio, original: originalAudio, defaults: defaultAudio, ratioDb, stateDb })
 
     // Edit the copy: the original keeps its values.
     await mutate(profile, projectId, [{ kind: "external-plugin.parameters.set", target: { kind: "track", track: { source: "persisted", id: redoneRow.targetId } }, processor: { source: "persisted", id: copySnapshotProcessor.id }, changes: [{ parameterId: paramIds.mix, normalizedValue: 0.1 }] }])
@@ -444,8 +472,22 @@ const main = async () => {
     const instances = await instancesOf(current.profile, projectId)
     await command(current.profile, ["host", "stop"]).catch(() => undefined)
     const restoredShas = restored.processors.map((row) => restored.artifacts.find((artifact) => artifact.id === row.stateArtifactId)?.sha256 ?? null)
-    await record("8-cold-restart", restored.processors.length === 2 && same(restored.processors.map((row) => row.instanceId).sort(), beforeRestart.processors.map((row) => row.instanceId).sort()) && restoredShas.every((sha) => sha === (originalArtifact?.sha256 ?? null)) && instances.length === 2, { processors: restored.processors.length, restoredShas, liveInstances: instances.map((instance) => instance.instanceId) })
+    await record("8-cold-restart", restored.processors.length === 2 && same(restored.processors.map((row) => row.instanceId).sort(), beforeRestart.processors.map((row) => row.instanceId).sort()) && restored.processors.every((row) => row.supportsState) && restoredShas.every((sha) => sha !== null && sha === originalArtifact?.sha256) && instances.length === 2, { processors: restored.processors.length, restoredShas, liveInstances: instances.map((instance) => instance.instanceId) })
     await writeFile(path.join(out, "stored-after-restart.json"), JSON.stringify(restored, null, 2))
+
+    // After the restart nothing is playing: the editor's own session holds the plug-in, and Duplicate reads its state from there.
+    const restartCdp = current.cdp
+    await selectTrack(restartCdp, trackIndex, leadName)
+    await evaluate(restartCdp, `[...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Open UI').click()`)
+    await waitFor(async () => (await evaluate(restartCdp, `Boolean([...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI'))`)) === true, 90_000, "editor open after restart")
+    await selectTrack(restartCdp, trackIndex, leadName)
+    await pressKey(restartCdp, "d", "KeyD", 68, modifier.ctrl)
+    await waitFor(async () => (await readStored(restartCdp, projectId)).processors.length === 3, 60_000, "third plug-in row")
+    const third = await readStored(restartCdp, projectId)
+    const thirdRow = third.processors.find((row) => !restored.processors.some((known) => known.instanceId === row.instanceId))
+    const thirdArtifact = third.artifacts.find((artifact) => artifact.id === thirdRow?.stateArtifactId)
+    await screenshot(restartCdp, "09-duplicate-after-restart.png")
+    await record("9-duplicate-with-editor-open-and-no-playback", Boolean(thirdRow?.supportsState && thirdArtifact && thirdArtifact.sha256 === originalArtifact?.sha256 && !restored.processors.some((row) => row.stateArtifactId === thirdRow.stateArtifactId)), { copy: thirdArtifact?.sha256 ?? null, expected: originalArtifact?.sha256 ?? null })
   } catch (error) {
     await screenshot(current.cdp, "failure.png").catch(() => undefined)
     await record("campaign", false, { error: error instanceof Error ? error.message : String(error) })
