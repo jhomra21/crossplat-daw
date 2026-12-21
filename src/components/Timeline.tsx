@@ -565,7 +565,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   // Set where the playback wiring exists, below the history hook that calls it.
   let syncExternalDevices: (() => void) | undefined = undefined;
 
-  const { pushHistory, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
+  const { pushHistory, applyNewEntry, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
     acceptance,
     projectId,
     userId,
@@ -1217,6 +1217,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     handleShare,
     jumpToClip,
     groupSelectedTracks,
+    duplicateTracks,
     ungroupTrack,
     moveTrackToGroup,
     reorderTracks,
@@ -1242,7 +1243,9 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeCloudTrack: removeCreatedCloudTrack,
       grantTrackWrite,
       pushHistory,
+      applyNewHistoryEntry: applyNewEntry,
     },
+    canWriteTrack,
     defaultColors: {
       track: appPreferences.timeline.defaultTrackCreateColor,
       group: appPreferences.timeline.defaultGroupCreateColor,
@@ -1846,6 +1849,27 @@ const Timeline: Component<TimelineProps> = (props) => {
     }
   };
 
+  // A track is the selection when its header was clicked: a click in its lane binds the insert marker to the track instead.
+  // A time selection or selected clips are copied before a track is.
+  const duplicateSelection = () => {
+    const trackId = selection.selectedTrackId();
+
+    if (
+      trackId === "" ||
+      selection.insertMarker().trackIds.length > 0 ||
+      selection.rangeSelection() !== null ||
+      selection.selectedClipIds().size > 0 ||
+      selection.selectedClip() !== null
+    ) {
+      void duplicateTimelineSelection();
+
+      return;
+    }
+
+    if (localProject.cloudMoveActive()) return;
+    void duplicateTracks([trackId]);
+  };
+
   const addAudioTrack = () => addTrack();
   const addReturnTrack = () => addTrack({ channelRole: "return" });
   const addGroupTrack = () => addTrack({ channelRole: "group" });
@@ -1907,9 +1931,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       // Recording settlement already reported any failure before rejecting.
       deleteTimelineSelectionSafely().catch(() => undefined);
     },
-    onDuplicate: () => {
-      void duplicateTimelineSelection();
-    },
+    onDuplicate: duplicateSelection,
     onSplit: () => {
       void splitTimelineSelection();
     },
@@ -2614,9 +2636,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onRename: () => {
         rename.start();
       },
-      onDuplicateSelection: () => {
-        void duplicateTimelineSelection();
-      },
+      onDuplicateSelection: duplicateSelection,
       onSplitSelection: () => {
         void splitTimelineSelection();
       },
@@ -2992,6 +3012,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         onCommitClipFades={commitClipFades}
         onAddMidiClipToTrack={addFourBarMidiClipToTrack}
         onDeleteTrack={requestDeleteTrack}
+        onDuplicateTrack={(trackId) => void duplicateTracks([trackId])}
         clipContextMenu={{
           selectClip: (trackId, clipId) =>
             selection.selectPrimaryClip({ trackId, clipId }),
@@ -3062,6 +3083,7 @@ const Timeline: Component<TimelineProps> = (props) => {
             bottomPanel.setMode("effects");
             bottomPanel.setOpen(true);
             selection.selectTrackTarget(id, { clearClipSelection: true });
+            selection.setInsertMarker((marker) => ({ ...marker, trackIds: [] }));
           },
           browserVst3Tracks,
           freeze: freezeCommands,
@@ -3103,6 +3125,7 @@ const Timeline: Component<TimelineProps> = (props) => {
           onSidebarPointerDown,
           onToggleRecordArm: handleToggleRecordArm,
           onDeleteTrack: requestDeleteTrack,
+          onDuplicateTrack: (trackId) => void duplicateTracks([trackId]),
           onToggleTrackCollapsed: toggleTrackCollapsed,
           onSetTracksCollapsed: setTracksCollapsed,
           onGroupTracks: groupSelectedTracks,

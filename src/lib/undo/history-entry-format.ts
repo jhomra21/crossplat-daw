@@ -198,6 +198,14 @@ const isTrackMixData = (data: JsonObject) => isString(data.trackRef) && isScope(
 
 const isOptionalColor = (data: JsonObject) => (data.from === undefined || isString(data.from)) && (data.to === undefined || isString(data.to))
 
+const isTrackSnapshotData = (data: JsonObject) => isTrackSnapshot(data.track)
+  && Array.isArray(data.clips)
+  && data.clips.every(isClipSnapshot)
+  && (data.automation === undefined || (Array.isArray(data.automation) && data.automation.every(isAutomationEnvelope)))
+  && (data.sidechainRoutes === undefined || (Array.isArray(data.sidechainRoutes) && data.sidechainRoutes.every(isSidechainRouteSnapshot)))
+  && (data.freeze === undefined || parseTrackFreeze(data.freeze) !== undefined)
+  && (data.recreatedTrackId === undefined || isString(data.recreatedTrackId))
+
 const isAtomicOperation = (value: JsonValue) => isJsonObject(value)
   && (value.direction === 'undo' || value.direction === 'redo')
   && isString(value.operationId)
@@ -273,15 +281,8 @@ const HISTORY_ENTRY_FORMATS: HistoryEntryFormats = {
   'clip-color': { validate: (data) => isString(data.clipRef) && isOptionalColor(data) },
   'track-create': { validate: isTrackCreateData },
   'track-clip-create': { validate: (data) => isJsonObject(data.track) && isTrackCreateData(data.track) && isJsonObject(data.clip) && isClipSnapshot(data.clip) },
-  'track-delete': {
-    validate: (data) => isTrackSnapshot(data.track)
-      && Array.isArray(data.clips)
-      && data.clips.every(isClipSnapshot)
-      && (data.automation === undefined || (Array.isArray(data.automation) && data.automation.every(isAutomationEnvelope)))
-      && (data.sidechainRoutes === undefined || (Array.isArray(data.sidechainRoutes) && data.sidechainRoutes.every(isSidechainRouteSnapshot)))
-      && (data.freeze === undefined || parseTrackFreeze(data.freeze) !== undefined)
-      && (data.recreatedTrackId === undefined || isString(data.recreatedTrackId)),
-  },
+  'track-delete': { validate: isTrackSnapshotData },
+  'track-duplicate': { validate: isTrackSnapshotData },
   'track-volume': {
     validate: (data) => isString(data.trackRef) && isScope(data.scope) && isNumber(data.from) && isNumber(data.to),
     merge: keepFirstFrom,

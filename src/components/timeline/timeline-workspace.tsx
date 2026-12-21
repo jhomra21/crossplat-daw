@@ -172,6 +172,7 @@ type Props = {
   onCommitClipFades: (clipId: string, fades: ClipFades, baseline: ClipFades) => void;
   onAddMidiClipToTrack?: (trackId: Track["id"], startSec: number) => void;
   onDeleteTrack: (trackId: Track["id"]) => void;
+  onDuplicateTrack?: (trackId: Track["id"]) => void;
   clipContextMenu: ClipContextMenuActions;
   ensureClipBuffer: (clipId: string, sampleUrl?: string) => Promise<void>;
   resolveAudioSource: AudioPcmSourceResolver;
@@ -234,6 +235,7 @@ type Props = {
     onSidebarPointerDown: (event: PointerEvent) => void;
     onToggleRecordArm: (trackId: Track["id"]) => void;
     onDeleteTrack: (trackId: Track["id"]) => void;
+    onDuplicateTrack?: (trackId: Track["id"]) => void;
     onToggleTrackCollapsed: (trackId: Track["id"]) => void;
     onSetTracksCollapsed: (
       updates: Array<{ trackId: Track["id"]; collapsed: boolean }>,
@@ -455,6 +457,7 @@ export default function TimelineWorkspace(props: Props) {
             onCommitClipFades={props.onCommitClipFades}
             onAddMidiClip={props.onAddMidiClipToTrack}
             onDeleteTrack={props.onDeleteTrack}
+            onDuplicateTrack={props.onDuplicateTrack}
             recordingTargetLock={props.recording.recordingTargetLock}
             clipContextMenu={props.clipContextMenu}
             onRetryMedia={(clipId) => {
@@ -845,6 +848,7 @@ export default function TimelineWorkspace(props: Props) {
           onSidebarPointerDown: props.sidebar.onSidebarPointerDown,
           onToggleRecordArm: props.sidebar.onToggleRecordArm,
           onDeleteTrack: props.sidebar.onDeleteTrack,
+          onDuplicateTrack: props.sidebar.onDuplicateTrack,
           onToggleTrackCollapsed: props.sidebar.onToggleTrackCollapsed,
           onSetTracksCollapsed: props.sidebar.onSetTracksCollapsed,
           onGroupTracks: props.sidebar.onGroupTracks,

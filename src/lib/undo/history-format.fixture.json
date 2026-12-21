@@ -280,6 +280,55 @@
       }
     },
     {
+      "type": "track-duplicate",
+      "projectId": "project:history-format",
+      "data": {
+        "track": {
+          "trackRef": "track-5",
+          "index": 2,
+          "name": "Track 3",
+          "volume": 0.7,
+          "muted": false,
+          "soloed": false,
+          "kind": "audio",
+          "channelRole": "track",
+          "routing": {
+            "sends": []
+          }
+        },
+        "clips": [
+          {
+            "clipRef": "clip-5",
+            "startSec": 0,
+            "duration": 4,
+            "name": "Clip 1"
+          }
+        ],
+        "automation": [
+          {
+            "id": "automation-1",
+            "projectId": "project:history-format",
+            "target": {
+              "kind": "track",
+              "trackId": "track-1"
+            },
+            "targetKey": "track:track-1:volume",
+            "parameterId": "volume",
+            "enabled": true,
+            "points": [
+              {
+                "id": "point-1",
+                "timeSec": 0,
+                "value": 0.5,
+                "interpolation": "linear"
+              }
+            ],
+            "updatedAt": 1
+          }
+        ]
+      }
+    },
+    {
       "type": "track-volume",
       "projectId": "project:history-format",
       "data": {
@@ -1559,6 +1608,55 @@
         "scope": "local",
         "from": 0.5,
         "to": 0.9
+      }
+    },
+    {
+      "type": "track-duplicate",
+      "projectId": "project:history-format",
+      "data": {
+        "track": {
+          "trackRef": "track-5",
+          "index": 2,
+          "name": "Track 3",
+          "volume": 0.7,
+          "muted": false,
+          "soloed": false,
+          "kind": "audio",
+          "channelRole": "track",
+          "routing": {
+            "sends": []
+          }
+        },
+        "clips": [
+          {
+            "clipRef": "clip-5",
+            "startSec": 0,
+            "duration": 4,
+            "name": "Clip 1"
+          }
+        ],
+        "automation": [
+          {
+            "id": "automation-1",
+            "projectId": "project:history-format",
+            "target": {
+              "kind": "track",
+              "trackId": "track-1"
+            },
+            "targetKey": "track:track-1:volume",
+            "parameterId": "volume",
+            "enabled": true,
+            "points": [
+              {
+                "id": "point-1",
+                "timeSec": 0,
+                "value": 0.5,
+                "interpolation": "linear"
+              }
+            ],
+            "updatedAt": 1
+          }
+        ]
       }
     },
     {

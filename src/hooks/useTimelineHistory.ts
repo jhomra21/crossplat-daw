@@ -77,6 +77,8 @@ export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
 
 type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  // Applies an entry that nothing has done yet, as a redo would, and pushes it when it applied. Resolves whether it did.
+  applyNewEntry: (entry: HistoryEntry) => Promise<boolean>
   // Registers an edit whose history entry is pushed once it has saved: Undo and Redo wait for it, however it ends.
   trackEdit: TrackEdit
   handleUndo: () => Promise<void>
@@ -302,13 +304,15 @@ export function useTimelineHistory(
 
   onCleanup(unregisterSharedOutboxHistory)
 
+  // `fresh` is a new entry applied now and pushed once it has applied, instead of one taken from the stacks. Resolves whether it applied.
   const runHistoryAction = (
     mode: 'undo' | 'redo',
     executor: typeof execUndo | typeof execRedo,
-  ) => {
+    fresh?: HistoryEntry,
+  ): Promise<boolean> => {
     const scope = readCurrentScope()
 
-    if (!scope) return Promise.resolve()
+    if (!scope) return Promise.resolve(false)
     const context = getScopeContext(scope)
     const scopeKey = buildOptimisticGrantScopeKey(scope)
     options.acceptance?.ui(mode === 'undo' ? 'ui-undo' : 'ui-redo', () => scopeKey)
@@ -317,23 +321,29 @@ export function useTimelineHistory(
       await settlePendingEdits()
       const manager = context.manager
 
-      if (mode === 'undo' && !manager.canUndo()) return
+      if (!fresh && mode === 'undo' && !manager.canUndo()) return false
 
-      if (mode === 'redo' && !manager.canRedo()) return
+      if (!fresh && mode === 'redo' && !manager.canRedo()) return false
 
-      const entry = mode === 'undo' ? manager.reserveUndo() : manager.reserveRedo()
+      const entry = fresh ?? (mode === 'undo' ? manager.reserveUndo() : manager.reserveRedo())
 
-      if (!entry) return
+      if (!entry) return false
+
+      const restoreReserved = () => {
+        if (fresh) return
+
+        if (mode === 'undo') manager.restoreUndo(entry)
+        else manager.restoreRedo(entry)
+      }
 
       try {
         const refusal = options.recordingTargetLock?.refuseHistory(entry, mode)
 
         if (refusal) {
-          if (mode === 'undo') manager.restoreUndo(entry)
-          else manager.restoreRedo(entry)
+          restoreReserved()
           options.notify?.(RECORDING_TARGET_LOCKED_BADGE, refusal)
 
-          return
+          return false
         }
 
         const initializeDeleteOperationId = (candidate: HistoryEntry): boolean => {
@@ -515,11 +525,17 @@ export function useTimelineHistory(
 
         if (entry.type === 'external-device-change') options.onExternalDevicesChanged?.()
 
+        if (fresh) {
+          pushHistory(entry)
+
+          return true
+        }
+
         if (!outcome.applied) {
           manager.dropReserved(entry)
           options.notice?.(`Nothing of yours left to ${mode}: someone else changed everything in this step.`)
 
-          return
+          return false
         }
 
         if (mode === 'undo') manager.completeUndo(entry)
@@ -528,11 +544,14 @@ export function useTimelineHistory(
         if (outcome.skipped.length > 0) {
           options.notice?.(`${mode === 'undo' ? 'Undone' : 'Redone'}. Left as is because someone else changed it: ${outcome.skipped.join(', ')}.`)
         }
+
+        return true
       } catch (error) {
-        if (mode === 'undo') manager.restoreUndo(entry)
-        else manager.restoreRedo(entry)
-        console.error(`[Timeline] ${mode} failed`, error)
-        options.notify?.(mode === 'undo' ? 'Undo failed' : 'Redo failed', undoFailureReason(error, mode))
+        restoreReserved()
+        console.error(`[Timeline] ${fresh ? 'apply' : mode} failed`, error)
+        options.notify?.(fresh ? 'Not applied' : mode === 'undo' ? 'Undo failed' : 'Redo failed', undoFailureReason(error, mode))
+
+        return false
       }
     }
 
@@ -540,14 +559,16 @@ export function useTimelineHistory(
       .catch(() => {})
       .then(run)
 
-    context.pendingRun = nextRun
+    context.pendingRun = nextRun.then(() => undefined)
 
     return nextRun
   }
 
-  const handleUndo = () => runHistoryAction('undo', options.replay?.undo ?? execUndo)
+  const handleUndo = () => runHistoryAction('undo', options.replay?.undo ?? execUndo).then(() => undefined)
 
-  const handleRedo = () => runHistoryAction('redo', options.replay?.redo ?? execRedo)
+  const handleRedo = () => runHistoryAction('redo', options.replay?.redo ?? execRedo).then(() => undefined)
+
+  const applyNewEntry = (entry: HistoryEntry) => runHistoryAction('redo', options.replay?.redo ?? execRedo, entry)
 
   createEffect(
     () => {
@@ -577,6 +598,7 @@ export function useTimelineHistory(
 
   return {
     pushHistory,
+    applyNewEntry,
     trackEdit,
     handleUndo,
     handleRedo,

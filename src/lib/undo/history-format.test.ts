@@ -92,6 +92,7 @@ const entryOfEveryType = (): EntryOfEveryType => {
     'track-create': { type: 'track-create', projectId, data: { trackRef: 'track-4', currentTrackId: 'track-4', name: 'Track 4', index: 3, kind: 'audio', channelRole: 'track', color: 'track-blue' } },
     'track-clip-create': { type: 'track-clip-create', projectId, data: { track: { trackRef: 'track-4', index: 3, name: 'Track 4' }, clip: { ...clip, trackRef: 'track-4', clipRef: 'clip-4' } } },
     'track-delete': { type: 'track-delete', projectId, data: { track: trackSnapshot, clips: [{ ...clip, clipRef: 'clip-3', recoveryId: 'recovery-3' }], automation: [envelope] } },
+    'track-duplicate': { type: 'track-duplicate', projectId, data: { track: { ...trackSnapshot, trackRef: 'track-5' }, clips: [{ ...clip, clipRef: 'clip-5' }], automation: [envelope] } },
     'track-volume': volume,
     'track-pan': pan,
     'track-mute': { type: 'track-mute', projectId, data: { trackRef: 'track-1', scope: 'shared', from: false, to: true } },

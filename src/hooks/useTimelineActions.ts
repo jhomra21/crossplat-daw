@@ -13,6 +13,7 @@ import { createOptimisticTrack, pushTrackCreateHistory } from '~/lib/tracks'
 import { planAssignTrackColorToClips, planGroupTracks, planMoveTrackToGroup, planResetClipColors, planSetTrackColor, planTrackReorder, planUngroupTracks, type ClipColorUpdate } from '~/lib/track-group-ops'
 import { assertAppliedSharedTimelineOperationResult, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
 import { runWithConcurrency } from '~/lib/run-with-concurrency'
+import { buildTrackDuplicateEntries, trackDuplicateBlock } from '~/lib/undo/track-duplicate-entry'
 import { buildClipColorHistoryEntry, buildTrackColorCascadeHistoryEntry, buildTrackGroupHistoryEntry, buildTrackReorderHistoryEntry, buildTrackUngroupHistoryEntry } from '~/lib/undo/builders'
 import { TIMELINE_DEFAULT_GROUP_COLOR, TIMELINE_DEFAULT_TRACK_COLOR } from '~/lib/preferences/app-preferences'
 import { createTimelineTrackIndex, type TimelineTrackIndex } from '@daw-browser/timeline-core/track-index'
@@ -60,7 +61,9 @@ type UseTimelineActionsOptions = {
     removeCloudTrack: (track: Track) => Promise<void>
     grantTrackWrite: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
     pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+    applyNewHistoryEntry: (entry: HistoryEntry) => Promise<boolean>
   }
+  canWriteTrack: (trackId: Track['id']) => boolean
   defaultColors?: TimelineTrackDefaultColors
   recordingTargetLock?: RecordingTargetLock
   notify?: (title: string, message: string) => void
@@ -86,6 +89,7 @@ type UseTimelineActionsReturn = {
   handleShare: (role: ShareRole) => Promise<string | undefined>
   jumpToClip: (trackId: Track['id'], clipId: string, startSec: number) => void
   groupSelectedTracks: (trackIds: Track['id'][]) => Promise<void>
+  duplicateTracks: (trackIds: Track['id'][]) => Promise<void>
   ungroupTrack: (groupId: Track['id']) => Promise<void>
   moveTrackToGroup: (trackId: Track['id'], groupId: Track['id'] | undefined) => Promise<void>
   reorderTracks: (moveRootIds: Track['id'][], target: Parameters<typeof planTrackReorder>[0]['target']) => Promise<void>
@@ -450,6 +454,63 @@ export function useTimelineActions(
     }))
   }
 
+  // Each copy goes right below its original (a group takes its tracks along), with its own ids, and the copy of the last track given is selected.
+  async function duplicateTracks(trackIds: Track['id'][]): Promise<void> {
+    const projectId = options.room.projectId()
+    const tracks = options.tracks()
+
+    if (!projectId) return
+
+    // Bottom first, so the copy of one track never moves the place of the next.
+    const blocks = trackIds
+      .flatMap((trackId) => tracks.some((track) => track.id === trackId) ? [{ trackId, tracks: trackDuplicateBlock(tracks, trackId) }] : [])
+      .sort((left, right) => tracks.indexOf(right.tracks[0]) - tracks.indexOf(left.tracks[0]))
+
+    const block = blocks.flatMap((candidate) => candidate.tracks)
+
+    if (block.length === 0) return
+
+    if (block.some((track) => !options.canWriteTrack(track.id))) return
+
+    if (block.some((track) => track.freeze)) {
+      options.notify?.('Track not duplicated', 'This track is frozen. Unfreeze it to duplicate it.')
+
+      return
+    }
+
+    const effects = new Map<Track['id'], Awaited<ReturnType<typeof loadTrackEffectSnapshot>>>()
+
+    try {
+      for (const track of block) effects.set(track.id, await loadTrackEffectSnapshot(projectId, track.id))
+    } catch {
+      options.notify?.('Track not duplicated', 'The track could not be read.')
+
+      return
+    }
+
+    const copies = blocks.map((candidate) => ({
+      trackId: candidate.trackId,
+      entries: buildTrackDuplicateEntries({
+        projectId,
+        tracks,
+        block: candidate.tracks,
+        effects,
+        automation: options.automationEnvelopes(),
+        sidechainRoutes: options.sidechainRoutes(),
+      }),
+    }))
+
+    const entries = copies.flatMap((copy) => copy.entries)
+    const [first] = entries
+    const entry: HistoryEntry = entries.length === 1 && first ? first : { type: 'section-edit', projectId, data: { entries } }
+
+    if (!await options.creation.applyNewHistoryEntry(entry)) return
+    // A track block's first entry is its own copy; a group's children follow it.
+    const selectedCopyId = copies.find((copy) => copy.trackId === trackIds.at(-1))?.entries[0]?.data.recreatedTrackId
+
+    if (selectedCopyId) options.creation.selection.selectTrackTarget(selectedCopyId, { clearClipSelection: true })
+  }
+
   async function ungroupTrack(groupId: Track['id']): Promise<void> {
     const projectId = options.room.projectId()
 
@@ -811,6 +872,7 @@ export function useTimelineActions(
     handleShare,
     jumpToClip,
     groupSelectedTracks,
+    duplicateTracks,
     ungroupTrack,
     moveTrackToGroup,
     reorderTracks,
