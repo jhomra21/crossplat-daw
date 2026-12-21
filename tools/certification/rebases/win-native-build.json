@@ -1,0 +1,48 @@
+{
+ "name": "win-native-build",
+ "sequence": 245,
+ "createdAt": "2026-12-21T06:42:09.920Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "native/audio-core/tests/audio_core_test.cpp",
+   "from": "efa4f2fad878c969a8247ef6e349625ca000f7000bfb1642e857a5cc76b3f283",
+   "to": "9355a73da5bd274c89025f488a4b975ae95b73e97394f6dc1b7f21ff6771d49f"
+  }
+ ],
+ "changes": [],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "4ccf14396405f939ccb53356dfa86430e626357a",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "86ebef65e7d1204a7d428c50628511e1da8d5b749007ae3f0ee000ee64885c8b",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "86ebef65e7d1204a7d428c50628511e1da8d5b749007ae3f0ee000ee64885c8b",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-win-native-build-2026-12-21T06-16-25.280Z/live",
+   "resultSha256": "0fb2e792276cddd70d435f93facc3918b06feb0f7aefd37bbcb9106a10e46e8d",
+   "seconds": 1544.5816783330001,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}

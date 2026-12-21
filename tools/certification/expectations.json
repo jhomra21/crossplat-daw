@@ -53,7 +53,7 @@
    "src/hooks/pointer-gesture-ownership.browser.test.ts": "caca0a9e32c89b06e058079d96a70aebd9bbb900aa1b474aca05477ce1b080ca",
    "native/audio-core/src/audio_core.cpp": "696601e2d2eda41ab4aba6a3d338b55a5a8ac4fc37bac470eaa7ab2a2fdb30c8",
    "native/audio-core/include/daw/audio_core.h": "886b6eee5556e428e19f27458b1d09f673e7912f7ffe6f8b3dbcf8279f3b66ce",
-   "native/audio-core/tests/audio_core_test.cpp": "efa4f2fad878c969a8247ef6e349625ca000f7000bfb1642e857a5cc76b3f283",
+   "native/audio-core/tests/audio_core_test.cpp": "9355a73da5bd274c89025f488a4b975ae95b73e97394f6dc1b7f21ff6771d49f",
    "native/audio-host/tests/audio_host_test.cpp": "5cac6c2ba2df95af9d2fa0ee3f9d9fe19d89fcecb4d27a6292b2e849af6f2ef4",
    "native/audio-host/tests/realtime_callback_guard.test.ts": "023ad00b5850f0db2f6825625a84b536eeaffac8fb37deb17f4c836b22ede1c8",
    "public/audio-core/daw-audio-core.wasm": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
