@@ -107,6 +107,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
   }
 
   const buildTimelineSectionClipboard = (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>) => ({
+    isTimeSelection: true,
     durationSec: range.endSec - range.startSec,
     trackIds: range.trackIds,
     clips: buildSectionClipFragments({
@@ -139,6 +140,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const trackIds = selectedTracks.map((track) => track.id)
 
     return {
+      isTimeSelection: false,
       durationSec: endSec - startSec,
       trackIds,
       clips: buildSectionClipFragments({ tracks: selectedTracks, section: { range: { startSec, endSec }, trackIds }, bpm: bpm() }),

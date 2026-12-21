@@ -15,6 +15,9 @@
 // - A dropped clip cuts itself or its siblings, or one Undo is not enough -> whole-clip-drop-trims-the-target-and-one-undo-restores,
 //   whole-clip-drop-never-cuts-itself, multi-clip-drop-never-cuts-its-own-clips, cross-track-clip-drop-replaces-and-undoes
 // - Paste of whole clips lands on a clip                           -> paste-whole-clips-never-overlap
+// - A time selection starting in empty space leaves the clip under its empty part when it is duplicated, pasted,
+//   Ctrl-dragged or moved                                           -> time-selection-{duplicate,paste,ctrl-copy,move}-replaces-its-whole-span
+// - A selected track empty in the range keeps the clip at the destination -> multi-track-time-selection-replaces-the-span-on-an-empty-track
 // - Any case leaves two clips overlapping, stored or drawn         -> no-two-clips-overlap-anywhere
 import '~/index.css'
 import { render } from '@solidjs/web'
@@ -105,6 +108,24 @@ const main = async () => {
   const pasteTrack = await addTrack('Paste')
   await addClip(pasteTrack.id, 2, 4, 'source')
   await addClip(pasteTrack.id, 6, 8, 'target')
+
+  // A selection over 2..6 whose left part is empty, then a clip at 8 that the copy at 6..10 or 8..12 lands on.
+  const spanTrack = async (name: string, targetStartSec: number) => {
+    const track = await addTrack(name)
+    await addClip(track.id, 4, 6, 'source')
+    await addClip(track.id, targetStartSec, 14, 'target')
+
+    return track
+  }
+
+  const spanDuplicate = await spanTrack('Span duplicate', 6)
+  const spanPaste = await spanTrack('Span paste', 8)
+  const spanCtrl = await spanTrack('Span ctrl copy', 8)
+  const spanMove = await spanTrack('Span move', 8)
+  const spanFrom = await addTrack('Span from')
+  await addClip(spanFrom.id, 4, 6, 'source')
+  const spanEmpty = await addTrack('Span empty')
+  await addClip(spanEmpty.id, 8, 12, 'target')
 
   history.replaceState(null, '', '?timeline&projectId=' + project.id)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -535,6 +556,66 @@ const main = async () => {
     data.paste = { after: spansOf(await pieces(pasteTrack.id)) }
 
     return (await rows(pasteTrack.id)).length >= 3
+  })
+
+  // Runs one edit over the selection 2..6 and returns the stored spans, then undoes it and reports whether the track came back exactly.
+  const spanScenario = async (label: string, trackId: string, edit: () => Promise<void>, expected: Span[]) => {
+    const seed = await fingerprint(trackId)
+
+    if (!(await selectRange(trackId, 2, 6))) return false
+    await edit()
+    await sleep(500)
+    await record(label + ':edited')
+    await checkNoOverlap(label)
+    const after = await pieces(trackId)
+    data[label] = { after: spansOf(after) }
+    const replaced = sameSpans(after, expected)
+    const restored = await undoTo(trackId, seed)
+    await record(label + ':undone')
+    await checkNoOverlap(label + '-undone')
+
+    return replaced && restored
+  }
+
+  await scenario('time-selection-duplicate-replaces-its-whole-span', () => spanScenario('span-duplicate', spanDuplicate.id, async () => {
+    key('d')
+    await settle(async () => (await rows(spanDuplicate.id)).length === 3)
+  }, [{ start: 4, end: 6 }, { start: 8, end: 10 }, { start: 10, end: 14 }]))
+
+  await scenario('time-selection-paste-replaces-its-whole-span', () => spanScenario('span-paste', spanPaste.id, async () => {
+    key('c')
+    await sleep(200)
+    await selectRange(spanPaste.id, 8, 9)
+    key('v')
+    await settle(async () => (await rows(spanPaste.id)).length === 3)
+  }, [{ start: 4, end: 6 }, { start: 10, end: 12 }, { start: 12, end: 14 }]))
+
+  await scenario('time-selection-ctrl-copy-replaces-its-whole-span', () => spanScenario('span-ctrl-copy', spanCtrl.id, async () => {
+    await dragBy(spanCtrl.id, 5, 6, { ctrlKey: true })
+  }, [{ start: 4, end: 6 }, { start: 10, end: 12 }, { start: 12, end: 14 }]))
+
+  await scenario('time-selection-move-replaces-its-whole-span', () => spanScenario('span-move', spanMove.id, async () => {
+    await dragBy(spanMove.id, 5, 6)
+  }, [{ start: 10, end: 12 }, { start: 12, end: 14 }]))
+
+  await scenario('multi-track-time-selection-replaces-the-span-on-an-empty-track', async () => {
+    const seeds = [await fingerprint(spanFrom.id), await fingerprint(spanEmpty.id)]
+    await reveal(spanFrom.id, spanEmpty.id)
+    await clear(spanFrom.id)
+    await drag({ x: xOf(2), y: laneY(spanFrom.id) }, { x: xOf(6), y: laneY(spanEmpty.id) })
+    key('d')
+    await settle(async () => (await rows(spanFrom.id)).length === 2)
+    await sleep(500)
+    await record('span-multi:duplicated')
+    await checkNoOverlap('span-multi')
+    const from = await pieces(spanFrom.id)
+    const empty = await pieces(spanEmpty.id)
+    data.spanMulti = { from: spansOf(from), empty: spansOf(empty) }
+    const replaced = sameSpans(from, [{ start: 4, end: 6 }, { start: 8, end: 10 }]) && sameSpans(empty, [{ start: 10, end: 12 }])
+    key('z')
+    const restored = await settle(async () => (await fingerprint(spanFrom.id)) === seeds[0] && (await fingerprint(spanEmpty.id)) === seeds[1])
+
+    return replaced && restored
   })
 
   await scenario('no-two-clips-overlap-anywhere', async () => {

@@ -179,12 +179,23 @@ const SPAN_JOIN_SEC = 1e-6
 
 export type PasteClearRange = { trackIds: Track['id'][]; startSec: number; endSec: number }
 
-// What a paste replaces: per track, only the spans its fragments cover, so a gap inside the pasted selection leaves the destination alone.
-// Tracks with the same spans share a range, which is one range-delete action each.
+// What a paste replaces. A time selection replaces its whole span on each of its tracks, gaps included. Whole clips replace,
+// per track, only the spans their fragments cover. Tracks with the same spans share a range, which is one range-delete action each.
 export const planPasteClearRanges = (
-  clipboard: { clips: ReadonlyArray<Pick<SectionClipFragment, 'targetTrackId' | 'startOffsetSec' | 'duration'>> },
+  clipboard: {
+    isTimeSelection: boolean
+    durationSec: number
+    trackIds: Track['id'][]
+    clips: ReadonlyArray<Pick<SectionClipFragment, 'targetTrackId' | 'startOffsetSec' | 'duration'>>
+  },
   destinationStartSec: number,
 ): PasteClearRange[] => {
+  if (clipboard.isTimeSelection) {
+    return clipboard.trackIds.length > 0 && clipboard.durationSec > 0
+      ? [{ trackIds: clipboard.trackIds, startSec: destinationStartSec, endSec: destinationStartSec + clipboard.durationSec }]
+      : []
+  }
+
   const spansByTrack = new Map<Track['id'], Array<{ startSec: number; endSec: number }>>()
 
   for (const fragment of clipboard.clips) {

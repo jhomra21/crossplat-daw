@@ -301,6 +301,22 @@ test("a range move onto persisted material needs approval and a move into free s
   expect(controlApprovalRequirementV1(free, "a".repeat(64)).required).toBe(false)
 })
 
+test("a range move whose empty part lands on a persisted clip replaces it and needs approval", () => {
+  const base = snapshot()
+  base.version = "v2"
+  base.clips[0].startSec = 2
+  base.clips[0].duration = 2
+  base.clips.push({ ...base.clips[0], id: "clip-2", startSec: 10.5, duration: 1 })
+
+  const plan = planControlRequestV1(base, {
+    projectId: "project-1",
+    actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 0, endSec: 4, toStartSec: 10 }],
+  })
+
+  expect(clipSpans(plan.snapshot.clips)).toEqual([[12, 14]])
+  expect(controlApprovalRequirementV1(plan, "a".repeat(64)).required).toBe(true)
+})
+
 test("a range move onto an unchanged position plans no change for a clip it covers whole", () => {
   const plan = planControlRequestV1({ ...snapshot(), version: "v2" }, {
     projectId: "project-1",

@@ -8,7 +8,7 @@
 // - A clip under the paste is not trimmed or not removed   -> paste-over-clip-start-and-over-clip-end-trims, paste-covering-a-whole-clip-deletes-it
 // - Duplicate leaves the clips after the selection         -> duplicate-onto-following-clips-replaces-them
 // - A paste over empty space still writes through control   -> paste-with-nothing-underneath-makes-no-control-commit
-// - Gaps in the pasted selection erase the destination     -> paste-over-several-tracks-with-gaps-keeps-uncovered-clips
+// - A gap in the pasted selection leaves the destination under it -> paste-over-several-tracks-replaces-the-whole-span-under-the-gaps
 // - Automation under the paste is kept                     -> paste-replaces-automation-in-the-range
 // - Ctrl+drag moves instead of copying, or does not replace -> ctrl-drag-inside-selection-copies-and-replaces
 // - Letting go of Ctrl before the drop still commits       -> releasing-ctrl-before-drop-cancels-the-copy
@@ -290,11 +290,11 @@ const main = async () => {
     return (await rows(empty.id)).length === 3 && after - before < clearingRevisionDelta
   })
 
-  await scenario('paste-over-several-tracks-with-gaps-keeps-uncovered-clips', async () => {
+  await scenario('paste-over-several-tracks-replaces-the-whole-span-under-the-gaps', async () => {
     const at = await copyAndPaste({ from: gapOne.id, to: gapTwo.id, startSec: 1, endSec: 4, atSec: 6, pasteTrack: gapOne.id })
 
     if (!at) return false
-    await settle(async () => (await rows(gapOne.id)).length === 5 && (await rows(gapTwo.id)).length === 4)
+    await settle(async () => (await rows(gapOne.id)).length === 3 && (await rows(gapTwo.id)).length === 2)
     await sleep(300)
     await checkNoOverlap(gapOne.id)
     await checkNoOverlap(gapTwo.id)
@@ -302,9 +302,9 @@ const main = async () => {
     const two = await pieces(gapTwo.id)
     data.several = { destination: round(at.start), one: spansOf(one), two: spansOf(two) }
 
-    // The pasted selection is empty between its two clips, so D2 and E1 under that empty part stay, and F2 loses only what the pasted clip covers.
-    return sameSpans(one, [{ start: 1, end: 1.5 }, { start: 5.5, end: at.start }, { start: at.start, end: at.start + 0.5 }, { start: at.start + 0.5, end: 7 }, { start: 7.2, end: 7.9 }])
-      && sameSpans(two, [{ start: 3, end: 3.5 }, { start: 6.5, end: 7.5 }, { start: at.start + 2, end: at.start + 2.5 }, { start: at.start + 2.5, end: 9 }])
+    // The pasted selection is one block of time on both tracks: D1 is cut at the destination and E1, D2 and F2 under its empty parts are gone.
+    return sameSpans(one, [{ start: 1, end: 1.5 }, { start: 5.5, end: at.start }, { start: at.start, end: at.start + 0.5 }])
+      && sameSpans(two, [{ start: 3, end: 3.5 }, { start: at.start + 2, end: at.start + 2.5 }])
   })
 
   await scenario('paste-replaces-automation-in-the-range', async () => {

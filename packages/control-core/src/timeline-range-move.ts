@@ -88,8 +88,8 @@ const moveEnvelope = (
 
 /**
  * Moves the material of a time range on the same tracks. Clips are cut at the range edges, the lifted
- * pieces are placed at the destination and replace what they land on. Gaps inside the range do not
- * erase the destination. A clip keeps its id on its earliest surviving piece, so a clip wholly inside
+ * pieces are placed at the destination, and the whole destination span replaces what it lands on,
+ * under the gaps of the range too. A clip keeps its id on its earliest surviving piece, so a clip wholly inside
  * the range is an update of the same clip. Every created clip names a surviving source clip.
  */
 export const buildTimelineRangeMovePatchV1 = (
@@ -133,9 +133,8 @@ export const buildTimelineRangeMovePatchV1 = (
       if (piece.duration > MIN_SPAN_SEC) lifted.set(clip.id, { ...piece, startSec: piece.startSec + deltaSec })
     }
 
-    const holes = [...lifted.values()]
-      .map((piece): Span => [piece.startSec, clipEndSec(piece)])
-      .sort((left, right) => left[0] - right[0])
+    // The moved range is one block of time: its whole span at the destination is replaced, under its gaps too.
+    const holes: Span[] = [[toStartSec, toStartSec + rangeEndSec - startSec]]
 
     for (const clip of clips) {
       const liftedPiece = lifted.get(clip.id)
@@ -211,7 +210,7 @@ export const timelineRangeEditBoundsV1 = (action: RangeEditAction) => action.kin
 /**
  * Whether the edit destroys persisted material. A delete does when it touches a persisted clip or
  * envelope. A move only relocates its own material, so it does when persisted clip time or
- * automation points outside the source range are lost to the destination.
+ * automation points outside the source range are lost to the destination span, gaps included.
  */
 export const timelineRangeEditDestroysPersistedV1 = (
   patch: TimelineRangeDeletePatchV1,
