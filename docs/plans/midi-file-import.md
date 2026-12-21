@@ -79,8 +79,11 @@ Artifact: JSON evidence per case written under acceptance-reports/midi-file-impo
 - Non-MIDI audio drops regress (handleDrop branch must not change the audio path).
 - Drop on a collapsed/group/return track or an audio lane.
 
-## Open questions
+## Decisions (approved by parent; these override the behavior list above where they differ)
 
-1. Over 500 events per clip: refuse with a clear toast (recommended, honest and smallest), or split into several clips, or raise the cap (schema + convex change)?
-2. Multi-track file dropped on an existing instrument lane: first track on that lane, rest on new tracks (recommended), or all on new tracks?
-3. Drop on an audio lane: refuse (recommended) or create a new instrument track?
+1. **Over 500 events per clip** (`MAX_MIDI_PERFORMANCE_EVENTS`, counted over all event arrays; we only produce notes): split the track into back-to-back clips at bar lines. Clip model check: playback clips notes at the clip end (`getPlayableMidiNotes` consumers in packages/audio-engine/src/audio-scheduling.ts compute `endSec = min(noteEnd, clipEnd)`), so a note that outlives its clip would be cut short. The lossless choice is therefore the second option: a cut is only allowed at a bar line that no earlier-starting note crosses; a note that crosses the intended cut keeps its clip open to the next bar after the note ends, and the next clip starts there. Every note stays whole in the clip where it starts. Greedy: take the largest valid cut with at most 500 notes. If no valid cut fits in 500 (a single bar, or a held note spanning bars, holding more than 500 events), that **track** is refused with a toast that names the track and bar; other tracks of the file still import.
+2. **Multi-track file dropped on an instrument lane**: the first note-bearing track goes on that lane (clips at the snapped drop position, pushed past existing clips like audio), the rest on new instrument tracks inserted directly below it, consecutively.
+3. **Drop on an audio lane (or group/return lane, which cannot hold MIDI)**: new instrument tracks directly below that lane, consecutive; all file tracks go there. This differs from Ableton on purpose. A frozen instrument lane is refused (frozen-edit message) and nothing is created.
+4. New tracks use `createTimelineTrack({ kind: 'instrument', index })`, the same path (and default synth instrument, local repo and convex `tracks.create`) as today's "add instrument track".
+5. Tests: first browser test asserts today's behavior (dropping a .mid creates no clip); cloud undo/redo of a `section-edit` with `track-clip-create` + `clip-create` children is proven by a real test with a fake convex client (`src/lib/undo/midi-file-import-undo.cloud.test.ts`), since `applyAtomicClipSection` returns false for such sections and replays child by child.
+6. Clips of a split track on a new track: first is a `track-clip-create` child, the rest `clip-create`; one `section-edit` for the whole drop.
