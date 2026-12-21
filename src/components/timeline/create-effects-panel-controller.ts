@@ -122,6 +122,9 @@ const deviceInsertActionsEqual = (
   a.addArpeggiatorToTarget === b.addArpeggiatorToTarget &&
   a.canAddArpeggiatorToTarget === b.canAddArpeggiatorToTarget &&
   a.setArpeggiatorForTarget === b.setArpeggiatorForTarget &&
+  a.hasArpeggiatorForTarget === b.hasArpeggiatorForTarget &&
+  a.hasInstrumentForTarget === b.hasInstrumentForTarget &&
+  a.flushInstrumentWrites === b.flushInstrumentWrites &&
   a.addAudioEffectToTarget === b.addAudioEffectToTarget &&
   a.canAddAudioEffectToTarget === b.canAddAudioEffectToTarget &&
   a.addAudioEffectChainToTarget === b.addAudioEffectChainToTarget &&
@@ -492,6 +495,9 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     return instrument.arp.setForTarget(targetId, params);
   };
 
+  const hasArpeggiatorForTarget: TimelineDeviceInsertActions["hasArpeggiatorForTarget"] = (targetId) => instrument.arp.readForTarget(targetId) !== undefined;
+  const hasInstrumentForTarget: TimelineDeviceInsertActions["hasInstrumentForTarget"] = (targetId) => instrument.readInstrumentForTarget(targetId) !== undefined;
+
   const canAddAudioEffectToTarget = (targetId: Track["id"] | "master", effect: AudioEffectKind) => (
     canWriteEffectsTarget(targetId) && audioEffects.canAddByKindToTarget(targetId, effect)
   );
@@ -524,6 +530,9 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       addArpeggiatorToTarget,
       canAddArpeggiatorToTarget,
       setArpeggiatorForTarget,
+      hasArpeggiatorForTarget,
+      hasInstrumentForTarget,
+      flushInstrumentWrites: instrument.flushPending,
       addAudioEffectToTarget,
       canAddAudioEffectToTarget,
       addAudioEffectChainToTarget,

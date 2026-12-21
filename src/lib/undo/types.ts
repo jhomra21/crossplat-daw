@@ -238,6 +238,7 @@ export type TrackBounceCloudHistoryEntry = {
 export type DeviceRef =
   | { kind: 'effect'; effectKind: AudioEffectKind; instanceId: string }
   | { kind: 'instrument' }
+  | { kind: 'arpeggiator' }
 
 // One delete of an effect or an instrument. The delete went through project control and captured a recovery: undo restores that
 // recovery (the device with its position, params, automation and sidechain routes), and redo deletes the device again, which captures the next one.

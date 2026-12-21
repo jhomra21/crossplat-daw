@@ -77,6 +77,7 @@ export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
 
 type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  groupHistory: <T>(projectId: string, run: () => Promise<T>) => Promise<T>
   // Registers an edit whose history entry is pushed once it has saved: Undo and Redo wait for it, however it ends.
   trackEdit: TrackEdit
   handleUndo: () => Promise<void>
@@ -251,7 +252,16 @@ export function useTimelineHistory(
     callback()
   }
 
+  let groupedEntries: HistoryEntry[] | undefined
+
   const pushHistory = (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => {
+    if (groupedEntries) {
+      // A section cannot hold a section.
+      groupedEntries.push(...(entry.type === 'section-edit' ? entry.data.entries : [entry]))
+
+      return
+    }
+
     const scope = readCurrentScope()
 
     if (!scope || scope.projectId !== entry.projectId) return
@@ -259,6 +269,22 @@ export function useTimelineHistory(
     const basisTempoBpm = isLocalId('project', scope.projectId) ? undefined : entry.basisTempoBpm ?? options.bpm?.()
     getScopeContext(scope).manager.push(basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }, mergeKey, mergeWindowMs)
     flushPendingSharedOutboxHistoryUpdates()
+  }
+
+  // One user action that writes through several devices is one undo step: every entry pushed while `run` is pending joins a single section.
+  const groupHistory = async <T>(projectId: string, run: () => Promise<T>): Promise<T> => {
+    if (groupedEntries) return run()
+    const entries: HistoryEntry[] = []
+    groupedEntries = entries
+
+    try {
+      return await run()
+    } finally {
+      groupedEntries = undefined
+      const [only] = entries
+
+      if (only) pushHistory(entries.length === 1 ? only : { type: 'section-edit', projectId, data: { entries } })
+    }
   }
 
   const pendingEdits = new Set<Promise<unknown>>()
@@ -577,6 +603,7 @@ export function useTimelineHistory(
 
   return {
     pushHistory,
+    groupHistory,
     trackEdit,
     handleUndo,
     handleRedo,

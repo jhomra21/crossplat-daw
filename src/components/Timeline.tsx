@@ -56,6 +56,7 @@ import { createRecordingTransportPolicy } from "~/hooks/recording-dispatch";
 import { createRecordingTargetLock } from "~/lib/track-recording-target";
 import { useMidiTrackRecording } from "~/hooks/useMidiTrackRecording";
 import { buildClipFadesHistoryEntry, buildClipMidiNotesHistoryEntry } from "~/lib/undo/builders";
+import type { DeviceRef } from "~/lib/undo/types";
 import type { MidiEditorNote } from "~/lib/midi-editor-grid";
 import createTimelineEffectCommit from "~/components/timeline/create-timeline-effect-commit";
 import createTimelineDeviceDelete from "~/components/timeline/create-timeline-device-delete";
@@ -566,7 +567,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   // Set where the playback wiring exists, below the history hook that calls it.
   let syncExternalDevices: (() => void) | undefined = undefined;
 
-  const { pushHistory, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
+  const { pushHistory, groupHistory, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
     acceptance,
     projectId,
     userId,
@@ -2102,24 +2103,28 @@ const Timeline: Component<TimelineProps> = (props) => {
     )
       return false;
 
-    if (!actions.setInstrumentForTarget(targetId, preset.instrument))
-      return false;
+    // A preset is one undo step. A device it adds is recorded as an insert; one it replaces records its own params change.
+    return groupHistory(projectId(), async () => {
+      const added: DeviceRef[] = actions.hasInstrumentForTarget(targetId) ? [] : [{ kind: "instrument" }];
 
-    for (const effect of preset.midiEffects ?? []) {
-      if (
-        effect.kind === "arpeggiator" &&
-        !actions.setArpeggiatorForTarget(targetId, effect.params)
-      )
+      if (!actions.setInstrumentForTarget(targetId, preset.instrument))
         return false;
-    }
 
-    if (
-      audioEffectChain &&
-      !(await actions.addAudioEffectChainToTarget(targetId, audioEffectChain))
-    )
-      return false;
+      for (const effect of preset.midiEffects ?? []) {
+        if (effect.kind !== "arpeggiator") continue;
 
-    return true;
+        if (!actions.hasArpeggiatorForTarget(targetId)) added.push({ kind: "arpeggiator" });
+
+        if (!actions.setArpeggiatorForTarget(targetId, effect.params))
+          return false;
+      }
+
+      await actions.flushInstrumentWrites();
+      const chainAdded = !audioEffectChain || await actions.addAudioEffectChainToTarget(targetId, audioEffectChain);
+      deviceHistory.inserted(targetId, added);
+
+      return chainAdded;
+    });
   };
 
   const handleBrowserDeviceDrop = async (
