@@ -69,6 +69,8 @@ describe('mixer routing plan', () => {
     expect(snapshot.edges.find((edge) => edge.fromNodeId === 'other' && edge.kind === 'output')?.gain).toBe(0)
     expect(solo?.mixer?.soloed).toBe(false)
     expect(other?.mixer?.soloed).toBe(false)
+    expect(solo?.mixer?.muted).toBe(false)
+    expect(other?.mixer?.muted).toBe(true)
     expect(snapshot.nodes.find((node) => node.id === MASTER_ROUTE_TARGET)?.mixer?.gain).toBe(0.6)
   })
 
