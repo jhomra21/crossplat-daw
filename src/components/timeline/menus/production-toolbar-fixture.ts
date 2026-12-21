@@ -98,6 +98,11 @@ export const toolbar: TransportControlsProps = {
     onCreateProject: record("project:create"),
     onDeleteProject: record("project:delete"),
     onRenameProject: record("project:rename"),
+    onDuplicateProject: async () => {
+      calls.push("project:duplicate");
+
+      return { status: "error" };
+    },
     onOpenExport: record("project:export"),
     onOpenDashboard: record("project:dashboard"),
     onSignIn: record("project:sign-in"),

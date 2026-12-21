@@ -26,6 +26,7 @@ import {
   type LocalProjectEntry,
 } from "~/lib/local-project-db";
 import { flushLocalProjectPendingWrites } from "~/lib/local-project-pending-writes";
+import { duplicateLocalProject } from "~/lib/project-copy";
 import type { DashboardTimelineModel } from "./types";
 import { DashboardRow, DashboardScrollView, DashboardSection, EmptyDashboardState } from "./dashboard-shared";
 
@@ -59,6 +60,8 @@ function LocalProjectsDashboardView(props: LocalProjectsDashboardViewProps) {
   const [newProjectDialogName, setNewProjectDialogName] = createSignal("Untitled");
   const [renamingProject, setRenamingProject] = createSignal<LocalProjectEntry | null>(null);
   const [deletingProject, setDeletingProject] = createSignal<LocalProjectEntry | null>(null);
+  // The card of the copy just saved, so the user can find it in the list.
+  const [selectedProjectId, setSelectedProjectId] = createSignal<string | null>(null);
 
   const createProject = async (kind: "local" | "cloud", name: string) => {
     setOperationError(null);
@@ -95,6 +98,21 @@ function LocalProjectsDashboardView(props: LocalProjectsDashboardViewProps) {
       props.reloadProjects();
     } catch {
       setOperationError("This local project could not be renamed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const duplicateProject = async (project: LocalProjectEntry) => {
+    setOperationError(null);
+    setBusy(true);
+
+    try {
+      await flushLocalProjectPendingWrites(project.id);
+      setSelectedProjectId((await duplicateLocalProject(project.id)).id);
+      props.reloadProjects();
+    } catch {
+      setOperationError("This local project could not be duplicated.");
     } finally {
       setBusy(false);
     }
@@ -194,7 +212,10 @@ function LocalProjectsDashboardView(props: LocalProjectsDashboardViewProps) {
               >
                 <For each={projectList()}>
                   {(project) => (
-                    <article class="flex items-center justify-between gap-4 border border-border bg-app-surface/80 p-4">
+                    <article
+                      class={cn("flex items-center justify-between gap-4 border border-border bg-app-surface/80 p-4", selectedProjectId() === project.id && "border-primary")}
+                      data-selected={selectedProjectId() === project.id}
+                    >
                       <button
                         class="min-w-0 flex-1 text-left"
                         type="button"
@@ -209,6 +230,9 @@ function LocalProjectsDashboardView(props: LocalProjectsDashboardViewProps) {
                       <div class="flex shrink-0 gap-2">
                         <Button variant="outline" size="sm" onClick={() => setRenamingProject(project)} disabled={busy()}>
                           Rename
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => void duplicateProject(project)} disabled={busy()}>
+                          Duplicate
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => setDeletingProject(project)} disabled={busy()}>
                           Delete
@@ -537,6 +561,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
   const [renamingProject, setRenamingProject] = createSignal<ProjectDialogProject | null>(null);
   const [deletingProject, setDeletingProject] = createSignal<ProjectDialogProject | null>(null);
   const [busyProjectId, setBusyProjectId] = createSignal<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = createSignal<string | null>(null);
   const [cloudOperationError, setCloudOperationError] = createSignal<string | null>(null);
   const [newProjectDialogOpen, setNewProjectDialogOpen] = createSignal(false);
   const menu = () => props.model?.projectMenu;
@@ -591,6 +616,26 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
       setRenamingProject(null);
     } catch {
       setCloudOperationError("This project could not be renamed.");
+    } finally {
+      setBusyProjectId(null);
+    }
+  };
+
+  const duplicateProject = async (
+    projectMenu: DashboardTimelineModel["projectMenu"],
+    project: ProjectDialogProject,
+  ) => {
+    if (busyProjectId()) return;
+    setCloudOperationError(null);
+    setBusyProjectId(project.id);
+
+    try {
+      const outcome = await projectMenu.onDuplicateProject(project.id);
+
+      if (outcome.status === "error") setCloudOperationError("This project could not be duplicated.");
+      else setSelectedProjectId(outcome.projectId);
+    } catch {
+      setCloudOperationError("This project could not be duplicated.");
     } finally {
       setBusyProjectId(null);
     }
@@ -696,6 +741,7 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
               <For each={model.projectMenu.projects}>
                 {(project) => (
                   <DashboardRow
+                    selected={selectedProjectId() === project.projectId}
                     label={
                       <span class="block truncate" title={project.name ?? project.projectId}>{project.name ?? project.projectId}</span>
                     }
@@ -707,6 +753,15 @@ export function DashboardProjectsView(props: DashboardProjectsViewProps) {
                         </Button>
                         <Button size="sm" variant="outline" disabled={busyProjectId() !== null} onClick={() => { setCloudOperationError(null); setRenamingProject(openDialogProject(project.projectId, project.name)); }}>
                           Rename
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyProjectId() !== null || !isLocalId("project", project.projectId)}
+                          title={isLocalId("project", project.projectId) ? undefined : "Cloud projects cannot be duplicated yet"}
+                          onClick={() => void duplicateProject(model.projectMenu, openDialogProject(project.projectId, project.name))}
+                        >
+                          Duplicate
                         </Button>
                         <Button size="sm" variant="outline" disabled={busyProjectId() !== null} onClick={() => { setCloudOperationError(null); setDeletingProject(openDialogProject(project.projectId, project.name)); }}>
                           Delete

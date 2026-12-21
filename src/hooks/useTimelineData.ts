@@ -15,6 +15,7 @@ import {
   purgeLocalProjectCache,
   renameLocalProject,
 } from '~/lib/local-project-db'
+import { duplicateLocalProject } from '~/lib/project-copy'
 import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
 import {
   discardMidiProjectWrites,
@@ -35,6 +36,8 @@ export type TimelineProject = {
 }
 
 export type ProjectMutationOutcome = { status: 'success' } | { status: 'error' }
+
+export type ProjectDuplicateOutcome = { status: 'success'; projectId: string } | { status: 'error' }
 
 type DeleteOwnedRoomResult =
   | { status: 'deleted' }
@@ -152,6 +155,7 @@ type UseTimelineDataReturn = {
   createProject: (request?: { kind: 'local' | 'cloud'; name: string }) => Promise<ProjectMutationOutcome>
   renameProject: (projectId: string, name: string) => Promise<ProjectMutationOutcome>
   deleteProject: (projectId: string) => Promise<ProjectMutationOutcome>
+  duplicateProject: (projectId: string) => Promise<ProjectDuplicateOutcome>
 }
 
 type ProjectPayload = { projectId?: unknown; name?: unknown }
@@ -568,6 +572,21 @@ export function useTimelineData(input: UseTimelineDataInput): UseTimelineDataRet
     }
   }
 
+  const duplicateProject = async (targetProjectId: string): Promise<ProjectDuplicateOutcome> => {
+    try {
+      await flushMidiProjectWrites(targetProjectId)
+      const copy = await duplicateLocalProject(targetProjectId)
+      await loadLocalProjects().catch(() => undefined)
+      input.notify('Copy saved', `"${copy.name}" was added to your projects.`)
+
+      return { status: 'success', projectId: copy.id }
+    } catch {
+      input.notify('Save a copy failed', 'This project could not be copied.')
+
+      return { status: 'error' }
+    }
+  }
+
   const deleteProject = async (targetProjectId: string): Promise<ProjectMutationOutcome> => {
     if (isLocalId('project', targetProjectId) && hasLocalProject(targetProjectId)) {
       try {
@@ -656,5 +675,6 @@ export function useTimelineData(input: UseTimelineDataInput): UseTimelineDataRet
     createProject,
     renameProject,
     deleteProject,
+    duplicateProject,
   }
 }

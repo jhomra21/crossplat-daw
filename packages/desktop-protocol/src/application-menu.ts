@@ -8,6 +8,7 @@ export const desktopApplicationMenuCommands = [
   "import-audio",
   "import-archive",
   "export-archive",
+  "save-copy",
   "export-mixdown",
   "sign-in",
   "open-account-dashboard",
@@ -89,6 +90,7 @@ export type DesktopApplicationMenuExtensionContribution = z.infer<typeof desktop
 export const desktopApplicationMenuStateSchema = z.object({
   ready: z.boolean(),
   canExportArchive: z.boolean(),
+  canSaveCopy: z.boolean(),
   canUndo: z.boolean(),
   canRedo: z.boolean(),
   canCut: z.boolean(),

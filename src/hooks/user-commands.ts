@@ -60,6 +60,7 @@ export const userCommands: Readonly<Record<DesktopApplicationMenuCommand, UserCo
   "open-export-dashboard": (transport) => transport.projectMenu.onOpenDashboard("export"),
   "import-audio": (transport) => transport.onAddAudio(),
   "import-archive": (transport) => void transport.projectMenu.onImportArchive(),
+  "save-copy": (transport) => void transport.projectMenu.onDuplicateProject(transport.projectMenu.currentProjectId),
   "export-archive": (transport) => void transport.projectMenu.onExportArchive(),
   "export-mixdown": (transport) => transport.projectMenu.onOpenExport(),
   "sign-in": (transport) => transport.projectMenu.onSignIn(),

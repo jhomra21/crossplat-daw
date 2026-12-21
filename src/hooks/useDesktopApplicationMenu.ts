@@ -91,6 +91,7 @@ export const useDesktopApplicationMenu = (
     return {
       ready: true,
       canExportArchive: isLocalId("project", transport.projectMenu.currentProjectId),
+      canSaveCopy: isLocalId("project", transport.projectMenu.currentProjectId),
       canUndo: transport.edit.canUndo || editable,
       canRedo: transport.edit.canRedo || editable,
       canCut: editable || (!localOwner && transport.edit.canCutSelection),
@@ -133,6 +134,7 @@ export const useDesktopApplicationMenu = (
     bridge.setState({
       ready: false,
       canExportArchive: false,
+      canSaveCopy: false,
       canUndo: false,
       canRedo: false,
       canCut: false,
