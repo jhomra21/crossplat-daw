@@ -8,13 +8,13 @@ import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-t
 import { createTimelineTrackStructureBackend } from '~/lib/timeline-track-structure-backend'
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
 import type { TimelineTrackRow } from '~/lib/timeline-repository/types'
-import { listLocalExternalProcessors } from '~/lib/external-plugins'
 import { loadTrackEffectSnapshot } from '~/lib/track-state-snapshot'
 import { createOptimisticTrack, pushTrackCreateHistory } from '~/lib/tracks'
 import { planAssignTrackColorToClips, planGroupTracks, planMoveTrackToGroup, planResetClipColors, planSetTrackColor, planTrackReorder, planUngroupTracks, type ClipColorUpdate } from '~/lib/track-group-ops'
 import { assertAppliedSharedTimelineOperationResult, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
 import { runWithConcurrency } from '~/lib/run-with-concurrency'
 import { buildTrackDuplicateEntries, trackDuplicateBlock } from '~/lib/undo/track-duplicate-entry'
+import type { readTrackExternalDevices } from '~/lib/undo/track-duplicate-devices'
 import { buildClipColorHistoryEntry, buildTrackColorCascadeHistoryEntry, buildTrackGroupHistoryEntry, buildTrackReorderHistoryEntry, buildTrackUngroupHistoryEntry } from '~/lib/undo/builders'
 import { TIMELINE_DEFAULT_GROUP_COLOR, TIMELINE_DEFAULT_TRACK_COLOR } from '~/lib/preferences/app-preferences'
 import { createTimelineTrackIndex, type TimelineTrackIndex } from '@daw-browser/timeline-core/track-index'
@@ -65,6 +65,8 @@ type UseTimelineActionsOptions = {
     applyNewHistoryEntry: (entry: HistoryEntry) => Promise<boolean>
   }
   canWriteTrack: (trackId: Track['id']) => boolean
+  // The VST3 plug-ins of these tracks with their current state, by track. Rejects with the reason a copy must not be made.
+  readExternalDevices: (trackIds: ReadonlySet<Track['id']>) => ReturnType<typeof readTrackExternalDevices>
   defaultColors?: TimelineTrackDefaultColors
   recordingTargetLock?: RecordingTargetLock
   notify?: (title: string, message: string) => void
@@ -480,24 +482,25 @@ export function useTimelineActions(
     }
 
     const effects = new Map<Track['id'], Awaited<ReturnType<typeof loadTrackEffectSnapshot>>>()
+    let devices: Awaited<ReturnType<typeof readTrackExternalDevices>> = new Map()
 
     try {
-      // A plug-in's state lives in a stored artifact the effect snapshot does not carry, and the history entry has no place for it. Only local projects hold VST3 devices.
-      if (isLocalId('project', projectId)) {
-        const blockIds = new Set(block.map((track) => track.id))
-
-        if ((await listLocalExternalProcessors(projectId)).some((processor) => blockIds.has(processor.targetId))) {
-          options.notify?.('Track not duplicated', 'This track has a VST3 plug-in, which cannot be duplicated yet.')
-
-          return
-        }
-      }
-
       for (const track of block) effects.set(track.id, await loadTrackEffectSnapshot(projectId, track.id))
     } catch {
       options.notify?.('Track not duplicated', 'The track could not be read.')
 
       return
+    }
+
+    // Only local projects hold VST3 devices.
+    if (isLocalId('project', projectId)) {
+      try {
+        devices = await options.readExternalDevices(new Set(block.map((track) => track.id)))
+      } catch (error) {
+        options.notify?.('Track not duplicated', error instanceof Error ? error.message : 'A VST3 plug-in could not be copied.')
+
+        return
+      }
     }
 
     const copies = blocks.map((candidate) => ({
@@ -509,16 +512,18 @@ export function useTimelineActions(
         effects,
         automation: options.automationEnvelopes(),
         sidechainRoutes: options.sidechainRoutes(),
+        devices,
       }),
     }))
 
-    const entries = copies.flatMap((copy) => copy.entries)
+    const entries = copies.flatMap((copy) => copy.entries.flat())
     const [first] = entries
     const entry: HistoryEntry = entries.length === 1 && first ? first : { type: 'section-edit', projectId, data: { entries } }
 
     if (!await options.creation.applyNewHistoryEntry(entry)) return
     // A track block's first entry is its own copy; a group's children follow it.
-    const selectedCopyId = copies.find((copy) => copy.trackId === trackIds.at(-1))?.entries[0]?.data.recreatedTrackId
+    const selectedCopy = copies.find((copy) => copy.trackId === trackIds.at(-1))?.entries[0]?.[0]
+    const selectedCopyId = selectedCopy?.type === 'track-duplicate' ? selectedCopy.data.recreatedTrackId : undefined
 
     if (selectedCopyId) options.creation.selection.selectTrackTarget(selectedCopyId, { clearClipSelection: true })
   }

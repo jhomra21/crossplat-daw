@@ -97,6 +97,11 @@ type HistoryScopeContext = {
   pendingLocalHistoryState?: PersistedHistory
 }
 
+// A duplicated track brings its VST3 plug-ins in one section, so a section counts when any step of it does.
+const changesExternalDevices = (entry: HistoryEntry): boolean => (
+  entry.type === 'external-device-change' || (entry.type === 'section-edit' && entry.data.entries.some(changesExternalDevices))
+)
+
 const mergeLocalHistoryState = (
   persisted: PersistedHistory,
   pending: PersistedHistory,
@@ -523,7 +528,7 @@ export function useTimelineHistory(
 
         if (entry.type === 'midi-mapping-change') options.onMidiMappingsChanged?.()
 
-        if (entry.type === 'external-device-change') options.onExternalDevicesChanged?.()
+        if (changesExternalDevices(entry)) options.onExternalDevicesChanged?.()
 
         if (fresh) {
           pushHistory(entry)

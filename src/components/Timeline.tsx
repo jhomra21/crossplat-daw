@@ -166,6 +166,7 @@ import { applyCreatedTrackInsertion } from "~/lib/timeline-track-creation-rollba
 import { createAttachedHostController, registerAttachedHostController } from "~/lib/desktop/attached-host-controller";
 import { createNativeVstParameterQueue } from "~/lib/desktop/native-vst-parameter-queue";
 import { createNativeVstStateCapture } from "~/lib/desktop/native-vst-state-capture";
+import { readTrackExternalDevices } from "~/lib/undo/track-duplicate-devices";
 import { createVstParameterFeedbackController } from "~/lib/desktop/vst-parameter-feedback-controller";
 import { createExportQueue } from "~/lib/export/export-queue";
 import { createImportJobQueue } from "~/lib/desktop/import-job-queue";
@@ -1212,6 +1213,20 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeLocalTrack: projection.removeLocalTrack,
     });
 
+  // The plug-ins whose editor is open: its state is only saved when it closes.
+  const openVstEditors = new Set<string>();
+
+  const readExternalDevices = (trackIds: ReadonlySet<Track["id"]>) => readTrackExternalDevices({
+    projectId: projectId(),
+    trackIds,
+    preflight: desktopBridge()?.pluginCatalog?.preflightInsertion,
+    // Only a prepared native session can hold state the project has not seen.
+    captureState: (instanceIds) => isNativePlaybackPrepared()
+      ? captureNativeVstStates(projectId(), (processors) => processors.filter((processor) => instanceIds.includes(processor.instanceId)))
+      : Promise.resolve(),
+    isEditorOpen: (instanceId) => openVstEditors.has(instanceId),
+  });
+
   const {
     createTimelineTrack,
     handleShare,
@@ -1246,6 +1261,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       applyNewHistoryEntry: applyNewEntry,
     },
     canWriteTrack,
+    readExternalDevices,
     defaultColors: {
       track: appPreferences.timeline.defaultTrackCreateColor,
       group: appPreferences.timeline.defaultGroupCreateColor,
@@ -2438,6 +2454,9 @@ const Timeline: Component<TimelineProps> = (props) => {
     // The playback worker owns a plug-in's state while a session is prepared, and an editor closing is a
     // persistence point (the editor session never reads such an instance).
     const unsubscribeEditorState = nativeBridge.audioHost?.onVstEditorState((payload) => {
+      if (payload.open) openVstEditors.add(payload.instanceId);
+      else openVstEditors.delete(payload.instanceId);
+
       if (!payload.open && payload.projectId === projectId()) requestNativeVstStateCapture(payload.instanceId);
     });
 

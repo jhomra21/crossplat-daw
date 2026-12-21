@@ -31,6 +31,7 @@ const createdTracks = (projectId: string, defaultTrackColor?: string) => createR
     },
     canWriteTrack: () => true,
     defaultColors: { track: () => defaultTrackColor, group: () => undefined },
+    readExternalDevices: async () => new Map(),
     automationEnvelopes: () => [],
     sidechainRoutes: () => [],
     applyAutomationEnvelope: () => undefined,

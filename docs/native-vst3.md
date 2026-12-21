@@ -149,6 +149,10 @@ Plugins that report no state support are recreated from defaults plus persisted 
 
 Shared local state artifacts are reference-aware. Deleting one processor does not delete an artifact still used by another processor. Recovery may reuse an existing artifact only when the stored metadata and bytes match exactly.
 
+### Duplicate track
+
+Duplicating a track, or a group whose children hold VST3 plug-ins, runs only in the desktop app and in local projects. It first saves the live state of each plug-in that supports state, preflights every distinct plug-in against the native host, and then adds a copy of each processor (new instance ID, same chain position and parameter values, automation retargeted, its own state artifact) in the same history section as the track. It refuses with the host's reason, and creates nothing, when a plug-in's state cannot be saved or the host rejects it, and while one of the track's plug-in editors is open (its state is only saved when it closes). One Undo removes the copy and its processors, and the original's artifact stays. The copy starts through the normal attach path.
+
 ## Editor lifecycle
 
 A plugin that reports `supportsEditor` can create a native editor session.

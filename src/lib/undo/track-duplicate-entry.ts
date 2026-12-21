@@ -1,5 +1,7 @@
 import {
   collectTrackDescendantIds,
+  externalAutomationParameterId,
+  parseExternalAutomationParameterId,
   createAudioEffectInstanceId,
   createLocalClipId,
   createLocalTrackId,
@@ -17,7 +19,8 @@ import type { ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/t
 
 import { rebaseTrackAutomationEnvelope } from './history-persistence'
 import { buildTrackRoutingHistorySnapshot, getTrackHistoryRef } from './refs'
-import type { HistoryEntry, TrackEffectSnapshot } from './types'
+import { duplicateExternalDevice } from './track-duplicate-devices'
+import type { ExternalDeviceSnapshot, HistoryEntry, TrackEffectSnapshot } from './types'
 
 type TrackDuplicateEntry = Extract<HistoryEntry, { type: 'track-duplicate' }>
 
@@ -49,7 +52,10 @@ const remapParameterInstance = (parameterId: string, instanceIds: ReadonlyMap<st
   if (granular) return granularAutomationKey(granular.trackId, mapped(granular.instanceId), granular.parameterId)
   const synth = parseSynthAutomationKey(parameterId)
 
-  return synth ? synthAutomationKey(synth.trackId, mapped(synth.instanceId), synth.parameterId) : parameterId
+  if (synth) return synthAutomationKey(synth.trackId, mapped(synth.instanceId), synth.parameterId)
+  const external = parseExternalAutomationParameterId(parameterId)
+
+  return external ? externalAutomationParameterId(mapped(external.instanceId), external.parameterId) : parameterId
 }
 
 const duplicateEffects = (effects: TrackEffectSnapshot | undefined, instanceIds: Map<string, string>): TrackEffectSnapshot | undefined => {
@@ -70,7 +76,9 @@ const duplicateEffects = (effects: TrackEffectSnapshot | undefined, instanceIds:
   return { ...effects, audioEffects, instrument }
 }
 
-// One track-duplicate entry per track of the block, the copy of the group first. Each copy has its own refs, so nothing in it points back at the original
+// One copy per track of the block, the copy of the group first: its track-duplicate entry, then one external-device-change per VST3 it takes
+// along, in chain order. Replay runs them in that order and undoes them last to first, so a plug-in is never put on a track that is not there.
+// Each copy has its own refs, so nothing in it points back at the original
 // except what the original points at outside the block (its group, its sends, its sidechain source).
 export const buildTrackDuplicateEntries = (input: {
   projectId: string
@@ -79,21 +87,30 @@ export const buildTrackDuplicateEntries = (input: {
   effects: ReadonlyMap<Track['id'], TrackEffectSnapshot>
   automation: readonly AutomationEnvelope[]
   sidechainRoutes: readonly ExternalSidechainRoute[]
-}): TrackDuplicateEntry[] => {
+  devices: ReadonlyMap<Track['id'], readonly ExternalDeviceSnapshot[]>
+}): HistoryEntry[][] => {
   const tracks = [...input.tracks]
   const takenNames = new Set(tracks.map((track) => track.name))
   const refByOriginalId = new Map(input.block.map((track) => [track.id, createLocalTrackId()]))
   const refOf = (trackId: Track['id']) => refByOriginalId.get(trackId) ?? getTrackHistoryRef(tracks.find((track) => track.id === trackId))
   const blockEndIndex = Math.max(...input.block.map((track) => tracks.indexOf(track))) + 1
 
-  return input.block.map((original, offset): TrackDuplicateEntry => {
+  return input.block.map((original, offset): HistoryEntry[] => {
     const instanceIds = new Map<string, string>()
     const name = duplicateTrackName(original.name, takenNames)
     takenNames.add(name)
     const routing = buildTrackRoutingHistorySnapshot(original, tracks)
     const trackRef = refByOriginalId.get(original.id) ?? ''
+    const effects = duplicateEffects(input.effects.get(original.id), instanceIds)
 
-    return {
+    const devices = (input.devices.get(original.id) ?? []).map((snapshot): HistoryEntry => {
+      const copy = duplicateExternalDevice(snapshot, crypto.randomUUID())
+      instanceIds.set(snapshot.processor.instanceId, copy.processor.instanceId)
+
+      return { type: 'external-device-change', projectId: input.projectId, data: { trackRef, instanceId: copy.processor.instanceId, before: null, after: copy } }
+    })
+
+    const duplicate: TrackDuplicateEntry = {
       type: 'track-duplicate',
       projectId: input.projectId,
       data: {
@@ -120,7 +137,7 @@ export const buildTrackDuplicateEntries = (input: {
           },
         },
         clips: original.clips.map((clip) => ({ ...buildClipHistorySnapshot(clip), clipRef: createLocalClipId() })),
-        effects: duplicateEffects(input.effects.get(original.id), instanceIds),
+        effects,
         automation: input.automation
           .filter((envelope) => envelope.target.kind === 'track' && envelope.target.trackId === original.id)
           .map((envelope) => rebaseTrackAutomationEnvelope({
@@ -141,5 +158,7 @@ export const buildTrackDuplicateEntries = (input: {
           })),
       },
     }
+
+    return [duplicate, ...devices]
   })
 }
