@@ -11,8 +11,30 @@ import type {
 import { withSettledData } from "~/lib/settled-query";
 
 const convexUrl = z.string().min(1).parse(import.meta.env.VITE_CONVEX_URL);
-const convex = new ConvexClient(convexUrl);
 let convexAuthConfigured = false;
+
+// A failed sign-in would otherwise leave the client unauthenticated until a reload: the next cloud request signs in again (query() goes through onUpdate()).
+class RecoveringConvexClient extends ConvexClient {
+  override onUpdate: ConvexClient['onUpdate'] = (query, args, callback, onError) => {
+    signInAgain();
+
+    return super.onUpdate(query, args, callback, onError);
+  };
+
+  override mutation: ConvexClient['mutation'] = (mutation, args, options) => {
+    signInAgain();
+
+    return super.mutation(mutation, args, options);
+  };
+
+  override action: ConvexClient['action'] = (action, args) => {
+    signInAgain();
+
+    return super.action(action, args);
+  };
+}
+
+const convex = new RecoveringConvexClient(convexUrl);
 const convexAccessTokenSchema = z.object({ token: z.string() });
 
 // Why no token was issued, in words a dialog can show.
@@ -51,18 +73,18 @@ const configureConvexAuth = () => {
   signInToConvex();
 };
 
-/**
- * Throws the reason a cloud action cannot run when no Convex token can be issued, instead of letting it queue behind the unauthenticated client.
- * A client whose sign-in already failed signs in again once a token can be issued.
- */
+const signInAgain = () => {
+  if (!convexAuthFailed) return;
+  convexAuthFailed = false;
+  signInToConvex();
+};
+
+/** Throws the reason a cloud action cannot run when no Convex token can be issued, instead of letting it queue behind the unauthenticated client. */
 export const requireConvexSignIn = async () => {
   const result = await readConvexAccessToken();
 
   if ('problem' in result) throw new Error(result.problem);
-
-  if (!convexAuthFailed) return;
-  convexAuthFailed = false;
-  signInToConvex();
+  signInAgain();
 };
 
 type BrowserWindow = Window & {
@@ -80,6 +102,7 @@ const hasBrowserWindowCapabilities = (
 
 if (hasBrowserWindowCapabilities(globalThis.window)) {
   configureConvexAuth();
+  globalThis.window.addEventListener('online', signInAgain);
 }
 
 // Type-safe Convex query hook using TanStack Query with real-time subscriptions
@@ -161,6 +184,5 @@ export function useConvexQuery<
   return withSettledData(tanstackQuery);
 }
 
-// Direct access to Convex client for advanced use cases
 export const convexClient = convex;
 export const convexApi = api;

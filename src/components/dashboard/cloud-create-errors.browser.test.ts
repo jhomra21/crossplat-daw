@@ -16,6 +16,7 @@ import { createComponent } from 'solid-js'
 import { useCloudMoveActions } from '~/hooks/useCloudMoveActions'
 import { cloudMovePorts } from '~/lib/cloud-move/app-ports'
 import { cloudMoveStateRow } from '~/lib/cloud-move/journal'
+import { convexApi, convexClient } from '~/lib/convex'
 import { createLocalProject, openLocalProjectDb } from '~/lib/local-project-db'
 import CloudMoveDialog from '~/components/dashboard/cloud-move-dialog'
 import CloudMoveBanner from '~/components/dashboard/cloud-move-banner'
@@ -44,6 +45,9 @@ window.fixture = {
       ]
     }, host)
   },
+  callMutation: () => { void convexClient.mutation(convexApi.projects.finishImport, { projectId: 'p' }).catch(() => {}) },
+  sent: () => window.__sent.map((message) => message.type),
+  sentAuth: () => window.__sent.filter((message) => message.type === 'Authenticate').map((message) => message.value),
   openMove: () => actions.moveToCloud(),
   readOnly: () => actions.active(),
   journal: async (projectId) => (await cloudMovePorts.readJournal(projectId)).length,
@@ -81,10 +85,14 @@ const buildPage = async () => {
   return `<!doctype html><meta charset="utf-8"><style>${styles.join('\n')}</style><body><script>${output.output[0].code}</script>`
 }
 
-const startWorker = async () => {
-  const page = await buildPage()
+// Records what the Convex client sends: the sync protocol itself is not served, so a request is seen leaving, never answered.
+const recordSocket = `window.__sent = []; window.WebSocket = class { constructor() { this.readyState = 0; setTimeout(() => { this.readyState = 1; this.onopen?.({}) }) } send(data) { window.__sent.push(JSON.parse(data)) } close() { this.readyState = 3 } }`
 
-  return Bun.serve({
+const startWorker = async () => {
+  const page = (await buildPage()).replace('<body>', `<body><script>${recordSocket}</script>`)
+  let tokenOk = false
+
+  const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
     fetch: (request) => {
@@ -92,15 +100,17 @@ const startWorker = async () => {
 
       if (pathname === '/') return new Response(page, { headers: { 'content-type': 'text/html' } })
 
-      if (pathname === '/api/convex-auth/token') return Response.json({ error: 'Failed to issue Convex auth token.' }, { status: 500 })
+      if (pathname === '/api/convex-auth/token') return tokenOk ? Response.json({ token: 'token-2' }) : Response.json({ error: 'Failed to issue Convex auth token.' }, { status: 500 })
 
       return new Response('not found', { status: 404 })
     },
   })
+
+  return { server, setTokenOk: () => { tokenOk = true } }
 }
 
 const open = async (name: string) => {
-  const server = await startWorker()
+  const { server, setTokenOk } = await startWorker()
   const run = agentBrowser(`cloud-create-errors-${name}-${crypto.randomUUID()}`, { env: { AGENT_BROWSER_DEFAULT_TIMEOUT: '8000' }, timeoutMs: 60_000 })
 
   await run('open', `http://127.0.0.1:${server.port}/`)
@@ -113,7 +123,7 @@ const open = async (name: string) => {
   const waitFor = (expression: string) => run('wait', '--fn', expression)
   const projectId = async () => JSON.parse(JSON.parse(await run('eval', 'window.fixture.projectId().then(JSON.stringify)')))
 
-  return { run, click, hasButton, waitFor, projectId, close: async () => { await run('close').catch(() => ''); await server.stop(true) } }
+  return { run, setTokenOk, click, hasButton, waitFor, projectId, close: async () => { await run('close').catch(() => ''); await server.stop(true) } }
 }
 
 // The dialog and banner words for a failed token request; the exact wording is the product's, the cause must be named.
@@ -165,6 +175,27 @@ test('after a reload, Resume of an interrupted move reports the error instead of
     await click('Cancel')
     await waitFor("!document.body.innerText.includes('interrupted')")
     expect(await run('eval', 'window.fixture.readOnly()')).toContain('false')
+  } finally {
+    await close()
+  }
+}, 60_000)
+
+test('after a failed sign-in, the next cloud request signs in again and is sent authenticated, without a reload', async () => {
+  const { run, setTokenOk, close } = await open('recover')
+
+  try {
+    await run('wait', '--fn', "window.fixture.sent().includes('Connect')")
+    expect(await run('eval', 'window.fixture.sentAuth().length')).toContain('0')
+
+    setTokenOk()
+    await run('eval', 'window.fixture.callMutation()')
+    await run('wait', '--fn', "window.fixture.sent().includes('Mutation')")
+
+    const sent = JSON.parse(JSON.parse(await run('eval', 'JSON.stringify(window.fixture.sent())')))
+
+    expect(sent.indexOf('Authenticate')).toBeGreaterThan(-1)
+    expect(sent.indexOf('Authenticate')).toBeLessThan(sent.indexOf('Mutation'))
+    expect(await run('eval', 'window.fixture.sentAuth()')).toContain('token-2')
   } finally {
     await close()
   }
