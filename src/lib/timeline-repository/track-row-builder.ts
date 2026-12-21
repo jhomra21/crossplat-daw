@@ -1,5 +1,5 @@
 import type { TimelineTrackRow } from "./types";
-import { normalizeMixerPan, normalizeTrackColor } from "@daw-browser/shared";
+import { DEFAULT_MIXER_VOLUME, normalizeMixerPan, normalizeTrackColor } from "@daw-browser/shared";
 
 type BuildTimelineTrackRowInput = {
   id: string;
@@ -25,7 +25,7 @@ export const buildTimelineTrackRow = (input: BuildTimelineTrackRowInput): Timeli
   historyRef: input.historyRef ?? input.id,
   name: input.name?.trim() || `${input.channelRole === "return" ? "Return" : "Track"} ${input.index + 1}`,
   index: input.index,
-  volume: input.volume ?? 0.8,
+  volume: input.volume ?? DEFAULT_MIXER_VOLUME,
   pan: input.pan === undefined ? undefined : normalizeMixerPan(input.pan),
   muted: input.muted ?? false,
   soloed: input.soloed ?? false,
