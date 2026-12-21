@@ -74,6 +74,26 @@ describe('mixer routing plan', () => {
     expect(snapshot.nodes.find((node) => node.id === MASTER_ROUTE_TARGET)?.mixer?.gain).toBe(0.6)
   })
 
+  test('a sidechain source silenced by a solo elsewhere still feeds its detector', () => {
+    const graph = resolveMixerGraph({
+      channels: createMixerChannels([
+        { id: 'bass', kind: 'audio', name: 'Bass', clips: [], volume: 1, soloed: true },
+        { id: 'kick', kind: 'audio', name: 'Kick', clips: [], volume: 1 },
+      ]),
+      trackFx: { bass: { instances: [{ id: 'compressor-1', kind: 'compressor', params: createDefaultCompressorParams() }] } },
+    })
+
+    const snapshot = createPortableGraphSnapshot({
+      graph,
+      revision: 1,
+      sampleRate: 48_000,
+      sidechainRoutes: [{ sourceTrackId: 'kick', targetTrackId: 'bass', effectInstanceId: 'compressor-1' }],
+    })
+
+    expect(snapshot.edges.find((edge) => edge.fromNodeId === 'kick' && edge.kind === 'output')?.gain).toBe(0)
+    expect(snapshot.nodes.find((node) => node.id === 'kick')?.mixer?.muted).toBe(false)
+  })
+
   test('uses shared delay automation IDs in the portable processor target list', () => {
     const graph = resolveMixerGraph({
       channels: createMixerChannels([{ id: 'delay-track', kind: 'audio', name: 'Delay', clips: [], volume: 1 }]),
