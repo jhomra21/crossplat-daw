@@ -3,6 +3,7 @@ import { render } from '@solidjs/web'
 import * as Dialog from '@kobalte/core/dialog'
 import { useTimelineKeyboard } from './useTimelineKeyboard'
 import { useTimelineViewport } from './useTimelineViewport'
+import { useMidiKeyboardInput } from './useMidiKeyboardInput'
 
 const calls: string[] = []
 const record = (name: string) => () => { calls.push(name) }
@@ -10,6 +11,7 @@ let renameHasTarget = false
 let playheadSec = 0
 let zoomSelection = { startSec: 10, endSec: 14 }
 const [open, setOpen] = createSignal(false)
+const [midiKeyboardEnabled, setMidiKeyboardEnabled] = createSignal(false)
 const arrangement = document.createElement('div')
 
 arrangement.tabIndex = 0
@@ -64,6 +66,7 @@ zoomViewportElement.style.height = '100px'
 document.body.append(arrangement, button, rangeSlider, zoomViewportElement, root)
 
 let visibleRange: (() => { startSec: number; endSec: number }) | undefined
+let midiOctave: (() => number) | undefined
 
 const dispose = render(() => {
   const [pixelsPerSecond, setPixelsPerSecond] = createSignal(100 / 3)
@@ -77,11 +80,20 @@ const dispose = render(() => {
     canZoom: () => true,
   })
 
+  const midiKeyboard = useMidiKeyboardInput({
+    projectId: () => 'zoom-key-test',
+    enabled: midiKeyboardEnabled,
+    canPlay: () => true,
+  })
+
+  midiOctave = midiKeyboard.octave
+
   onSettled(() => viewport.bind(zoomViewportElement))
   visibleRange = viewport.visibleRange
 
   useTimelineKeyboard({
     enabled: () => true,
+    midiKeyboardEnabled: midiKeyboardEnabled,
     onSpace: record('space'),
     onContinuePlayback: record('continue-playback'),
     onDelete: record('delete'),
@@ -237,6 +249,8 @@ Object.assign(window, {
     calls,
     send,
     visibleRange: () => visibleRange?.(),
+    midiKeyboardEnabled: setMidiKeyboardEnabled,
+    octave: () => midiOctave?.(),
     setZoomSelection: (startSec: number, endSec: number) => { zoomSelection = { startSec, endSec } },
     get playheadSec() { return playheadSec },
     renameInputSpace: () => {

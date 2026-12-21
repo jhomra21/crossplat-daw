@@ -79,6 +79,11 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
   let viewportGeneration = 0
   const previousZoomRanges: TimelineRange[] = []
 
+  const rememberPreviousZoomRange = () => {
+    if (previousZoomRanges.length === 64) previousZoomRanges.shift()
+    previousZoomRanges.push(viewportOf(visibleStart, liveWidthPx).visibleRange)
+  }
+
   const physicalRunwayWidth = () => Math.max(
     viewportWidth(),
     TIMELINE_PHYSICAL_RUNWAY_WIDTH_PX,
@@ -214,7 +219,7 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
 
   const rememberZoom = (zoom: () => number | undefined) => {
     if (!options.canZoom() || liveWidthPx <= 0) return
-    previousZoomRanges.push(viewportOf(visibleStart, liveWidthPx).visibleRange)
+    rememberPreviousZoomRange()
     zoom()
   }
 
@@ -223,7 +228,7 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
 
   const zoomToSelection = (range: TimelineRange) => {
     if (!options.canZoom() || liveWidthPx <= 0) return
-    previousZoomRanges.push(viewportOf(visibleStart, liveWidthPx).visibleRange)
+    rememberPreviousZoomRange()
     applyVisibleRange(range, true)
   }
 

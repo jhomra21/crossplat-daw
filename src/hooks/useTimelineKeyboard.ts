@@ -12,6 +12,7 @@ import { isMacDesktop } from "~/lib/runtime";
 // On desktop macOS the Edit menu owns Cmd+L, Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+D, Cmd+E and Cmd+J as key equivalents.
 type KeyboardHandlers = {
   enabled: Accessor<boolean>;
+  midiKeyboardEnabled?: Accessor<boolean>;
   onSpace: () => void;
   // Shift+Space: play from where playback last stopped rather than from the insert marker.
   onContinuePlayback: () => void;
@@ -59,6 +60,7 @@ type TimelineKeyboardEvent = Pick<
   | "altKey"
   | "code"
   | "ctrlKey"
+  | "defaultPrevented"
   | "key"
   | "metaKey"
   | "preventDefault"
@@ -411,6 +413,13 @@ export const createTimelineKeyboardHandler = (handlers: KeyboardHandlers) => (
   e: TimelineKeyboardEvent,
 ) => {
   if (!handlers.enabled()) return;
+
+  if (e.defaultPrevented) return;
+
+  if (
+    handlers.midiKeyboardEnabled?.()
+    && (e.code === "KeyZ" || e.code === "KeyX")
+  ) return;
 
   // The composed path includes editable nodes inside open shadow roots and
   // actual portal ancestry even though this listener runs in window capture.

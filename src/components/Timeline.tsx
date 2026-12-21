@@ -1932,6 +1932,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   useTimelineKeyboard({
     enabled: () => props.dashboardView() === null,
+    midiKeyboardEnabled: midiKeyboard.enabled,
     onFreezeTrack: () => freezeCommands.forTrack(selection.selectedTrackId() || undefined).run(),
     onSpace: recordingTransport.space,
     onContinuePlayback: recordingTransport.continueFromStop,

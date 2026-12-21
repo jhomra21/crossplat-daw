@@ -32,6 +32,21 @@ test('isolates portalled dialogs and preserves arrangement and native keyboard b
 
     let range = z.object({ startSec: z.number(), endSec: z.number() }).parse(JSON.parse(await browser('eval', 'window.keyboardRegression.visibleRange()')))
 
+    await browser('eval', 'window.keyboardRegression.midiKeyboardEnabled(true)')
+    let octave = Number.parseInt(await browser('eval', 'window.keyboardRegression.octave()'), 10)
+    await browser('eval', `window.keyboardRegression.send(document.querySelector("#arrangement"), { key: 'z', code: 'KeyZ' })`)
+    expect(Number.parseInt(await browser('eval', 'window.keyboardRegression.octave()'), 10)).toBe(octave - 1)
+    range = z.object({ startSec: z.number(), endSec: z.number() }).parse(JSON.parse(await browser('eval', 'window.keyboardRegression.visibleRange()')))
+    expect(range.startSec).toBeCloseTo(0)
+    expect(range.endSec).toBeCloseTo(30)
+    octave = Number.parseInt(await browser('eval', 'window.keyboardRegression.octave()'), 10)
+    await browser('eval', `window.keyboardRegression.send(document.querySelector("#arrangement"), { key: 'x', code: 'KeyX' })`)
+    expect(Number.parseInt(await browser('eval', 'window.keyboardRegression.octave()'), 10)).toBe(octave + 1)
+    range = z.object({ startSec: z.number(), endSec: z.number() }).parse(JSON.parse(await browser('eval', 'window.keyboardRegression.visibleRange()')))
+    expect(range.startSec).toBeCloseTo(0)
+    expect(range.endSec).toBeCloseTo(30)
+    await browser('eval', 'window.keyboardRegression.midiKeyboardEnabled(false)')
+
     await browser('eval', `window.keyboardRegression.send(document.querySelector("#arrangement"), { key: 'z' })`)
     range = z.object({ startSec: z.number(), endSec: z.number() }).parse(JSON.parse(await browser('eval', 'window.keyboardRegression.visibleRange()')))
     expect(range.startSec).toBeCloseTo(10)
