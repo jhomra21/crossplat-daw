@@ -137,10 +137,15 @@ export const resolveInstrumentLane = (
 /** The lane an owner names, before it is checked against the instrument its track plays. */
 export const instrumentLane = (owner: InstrumentLaneOwner): InstrumentLane | undefined => lanesByKind[owner.kind].get(owner.laneId)
 
-/** The instrument each track plays, from its fx entry; a track with only the legacy synth plays that synth's fallback instance. */
+/**
+ * The instrument each track plays, from its fx entry; a track with only the legacy synth plays that synth's fallback instance.
+ * A switched-off instrument plays nothing: it is left out, so no note or automation is scheduled for it.
+ */
 export const instrumentIdentities = (
-  trackFx: Readonly<Record<string, { instrument?: InstrumentIdentity; synth?: unknown }>> | undefined,
+  trackFx: Readonly<Record<string, { instrument?: InstrumentIdentity & { enabled?: boolean }; synth?: unknown }>> | undefined,
 ): ReadonlyMap<string, InstrumentIdentity> => new Map(Object.entries(trackFx ?? {}).flatMap(([trackId, fx]) => {
+  if (fx.instrument?.enabled === false) return []
+
   const instrument: InstrumentIdentity | undefined = fx.instrument
     ?? (fx.synth === undefined ? undefined : { kind: 'synth', instanceId: `legacy-synth:${trackId}` })
 

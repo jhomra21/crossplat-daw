@@ -29,6 +29,8 @@ type SynthProps = {
   params: SynthParams
   onChange: (updates: SynthParamsUpdate) => void
   onReset?: () => void
+  enabled?: boolean
+  onToggleEnabled?: (enabled: boolean) => void
   disabled?: boolean
   class?: string
   instanceId?: string
@@ -565,7 +567,7 @@ export default function Synth(props: SynthProps) {
   }
 
   return (
-    <EffectShell title="Synth" typeLabel="Instrument" voices onReset={props.onReset} disabled={props.disabled} class={cn('w-max', props.class)}>
+    <EffectShell title="Synth" typeLabel="Instrument" voices enabled={props.enabled ?? true} onToggleEnabled={props.onToggleEnabled} onReset={props.onReset} disabled={props.disabled} class={cn('w-max', props.class)}>
       <div class="flex min-h-0 flex-1 divide-x divide-border">
         <div class="grid shrink-0 grid-cols-[17.5rem_17.5rem_17.5rem] divide-x divide-border">
           <OscillatorPanel index={0} params={props.params} defaults={defaults} onChange={props.onChange} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} />

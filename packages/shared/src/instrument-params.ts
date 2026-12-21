@@ -35,11 +35,12 @@ export type InstrumentKind = typeof INSTRUMENT_KINDS[number]
 // Instruments that play recorded audio and need buffers resolved before they can sound.
 export type SampledInstrumentKind = Extract<InstrumentKind, 'sampler' | 'granular'>
 
+// `enabled` is the device activator: absent means on, so only an instrument that is switched off carries it.
 export type TrackInstrumentParams =
-  | { kind: 'synth'; instanceId: string; params: SynthParams }
-  | { kind: 'drum-rack'; instanceId: string; params: DrumRackParams }
-  | { kind: 'sampler'; instanceId: string; params: SamplerParams }
-  | { kind: 'granular'; instanceId: string; params: GranularParams }
+  | { kind: 'synth'; instanceId: string; enabled?: false; params: SynthParams }
+  | { kind: 'drum-rack'; instanceId: string; enabled?: false; params: DrumRackParams }
+  | { kind: 'sampler'; instanceId: string; enabled?: false; params: SamplerParams }
+  | { kind: 'granular'; instanceId: string; enabled?: false; params: GranularParams }
 
 export const createInstrumentInstanceId = () => `instrument:${crypto.randomUUID()}`
 export const createAudioEffectInstanceId = () => `audio-effect:${crypto.randomUUID()}`
@@ -120,22 +121,24 @@ export function normalizeTrackInstrumentParams(value: JsonValue): TrackInstrumen
   const instanceId = isJsonString(value.instanceId) && value.instanceId ? value.instanceId : undefined
 
   if (!instanceId) return undefined
+  const activator: { enabled?: false } = value.enabled === false ? { enabled: false } : {}
 
   if (value.kind === 'synth') {
-    return { kind: value.kind, instanceId, params: normalizeSynthParams(value.params) }
+    return { kind: value.kind, instanceId, ...activator, params: normalizeSynthParams(value.params) }
   }
 
   if (value.kind === 'sampler') {
-    return { kind: value.kind, instanceId, params: normalizeSamplerParams(isJsonObject(value.params) ? value.params : {}) }
+    return { kind: value.kind, instanceId, ...activator, params: normalizeSamplerParams(isJsonObject(value.params) ? value.params : {}) }
   }
 
   if (value.kind === 'granular') {
-    return { kind: value.kind, instanceId, params: normalizeGranularParams(isJsonObject(value.params) ? value.params : {}) }
+    return { kind: value.kind, instanceId, ...activator, params: normalizeGranularParams(isJsonObject(value.params) ? value.params : {}) }
   }
 
   return {
     kind: value.kind,
     instanceId,
+    ...activator,
     params: normalizeDrumRackParams(isJsonObject(value.params) ? value.params : {}),
   }
 }

@@ -16,6 +16,8 @@ type GranularProps = {
   status?: GranularLoadStatus;
   canWrite: boolean;
   onReset: () => void;
+  enabled?: boolean;
+  onToggleEnabled?: (enabled: boolean) => void;
   onRetry: () => void;
   onUpdate: (updates: Partial<GranularParams>) => void;
 };
@@ -57,6 +59,8 @@ const Granular: Component<GranularProps> = (props) => {
       title="Granular"
       typeLabel="Instrument"
       voices
+      enabled={props.enabled ?? true}
+      onToggleEnabled={props.onToggleEnabled}
       onReset={props.onReset}
       disabled={!props.canWrite}
       class="w-[1180px] min-w-[1180px]"
