@@ -129,6 +129,7 @@ const cloneClip = (clip: RuntimeClip): RuntimeClip => ({
       fadeOutCurve: clip.fades.fadeOutCurve,
       fadeInCurvePosition: clip.fades.fadeInCurvePosition,
       fadeOutCurvePosition: clip.fades.fadeOutCurvePosition,
+      crossfadeBeforeSec: clip.fades.crossfadeBeforeSec,
     },
   color: clip.color,
   sampleUrl: clip.sampleUrl,

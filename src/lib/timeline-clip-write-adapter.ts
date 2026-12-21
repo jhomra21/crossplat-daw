@@ -22,6 +22,7 @@ const toSharedClipFades = (fades: ClipFades) => ({
   fadeOutCurve: fades.fadeOutCurve,
   fadeInCurvePosition: fades.fadeInCurvePosition ?? 0.5,
   fadeOutCurvePosition: fades.fadeOutCurvePosition ?? 0.5,
+  ...(fades.crossfadeBeforeSec !== undefined && { crossfadeBeforeSec: fades.crossfadeBeforeSec }),
 })
 
 type ClipTimingInput = {

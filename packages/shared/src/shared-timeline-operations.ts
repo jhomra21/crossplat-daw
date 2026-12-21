@@ -69,6 +69,7 @@ export type SharedClipFades = {
   fadeOutCurve: number
   fadeInCurvePosition: number
   fadeOutCurvePosition: number
+  crossfadeBeforeSec?: number
 }
 
 export type SharedClipFadesInput = Omit<SharedClipFades, 'fadeInStartSec' | 'fadeOutEndSec' | 'fadeInCurvePosition' | 'fadeOutCurvePosition'>
@@ -328,6 +329,7 @@ const readClipFades = (value: JsonValue) => {
     fadeOutCurve: value.fadeOutCurve,
     fadeInCurvePosition: isJsonNumber(value.fadeInCurvePosition) ? value.fadeInCurvePosition : 0.5,
     fadeOutCurvePosition: isJsonNumber(value.fadeOutCurvePosition) ? value.fadeOutCurvePosition : 0.5,
+    ...(isJsonNumber(value.crossfadeBeforeSec) && { crossfadeBeforeSec: value.crossfadeBeforeSec }),
   }
 }
 

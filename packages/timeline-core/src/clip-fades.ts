@@ -7,11 +7,14 @@ export type ClipFades = {
   fadeOutCurve: number
   fadeInCurvePosition?: number
   fadeOutCurvePosition?: number
+  // The fade-in is a crossfade with the abutting clip before this one, starting this many seconds before the clip's start. The
+  // part inside this clip is `fadeInSec`; the other clip's side of the crossfade is derived (clip-crossfades.ts), never stored.
+  crossfadeBeforeSec?: number
 }
 
 export type ClipFadeSide = 'fadeIn' | 'fadeOut'
 
-export type NormalizedClipFades = Required<ClipFades>
+export type NormalizedClipFades = Required<Omit<ClipFades, 'crossfadeBeforeSec'>> & Pick<ClipFades, 'crossfadeBeforeSec'>
 
 const finite = (value: number | undefined, fallback = 0) => (
   value !== undefined && Number.isFinite(value) ? value : fallback
@@ -27,7 +30,8 @@ export const normalizeClipFades = (
   editedSide?: ClipFadeSide,
 ): NormalizedClipFades => {
   const maxDuration = Math.max(0, finite(duration))
-  let fadeInStartSec = clamp(finite(fades?.fadeInStartSec), 0, maxDuration)
+  const crossfadeBeforeSec = fades?.crossfadeBeforeSec === undefined ? undefined : Math.max(0, finite(fades.crossfadeBeforeSec))
+  let fadeInStartSec = crossfadeBeforeSec === undefined ? clamp(finite(fades?.fadeInStartSec), 0, maxDuration) : 0
   let fadeInSec = clamp(finite(fades?.fadeInSec), fadeInStartSec, maxDuration)
   let fadeOutEndSec = clamp(finite(fades?.fadeOutEndSec), 0, maxDuration)
   let fadeOutSec = clamp(finite(fades?.fadeOutSec), fadeOutEndSec, maxDuration)
@@ -54,6 +58,7 @@ export const normalizeClipFades = (
     fadeOutCurve: clamp(finite(fades?.fadeOutCurve), -1, 1),
     fadeInCurvePosition: clamp(finite(fades?.fadeInCurvePosition, 0.5), 0, 1),
     fadeOutCurvePosition: clamp(finite(fades?.fadeOutCurvePosition, 0.5), 0, 1),
+    ...(crossfadeBeforeSec !== undefined && { crossfadeBeforeSec }),
   }
 }
 
@@ -73,6 +78,7 @@ export const clipFadesEqual = (
     && normalizedLeft.fadeOutCurve === normalizedRight.fadeOutCurve
     && normalizedLeft.fadeInCurvePosition === normalizedRight.fadeInCurvePosition
     && normalizedLeft.fadeOutCurvePosition === normalizedRight.fadeOutCurvePosition
+    && normalizedLeft.crossfadeBeforeSec === normalizedRight.crossfadeBeforeSec
 }
 
 export type FadePoint = { x: number; y: number }
@@ -206,6 +212,8 @@ export const transformClipFadesForDuration = (
     ...normalized,
     fadeInStartSec: Math.max(0, normalized.fadeInStartSec - Math.max(0, finite(leftTrimSec))),
     fadeInSec: Math.max(0, normalized.fadeInSec - Math.max(0, finite(leftTrimSec))),
+    // A trimmed start no longer meets the clip before it.
+    crossfadeBeforeSec: leftTrimSec > 0 ? undefined : normalized.crossfadeBeforeSec,
   }, nextDuration)
 }
 
@@ -222,6 +230,7 @@ export const clipFadesForFragment = (
     ...normalized,
     fadeInStartSec: startsInsideSource ? 0 : normalized.fadeInStartSec,
     fadeInSec: startsInsideSource ? 0 : normalized.fadeInSec,
+    crossfadeBeforeSec: startsInsideSource ? undefined : normalized.crossfadeBeforeSec,
     fadeOutSec: endsInsideSource ? 0 : normalized.fadeOutSec,
     fadeOutEndSec: endsInsideSource ? 0 : normalized.fadeOutEndSec,
   }, fragmentDuration)
