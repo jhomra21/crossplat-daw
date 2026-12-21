@@ -3,7 +3,7 @@ import { onCleanup, type Accessor } from 'solid-js'
 
 import type { convexApi, convexClient } from '~/lib/convex'
 import { persistClipTimingAndAudioWarp } from '~/lib/clip-mutations'
-import { calculateAudioLeftResizeTiming } from '~/lib/audio-left-resize-timing'
+import { calculateAudioLeftResizeTiming, getAudioLeftResizeMinStartSec } from '~/lib/audio-left-resize-timing'
 import { audioWarpEqual, isLocalId } from '@daw-browser/shared'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { buildClipTimingHistoryEntry } from '~/lib/undo/builders'
@@ -82,7 +82,7 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
   let resizeTrackIndex = -1
   let resizeClip: RuntimeTrack['clips'][number] | null = null
   let resizeClipArraySnapshot: RuntimeTrack['clips'] | null = null
-  let resizePreviousClipEnd = 0
+  let resizePreviousClipEnd = Number.NEGATIVE_INFINITY
   let resizeNextClipStart = Number.POSITIVE_INFINITY
   let activeResizePointerId: number | null = null
   let activeResizeCaptureTarget: HTMLElement | null = null
@@ -136,7 +136,7 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
     resizeTrackIndex = currentTracks.indexOf(track)
     resizeClip = clip
     resizeClipArraySnapshot = track.clips
-    resizePreviousClipEnd = 0
+    resizePreviousClipEnd = Number.NEGATIVE_INFINITY
     resizeNextClipStart = Number.POSITIVE_INFINITY
 
     for (const other of track.clips) {
@@ -236,7 +236,7 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
     if (track.clips !== resizeClipArraySnapshot) {
       resizeClip = track.clips.find((candidate) => candidate.id === activeResize.clipId) ?? null
       resizeClipArraySnapshot = track.clips
-      resizePreviousClipEnd = 0
+      resizePreviousClipEnd = Number.NEGATIVE_INFINITY
       resizeNextClipStart = Number.POSITIVE_INFINITY
 
       if (resizeClip) {
@@ -267,47 +267,37 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
     const x = event.clientX - rect.left
     const pointerSec = Math.max(0, (options.visibleStartSec?.() ?? 0) + x / options.pixelsPerSecond())
 
+    // A dragged edge snaps to a grid line; a bound it runs into may sit off-grid.
+    const snapSec = (sec: number) => options.gridEnabled()
+      ? quantizeSecToGrid(sec, options.bpm(), options.gridDenominator(), 'round')
+      : sec
+
+    const gridStepSec = (60 / Math.max(1e-6, options.bpm() || 0)) * (4 / Math.max(1, options.gridDenominator() || 4))
+
     if (resizing.edge === 'left') {
       const right = resizeFixedRight
-      const maxStartByLen = right - MIN_CLIP_SEC
+      const maxStartBound = right - MIN_CLIP_SEC
       const neighborEnd = resizePreviousClipEnd
-      const minStartBound = Math.max(0, neighborEnd + 0.0001)
-      const maxStartBound = maxStartByLen
+      const isMidi = !!clip.midi
+      const windowDuration = resizeFixedRight - resizeFixedLeft
+      const fallbackBufferDur = Math.max(0, windowDuration - resizeOrigPad)
+      const bufferDur = clip.buffer?.duration ?? clip.sourceDurationSec ?? fallbackBufferDur
 
-      let newStart: number
+      // An audio clip's left edge stops where its audio starts, so a drag never grows a silent left pad.
+      const audioStartBound = isMidi || !resizeBaselineAudioClip ? 0 : getAudioLeftResizeMinStartSec({
+        baselineClip: resizeBaselineAudioClip,
+        bufferDurationSec: bufferDur,
+        projectBpm: options.bpm(),
+      })
 
-      if (options.gridEnabled()) {
-        const dist = Math.max(0, right - pointerSec)
-        let snapped = quantizeSecToGrid(dist, options.bpm(), options.gridDenominator(), 'round')
+      const minStartBound = Math.max(0, neighborEnd + 0.0001, audioStartBound)
+      let newStart = Math.max(minStartBound, Math.min(snapSec(pointerSec), maxStartBound))
 
-        if (snapped < MIN_CLIP_SEC) snapped = MIN_CLIP_SEC
-        newStart = right - snapped
-
-        if (newStart < minStartBound) {
-          const maxDist = Math.max(0, right - minStartBound)
-          const maxSnapped = quantizeSecToGrid(maxDist, options.bpm(), options.gridDenominator(), 'floor')
-          newStart = right - Math.max(MIN_CLIP_SEC, maxSnapped)
-        }
-
-        if (newStart > maxStartBound) {
-          const minDist = Math.max(0, right - maxStartBound)
-          const minSnapped = quantizeSecToGrid(minDist, options.bpm(), options.gridDenominator(), 'ceil')
-          newStart = right - Math.max(MIN_CLIP_SEC, minSnapped)
-        }
-
-        const step = (60 / Math.max(1e-6, options.bpm() || 0)) * (4 / Math.max(1, options.gridDenominator() || 4))
-
-        if (Number.isFinite(neighborEnd) && newStart > neighborEnd) {
-          const delta = newStart - neighborEnd
-
-          if (delta <= step + 1e-7) newStart = neighborEnd
-        }
-      } else {
-        newStart = Math.max(minStartBound, Math.min(pointerSec, maxStartBound))
+      if (options.gridEnabled() && Number.isFinite(neighborEnd) && newStart > neighborEnd && newStart - neighborEnd <= gridStepSec + 1e-7) {
+        newStart = Math.max(neighborEnd, audioStartBound)
       }
 
       const newDuration = Math.max(MIN_CLIP_SEC, right - newStart)
-      const isMidi = !!clip.midi
 
       if (isMidi) {
         const spb = 60 / Math.max(1, options.bpm() || DEFAULT_BPM)
@@ -321,10 +311,6 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
           midiOffsetBeats: nextMidiOffset,
         })
       } else {
-        const windowDuration = resizeFixedRight - resizeFixedLeft
-        const fallbackBufferDur = Math.max(0, windowDuration - resizeOrigPad)
-        const bufferDur = clip.buffer?.duration ?? clip.sourceDurationSec ?? fallbackBufferDur
-
         const timing = calculateAudioLeftResizeTiming({
           baselineClip: resizeBaselineAudioClip ?? clip,
           fixedRightSec: resizeFixedRight,
@@ -352,38 +338,12 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
       const minRightByLen = left + MIN_CLIP_SEC
       const neighborStart = resizeNextClipStart
 
-      let newRight: number
+      let newRight = Math.max(minRightByLen, snapSec(pointerSec))
 
-      if (options.gridEnabled()) {
-        const dist = Math.max(0, pointerSec - left)
-        let snapped = quantizeSecToGrid(dist, options.bpm(), options.gridDenominator(), 'round')
+      if (Number.isFinite(neighborStart)) {
+        newRight = Math.min(newRight, neighborStart - 0.0001)
 
-        if (snapped < MIN_CLIP_SEC) snapped = MIN_CLIP_SEC
-        newRight = left + snapped
-        const maxRight = Number.isFinite(neighborStart) ? Math.min(neighborStart - 0.0001, Infinity) : Infinity
-
-        if (newRight > maxRight) {
-          const maxDist = Math.max(0, maxRight - left)
-          const maxSnapped = quantizeSecToGrid(maxDist, options.bpm(), options.gridDenominator(), 'floor')
-          newRight = left + Math.max(MIN_CLIP_SEC, maxSnapped)
-        }
-
-        if (newRight < minRightByLen) {
-          const minDist = Math.max(0, minRightByLen - left)
-          const minSnapped = quantizeSecToGrid(minDist, options.bpm(), options.gridDenominator(), 'ceil')
-          newRight = left + Math.max(MIN_CLIP_SEC, minSnapped)
-        }
-
-        if (Number.isFinite(neighborStart) && newRight < neighborStart) {
-          const step = (60 / Math.max(1e-6, options.bpm() || 0)) * (4 / Math.max(1, options.gridDenominator() || 4))
-          const delta = neighborStart - newRight
-
-          if (delta <= step + 1e-7) newRight = neighborStart
-        }
-      } else {
-        newRight = Math.max(pointerSec, minRightByLen)
-
-        if (Number.isFinite(neighborStart)) newRight = Math.min(newRight, neighborStart - 0.0001)
+        if (options.gridEnabled() && newRight < neighborStart && neighborStart - newRight <= gridStepSec + 1e-7) newRight = neighborStart
       }
 
       const newDuration = Math.max(MIN_CLIP_SEC, newRight - left)

@@ -25,6 +25,9 @@ type AudioWaveformLayout = {
   drawCols: number
   audioStartPx: number
   audioEndPx: number
+  // The timeline span the audio columns cover, as opposed to the canvas window that also holds the pads.
+  audioStartSec: number
+  audioEndSec: number
   sourceStartSec: number
   sourceEndSec: number
   segments?: AudioWaveformLayoutSegment[]
@@ -179,6 +182,8 @@ export function getAudioWaveformLayout(
       drawCols: 0,
       audioStartPx: 0,
       audioEndPx: 0,
+      audioStartSec: 0,
+      audioEndSec: 0,
       sourceStartSec: 0,
       sourceEndSec: 0,
     }
@@ -241,6 +246,8 @@ export function getAudioWaveformLayout(
     drawCols,
     audioStartPx,
     audioEndPx,
+    audioStartSec: windowStartSec,
+    audioEndSec: windowEndSec,
     sourceStartSec,
     sourceEndSec,
   }

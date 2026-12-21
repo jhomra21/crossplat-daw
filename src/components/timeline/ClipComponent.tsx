@@ -811,7 +811,9 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
               left: `${overlapProjection()?.left ?? 0}px`,
               width: `${overlapProjection()?.width ?? 0}px`,
             }}
-          />
+          >
+            <div class="absolute inset-x-0 top-0 bg-blue-500/25" style={{ height: `${CLIP_TITLE_HEADER_H}px` }} />
+          </div>
         </>
       )}
       {mediaStatusLabel() && (

@@ -21,6 +21,8 @@ const clips = Array.from({ length: 10_001 }, (_, index) => ({
   name: `Clip ${index}`,
   startSec: index * 4,
   duration: index === 5_000 ? 2 : 1,
+  // The resized clip is trimmed, so its left edge has audio to restore before it reaches the audio start.
+  bufferOffsetSec: index === 5_000 ? 2 : 0,
   color: 'blue',
   createdAt: 0,
   updatedAt: 0,
