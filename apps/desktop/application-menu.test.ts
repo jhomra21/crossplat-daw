@@ -102,6 +102,7 @@ describe("native application menu", () => {
       expect.objectContaining({ id: applicationMenuItemIds.loopSelection, accelerator: "CmdOrCtrl+L" }),
       expect.objectContaining({ id: applicationMenuItemIds.split, accelerator: "CmdOrCtrl+E" }),
       expect.objectContaining({ id: applicationMenuItemIds.consolidate, accelerator: "CmdOrCtrl+J" }),
+      expect.objectContaining({ id: applicationMenuItemIds.createFade, accelerator: "CmdOrCtrl+Alt+F" }),
       expect.objectContaining({ id: applicationMenuItemIds.duplicate, accelerator: "CmdOrCtrl+D" }),
       expect.objectContaining({ id: applicationMenuItemIds.rename, accelerator: "CmdOrCtrl+R" }),
       expect.objectContaining({ id: applicationMenuItemIds.midiMapMode, accelerator: "Command+M" }),
@@ -187,6 +188,7 @@ describe("native application menu", () => {
       canDuplicateSelection: true,
       canSplitSelection: true,
       canConsolidateSelection: true,
+      canCreateFade: true,
       canDeleteSelection: false,
       editableFocused: false,
       signedIn: true,
@@ -266,7 +268,7 @@ describe("native application menu", () => {
       canCopy: true,
       canPaste: true,
       canSelectAll: true,
-      canDuplicateSelection: false, canSplitSelection: false, canConsolidateSelection: false,
+      canDuplicateSelection: false, canSplitSelection: false, canConsolidateSelection: false, canCreateFade: false,
       canDeleteSelection: false,
       editableFocused: true,
       signedIn: false,
@@ -321,7 +323,7 @@ describe("native application menu", () => {
       canCopy: true,
       canPaste: false,
       canSelectAll: true,
-      canDuplicateSelection: true, canSplitSelection: true, canConsolidateSelection: true,
+      canDuplicateSelection: true, canSplitSelection: true, canConsolidateSelection: true, canCreateFade: true,
       canDeleteSelection: false,
       editableFocused: false,
       signedIn: true,
@@ -355,7 +357,7 @@ describe("native application menu", () => {
 
     const state: DesktopApplicationMenuState = {
       ready: true, canExportArchive: false, canUndo: false, canRedo: false, canCut: false, canCopy: false,
-      canPaste: false, canSelectAll: false, canDuplicateSelection: false, canSplitSelection: false, canConsolidateSelection: false, canDeleteSelection: false,
+      canPaste: false, canSelectAll: false, canDuplicateSelection: false, canSplitSelection: false, canConsolidateSelection: false, canCreateFade: false, canDeleteSelection: false,
       editableFocused: false, signedIn: false, metronomeEnabled: false, loopEnabled: false, gridEnabled: false,
       followEnabled: false, mixerEnabled: false, syncMix: false, gridDenominator: 4,
     }
