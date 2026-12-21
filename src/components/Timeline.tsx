@@ -178,7 +178,7 @@ import { createTimelineExtensionHost } from "~/lib/extensions";
 import { createSampledInstrumentSession } from "~/lib/sampled-instrument-session";
 import { createAudioPcmSourceResolver } from "~/lib/audio-pcm-source-resolver";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
-import { desktopBridge, isDesktopRenderer } from "~/lib/runtime";
+import { desktopBridge, isDesktopRenderer, isPrimaryPress } from "~/lib/runtime";
 
 type TimelineProps = {
   bootstrapIfEmpty: boolean;
@@ -1992,7 +1992,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   > = (event) => {
     if (!isEventFromDomDescendant(event)) return;
 
-    if (event.button !== 0) return;
+    if (!isPrimaryPress(event)) return;
 
     if (
       event.target instanceof Element &&

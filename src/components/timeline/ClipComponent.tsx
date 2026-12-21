@@ -21,6 +21,7 @@ import { clipAppearance } from "~/lib/clip-appearance";
 import { resolveClipColor } from "~/lib/clip-color";
 import { barIndexAtTime } from "~/lib/musical-time-format";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
+import { isPrimaryPress } from "~/lib/runtime";
 import { LANE_HEIGHT } from "~/lib/timeline-utils";
 import { getTimelineClipViewportSlice } from "~/lib/timeline-viewport-geometry";
 import { waveformCanvasSize } from "~/lib/waveform-canvas";
@@ -660,7 +661,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       onPointerDown={(e) => {
         if (!isEventFromDomDescendant(e)) return;
 
-        if (e.button !== 0) {
+        if (!isPrimaryPress(e)) {
           e.stopPropagation();
           selectedTapStart = undefined;
 
@@ -712,7 +713,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       onPointerUp={(e) => {
         if (!isEventFromDomDescendant(e)) return;
 
-        if (e.button !== 0) {
+        if (!isPrimaryPress(e)) {
           e.stopPropagation();
           selectedTapStart = undefined;
 
@@ -754,7 +755,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           onPointerDown={(e) => {
             e.stopPropagation();
 
-            if (e.button !== 0) return;
+            if (!isPrimaryPress(e)) return;
             props.onResizeStart(props.trackId, props.clip.id, "left", e);
           }}
         >
@@ -768,7 +769,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           onPointerDown={(e) => {
             e.stopPropagation();
 
-            if (e.button !== 0) return;
+            if (!isPrimaryPress(e)) return;
             props.onResizeStart(props.trackId, props.clip.id, "right", e);
           }}
         >

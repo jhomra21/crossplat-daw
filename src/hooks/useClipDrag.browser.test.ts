@@ -83,8 +83,10 @@ window.clipDragResults = async () => {
         dropClearing: { clear: async () => ({ entries: [], restore: async () => {} }), restore: async () => {}, finish: async () => {} },
       })
     })
-    const ctrlKey = scenario.startsWith('duplicate')
-    const pointer = (type, y = 300) => new PointerEvent(type, { pointerId: 1, button: 0, clientX: 100, clientY: y, ctrlKey })
+    // Duplicating holds the platform's copy key: Option on Mac, Ctrl elsewhere.
+    const copying = scenario.startsWith('duplicate')
+    const onMac = /Macintosh/.test(navigator.userAgent)
+    const pointer = (type, y = 300) => new PointerEvent(type, { pointerId: 1, button: 0, clientX: 100, clientY: y, ctrlKey: copying && !onMac, altKey: copying && onMac })
     const start = () => hook.onClipPointerDown('track:source', 'clip:source', pointer('pointerdown', 30))
     const movedToCreatedTrack = () => history.filter(entry => entry.type === 'clips-move').length === 1 && tracks[1]?.clips.length === 1 && tracks.length === 2
     const afterCreate = scenario.endsWith('after-create')

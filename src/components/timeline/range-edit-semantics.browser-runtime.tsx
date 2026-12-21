@@ -32,7 +32,7 @@ import { defaultAppPreferences } from '~/lib/preferences/app-preferences'
 import { createLocalAsset } from '~/lib/local-assets'
 import { createLocalProject } from '~/lib/local-project-db'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
-import { drag, key, near, pointer, round, sameSpans, settle, sleep, type Modifiers, type Span } from '~/components/timeline/time-selection-editing-rig'
+import { copyModifiers, drag, key, near, onPlatform, pointer, round, sameSpans, settle, sleep, type Modifiers, type Span } from '~/components/timeline/time-selection-editing-rig'
 import { bodySec, freezeWav, rate, tailSec } from '~/components/timeline/track-freeze-rig'
 
 const results: Record<string, boolean> = {}
@@ -73,6 +73,22 @@ const main = async () => {
   await addClip(origin.id, 2, 6, 'whole')
   const copyFree = await addTrack('Copy free', 'audio')
   await addClip(copyFree.id, 2, 4, 'audio', 'audio')
+
+  const keyTracks = [
+    { name: 'mac-option', platform: 'mac', modifiers: { altKey: true }, copies: true, moves: true },
+    { name: 'mac-ctrl', platform: 'mac', modifiers: { ctrlKey: true }, copies: false, moves: false },
+    { name: 'windows-ctrl', platform: 'windows', modifiers: { ctrlKey: true }, copies: true, moves: true },
+    { name: 'windows-option', platform: 'windows', modifiers: { altKey: true }, copies: false, moves: true },
+  ] satisfies { name: string; platform: 'mac' | 'windows'; modifiers: Modifiers; copies: boolean; moves: boolean }[]
+
+  const keyTrackIds = new Map<string, string>()
+
+  for (const entry of keyTracks) {
+    const track = await addTrack(entry.name)
+    keyTrackIds.set(entry.name, track.id)
+    await addClip(track.id, 2, 4, 'source')
+  }
+
   const copyOnto = await addTrack('Copy onto')
   await addClip(copyOnto.id, 2, 4, 'source')
   await addClip(copyOnto.id, 6, 8, 'target')
@@ -315,7 +331,7 @@ const main = async () => {
     const range = await selectRange(copyFree.id, 2.5, 3.5)
 
     if (!range) return false
-    await dragBy(copyFree.id, 3, 4, { ctrlKey: true })
+    await dragBy(copyFree.id, 3, 4, copyModifiers)
     await record('copy-free:copied')
     await checkNoOverlap('copy-free')
     const after = await rows(copyFree.id)
@@ -326,11 +342,35 @@ const main = async () => {
     return landed && JSON.parse(seed)[0][0] === source?.id
   })
 
+  // Option copies on Mac and Ctrl elsewhere. Ctrl-press on Mac is the secondary click, so it neither copies nor moves.
+  await scenario('range-copy-key-follows-the-platform', async () => {
+    const passed: boolean[] = []
+
+    for (const entry of keyTracks) {
+      const trackId = keyTrackIds.get(entry.name)
+
+      if (!trackId || !await selectRange(trackId, 2.5, 3.5)) return false
+      await onPlatform(entry.platform, () => dragBy(trackId, 3, 3, entry.modifiers))
+      const spans = await pieces(trackId)
+      data['keyTrack-' + entry.name] = spansOf(spans)
+
+      const expected = !entry.moves
+        ? [{ start: 2, end: 4 }]
+        : entry.copies
+          ? [{ start: 2, end: 4 }, { start: 5.5, end: 6.5 }]
+          : [{ start: 2, end: 2.5 }, { start: 3.5, end: 4 }, { start: 5.5, end: 6.5 }]
+
+      passed.push(sameSpans(spans, expected))
+    }
+
+    return passed.every(Boolean)
+  })
+
   await scenario('ctrl-range-copy-onto-a-clip-overwrites-it', async () => {
     const range = await selectRange(copyOnto.id, 2, 3)
 
     if (!range) return false
-    await dragBy(copyOnto.id, 2.5, 4, { ctrlKey: true })
+    await dragBy(copyOnto.id, 2.5, 4, copyModifiers)
     await record('copy-onto:copied')
     await checkNoOverlap('copy-onto')
     data.copyOnto = { after: spansOf(await pieces(copyOnto.id)) }
@@ -424,7 +464,7 @@ const main = async () => {
     await record('drag-clip:moved-over-target')
     await checkNoOverlap('drag-clip')
     await clear(ctrlClip.id)
-    await clipTitleDragBy(ctrlClip.id, source.id, 4, { ctrlKey: true })
+    await clipTitleDragBy(ctrlClip.id, source.id, 4, copyModifiers)
     await record('ctrl-clip:copied-over-target')
     await checkNoOverlap('ctrl-clip')
     data.wholeClip = { moved: spansOf(await pieces(dragClip.id)), copied: spansOf(await pieces(ctrlClip.id)) }
@@ -591,7 +631,7 @@ const main = async () => {
   }, [{ start: 4, end: 6 }, { start: 10, end: 12 }, { start: 12, end: 14 }]))
 
   await scenario('time-selection-ctrl-copy-replaces-its-whole-span', () => spanScenario('span-ctrl-copy', spanCtrl.id, async () => {
-    await dragBy(spanCtrl.id, 5, 6, { ctrlKey: true })
+    await dragBy(spanCtrl.id, 5, 6, copyModifiers)
   }, [{ start: 4, end: 6 }, { start: 10, end: 12 }, { start: 12, end: 14 }]))
 
   await scenario('time-selection-move-replaces-its-whole-span', () => spanScenario('span-move', spanMove.id, async () => {

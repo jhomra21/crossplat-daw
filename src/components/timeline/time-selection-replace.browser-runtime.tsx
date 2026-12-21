@@ -32,7 +32,7 @@ import { createLocalProject } from '~/lib/local-project-db'
 import { convexApi, convexClient } from '~/lib/convex'
 import { createProjectControlClient } from '~/lib/project-control-client'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
-import { drag, key, near, pointer, round, sameSpans, settle, sleep, type Span } from '~/components/timeline/time-selection-editing-rig'
+import { copyModifiers, drag, key, near, pointer, round, sameSpans, settle, sleep, type Span } from '~/components/timeline/time-selection-editing-rig'
 import { bodySec, freezeOf, freezeWav, rate, renderedBpm, tailSec } from '~/components/timeline/track-freeze-rig'
 
 const results: Record<string, boolean> = {}
@@ -327,7 +327,7 @@ const main = async () => {
 
     if (!range) return false
     const y = laneY(ctrlCopy.id)
-    await drag({ x: xOf(1.5), y }, { x: xOf(5.5), y }, { ctrlKey: true })
+    await drag({ x: xOf(1.5), y }, { x: xOf(5.5), y }, copyModifiers)
     await settle(async () => (await rows(ctrlCopy.id)).length === 4)
     await sleep(500)
     const now = selected()
@@ -346,10 +346,10 @@ const main = async () => {
 
     if (!range) return false
     const y = laneY(ctrlRelease.id)
-    pointer(document.elementFromPoint(xOf(1.5), y) ?? document.body, 'pointerdown', xOf(1.5), y, { ctrlKey: true })
+    pointer(document.elementFromPoint(xOf(1.5), y) ?? document.body, 'pointerdown', xOf(1.5), y, copyModifiers)
 
     for (let step = 1; step <= 6; step++) {
-      pointer(window, 'pointermove', xOf(1.5 + step * 0.6), y, { ctrlKey: true })
+      pointer(window, 'pointermove', xOf(1.5 + step * 0.6), y, copyModifiers)
       await sleep(30)
     }
 

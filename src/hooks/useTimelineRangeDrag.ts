@@ -10,6 +10,7 @@ import {
   shiftRangeDragPreviews,
 } from '~/lib/timeline-range-drag'
 import { trackIndexAtY } from '~/lib/timeline-track-layout'
+import { isCopyDragModifier } from '~/lib/runtime'
 import { useDrag } from './useDrag'
 import {
   timelineLanePressOf,
@@ -96,8 +97,8 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
 
       if (!current) return
 
-      // Letting go of Ctrl once the copy shows cancels it, as it does for a whole clip.
-      if (current.copy && !event.ctrlKey && current.ghosts !== undefined) {
+      // Letting go of the copy key once the copy shows cancels it, as it does for a whole clip.
+      if (current.copy && !isCopyDragModifier(event) && current.ghosts !== undefined) {
         drag.abortDrag()
 
         return
@@ -124,7 +125,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
       const destinationSec = destinationFor(current, pos.x)
 
       // A move dropped where it began still cuts the range out of its clips, so the pieces stay separate; a copy there adds nothing.
-      if (current.copy && (!event.ctrlKey || destinationSec === current.range.startSec)) {
+      if (current.copy && (!isCopyDragModifier(event) || destinationSec === current.range.startSec)) {
         clearPreview()
 
         return
@@ -158,7 +159,7 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
 
     // One move at a time: a press while the last drop is still being committed is taken and ignored.
     if (moving) return true
-    gesture = { range, press: timelineLanePressOf(event), surface, copy: event.ctrlKey, ghosts: undefined, destinationSec: range.startSec }
+    gesture = { range, press: timelineLanePressOf(event), surface, copy: isCopyDragModifier(event), ghosts: undefined, destinationSec: range.startSec }
     drag.onPointerDown(event)
 
     return true

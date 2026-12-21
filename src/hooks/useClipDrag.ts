@@ -25,6 +25,7 @@ import {
 } from '~/lib/clip-drag-placement'
 import type { DropClearing, RangeCommit } from '~/hooks/create-timeline-range-edit'
 import { useDrag } from '~/hooks/useDrag'
+import { isCopyDragModifier } from '~/lib/runtime'
 import type { ClipBuffers } from '~/lib/clip-buffer-cache'
 import type { OptimisticGrantScope } from '~/lib/optimistic-grant-scope'
 import { buildSharedClipCreateManyOperation, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
@@ -343,7 +344,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
 
     gesture = { projectId: projectId(), userId: uid }
     dragging = true
-    duplicationActive = !!event.ctrlKey
+    duplicationActive = isCopyDragModifier(event)
     draggingIds = dragStart.draggingIds
     prePositions = dragStart.prePositions
     multiDragging = dragStart.multiDragging
@@ -394,11 +395,11 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       visibleStartSec: options.visibleStartSec?.(),
     })
 
-    if (duplicationActive && !event.ctrlKey) {
+    if (duplicationActive && !isCopyDragModifier(event)) {
       cancelDuplicationDrag()
 
       return
-    // If duplicating and Ctrl released, cancel
+    // If duplicating and the copy key released, cancel
     }
 
     if (laneIdx >= snapshot.length) {
@@ -587,13 +588,13 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
 
  return }
 
-      if (!event.ctrlKey) { cancelDuplicationDrag();
+      if (!isCopyDragModifier(event)) { cancelDuplicationDrag();
 
  return }
 
       const placements = planDuplicatedClipPlacements({
         tracks: base,
-      // If Ctrl is not held anymore at drop, treat as cancel
+      // If the copy key is not held anymore at drop, treat as cancel
         lookup,
         draggingIds: activeDraggingIds,
         multiDragging,

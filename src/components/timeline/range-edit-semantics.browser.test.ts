@@ -17,6 +17,7 @@ const scenarios = [
   'multi-track-time-selection-replaces-the-span-on-an-empty-track',
   'no-two-clips-overlap-anywhere',
   'paste-whole-clips-never-overlap',
+  'range-copy-key-follows-the-platform',
   'range-drag-dropped-at-the-origin-stays-separate',
   'range-move-away-and-back-stays-separate',
   'time-selection-ctrl-copy-replaces-its-whole-span',
