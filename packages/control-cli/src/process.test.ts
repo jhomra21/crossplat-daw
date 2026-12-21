@@ -10,11 +10,12 @@ import {
 import { createDesktopFrameDecoder, encodeDesktopFrame } from "@daw-browser/desktop-protocol/socket"
 import { projectSnapshotSchemaV1 } from "@daw-browser/control"
 import { maxJsonlLineBytes } from "@daw-browser/control-sdk"
+import { fileURLToPath } from "node:url"
 
 const directories: string[] = []
 const servers: ReturnType<typeof createServer>[] = []
-const entrypoint = new URL("./index.ts", import.meta.url).pathname
-const mcpEntrypoint = new URL("./mcp.ts", import.meta.url).pathname
+const entrypoint = fileURLToPath(new URL("./index.ts", import.meta.url))
+const mcpEntrypoint = fileURLToPath(new URL("./mcp.ts", import.meta.url))
 
 afterEach(async () => {
   await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))))

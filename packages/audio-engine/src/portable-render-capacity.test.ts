@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { portableRenderBlockCapacity, portableRenderQuantumFrames, portableWasmMaxFramesPerBlock } from './portable-wasm-protocol'
+import { fileURLToPath } from 'node:url'
 
-const repoRoot = new URL('../../../', import.meta.url).pathname
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
 
 const contextWith = (fields: Record<string, number | string | null>): BaseAudioContext => Object.assign(Object.create(null), fields)
 

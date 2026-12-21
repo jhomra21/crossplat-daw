@@ -7,7 +7,7 @@ const root = path.resolve(import.meta.dir, "..")
 const baselinePath = path.join(import.meta.dir, "tsc-baseline.txt")
 
 // Line and column are dropped so an unrelated edit above a known diagnostic does not turn it into a new one.
-const diagnosticKeys = (output: string) => output.split("\n").flatMap((line) => {
+const diagnosticKeys = (output: string) => output.split(/\r?\n/).flatMap((line) => {
   const match = /^(\S+?)\(\d+,\d+\): error (TS\d+): (.*)$/.exec(line)
 
   return match ? [`${match[1]} ${match[2]} ${match[3]}`] : []

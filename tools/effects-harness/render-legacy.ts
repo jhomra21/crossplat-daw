@@ -4,9 +4,10 @@
 import type { EffectKind, EffectSpec } from './effects'
 import { getPath, withPaths } from './state-path'
 import type { Planar, RenderOptions } from './types'
+import { fileURLToPath } from 'node:url'
 
 const blockFrames = 128
-const worklets = new URL('../../public/audio-worklets/', import.meta.url).pathname
+const worklets = fileURLToPath(new URL('../../public/audio-worklets/', import.meta.url))
 
 const files: Partial<Record<EffectKind, string>> = {
   utility: 'daw-utility-processor-v1.js', autofilter: 'daw-autofilter-processor-v1.js', lofi: 'daw-lofi-processor-v1.js',

@@ -1,0 +1,23 @@
+# Checkouts are LF on every platform, whatever core.autocrlf says: the wasm manifest hash and generated-header checks read file bytes.
+* text=auto eol=lf
+
+*.wasm binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.mov binary
+*.mp4 binary
+*.mp3 binary
+*.ogg binary
+*.flac binary
+*.wav binary
+*.dawproject binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
