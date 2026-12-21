@@ -112,7 +112,7 @@ const main = async () => {
   await sleep(500)
 
   for (const [index, { id, file }] of (await formats()).entries()) {
-    for (const where of ['on-track', 'below-tracks'] as const) {
+    for (const where of ['on-track', 'below-tracks']) {
       const before = clips().length
       const lanes = [...document.querySelectorAll<HTMLElement>('[data-timeline-track-lane]')]
       const lane = (where === 'on-track' ? lanes[index] : lanes[lanes.length - 1])?.getBoundingClientRect()
