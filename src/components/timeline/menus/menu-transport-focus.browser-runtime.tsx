@@ -79,13 +79,13 @@ const state = () => ({
 
     return {
       pressed: button?.getAttribute("aria-pressed") ?? null,
-      className: button?.className ?? "",
+      lit: button?.classList.contains("text-green-400") ?? false,
     };
   })(),
   viewMetronomeItem: (() => {
-    const item = [...document.querySelectorAll('[role="menuitem"], [role="menuitemcheckbox"]')].find((element) => element.textContent?.includes("Metronome") && element.closest('[role="menu"]'));
+    const item = [...document.querySelectorAll('[role="menuitem"]')].find((element) => element.textContent?.includes("Metronome") && element.closest('[role="menu"]'));
 
-    return item ? { role: item.getAttribute("role"), checked: item.getAttribute("aria-checked"), hasCheck: item.querySelector("svg") !== null } : null;
+    return item?.textContent?.includes("✓") ?? null;
   })(),
 });
 
