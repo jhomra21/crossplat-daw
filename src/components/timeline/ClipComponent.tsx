@@ -21,7 +21,7 @@ import { clipAppearance } from "~/lib/clip-appearance";
 import { resolveClipColor } from "~/lib/clip-color";
 import { barIndexAtTime } from "~/lib/musical-time-format";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
-import { contextMenuShortcut, isPrimaryPress } from "~/lib/runtime";
+import { isPrimaryPress } from "~/lib/runtime";
 import { LANE_HEIGHT } from "~/lib/timeline-utils";
 import { getTimelineClipViewportSlice } from "~/lib/timeline-viewport-geometry";
 import { waveformCanvasSize } from "~/lib/waveform-canvas";
@@ -261,32 +261,32 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     const items: TimelineContextMenuItem[] = [
       { kind: "label", label: props.clip.name },
       { kind: "item", label: props.clip.midi ? "Open MIDI editor" : "Open sample editor", onSelect: openClip },
-      { kind: "item", label: "Rename", shortcut: contextMenuShortcut("⌘R"), onSelect: () => props.contextMenu.rename.begin({ kind: "clip", id: props.clip.id }) },
+      { kind: "item", label: "Rename", shortcut: "⌘R", onSelect: () => props.contextMenu.rename.begin({ kind: "clip", id: props.clip.id }) },
       { kind: "separator" },
       {
         kind: "item",
         label: props.contextMenu.canSplitClip(props.clip.id) ? "Split" : "Split (insert marker is not inside this clip)",
-        shortcut: contextMenuShortcut("⌘E"),
+        shortcut: "⌘E",
         disabled: !props.contextMenu.canSplitClip(props.clip.id),
         onSelect: () => props.contextMenu.splitClip(props.clip.id),
       },
       {
         kind: "item",
         label: props.contextMenu.consolidate.reason ? `Consolidate (${props.contextMenu.consolidate.reason})` : "Consolidate",
-        shortcut: contextMenuShortcut("⌘J"),
+        shortcut: "⌘J",
         disabled: !props.contextMenu.consolidate.enabled,
         onSelect: props.contextMenu.consolidate.run,
       },
       {
         kind: "item",
         label: "Duplicate",
-        shortcut: contextMenuShortcut("⌘D"),
+        shortcut: "⌘D",
         onSelect: props.contextMenu.duplicateSelectedClips,
       },
       {
         kind: "item",
         label: "Delete",
-        shortcut: contextMenuShortcut("⌫"),
+        shortcut: "⌫",
         onSelect: props.contextMenu.deleteSelectedClips,
       },
     ];
