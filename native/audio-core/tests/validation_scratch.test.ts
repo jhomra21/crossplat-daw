@@ -17,6 +17,8 @@ test('Wasm build validates a same-filesystem directory before publication', asyn
   expect(buildScript).toContain('public_parent=$(dirname "$public_artifact_dir")')
   expect(buildScript).toContain('staging_dir=$(mktemp -d "$public_parent/.audio-core-staging.XXXXXX")')
   expect(buildScript).not.toContain('TMPDIR')
+  expect(buildScript).toContain('native/emscripten-version.txt')
+  expect(buildScript).toContain('"emscripten":"$emscripten_version"')
   const stagedValidation = buildScript.indexOf('  "$staging_dir/daw-audio-core.wasm"')
   expect(stagedValidation).toBeGreaterThan(buildScript.indexOf('staging_dir=$(mktemp -d'))
   expect(buildScript.indexOf('sh native/audio-core/scripts/publish-wasm-assets.sh'))

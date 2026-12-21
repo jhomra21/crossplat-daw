@@ -1,9 +1,18 @@
 #!/bin/sh
 set -eu
 
-if ! command -v emcmake >/dev/null 2>&1; then
-  echo "Emscripten is required for the audio-core Wasm build. Install and activate the Emscripten SDK so emcmake is on PATH, then rerun." >&2
+emscripten_version=$(tr -d '[:space:]' < native/emscripten-version.txt)
+
+if ! command -v emcc >/dev/null 2>&1 || ! command -v emcmake >/dev/null 2>&1; then
+  echo "Emscripten $emscripten_version is required for the audio-core Wasm build. Run: git clone https://github.com/emscripten-core/emsdk.git ~/emsdk && cd ~/emsdk && ./emsdk install $emscripten_version && ./emsdk activate $emscripten_version, then: source ~/emsdk/emsdk_env.sh" >&2
   exit 127
+fi
+
+active_version=$(emcc --version | sed -n '1s/^.* \([0-9][0-9.]*\) (.*$/\1/p')
+
+if [ "$active_version" != "$emscripten_version" ]; then
+  echo "The audio-core Wasm build is pinned to Emscripten $emscripten_version but emcc reports ${active_version:-an unknown version}. Run: cd ~/emsdk && ./emsdk install $emscripten_version && ./emsdk activate $emscripten_version && source ~/emsdk/emsdk_env.sh (a Homebrew emscripten ahead of emsdk on PATH also causes this)." >&2
+  exit 1
 fi
 
 emcmake cmake -S native -B native/build/audio-core-wasm \
@@ -27,7 +36,7 @@ artifact_hash=$(bun -e "console.log(new Bun.CryptoHasher('sha256').update(await 
 artifact_size=$(wc -c < "$artifact" | tr -d ' ')
 
 cat > "$artifact_manifest" <<EOF
-{"version":4,"artifactKind":"production","abiVersion":6,"pagedAbi":2,"contractVersion":1,"contractHash":"$contract_hash","buildType":"Release","lto":true,"fixedMemory":true,"memoryBytes":268435456,"sizeBytes":$artifact_size,"maximumBytes":$maximum_bytes,"sha256":"$artifact_hash","sourceHash":"$source_hash","wasmUrl":"/audio-core/daw-audio-core.wasm"}
+{"version":4,"artifactKind":"production","abiVersion":6,"pagedAbi":2,"contractVersion":1,"contractHash":"$contract_hash","buildType":"Release","lto":true,"fixedMemory":true,"emscripten":"$emscripten_version","memoryBytes":268435456,"sizeBytes":$artifact_size,"maximumBytes":$maximum_bytes,"sha256":"$artifact_hash","sourceHash":"$source_hash","wasmUrl":"/audio-core/daw-audio-core.wasm"}
 EOF
 
 bun native/audio-core/scripts/validate-wasm-artifact.ts "$artifact" "$artifact_manifest"

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 
 // The device tap measures one selected node: the level into and out of each stage of its chain, the gain a dynamics stage

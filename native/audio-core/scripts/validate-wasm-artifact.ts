@@ -16,6 +16,7 @@ const manifestSchema = z.object({
   buildType: z.literal('Release'),
   lto: z.literal(true),
   fixedMemory: z.literal(true),
+  emscripten: z.string(),
   sizeBytes: z.number(),
   maximumBytes: z.number(),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -27,6 +28,12 @@ const manifestResult = manifestSchema.safeParse(await Bun.file(manifestPath).jso
 if (!manifestResult.success) throw new Error(`Production Wasm manifest is invalid: ${manifestPath}`)
 
 const manifest = manifestResult.data
+
+const pinnedEmscripten = (await Bun.file('native/emscripten-version.txt').text()).trim()
+
+if (manifest.emscripten !== pinnedEmscripten) {
+  throw new Error(`Production Wasm was built with Emscripten ${manifest.emscripten}, but native/emscripten-version.txt pins ${pinnedEmscripten}: ${manifestPath}`)
+}
 
 const sourceHash = await computePortableWasmSourceHash(process.cwd())
 

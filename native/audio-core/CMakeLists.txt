@@ -532,7 +532,6 @@ if(DAW_AUDIO_CORE_BUILD_WASM OR DAW_AUDIO_CORE_BUILD_WASM_HARNESS)
       -sALLOW_MEMORY_GROWTH=0
       -sSTACK_SIZE=8388608
       "-sEXPORTED_FUNCTIONS=${exports_csv}"
-      -sWASM_BIGINT
     )
     set_target_properties(${target} PROPERTIES SUFFIX ".wasm")
   endfunction()
