@@ -123,7 +123,8 @@ export function useTimelineRangeDrag(options: RangeDragOptions) {
 
       const destinationSec = destinationFor(current, pos.x)
 
-      if ((current.copy && !event.ctrlKey) || destinationSec === current.range.startSec) {
+      // A move dropped where it began still cuts the range out of its clips, so the pieces stay separate; a copy there adds nothing.
+      if (current.copy && (!event.ctrlKey || destinationSec === current.range.startSec)) {
         clearPreview()
 
         return

@@ -112,7 +112,7 @@ export const buildTimelineRangeMovePatchV1 = (
 
   const deltaSec = toStartSec - startSec
 
-  if (rangeEndSec <= startSec || deltaSec === 0) return patch
+  if (rangeEndSec <= startSec) return patch
   const { tempoBpm } = snapshot.project
   const clipsByTrack = new Map<string, SnapshotClip[]>()
 
@@ -169,7 +169,7 @@ export const buildTimelineRangeMovePatchV1 = (
   }
 
   for (const envelope of snapshot.automation) {
-    if (!('trackId' in envelope.target) || !selected.has(envelope.target.trackId)) continue
+    if (deltaSec === 0 || !('trackId' in envelope.target) || !selected.has(envelope.target.trackId)) continue
 
     const after = moveEnvelope(envelope, startSec, rangeEndSec, toStartSec)
 

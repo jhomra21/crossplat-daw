@@ -301,13 +301,23 @@ test("a range move onto persisted material needs approval and a move into free s
   expect(controlApprovalRequirementV1(free, "a".repeat(64)).required).toBe(false)
 })
 
-test("a range move onto an unchanged position plans no change", () => {
+test("a range move onto an unchanged position plans no change for a clip it covers whole", () => {
+  const plan = planControlRequestV1({ ...snapshot(), version: "v2" }, {
+    projectId: "project-1",
+    actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 0, endSec: 4, toStartSec: 0 }],
+  })
+
+  expect(plan.actions[0]?.changed).toBe(false)
+})
+
+test("a range move onto its own position still cuts the clip it covers in part", () => {
   const plan = planControlRequestV1({ ...snapshot(), version: "v2" }, {
     projectId: "project-1",
     actions: [{ kind: "timeline.range.move", tracks: [persisted("track-1")], startSec: 1, endSec: 2, toStartSec: 1 }],
   })
 
-  expect(plan.actions[0]?.changed).toBe(false)
+  expect(plan.actions[0]?.changed).toBe(true)
+  expect(clipSpans(plan.snapshot.clips)).toEqual([[0, 1], [1, 2], [2, 4]])
 })
 
 test("two range actions in one request see each other's created clips", () => {

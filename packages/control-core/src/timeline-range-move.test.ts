@@ -324,12 +324,18 @@ describe('timeline range move patch: the destination', () => {
     expect(patch.clipUpdates[0]?.after).toMatchObject({ startSec: 0, duration: 6 })
   })
 
-  test('a destination equal to the source or an empty selection produces an empty patch', () => {
-    const clips = [clip({ id: 'a', startSec: 0, duration: 8 })]
+  test('a destination equal to the source still cuts the range out of its clip', () => {
+    const patch = move([clip({ id: 'a', startSec: 0, duration: 8 })], 2, 4, 2)
+
+    expect(patch.clipUpdates[0]?.after).toMatchObject({ startSec: 0, duration: 2 })
+    expect(patch.clipCreates.map((entry) => [entry.after.startSec, entry.after.duration])).toEqual([[2, 2], [4, 4]])
+  })
+
+  test('a destination equal to the source leaves a clip the range covers whole, and an empty selection moves nothing', () => {
     const empty = { trackIds: ['track-1'], clipDeletes: [], clipUpdates: [], clipCreates: [], automationUpdates: [] }
 
-    expect(move(clips, 2, 4, 2)).toEqual(empty)
-    expect(move(clips, 2, 2, 5)).toEqual(empty)
+    expect(move([clip({ id: 'a', startSec: 2, duration: 2 })], 2, 4, 2)).toEqual(empty)
+    expect(move([clip({ id: 'a', startSec: 0, duration: 8 })], 2, 2, 5)).toEqual(empty)
   })
 })
 
