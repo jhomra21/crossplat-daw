@@ -33,6 +33,7 @@ import { usePlayheadControls } from "~/hooks/usePlayheadControls";
 import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
 import type { NativeInstrumentRetryIdentity } from "~/lib/sampler-buffer-sync";
 import { useClipDrag } from "~/hooks/useClipDrag";
+import type { DropClearing } from "~/hooks/create-timeline-range-edit";
 import { useClipResize } from "~/hooks/useClipResize";
 import { useTimelineSelection, type TimelineLanePointerSurface } from "~/hooks/useTimelineSelection";
 import { useTimelineRangeDrag } from "~/hooks/useTimelineRangeDrag";
@@ -1375,6 +1376,9 @@ const Timeline: Component<TimelineProps> = (props) => {
     },
   ) => boolean = () => false;
 
+  // Set once the clip actions exist, which a drop only reaches after the timeline is set up.
+  let dropClearing: DropClearing = { clear: async () => null, restore: async () => {}, finish: async () => {} };
+
   const clipDrag = useClipDrag({
     placementTracks: () => placementTracks(),
     trackLayout,
@@ -1406,6 +1410,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       rescheduleChangedClips(ids);
     },
     historyPush: (entry, key, win) => pushHistory(entry, key, win),
+    dropClearing: { clear: (spans) => dropClearing.clear(spans), restore: (cleared) => dropClearing.restore(cleared), finish: (cleared, landed, bpm) => dropClearing.finish(cleared, landed, bpm) },
     grantWrite: grantTrackWrite,
     grantClipWrites,
     notify,
@@ -1538,6 +1543,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     hasWritableClips,
     selectAllTimelineClips,
     hasTimelineClipboard,
+    dropClearing: clipDropClearing,
   } = useTimelineClipActions({
     tracks: renderTracks,
     insertLocalClip: projection.insertLocalClip,
@@ -1638,6 +1644,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   const marqueeSurface = timelineSelection.marqueeSurface;
   extendRangeSelectionToPointer =
     timelineSelection.extendRangeSelectionToPointer;
+  dropClearing = clipDropClearing;
 
   const handleReturnPointerDown: JSX.EventHandler<
     HTMLDivElement,

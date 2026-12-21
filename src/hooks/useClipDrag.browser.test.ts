@@ -80,6 +80,7 @@ window.clipDragResults = async () => {
         gridDenominator: () => 4, pixelsPerSecond: () => 100,
         audioBufferCache: { writer: {}, getBuffer: () => null }, historyPush: entry => history.push(entry),
         notify: (title, message) => notifications.push({ title, message }),
+        dropClearing: { clear: async () => ({ entries: [], restore: async () => {} }), restore: async () => {}, finish: async () => {} },
       })
     })
     const ctrlKey = scenario.startsWith('duplicate')

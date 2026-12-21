@@ -16,7 +16,7 @@ import { planMidiConsolidate } from '~/lib/timeline-consolidate'
 import { commitTimelineConsolidate } from '~/lib/timeline-consolidate-commit'
 import { createSplitGate, planTimelineSplit, timelineSplitTarget, type PlannedClipSplit, type SplitTarget } from '~/lib/timeline-split'
 import { createTimelineClipWriteAdapter } from '~/lib/timeline-clip-write-adapter'
-import { buildSectionHistoryEntry, createTimelineRangeEdit } from './create-timeline-range-edit'
+import { buildSectionHistoryEntry, createTimelineRangeEdit, type DropClearing } from './create-timeline-range-edit'
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
 import { consolidateRefusals } from '@daw-browser/timeline-core/consolidate-midi'
@@ -98,6 +98,7 @@ type TimelineClipActionsHandlers = {
   hasWritableClips: () => boolean
   selectAllTimelineClips: () => void
   hasTimelineClipboard: Accessor<boolean>
+  dropClearing: DropClearing
 }
 
 export function useTimelineClipActions(options: TimelineClipActionsOptions): TimelineClipActionsHandlers {

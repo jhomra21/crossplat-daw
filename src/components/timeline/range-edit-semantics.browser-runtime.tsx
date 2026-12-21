@@ -11,7 +11,9 @@
 // - Ctrl+D then moving the duplicate selection leaves a clip under -> duplicate-range-then-drag-selection-over-a-clip-leaves-nothing-under
 // - Ctrl+D then dragging the duplicate clip leaves a clip under    -> duplicate-range-then-drag-clip-over-a-clip-leaves-nothing-under
 // - Ctrl+D of whole clips lands on a clip                          -> duplicate-whole-clips-never-overlap
-// - Whole-clip drag or Ctrl-drag copy lands on a clip              -> whole-clip-drag-and-ctrl-copy-leave-nothing-under
+// - Whole-clip drag or Ctrl-drag copy slides off or stacks on a clip -> whole-clip-drag-and-ctrl-copy-leave-nothing-under
+// - A dropped clip cuts itself or its siblings, or one Undo is not enough -> whole-clip-drop-trims-the-target-and-one-undo-restores,
+//   whole-clip-drop-never-cuts-itself, multi-clip-drop-never-cuts-its-own-clips, cross-track-clip-drop-replaces-and-undoes
 // - Paste of whole clips lands on a clip                           -> paste-whole-clips-never-overlap
 // - Any case leaves two clips overlapping, stored or drawn         -> no-two-clips-overlap-anywhere
 import '~/index.css'
@@ -86,6 +88,20 @@ const main = async () => {
   const ctrlClip = await addTrack('Ctrl clip')
   await addClip(ctrlClip.id, 2, 4, 'source')
   await addClip(ctrlClip.id, 6, 8, 'target')
+  const undoClip = await addTrack('Undo clip')
+  await addClip(undoClip.id, 2, 4, 'mover')
+  await addClip(undoClip.id, 6, 8, 'target')
+  const selfCut = await addTrack('Self cut')
+  await addClip(selfCut.id, 2, 6, 'mover')
+  await addClip(selfCut.id, 7, 9, 'neighbour')
+  const multi = await addTrack('Multi drop')
+  await addClip(multi.id, 2, 3, 'a')
+  await addClip(multi.id, 4, 5, 'b')
+  await addClip(multi.id, 6, 9, 'target')
+  const crossFrom = await addTrack('Cross from')
+  await addClip(crossFrom.id, 2, 4, 'mover')
+  const crossTo = await addTrack('Cross to')
+  await addClip(crossTo.id, 6, 8, 'target')
   const pasteTrack = await addTrack('Paste')
   await addClip(pasteTrack.id, 2, 4, 'source')
   await addClip(pasteTrack.id, 6, 8, 'target')
@@ -335,8 +351,10 @@ const main = async () => {
     const duplicate = (await rows(dupClip.id)).find((clip) => near(clip.startSec, range.end, 0.1))
 
     if (!duplicate) return false
+    const target = (await rows(dupClip.id)).find((clip) => near(clip.startSec, 6))
     await clear(dupClip.id)
     await clipTitleDragBy(dupClip.id, duplicate.id, 2)
+    const droppedOnTarget = (await rows(dupClip.id)).some((clip) => clip.id === target?.id)
     await record('dup-clip:dragged-over-target')
     await checkNoOverlap('dup-clip-drag')
     data.dupClipDragged = { after: spansOf(await pieces(dupClip.id)), duplicateAt: round((await rows(dupClip.id)).find((clip) => clip.id === duplicate.id)?.startSec ?? -1) }
@@ -352,8 +370,8 @@ const main = async () => {
     await checkNoOverlap('dup-clip-delete')
     data.dupClip = { landedAt: round(landedAt), after: spansOf(await pieces(dupClip.id)) }
 
-    // A dragged whole clip is pushed to the free spot after the clip it would land on, so the target stays whole and nothing lies under the duplicate.
-    return sameSpans(await pieces(dupClip.id), [{ start: 2, end: 4 }, { start: 6, end: 8 }]) && landedAt >= 8 - 0.01
+    // The dropped clip lands where the pointer left it and the target it landed on is gone, so deleting it leaves nothing under it.
+    return sameSpans(await pieces(dupClip.id), [{ start: 2, end: 4 }]) && near(landedAt, 6) && !droppedOnTarget
   })
 
   await scenario('duplicate-whole-clips-never-overlap', async () => {
@@ -378,9 +396,9 @@ const main = async () => {
 
   await scenario('whole-clip-drag-and-ctrl-copy-leave-nothing-under', async () => {
     const [mover] = await rows(dragClip.id)
-    const [source] = await rows(ctrlClip.id)
+    const [source, ctrlTarget] = await rows(ctrlClip.id)
 
-    if (!mover || !source) return false
+    if (!mover || !source || !ctrlTarget) return false
     await clipTitleDragBy(dragClip.id, mover.id, 4)
     await record('drag-clip:moved-over-target')
     await checkNoOverlap('drag-clip')
@@ -389,11 +407,112 @@ const main = async () => {
     await record('ctrl-clip:copied-over-target')
     await checkNoOverlap('ctrl-clip')
     data.wholeClip = { moved: spansOf(await pieces(dragClip.id)), copied: spansOf(await pieces(ctrlClip.id)) }
-    const movedTo = (await rows(dragClip.id)).find((clip) => clip.id === mover.id)?.startSec ?? -1
+    const moved = (await rows(dragClip.id)).filter((clip) => clip.id === mover.id)
+    const copied = await rows(ctrlClip.id)
 
-    // Both land after the target, which stays whole: they never go under it.
-    return movedTo >= 8 - 0.01 && (await rows(dragClip.id)).some((clip) => near(clip.startSec, 6) && near(clip.duration, 2))
-      && sameSpans(await pieces(ctrlClip.id), [{ start: 2, end: 4 }, { start: 6, end: 8 }, { start: 8, end: 10 }])
+    // Both land exactly where they were dropped and the target under each is gone.
+    const landed = sameSpans(await pieces(dragClip.id), [{ start: 6, end: 8 }]) && moved.length === 1
+      && sameSpans(await pieces(ctrlClip.id), [{ start: 2, end: 4 }, { start: 6, end: 8 }]) && copied[0]?.id === source.id && copied[1]?.id !== ctrlTarget.id
+
+    // Deleting a dropped clip leaves nothing under it.
+    await clear(dragClip.id)
+    const movedRect = clipEl(mover.id)?.getBoundingClientRect()
+
+    if (movedRect) await drag({ x: movedRect.left + movedRect.width / 2, y: movedRect.top + 8 }, { x: movedRect.left + movedRect.width / 2, y: movedRect.top + 8 })
+    press('Delete')
+    await settle(async () => (await rows(dragClip.id)).length === 0)
+    await clear(ctrlClip.id)
+    const copy = copied[1]
+    const copyRect = copy ? clipEl(copy.id)?.getBoundingClientRect() : undefined
+
+    if (copyRect) await drag({ x: copyRect.left + copyRect.width / 2, y: copyRect.top + 8 }, { x: copyRect.left + copyRect.width / 2, y: copyRect.top + 8 })
+    press('Delete')
+    await settle(async () => (await rows(ctrlClip.id)).length === 1)
+    await sleep(500)
+    await record('whole-clip:deleted')
+    await checkNoOverlap('whole-clip-delete')
+
+    return landed && (await rows(dragClip.id)).length === 0 && sameSpans(await pieces(ctrlClip.id), [{ start: 2, end: 4 }])
+  })
+
+  await scenario('whole-clip-drop-trims-the-target-and-one-undo-restores', async () => {
+    const seed = await fingerprint(undoClip.id)
+    const [mover] = await rows(undoClip.id)
+
+    if (!mover) return false
+    await clipTitleDragBy(undoClip.id, mover.id, 3)
+    await record('undo-clip:dropped')
+    await checkNoOverlap('undo-clip')
+    const dropped = await pieces(undoClip.id)
+    data.undoClip = { dropped: spansOf(dropped) }
+    const trimmed = sameSpans(dropped, [{ start: 5, end: 7 }, { start: 7, end: 8 }])
+    const restored = await undoTo(undoClip.id, seed)
+    await record('undo-clip:undone')
+    await checkNoOverlap('undo-clip-undone')
+
+    return trimmed && restored
+  })
+
+  await scenario('whole-clip-drop-never-cuts-itself', async () => {
+    const seed = await fingerprint(selfCut.id)
+    const [mover] = await rows(selfCut.id)
+
+    if (!mover) return false
+    await clipTitleDragBy(selfCut.id, mover.id, 2)
+    await record('self-cut:dropped')
+    await checkNoOverlap('self-cut')
+    const after = await rows(selfCut.id)
+    data.selfCut = { after: spansOf(await pieces(selfCut.id)) }
+    const whole = after.filter((clip) => clip.id === mover.id).length === 1 && sameSpans(await pieces(selfCut.id), [{ start: 4, end: 8 }, { start: 8, end: 9 }])
+
+    return whole && await undoTo(selfCut.id, seed)
+  })
+
+  await scenario('multi-clip-drop-never-cuts-its-own-clips', async () => {
+    const seed = await fingerprint(multi.id)
+    const [a, b] = await rows(multi.id)
+
+    if (!a || !b) return false
+    await reveal(multi.id)
+    await clear(multi.id)
+
+    for (const [clip, shiftKey] of [[a, false], [b, true]] as const) {
+      const rect = clipEl(clip.id)?.getBoundingClientRect()
+
+      if (rect) await drag({ x: rect.left + rect.width / 2, y: rect.top + 8 }, { x: rect.left + rect.width / 2, y: rect.top + 8 }, { shiftKey })
+    }
+
+    await clipTitleDragBy(multi.id, b.id, 2, { shiftKey: false })
+    await record('multi:dropped')
+    await checkNoOverlap('multi')
+    const after = await rows(multi.id)
+    data.multi = { after: spansOf(await pieces(multi.id)) }
+    const kept = after.filter((clip) => clip.id === a.id || clip.id === b.id).length === 2 && sameSpans(await pieces(multi.id), [{ start: 4, end: 5 }, { start: 6, end: 7 }, { start: 7, end: 9 }])
+
+    return kept && await undoTo(multi.id, seed)
+  })
+
+  await scenario('cross-track-clip-drop-replaces-and-undoes', async () => {
+    const seedFrom = await fingerprint(crossFrom.id)
+    const [mover] = await rows(crossFrom.id)
+
+    if (!mover) return false
+    await reveal(crossFrom.id, crossTo.id)
+    const rect = clipEl(mover.id)?.getBoundingClientRect()
+
+    if (!rect) return false
+    await drag({ x: rect.left + rect.width / 2, y: rect.top + 8 }, { x: rect.left + rect.width / 2 + 4 * pps, y: laneY(crossTo.id) })
+    await settle(async () => ghosts() === 0)
+    await sleep(500)
+    await record('cross:dropped')
+    await checkNoOverlap('cross')
+    data.cross = { from: spansOf(await pieces(crossFrom.id)), to: spansOf(await pieces(crossTo.id)) }
+    const landed = (await rows(crossFrom.id)).length === 0 && sameSpans(await pieces(crossTo.id), [{ start: 6, end: 8 }]) && (await rows(crossTo.id))[0]?.id === mover.id
+    key('z')
+    // A target that was deleted whole comes back as a new clip, so its place is compared, not its id.
+    const restored = await settle(async () => (await fingerprint(crossFrom.id)) === seedFrom && sameSpans(await pieces(crossTo.id), [{ start: 6, end: 8 }]) && (await rows(crossTo.id)).length === 1)
+
+    return landed && restored
   })
 
   await scenario('paste-whole-clips-never-overlap', async () => {

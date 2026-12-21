@@ -7,16 +7,20 @@ import { runServedBrowserFixture } from '~/test-support/browser-fixture-test-sup
 const reports = new URL('../../../acceptance-reports/range-edit-semantics/', import.meta.url)
 
 const scenarios = [
+  'cross-track-clip-drop-replaces-and-undoes',
   'ctrl-range-copy-lands-new-clips-and-keeps-the-source',
   'ctrl-range-copy-onto-a-clip-overwrites-it',
   'duplicate-range-then-drag-clip-over-a-clip-leaves-nothing-under',
   'duplicate-range-then-drag-selection-over-a-clip-leaves-nothing-under',
   'duplicate-whole-clips-never-overlap',
+  'multi-clip-drop-never-cuts-its-own-clips',
   'no-two-clips-overlap-anywhere',
   'paste-whole-clips-never-overlap',
   'range-drag-dropped-at-the-origin-stays-separate',
   'range-move-away-and-back-stays-separate',
   'whole-clip-drag-and-ctrl-copy-leave-nothing-under',
+  'whole-clip-drop-never-cuts-itself',
+  'whole-clip-drop-trims-the-target-and-one-undo-restores',
 ]
 
 test('a moved, copied or duplicated range lands as its own clips and never stacks', async () => {

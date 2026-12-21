@@ -16,6 +16,7 @@ import {
   buildSectionClipFragments,
   pasteAutomationFragment,
   planPasteClearRanges,
+  type PasteClearRange,
   type SectionAutomationFragment,
 } from '~/lib/timeline-section-edit'
 import { createTimelineSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
@@ -61,15 +62,21 @@ const CLIP_UNDER_EPSILON_SEC = 1e-6
 
 type RangeSelection = NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>
 
-type RangeEdit = {
-  trackIds: Track['id'][]
-  startSec: number
-  endSec: number
+type RangeEdit = PasteClearRange & {
   action: Extract<ControlActionV1, { kind: 'timeline.range.delete' | 'timeline.range.move' }>
 }
 
 // The undo entries of a committed request, one per action, and the way to take the request back.
-type RangeCommit = { entries: Array<Extract<HistoryEntry, { type: 'control-range-delete' }>>; restore: () => Promise<void> }
+export type RangeCommit = { entries: Array<Extract<HistoryEntry, { type: 'control-range-delete' }>>; restore: () => Promise<void> }
+
+// What a dropped clip replaces: the spans are cut out of the project first, and brought back if the drop does not land.
+export type DropClearing = {
+  // Resolves null when the cut was refused; the user has been told why.
+  clear: (spans: Array<{ trackId: Track['id']; startSec: number; endSec: number }>) => Promise<RangeCommit | null>
+  restore: (cleared: RangeCommit) => Promise<void>
+  // The cut and what landed on it become one undo step; a drop that landed nothing puts back what it cut.
+  finish: (cleared: RangeCommit, landed: HistoryEntry[], basisTempoBpm: number) => Promise<void>
+}
 
 const trackRefs = (trackIds: Track['id'][]) => trackIds.map((id) => ({ source: 'persisted', id }) satisfies TrackRefV1)
 
@@ -160,16 +167,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
 
     if (!cleared) return
 
-    const restoreCleared = async () => {
-      try {
-        await cleared.restore()
-      } catch (error) {
-        notify('Paste refused', userFacingError(error, 'The clips the paste cleared could not be restored. Undo brings them back.'))
-        const entry = buildSectionHistoryEntry(rid, cleared.entries)
-
-        if (entry) historyPush(entry)
-      }
-    }
+    const restoreCleared = () => restoreClearedRanges(cleared, 'Paste refused')
 
     const historyEntries: HistoryEntry[] = [...cleared.entries]
 
@@ -448,25 +446,60 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     return true
   }
 
-  const clearUnderPaste = async (clipboard: TimelineSectionClipboard, destinationStartSec: number): Promise<RangeCommit | null> => {
-    const clipsByTrackId = new Map(tracks().map((track) => [track.id, track.clips]))
+  // Cuts the ranges out of the project. Nothing to cut commits nothing.
+  const clearRanges = async (ranges: PasteClearRange[], failure: { title: string; message: string }): Promise<RangeCommit | null> => {
+    if (ranges.length === 0) return { entries: [], restore: async () => {} }
 
-    const edits = planPasteClearRanges(clipboard, destinationStartSec).flatMap((range): RangeEdit[] => {
-      const trackIds = range.trackIds.filter((trackId) => clipsByTrackId.get(trackId)?.some((clip) => (
-        clip.startSec < range.endSec - CLIP_UNDER_EPSILON_SEC && clip.startSec + clip.duration > range.startSec + CLIP_UNDER_EPSILON_SEC
-      )))
-
-      return trackIds.length === 0 ? [] : [{ ...range, trackIds, action: { kind: 'timeline.range.delete', tracks: trackRefs(trackIds), startSec: range.startSec, endSec: range.endSec } }]
-    })
-
-    // Nothing lies under the pasted clips, so there is nothing to commit.
-    if (edits.length === 0) return { entries: [], restore: async () => {} }
-
-    const committed = await commitRangeEdits(edits, { title: 'Paste refused', message: 'The clips under the paste could not be replaced.' })
+    const committed = await commitRangeEdits(
+      ranges.map((range) => ({ ...range, action: { kind: 'timeline.range.delete', tracks: trackRefs(range.trackIds), startSec: range.startSec, endSec: range.endSec } })),
+      failure,
+    )
 
     if (committed) await reloadAfterControl()
 
     return committed
+  }
+
+  // A restore that fails leaves the cut in place with an undo step that brings it back.
+  const restoreClearedRanges = async (cleared: RangeCommit, title: string) => {
+    try {
+      await cleared.restore()
+    } catch (error) {
+      notify(title, userFacingError(error, 'The clips that were cleared could not be restored. Undo brings them back.'))
+      const rid = projectId()
+      const entry = rid ? buildSectionHistoryEntry(rid, cleared.entries) : null
+
+      if (entry) historyPush(entry)
+    }
+  }
+
+  const clearUnderPaste = (clipboard: TimelineSectionClipboard, destinationStartSec: number) => {
+    const clipsByTrackId = new Map(tracks().map((track) => [track.id, track.clips]))
+
+    const ranges = planPasteClearRanges(clipboard, destinationStartSec).flatMap((range): PasteClearRange[] => {
+      const trackIds = range.trackIds.filter((trackId) => clipsByTrackId.get(trackId)?.some((clip) => (
+        clip.startSec < range.endSec - CLIP_UNDER_EPSILON_SEC && clip.startSec + clip.duration > range.startSec + CLIP_UNDER_EPSILON_SEC
+      )))
+
+      return trackIds.length === 0 ? [] : [{ ...range, trackIds }]
+    })
+
+    return clearRanges(ranges, { title: 'Paste refused', message: 'The clips under the paste could not be replaced.' })
+  }
+
+  const dropClearing: DropClearing = {
+    clear: (spans) => clearRanges(
+      spans.map((span) => ({ trackIds: [span.trackId], startSec: span.startSec, endSec: span.endSec })),
+      { title: 'Move refused', message: 'The clips under the dropped clips could not be replaced.' },
+    ),
+    restore: (cleared) => restoreClearedRanges(cleared, 'Move refused'),
+    finish: async (cleared, landed, basisTempoBpm) => {
+      const rid = projectId()
+      const entry = rid && landed.length > 0 ? buildSectionHistoryEntry(rid, [...cleared.entries, ...landed], basisTempoBpm) : null
+
+      if (entry) historyPush(entry)
+      else await restoreClearedRanges(cleared, 'Move refused')
+    },
   }
 
   const deleteRange = (range: RangeSelection) => commitRangeAction(
@@ -552,5 +585,6 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     moveTimelineRange: moveRange,
     copyTimelineRange,
     hasTimelineClipboard,
+    dropClearing,
   }
 }
