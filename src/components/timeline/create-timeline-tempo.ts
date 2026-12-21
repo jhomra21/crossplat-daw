@@ -1,4 +1,4 @@
-import { createEffect } from 'solid-js'
+import { createEffect, createSignal } from 'solid-js'
 import { retempoSeconds } from '@daw-browser/timeline-core/retempo'
 import { isLocalId } from '@daw-browser/shared'
 import { readControlErrorV1 } from '@daw-browser/control'
@@ -14,6 +14,7 @@ import type { HistoryEntry } from '~/lib/undo/types'
 type Options = {
   projectId: () => string
   clampBpm: (bpm: number) => number
+  bpm: () => number
   control: () => ProjectControlClient
   canChangeCloudTempo: () => boolean
   cloudMoveActive: () => boolean
@@ -34,8 +35,21 @@ type Options = {
 // A tempo change keeps every beat position in place and records one history entry.
 export const createTimelineTempo = (options: Options) => {
   let cloudWriteQueue: Promise<void> = Promise.resolve()
+  // The stored tempo changes before the playhead is located, so for that stretch the playhead's seconds still belong to the old tempo.
+  const [unlocated, setUnlocated] = createSignal<ProjectTempoChange>()
 
-  const locate = (playheadSec: number, { fromBpm, toBpm }: ProjectTempoChange) => options.seekPlayhead(retempoSeconds(playheadSec, fromBpm, toBpm))
+  // The playhead seconds a reader of the stored tempo should use: once the new tempo is stored, the same beat until the locate moves the playhead itself.
+  const readoutSec = (playheadSec: number) => {
+    const change = unlocated()
+
+    return change && options.bpm() === change.toBpm ? retempoSeconds(playheadSec, change.fromBpm, change.toBpm) : playheadSec
+  }
+
+  // Locating and ending the stretch are written together, so no render shows the located seconds under the old reading or the reverse.
+  const locate = (playheadSec: number, { fromBpm, toBpm }: ProjectTempoChange) => {
+    options.seekPlayhead(retempoSeconds(playheadSec, fromBpm, toBpm))
+    setUnlocated(undefined)
+  }
 
   // The subscription locates every cloud tempo change, own or remote. The transport kept the old tempo until this snapshot,
   // so the current playhead is the beat to keep. Scalars are tracked because the query adapter mutates one project proxy in place.
@@ -55,7 +69,7 @@ export const createTimelineTempo = (options: Options) => {
 
   // A local project's new timeline data must be visible before a locate compiles its playback snapshot. A cloud project
   // has nothing to apply: its subscription delivers the data and locates.
-  const applyChange = async (change: ProjectTempoChange, playheadAtChange = options.playheadSec()) => {
+  const applyChange = async (change: ProjectTempoChange) => {
     const projectId = options.projectId()
 
     if (!isLocalId('project', projectId)) return
@@ -64,17 +78,22 @@ export const createTimelineTempo = (options: Options) => {
     await options.reloadAutomation()
 
     // Recording keeps its captured tempo and take position.
-    if (options.projectId() === projectId && !options.isRecording()) locate(playheadAtChange, change)
+    if (options.projectId() === projectId && !options.isRecording()) locate(options.playheadSec(), change)
   }
 
   const applyLocalWrite = async (projectId: string, bpm: number) => {
-    const playheadAtChange = options.playheadSec()
-    const change = await createLocalTimelineRepository(projectId).setProjectTempo(bpm)
+    setUnlocated({ fromBpm: options.bpm(), toBpm: bpm })
 
-    if (!change) return
-    options.pushHistory(buildTempoHistoryEntry({ projectId, ...change }))
+    try {
+      const change = await createLocalTimelineRepository(projectId).setProjectTempo(bpm)
 
-    if (options.projectId() === projectId) await applyChange(change, playheadAtChange)
+      if (!change) return
+      options.pushHistory(buildTempoHistoryEntry({ projectId, ...change }))
+
+      if (options.projectId() === projectId) await applyChange(change)
+    } finally {
+      setUnlocated(undefined)
+    }
   }
 
   const applyCloudWrite = async (projectId: string, bpm: number) => {
@@ -119,5 +138,5 @@ export const createTimelineTempo = (options: Options) => {
     void options.trackEdit(applyLocalWrite(projectId, bpm)).catch(() => options.notify('Tempo', 'The tempo could not be saved.'))
   }
 
-  return { changeBpm, applyChange }
+  return { changeBpm, applyChange, readoutSec }
 }

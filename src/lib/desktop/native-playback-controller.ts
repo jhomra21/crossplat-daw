@@ -2659,6 +2659,9 @@ export const createNativePlaybackController = (input: {
   }
 
   let preparedSeekSequence = 0
+  // The position the transport reports from a locate's request until it has run, as the browser engine does.
+  let pendingSeekSec: number | undefined
+  let pendingSeeks = 0
 
   const seekPrepared = async (playheadSec: number): Promise<NativeStartResult> => {
     const bridge = input.bridge
@@ -2670,6 +2673,8 @@ export const createNativePlaybackController = (input: {
     processorState.cancelPublication()
     const sequence = ++preparedSeekSequence
     const generation = preparedTransportTransitionGeneration
+    pendingSeekSec = playheadSec
+    pendingSeeks++
 
     try {
       return await queuePreparedTransportTransition(async () => {
@@ -2688,6 +2693,8 @@ export const createNativePlaybackController = (input: {
       reportEngineFailure(error)
       await disposeNativeSession(undefined, "native-seek-failure")
       throw error
+    } finally {
+      if (--pendingSeeks === 0) pendingSeekSec = undefined
     }
   }
 
@@ -3623,6 +3630,8 @@ export const createNativePlaybackController = (input: {
 
   const currentPositionSec = () => {
     if (sampleRate <= 0) return undefined
+
+    if (pendingSeekSec !== undefined) return pendingSeekSec
 
     const loop = preparedSnapshot && loopAppliesAtTransportPosition
       ? loopFramesForTransport(preparedSnapshot.transport, sampleRate)

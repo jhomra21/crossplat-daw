@@ -1020,7 +1020,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   const projectControl = createMemo(() => createProjectControlClient({ projectId: projectId(), userId: userId(), convexClient, convexApi }));
 
   const tempo = createTimelineTempo({
-    projectId, clampBpm, control: projectControl, canChangeCloudTempo: canChangeTimeSignature, cloudMoveActive: localProject.cloudMoveActive,
+    projectId, clampBpm, bpm, control: projectControl, canChangeCloudTempo: canChangeTimeSignature, cloudMoveActive: localProject.cloudMoveActive,
     isRecording: recordingTargetLock.holdsTempo, isPlaying, playheadSec, seekPlayhead,
     cloudProject: () => fullView.data?.project,
     refreshLocalTimeline: () => mediaRecovery.reloadLocalTimeline({ authoritative: true }),
@@ -2497,7 +2497,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       isPlaying: isPlaying(),
       isPlayPending: isPlayPending(),
       isLoading: loadGate.isLoading(),
-      playheadSec,
+      playheadSec: () => tempo.readoutSec(playheadSec()),
       onLocate: locatePlayhead,
       onPlay: recordingTransport.play,
       onPause: handleTransportPause,

@@ -195,7 +195,11 @@ const queueSeek = (sec: number, loop: AdoptionLoop, intent: number, resubmits: n
     const run = playback.seekTail
       .then((): Promise<PortableSeekResult> | PortableSeekResult =>
         intent === playback.transportIntent ? seekAttempt(sec, loop, intent, resubmits, resume) : playback.active ? "started" : "unavailable")
-      .finally(() => { playback.pendingSeeks -= 1 })
+      .finally(() => {
+        playback.pendingSeeks -= 1
+
+        if (playback.pendingSeeks === 0) playback.pendingSeekSec = undefined
+      })
 
     playback.seekTail = run.catch(() => undefined)
 
@@ -205,6 +209,7 @@ const queueSeek = (sec: number, loop: AdoptionLoop, intent: number, resubmits: n
 const seek = async (sec: number, loop: AdoptionLoop, resume = false): Promise<PortableSeekResult> => {
     if (playback.recording) throw new Error("Portable recording must stop before playback can seek.")
     playback.retries.delete("seek")
+    playback.pendingSeekSec = sec
 
     return queueSeek(sec, loop, ++playback.transportIntent, 0, resume)
   }
