@@ -12,6 +12,17 @@
       }
     },
     {
+      "name": "audio-core-debug-windows",
+      "inherits": "audio-core-debug",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_C_FLAGS": "-D_USE_MATH_DEFINES -D_CRT_SECURE_NO_WARNINGS",
+        "CMAKE_CXX_FLAGS": "-D_USE_MATH_DEFINES -D_CRT_SECURE_NO_WARNINGS -Wno-error=missing-designated-field-initializers"
+      }
+    },
+    {
       "name": "audio-core-sanitized",
       "inherits": "audio-core-debug",
       "binaryDir": "${sourceDir}/build/audio-core-sanitized",
@@ -37,6 +48,10 @@
       "configurePreset": "audio-core-debug"
     },
     {
+      "name": "audio-core-debug-windows",
+      "configurePreset": "audio-core-debug-windows"
+    },
+    {
       "name": "audio-core-sanitized",
       "configurePreset": "audio-core-sanitized"
     },
@@ -49,6 +64,11 @@
     {
       "name": "audio-core-debug",
       "configurePreset": "audio-core-debug",
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "audio-core-debug-windows",
+      "configurePreset": "audio-core-debug-windows",
       "output": { "outputOnFailure": true }
     },
     {
