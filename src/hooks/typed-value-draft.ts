@@ -45,6 +45,7 @@ export function parseTypedValue(text: string, options: TypedValueOptions): numbe
 // Time labels switch between ms and s whatever the knob stores, so a knob that stores seconds passes unit="s"; every other time knob stores ms.
 export const unitFromValueLabel = (label: string | undefined) => {
   if (/hz$/i.test(label ?? '')) return 'Hz'
+
   if (/\d\s*m?s$/i.test(label ?? '')) return 'ms'
 
   return /db$/i.test(label ?? '') ? 'dB' : ''
