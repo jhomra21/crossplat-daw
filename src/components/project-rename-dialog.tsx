@@ -38,7 +38,7 @@ export default function ProjectRenameDialog(props: ProjectRenameDialogProps) {
   const confirmRename = () => {
     const project = props.project
 
-    if (!project) return
+    if (!project || !name().trim()) return
     props.onConfirm(project, name())
   }
 
@@ -64,7 +64,7 @@ export default function ProjectRenameDialog(props: ProjectRenameDialogProps) {
             <Button variant="outline" type="button" onClick={() => props.onOpenChange(false)} disabled={props.busy}>
               Cancel
             </Button>
-            <Button type="submit" disabled={props.busy}>
+            <Button type="submit" disabled={props.busy || !name().trim()}>
               Rename
             </Button>
           </DialogFooter>
