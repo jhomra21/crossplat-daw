@@ -43,6 +43,7 @@ const isString = (cause: unknown): cause is string => typeof cause === 'string'
 
 type TimelineClipActionsOptions = {
   tracks: Accessor<RuntimeTrack[]>
+  displayTrackIds: Accessor<Track['id'][]>
   insertLocalClip: (trackId: Track['id'], clip: RuntimeClip) => void
   removeLocalClips: (clipIds: Iterable<string>) => void
   commitClipTiming: (clipId: string, patch: { startSec: number; duration: number; leftPadSec?: number; bufferOffsetSec?: number; midiOffsetBeats?: number; fades?: Clip['fades'] }) => void
@@ -104,6 +105,7 @@ type TimelineClipActionsHandlers = {
 export function useTimelineClipActions(options: TimelineClipActionsOptions): TimelineClipActionsHandlers {
   const {
     tracks,
+    displayTrackIds,
     insertLocalClip,
     removeLocalClips,
     removeLocalTrack,
@@ -491,7 +493,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
 
   const rangeEdit = createTimelineRangeEdit({
     project: { id: projectId, userId },
-    timeline: { tracks, bpm, playheadSec, automationEnvelopes, selection },
+    timeline: { tracks, displayTrackIds, canWriteTrack, bpm, playheadSec, automationEnvelopes, selection },
     clips: { insertLocalClip, removeLocalClips, audioBufferCache: audioBufferCache.writer, grantClipWrites },
     control: { convexClient, convexApi },
     getWritableSelectedClipIds,

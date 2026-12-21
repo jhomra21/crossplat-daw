@@ -1546,6 +1546,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     dropClearing: clipDropClearing,
   } = useTimelineClipActions({
     tracks: renderTracks,
+    displayTrackIds: () => trackLayoutModel().displayTrackIds,
     insertLocalClip: projection.insertLocalClip,
     removeLocalClips: projection.removeLocalClips,
     commitClipTiming: projection.commitClipTiming,

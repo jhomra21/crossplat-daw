@@ -1,10 +1,10 @@
 import { createSignal, type Accessor } from 'solid-js'
 
 import type { ControlActionV1, ControlCommitRequestV1, TrackRefV1 } from '@daw-browser/control'
-import { isLocalId, type AutomationEnvelope } from '@daw-browser/shared'
+import { automationTargetKey, isLocalId, type AutomationEnvelope } from '@daw-browser/shared'
 import type { Track } from '@daw-browser/timeline-core/types'
 import type { ClipBufferWriter } from '~/lib/clip-buffer-cache'
-import { createProjectedClips, createProjectedLocalClips, type BatchClipCreateItem } from '~/lib/clip-create'
+import { buildCreatedClipSelection, createProjectedClips, createProjectedLocalClips, type BatchClipCreateItem } from '~/lib/clip-create'
 import type { convexApi, convexClient } from '~/lib/convex'
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import type { OptimisticGrantScope } from '~/lib/optimistic-grant-scope'
@@ -19,7 +19,7 @@ import {
   type PasteClearRange,
   type SectionAutomationFragment,
 } from '~/lib/timeline-section-edit'
-import { createTimelineSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
+import { createTimelineSectionClipboard, placeSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 import { buildAutomationEnvelopeHistoryEntry, buildControlRangeDeleteHistoryEntry } from '~/lib/undo/builders'
@@ -31,6 +31,9 @@ type RangeEditOptions = {
   project: { id: Accessor<string | undefined>; userId: Accessor<string | undefined> }
   timeline: {
     tracks: Accessor<RuntimeTrack[]>
+    // The tracks as the timeline lists them, top to bottom.
+    displayTrackIds: Accessor<Track['id'][]>
+    canWriteTrack: (trackId: Track['id']) => boolean
     bpm: Accessor<number>
     playheadSec: Accessor<number>
     automationEnvelopes: Accessor<AutomationEnvelope[]>
@@ -85,7 +88,7 @@ export const buildSectionHistoryEntry = (projectId: string, entries: HistoryEntr
 )
 
 export const createTimelineRangeEdit = (options: RangeEditOptions) => {
-  const { automationEnvelopes, bpm, playheadSec, selection, tracks } = options.timeline
+  const { automationEnvelopes, bpm, canWriteTrack, displayTrackIds, playheadSec, selection, tracks } = options.timeline
   const { insertLocalClip, removeLocalClips, audioBufferCache, grantClipWrites } = options.clips
   const { convexClient, convexApi } = options.control
   const { applyAutomationEnvelope, getWritableSelectedClipIds, historyPush, notify, refuseFrozenEdit } = options
@@ -255,7 +258,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const updatedAt = Date.now()
 
     for (const fragment of clipboard.automation) {
-      const existing = envelopesByTargetKey.get(fragment.sourceTargetKey)
+      const existing = envelopesByTargetKey.get(automationTargetKey({ kind: 'track', trackId: fragment.targetTrackId }, fragment.parameterId))
 
       const next = pasteAutomationFragment({
         envelope: existing,
@@ -277,18 +280,21 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
 
     if (historyEntry) historyPush(historyEntry)
 
-    const destinationRange = {
-      startSec: destinationStartSec,
-      endSec: destinationStartSec + clipboard.durationSec,
-      trackIds: clipboard.trackIds,
-      primaryTrackId: clipboard.trackIds[0] ?? null,
+    // What was pasted is what is selected: the span of a time selection, the clips of whole clips.
+    if (clipboard.isTimeSelection) {
+      selection.selectTimeRange({
+        startSec: destinationStartSec,
+        endSec: destinationStartSec + clipboard.durationSec,
+        trackIds: clipboard.trackIds,
+        primaryTrackId: clipboard.trackIds[0] ?? null,
+      })
+
+      return
     }
 
-    selection.selectTimeRange(destinationRange)
-  }
+    const pasted = buildCreatedClipSelection(created)
 
-  const pasteTimelineSelectionAt = async (destinationStartSec: number) => {
-    await pasteTimelineSectionAt(sectionClipboard.read(), destinationStartSec)
+    if (pasted) selection.selectClipGroup(pasted)
   }
 
   const duplicateTimelineSelection = async () => {
@@ -308,10 +314,28 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     pasteTimelineSectionAt(buildTimelineSectionClipboard(range), destinationStartSec)
   )
 
+  // Like Live, a paste lands on the track of the insert marker, or the top track of the time selection, and at its time.
+  const pasteDestinationTrackId = (range: RangeSelection | null) => {
+    const shown = new Set(displayTrackIds())
+
+    if (range) return displayTrackIds().find((trackId) => range.trackIds.includes(trackId))
+
+    return [selection.selectedTrackId(), selection.insertMarker().trackIds[0]].find((trackId) => trackId !== undefined && shown.has(trackId))
+  }
+
   const pasteTimelineSelection = () => {
-    if (!sectionClipboard.read() || !projectId()) return false
+    const clipboard = sectionClipboard.read()
+
+    if (!clipboard || !projectId()) return false
     const range = selection.rangeSelection()
-    void pasteTimelineSelectionAt(range?.startSec ?? playheadSec())
+    const destinationTrackId = pasteDestinationTrackId(range)
+
+    const placed = destinationTrackId
+      ? placeSectionClipboard({ clipboard, tracks: tracks(), displayTrackIds: displayTrackIds(), destinationTrackId, canWriteTrack })
+      : { clipboard }
+
+    if ('refusal' in placed) notify('Paste refused', placed.refusal)
+    else void pasteTimelineSectionAt(placed.clipboard, range?.startSec ?? playheadSec())
 
     return true
   }

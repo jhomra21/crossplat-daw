@@ -24,7 +24,6 @@ export type SectionClipFragment = {
 }
 
 export type SectionAutomationFragment = {
-  sourceTargetKey: string
   targetTrackId: Track['id']
   parameterId: string
   enabled: boolean
@@ -118,7 +117,6 @@ export const buildAutomationFragment = (
   if (interior.length === 0 && envelope.points.length === 0) return null
 
   return {
-    sourceTargetKey: envelope.targetKey,
     targetTrackId: envelope.target.trackId,
     parameterId: envelope.parameterId,
     enabled: envelope.enabled,

@@ -297,6 +297,7 @@ const deleteHarness = (id: string, tracks: RuntimeTrack[], lock: RecordingTarget
 
   const actions = useTimelineClipActions({
     tracks: () => tracks,
+    displayTrackIds: () => tracks.map((track) => track.id),
     insertLocalClip: () => undefined,
     removeLocalClips: () => undefined,
     commitClipTiming: () => undefined,
