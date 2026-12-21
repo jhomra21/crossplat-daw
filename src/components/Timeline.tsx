@@ -1333,6 +1333,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     getScrollElement: () => scrollRef,
     getFileInput: () => fileInputRef,
     bpm,
+    timeSignature,
     gridEnabled,
     gridDenominator,
     pixelsPerSecond,
