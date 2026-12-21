@@ -394,6 +394,7 @@ type CoordinationInput = {
   evidence?: HostEvidence
   workerEnvironment?: NodeJS.ProcessEnv
   reportDefect?: (defect: NativeVst3Defect) => void
+  reportInstanceEvent?: (event: DesktopVstInstanceEvent) => void
 }
 
 // Every failure that is not the plug-in's own crash is ours: it is logged as a defect.
@@ -501,6 +502,16 @@ const coordinateDelta = async (input: CoordinationInput): Promise<NativeVst3Coor
     }
 
     if (ledger && !cached) ledger.rememberVerdict(key, result)
+
+    // The class and fingerprints this worker was launched for are the attachment's own (resolved against the catalog above).
+    if (result.hello.manifest.supportsState === true) {
+      input.reportInstanceEvent?.({
+        kind: "state-supported",
+        instanceId,
+        classId: candidate.native.classId,
+        binaryFingerprint: candidate.native.binaryFingerprint,
+      })
+    }
 
     if (
       !candidate.attachment.bypassed

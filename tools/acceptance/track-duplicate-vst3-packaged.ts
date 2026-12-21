@@ -13,6 +13,9 @@
 // - editing the copy changes the original                            -> 6-editing-the-copy-leaves-the-original
 // - Undo leaves the plug-in or deletes the original's artifact       -> 7-undo-redo-twice
 // - the plug-ins or their state do not survive a restart             -> 8-cold-restart
+// - Duplicate cannot read an editor's state when nothing is playing  -> 9-duplicate-with-editor-open-and-no-playback (before any Play in that launch)
+// - a project saved before state support never saves state / the correction writes more or adds history -> 10-old-project-manifest-upgrades-without-history
+// - the corrected row still saves no state after an edit              -> 11-edit-after-upgrade-saves-state
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { appendFile, mkdir, writeFile } from "node:fs/promises"
@@ -273,6 +276,34 @@ const stripOverride = async (cdp: Cdp, projectId: string, instanceId: string, pa
   if (stripped !== true) throw new Error("The stored plug-in row has no override to remove")
 }
 
+// Rows as an older version stored them: the plug-in's state support unknown (false) and no saved state.
+const downgradeRows = async (cdp: Cdp, projectId: string) => {
+  const changed = await evaluate(cdp, `(async()=>{
+    const database=await new Promise((resolve,reject)=>{const open=indexedDB.open('daw-browser-project-'+${JSON.stringify(projectId)});open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error)});
+    const count=await new Promise((resolve,reject)=>{
+      const transaction=database.transaction('entities','readwrite');const request=transaction.objectStore('entities').openCursor();let rows=0;
+      request.onsuccess=()=>{const cursor=request.result;if(!cursor)return;const row=cursor.value;
+        if(row.kind==='external-plugin'){const text=typeof row.value==='string';const value=text?JSON.parse(row.value):row.value;
+          value.manifest.supportsState=false;delete value.state;if(value.launchReference){delete value.launchReference.state;delete value.launchReference.stateHash}
+          cursor.update({...row,value:text?JSON.stringify(value):value});rows++}
+        cursor.continue()};
+      transaction.oncomplete=()=>resolve(rows);transaction.onerror=()=>reject(transaction.error)});
+    database.close();return count})()`)
+
+  if (changed !== 3) throw new Error(`Expected to downgrade 3 stored plug-in rows, changed ${String(changed)}`)
+}
+
+// The raw stored plug-in rows (sorted) and the history store, to prove what a write changed and what it left alone.
+const rawStoreSchema = z.object({ rows: z.array(z.record(z.string(), z.json())), history: z.string() })
+
+const readRaw = async (cdp: Cdp, projectId: string) => rawStoreSchema.parse(JSON.parse(String(await evaluate(cdp, `(async()=>{
+  const database=await new Promise((resolve,reject)=>{const open=indexedDB.open('daw-browser-project-'+${JSON.stringify(projectId)});open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error)});
+  const all=(name)=>new Promise((resolve,reject)=>{const request=database.transaction(name).objectStore(name).getAll();request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error)});
+  const entities=await all('entities');const history=await all('history');database.close();
+  const json=(row)=>typeof row.value==='string'?JSON.parse(row.value):row.value;
+  return JSON.stringify({rows:entities.filter(r=>r.kind==='external-plugin').map(json).sort((a,b)=>a.instanceId<b.instanceId?-1:1),history:JSON.stringify(history)});
+})()`))))
+
 const exportRms = async (profile: string, file: string, endSec: number) => {
   const request = { mode: "mixdown", format: "wav", destination: { kind: "file", path: file }, range: { mode: "custom", startSec: 0, endSec }, render: { sampleRate: 48000, channels: 2, normalization: { mode: "none" }, tail: { mode: "none" } }, encoding: { wav: { codec: "pcm-f32", dither: "none" } } }
   const job = z.record(z.string(), z.json()).parse(await command(profile, ["host", "export", "--request", "-"], request))
@@ -467,15 +498,11 @@ const main = async () => {
     await Bun.sleep(3_000)
     const restored = await readStored(current.cdp, projectId)
     await screenshot(current.cdp, "07-after-restart.png")
-    await command(current.profile, ["host", "play"])
-    await Bun.sleep(4_000)
-    const instances = await instancesOf(current.profile, projectId)
-    await command(current.profile, ["host", "stop"]).catch(() => undefined)
-    const restoredShas = restored.processors.map((row) => restored.artifacts.find((artifact) => artifact.id === row.stateArtifactId)?.sha256 ?? null)
-    await record("8-cold-restart", restored.processors.length === 2 && same(restored.processors.map((row) => row.instanceId).sort(), beforeRestart.processors.map((row) => row.instanceId).sort()) && restored.processors.every((row) => row.supportsState) && restoredShas.every((sha) => sha !== null && sha === originalArtifact?.sha256) && instances.length === 2, { processors: restored.processors.length, restoredShas, liveInstances: instances.map((instance) => instance.instanceId) })
     await writeFile(path.join(out, "stored-after-restart.json"), JSON.stringify(restored, null, 2))
 
-    // After the restart nothing is playing: the editor's own session holds the plug-in, and Duplicate reads its state from there.
+    // Nothing has played since this launch (a native session binds an instance until it is torn down, and Stop does not), so the editor's
+    // own session holds the plug-in and is the only place Duplicate can read its state from: the playback host has no such instance, so a
+    // copy with state means the editor session answered. The editor's state equals the saved one here (its GUI cannot be driven from the campaign).
     const restartCdp = current.cdp
     await selectTrack(restartCdp, trackIndex, leadName)
     await evaluate(restartCdp, `[...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Open UI').click()`)
@@ -487,7 +514,54 @@ const main = async () => {
     const thirdRow = third.processors.find((row) => !restored.processors.some((known) => known.instanceId === row.instanceId))
     const thirdArtifact = third.artifacts.find((artifact) => artifact.id === thirdRow?.stateArtifactId)
     await screenshot(restartCdp, "09-duplicate-after-restart.png")
-    await record("9-duplicate-with-editor-open-and-no-playback", Boolean(thirdRow?.supportsState && thirdArtifact && thirdArtifact.sha256 === originalArtifact?.sha256 && !restored.processors.some((row) => row.stateArtifactId === thirdRow.stateArtifactId)), { copy: thirdArtifact?.sha256 ?? null, expected: originalArtifact?.sha256 ?? null })
+    await record("9-duplicate-with-editor-open-and-no-playback", Boolean(thirdRow?.supportsState && thirdArtifact && thirdArtifact.sha256 === originalArtifact?.sha256 && !restored.processors.some((row) => row.stateArtifactId === thirdRow.stateArtifactId)), { copy: thirdArtifact?.sha256 ?? null, expected: originalArtifact?.sha256 ?? null, playedSinceLaunch: false })
+    await evaluate(restartCdp, `[...document.querySelectorAll('[data-external-effect-id] button')].find(b=>b.textContent?.trim()==='Close UI')?.click()`)
+    await Bun.sleep(1_500)
+    await command(current.profile, ["host", "play"])
+    await Bun.sleep(4_000)
+    const instances = await instancesOf(current.profile, projectId)
+    await command(current.profile, ["host", "stop"]).catch(() => undefined)
+    const restoredShas = restored.processors.map((row) => restored.artifacts.find((artifact) => artifact.id === row.stateArtifactId)?.sha256 ?? null)
+    await record("8-cold-restart", restored.processors.length === 2 && same(restored.processors.map((row) => row.instanceId).sort(), beforeRestart.processors.map((row) => row.instanceId).sort()) && restored.processors.every((row) => row.supportsState) && restoredShas.every((sha) => sha !== null && sha === originalArtifact?.sha256) && instances.length === 3, { processors: restored.processors.length, restoredShas, liveInstances: instances.map((instance) => instance.instanceId) })
+
+    // A project saved by an older version: every row says supportsState false and holds no state. A third launch attaches it for the first time.
+    await current.quit()
+    current = await launchApp({ runDirectory: current.runDirectory })
+    const oldCdp = current.cdp
+    await oldCdp.call("Page.navigate", { url: projectUrl })
+    await waitFor(async () => (await evaluate(oldCdp, `Boolean(document.querySelector('[data-timeline-ruler="1"]'))`).catch(() => false)) === true, 90_000, "timeline on the third launch")
+    await downgradeRows(oldCdp, projectId)
+
+    // Read before the reload: the mounted project may attach the plug-ins as soon as it loads.
+    const downgraded = await readRaw(oldCdp, projectId)
+    await reload(oldCdp)
+    await command(current.profile, ["host", "play"])
+    await Bun.sleep(4_000)
+    await waitFor(async () => (await readStored(oldCdp, projectId)).processors.every((row) => row.supportsState), 60_000, "stored rows upgraded to supportsState")
+    const upgraded = await readRaw(oldCdp, projectId)
+    // The one thing that changed is manifest.supportsState (and the row's updatedAt): same instance, class, fingerprints, parameters.
+
+    const stripped = (rows: typeof upgraded.rows) => rows.map((row) => {
+      const { updatedAt: _updatedAt, manifest, ...rest } = row
+      const { supportsState: _supportsState, ...manifestRest } = z.record(z.string(), z.json()).parse(manifest)
+
+      return { ...rest, manifest: manifestRest }
+    })
+
+    await record("10-old-project-manifest-upgrades-without-history", downgraded.rows.length === 3 && downgraded.rows.every((row) => z.object({ manifest: z.object({ supportsState: z.boolean() }).passthrough() }).passthrough().parse(row).manifest.supportsState === false) && same(stripped(downgraded.rows), stripped(upgraded.rows)) && downgraded.history === upgraded.history, { rows: upgraded.rows.length, historyUnchanged: downgraded.history === upgraded.history, otherFieldsEqual: same(stripped(downgraded.rows), stripped(upgraded.rows)) })
+
+    // Playing, an edit now saves state: the row had no state and the capture skips rows that cannot save it.
+    const oldSnapshot = await snapshotOf(current.profile, projectId)
+    const oldProcessor = oldSnapshot.processors.find((entry) => "trackId" in entry.target && entry.target.trackId === lead.id)
+
+    if (!oldProcessor) throw new Error("Snapshot lacks the original processor on the third launch")
+    await mutate(current.profile, projectId, [{ kind: "external-plugin.parameters.set", target: { kind: "track", track: { source: "persisted", id: lead.id } }, processor: { source: "persisted", id: oldProcessor.id }, changes: [{ parameterId: paramIds.mix, normalizedValue: 0.3 }] }])
+    await waitFor(async () => (await readStored(oldCdp, projectId)).processors.find((row) => row.instanceId === original.instanceId)?.stateArtifactId != null, 60_000, "state artifact after the edit")
+    const savedOld = await readStored(oldCdp, projectId)
+    const savedRow = savedOld.processors.find((row) => row.instanceId === original.instanceId)
+    const savedArtifact = savedOld.artifacts.find((artifact) => artifact.id === savedRow?.stateArtifactId)
+    await command(current.profile, ["host", "stop"]).catch(() => undefined)
+    await record("11-edit-after-upgrade-saves-state", Boolean(savedRow?.supportsState && savedArtifact && savedArtifact.byteLength > 0 && savedArtifact.sha256 === savedRow.stateSha256), { supportsState: savedRow?.supportsState ?? null, sha256: savedArtifact?.sha256 ?? null, bytes: savedArtifact?.byteLength ?? null })
   } catch (error) {
     await screenshot(current.cdp, "failure.png").catch(() => undefined)
     await record("campaign", false, { error: error instanceof Error ? error.message : String(error) })

@@ -147,6 +147,8 @@ For plugins that support state capture, the project can persist the captured sta
 
 Plugins that report no state support are recreated from defaults plus persisted parameter values.
 
+A plug-in row stored before the host could read a JUCE plug-in's state says `supportsState: false` and would never save any. When a worker's hello reports `supportsState: true` for an attachment that passed the class and fingerprint gates, the renderer sets that one field on the stored row if its manifest class, launch-reference class and binary fingerprint all match the report. It writes nothing else and adds no history entry. A fingerprint change never upgrades a row.
+
 Shared local state artifacts are reference-aware. Deleting one processor does not delete an artifact still used by another processor. Recovery may reuse an existing artifact only when the stored metadata and bytes match exactly.
 
 ### Duplicate track

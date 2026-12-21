@@ -132,6 +132,7 @@ import {
   createLocalExternalProcessorCache,
   listLocalExternalProcessors,
   persistLocalExternalProcessorState,
+  upgradeLocalExternalProcessorStateSupport,
 } from "~/lib/external-plugins";
 import { localVstStateOwnerId } from "~/lib/external-plugin-artifacts";
 import TimelineChrome from "./timeline/timeline-chrome";
@@ -2449,6 +2450,15 @@ const Timeline: Component<TimelineProps> = (props) => {
     );
 
     if (unsubscribeCapturedEditorState) onCleanup(unsubscribeCapturedEditorState);
+
+    const unsubscribeStateSupport = nativeBridge.audioHost?.session.onVstInstanceEvent((event) => {
+      if (event.kind !== "state-supported") return;
+      void upgradeLocalExternalProcessorStateSupport(projectId(), event).catch((error) => {
+        console.error("[native-vst3] stored plug-in state support not updated", error instanceof Error ? error.message : error);
+      });
+    });
+
+    if (unsubscribeStateSupport) onCleanup(unsubscribeStateSupport);
 
     // The playback worker owns a plug-in's state while a session is prepared, and an editor closing is a
     // persistence point (the editor session never reads such an instance).
