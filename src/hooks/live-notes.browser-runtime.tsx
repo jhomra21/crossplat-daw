@@ -118,6 +118,13 @@ const zone = (sample: DrumRackPadSample): SamplerZone => ({
 type Case = { name: string; pitches: [number, number]; sustains: boolean; instrument: TrackInstrumentParams; buffers: Pick<NonNullable<ExportFx['trackFx']>[string], 'samplerBuffers' | 'drumRackBuffers' | 'granularBuffer'> }
 
 const buildCase = (rig: Rig, name: string): Case => {
+  // A '-off' case is the same instrument with its device activator off, as the product stores it.
+  if (name.endsWith('-off')) {
+    const on = buildCase(rig, name.slice(0, -'-off'.length))
+
+    return { ...on, name, instrument: { ...on.instrument, enabled: false } }
+  }
+
   const held = toneBuffer(rig, 1, 220, false)
   const hit = toneBuffer(rig, 0.15, 100, true)
   const heldRef = sampleRef('live:held', held)
@@ -264,6 +271,9 @@ const measureCase = async (name: string, mode: Mode, firstNoteSec = auditionSec)
   const instrumentCase = buildCase(rig, name)
   const mounted = mount(engine, instrumentCase)
 
+  // The effects panel tells the engine what the activator holds whenever it applies an instrument.
+  engine.instruments.setTrackInstrumentEnabled(trackId, instrumentCase.instrument.enabled !== false)
+
   try {
     // Output is silent while nothing plays; the first note starts from that.
     await rig.untilFrame(Math.round(rig.context.currentTime * rig.rate) + Math.round(0.3 * rig.rate))
@@ -297,10 +307,17 @@ const run = async () => {
       measurements.push(await measureCase(name, 'prepared'))
     }
 
+    // A deactivated instrument plays nothing: the same audition that sounds above is silent, and nothing faults.
+    const switchedOff = [await measureCase('synth-off', 'prepared'), await measureCase('sampler-off', 'prepared')]
+
     // A cold audition shorter than the session takes to prepare still sounds: its length counts from when the note starts.
     const shortCold = await measureCase('synth', 'cold', shortAuditionSec)
     const results: Record<string, boolean> = {}
     results['synth-cold-short-audition-sounds-and-releases'] = shortCold.first.heard && shortCold.first.silentAfterRelease && shortCold.faults.length === 0
+
+    for (const { instrument, first, second, faults } of switchedOff) {
+      results[`${instrument}-is-silent`] = !first.heard && !second.heard && first.peak === 0 && second.peak === 0 && faults.length === 0
+    }
 
     for (const { instrument, mode, contextBuiltBeforeNote, preparedBeforeFirstNote, first, second, faults } of measurements) {
       const key = `${instrument}-${mode}`

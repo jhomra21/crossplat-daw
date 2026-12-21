@@ -399,6 +399,8 @@ export function createEffectsPanelInstrumentDevice(
     createInitialParams: () => undefined,
     serializeParams: (params) => JSON.stringify(params),
     applyToEngine: (targetId, params, edit) => {
+      context.audioEngine().instruments.setTrackInstrumentEnabled(targetId, params.enabled !== false);
+
       if (params.kind === "synth") {
         drumRackBufferSync.clearTrack(targetId);
         samplerBufferSync.clearTrack(targetId);
