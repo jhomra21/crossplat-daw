@@ -7,9 +7,10 @@ import type { Family } from './index'
 import type { Scenario } from '../harness'
 import { constant, linearToDb, noise, sine } from '../signals'
 import type { DrumRackPadParams } from '../../../packages/shared/src/drum-rack-params'
+import { fileURLToPath } from 'node:url'
 
 const rates = [48000] as const
-const nativeBinary = new URL('../../../native/build/audio-core-debug/audio-core/daw-drum-rack-pads-test', import.meta.url).pathname
+const nativeBinary = fileURLToPath(new URL('../../../native/build/audio-core-debug/audio-core/daw-drum-rack-pads-test', import.meta.url))
 
 const shortNote: Scenario = {
   effect: 'drum-rack',

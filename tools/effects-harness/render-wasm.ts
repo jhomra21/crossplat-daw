@@ -8,9 +8,10 @@ import { declaredLatencyFrames, encodeSpec, kindIds, parameterTargets, withEnabl
 import type { EffectSpec } from './effects'
 import { getPath } from './state-path'
 import type { Planar, RenderOptions, Rendered } from './types'
+import { fileURLToPath } from 'node:url'
 
-export const wasmPath = new URL('../../public/audio-core/daw-audio-core.wasm', import.meta.url).pathname
-export const wasmManifestPath = new URL('../../public/audio-core/daw-audio-core.manifest.json', import.meta.url).pathname
+export const wasmPath = fileURLToPath(new URL('../../public/audio-core/daw-audio-core.wasm', import.meta.url))
+export const wasmManifestPath = fileURLToPath(new URL('../../public/audio-core/daw-audio-core.manifest.json', import.meta.url))
 
 const blockFrames = 128
 const processorInstanceId = 1

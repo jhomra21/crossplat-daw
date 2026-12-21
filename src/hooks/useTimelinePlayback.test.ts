@@ -48,6 +48,7 @@ import {
   type PortableWasmStatusMessage,
 } from '@daw-browser/audio-engine/portable-wasm-protocol'
 import { compileLiveNativeProjection } from '@daw-browser/audio-engine/live-native-projection'
+import { fileURLToPath } from 'node:url'
 
 // B6a3 failure-first caller routing: an unprepared update is silent;
 // unsupported latency is actionable, and other typed failures stop the session.
@@ -1747,7 +1748,7 @@ test('plays on when an explicit Play meets a native audio clip that is not loade
 test("STEP7B3 real host paused edit during claimed latency", async () => {
   // Run the standalone acceptance fixture in its own browser-conditioned
   // process: it owns IDB, virtual time and the mounted hook's global host.
-  const fixturePath = new URL("../../tools/acceptance/ae-08-processor-state-fuzz-hook.ts", import.meta.url).pathname
+  const fixturePath = fileURLToPath(new URL("../../tools/acceptance/ae-08-processor-state-fuzz-hook.ts", import.meta.url))
 
   const child = Bun.spawn(["perl", "-e", "alarm shift; exec @ARGV", "20", process.execPath,
     "--conditions=browser", "-e", `

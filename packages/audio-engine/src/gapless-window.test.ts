@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 
 import { readGaplessWindow } from './gapless-window'
+import { fileURLToPath } from 'node:url'
 
 const fixture = async (name: string) => {
-  const file = Bun.file(new URL(`../../../src/lib/media/fixtures/${name}`, import.meta.url).pathname)
+  const file = Bun.file(fileURLToPath(new URL(`../../../src/lib/media/fixtures/${name}`, import.meta.url)))
 
   return readGaplessWindow({
     size: file.size,

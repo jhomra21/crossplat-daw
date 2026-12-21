@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { createAudioPcmSourceDescriptor, decodeAudioPages, decodedSampleStartFrame, inspectAudioSourceMetadata } from './media-pages'
 import type { DecodedAudioPage } from '@daw-browser/shared'
+import { fileURLToPath } from 'node:url'
 
 const writeAscii = (bytes: Uint8Array, offset: number, value: string) => {
   bytes.set(new TextEncoder().encode(value), offset)
@@ -314,7 +315,7 @@ const rangedFetch = (bytes: Uint8Array<ArrayBuffer>, honorRange: boolean, ranges
 }, { preconnect: globalThis.fetch.preconnect })
 
 test('inspects a URL-backed MP3 at the length the decoder returns, through range reads', async () => {
-  const file = Bun.file(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url).pathname)
+  const file = Bun.file(fileURLToPath(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url)))
   const bytes = new Uint8Array(await file.arrayBuffer())
   const ranges: string[] = []
 
@@ -328,7 +329,7 @@ test('inspects a URL-backed MP3 at the length the decoder returns, through range
 
 // Mediabunny streams a 200 response sequentially, so such a server played before gapless windows existed and must keep doing so.
 test('reads a URL-backed MP3 from a server that ignores range requests, without a gapless window', async () => {
-  const file = Bun.file(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url).pathname)
+  const file = Bun.file(fileURLToPath(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url)))
   const bytes = new Uint8Array(await file.arrayBuffer())
   const fetchFn = rangedFetch(bytes, false)
 
@@ -339,7 +340,7 @@ test('reads a URL-backed MP3 from a server that ignores range requests, without 
 })
 
 test('reads the gapless window once per descriptor, however many times its pages are read', async () => {
-  const file = Bun.file(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url).pathname)
+  const file = Bun.file(fileURLToPath(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url)))
   const bytes = new Uint8Array(await file.arrayBuffer())
   const ranges: string[] = []
   const fetchFn = rangedFetch(bytes, true, ranges)
@@ -371,7 +372,7 @@ test('reads the gapless window once per descriptor, however many times its pages
 })
 
 test('a page read that joins another read\'s gapless window is not failed by that read\'s abort', async () => {
-  const file = Bun.file(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url).pathname)
+  const file = Bun.file(fileURLToPath(new URL('../../../src/lib/media/fixtures/mp3-cbr-44k.mp3', import.meta.url)))
   const bytes = new Uint8Array(await file.arrayBuffer())
   const served = rangedFetch(bytes, true)
   const { promise: firstWindowRequested, resolve: windowRequested } = Promise.withResolvers<void>()
