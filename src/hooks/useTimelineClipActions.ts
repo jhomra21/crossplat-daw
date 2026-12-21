@@ -31,6 +31,7 @@ import type { RuntimeClip, RuntimeTrack } from '~/lib/timeline-runtime-types'
 import type { convexApi, convexClient } from '~/lib/convex'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
+import type { TimeCommand } from '~/lib/timeline-section-edit'
 import { createInsertMidiClipAction } from './create-insert-midi-clip'
 
 type ConvexClientType = typeof convexClient
@@ -89,6 +90,7 @@ type TimelineClipActionsHandlers = {
   deleteTimelineSelection: () => Promise<void>
   moveTimelineRange: (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>, toStartSec: number) => Promise<boolean>
   copyTimelineRange: (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>, toStartSec: number) => Promise<void>
+  runTimeCommand: (command: TimeCommand) => boolean
   cutTimelineSelection: () => boolean
   copyTimelineSelection: () => boolean
   pasteTimelineSelection: () => boolean

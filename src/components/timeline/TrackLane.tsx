@@ -16,6 +16,7 @@ import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import { intersectTimelineRangeWithViewport } from '~/lib/timeline-viewport-geometry'
 import { isClipWithinRenderRange } from './clip-render-range'
 import { quantizeSecToGrid } from '~/lib/timeline-utils'
+import type { TimeCommands } from '~/lib/timeline-section-edit'
 import { RECORDING_TARGET_FINISHING, RECORDING_TARGET_LOCKED_BADGE, RECORDING_TARGET_LOCKED_REASON, type RecordingTargetLock } from '~/lib/track-recording-target'
 
 type TrackLaneProps = {
@@ -38,6 +39,7 @@ type TrackLaneProps = {
   resolveAudioSource: AudioPcmSourceResolver
   onAddMidiClip?: (trackId: Track['id'], startSec: number) => void
   onDeleteTrack?: (trackId: Track['id']) => void
+  timeCommands?: TimeCommands
   recordingTargetLock: RecordingTargetLock
   bpm: number
   timeSignature: TimeSignature
@@ -82,6 +84,20 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
         label: 'Add MIDI clip',
         onSelect: () => props.onAddMidiClip?.(props.track.id, insertStartSec()),
       })
+    }
+
+    const time = props.timeCommands
+
+    if (time) {
+      items.push(
+        { kind: 'separator' },
+        { kind: 'item', label: 'Cut Time', shortcut: '⇧⌘X', disabled: !time.enabled, onSelect: () => time.run('cut') },
+        { kind: 'item', label: 'Copy Time', shortcut: '⇧⌘C', disabled: !time.enabled, onSelect: () => time.run('copy') },
+        { kind: 'item', label: 'Paste Time', shortcut: '⇧⌘V', disabled: !time.canPaste, onSelect: () => time.run('paste') },
+        { kind: 'item', label: 'Duplicate Time', shortcut: '⇧⌘D', disabled: !time.enabled, onSelect: () => time.run('duplicate') },
+        { kind: 'item', label: 'Delete Time', shortcut: '⇧⌘⌫', disabled: !time.enabled, onSelect: () => time.run('delete') },
+        { kind: 'item', label: 'Insert Silence', shortcut: '⌘I', disabled: !time.enabled, onSelect: () => time.run('insert-silence') },
+      )
     }
 
     if (props.onDeleteTrack) {

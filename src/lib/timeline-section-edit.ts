@@ -143,6 +143,8 @@ export const pasteAutomationFragment = (input: {
   updatedAt: number
   // The tempo the fragment and destination were made at, and the tempo the envelope is at: only the pasted points are converted.
   retempo?: { fromBpm: number; toBpm: number }
+  // False when the fragment lands in time that was just opened: the points at its edges belong to the material around it.
+  replaceSpan?: boolean
 }): AutomationEnvelope => {
   const target: AutomationTarget = { kind: 'track', trackId: input.fragment.targetTrackId }
   const targetKey = automationTargetKey(target, input.fragment.parameterId)
@@ -151,7 +153,7 @@ export const pasteAutomationFragment = (input: {
   const destinationEndSec = atEnvelopeTempo(input.destinationStartSec + Math.max(...input.fragment.points.map((point) => point.timeOffsetSec)))
 
   const preserved = input.envelope?.points.filter((point) => (
-    point.timeSec < destinationStartSec || point.timeSec > destinationEndSec
+    input.replaceSpan === false || point.timeSec < destinationStartSec || point.timeSec > destinationEndSec
   )) ?? []
 
   return {
@@ -173,6 +175,37 @@ export const pasteAutomationFragment = (input: {
     updatedAt: input.updatedAt,
   }
 }
+
+export type TimeCommand = 'insert-silence' | 'delete' | 'cut' | 'copy' | 'paste' | 'duplicate'
+
+// What a menu needs of the time commands: they need a time selection, and Paste Time a clipboard.
+export type TimeCommands = { enabled: boolean; canPaste: boolean; run: (command: TimeCommand) => void }
+
+// Time opened or closed on every track: an insert opens lengthSec at atSec, a delete closes startSec..endSec.
+export type TimeChange =
+  | { kind: 'insert'; atSec: number; lengthSec: number }
+  | { kind: 'delete'; startSec: number; endSec: number }
+
+// The one range move that makes the change, or null when nothing lies after the insert. A delete moves what follows it back over the
+// span; the moved range is at least as long as the span so its destination covers all of it, empty space included.
+export const planTimeMove = (change: TimeChange, contentEndSec: number) => {
+  if (change.kind === 'insert') {
+    return contentEndSec > change.atSec ? { startSec: change.atSec, endSec: contentEndSec, toStartSec: change.atSec + change.lengthSec } : null
+  }
+
+  return { startSec: change.endSec, endSec: Math.max(contentEndSec, 2 * change.endSec - change.startSec), toStartSec: change.startSec }
+}
+
+// A locator at or after an insert moves with the time. A delete removes the locators inside the span and moves the ones after it.
+export const planLocatorShift = <Locator extends { timeSec: number }>(locators: readonly Locator[], change: TimeChange) => (
+  locators.flatMap((locator): Array<{ before: Locator; after: Locator | null }> => {
+    if (change.kind === 'insert') return locator.timeSec >= change.atSec ? [{ before: locator, after: { ...locator, timeSec: locator.timeSec + change.lengthSec } }] : []
+
+    if (locator.timeSec > change.startSec && locator.timeSec < change.endSec) return [{ before: locator, after: null }]
+
+    return locator.timeSec >= change.endSec ? [{ before: locator, after: { ...locator, timeSec: locator.timeSec - (change.endSec - change.startSec) } }] : []
+  })
+)
 
 // Same spans within this many seconds are one span: fragments cut from touching clips meet to a float's width.
 const SPAN_JOIN_SEC = 1e-6

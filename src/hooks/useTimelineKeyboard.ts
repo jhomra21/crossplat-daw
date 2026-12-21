@@ -8,6 +8,7 @@ import {
 } from "~/lib/keyboard-event-target";
 import type { ShortcutChord, ShortcutResolutionContext } from "~/lib/extensions";
 import { isMacDesktop } from "~/lib/runtime";
+import type { TimeCommand } from "~/lib/timeline-section-edit";
 
 // On desktop macOS the Edit menu owns Cmd+L, Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+D, Cmd+E and Cmd+J as key equivalents.
 type KeyboardHandlers = {
@@ -17,6 +18,8 @@ type KeyboardHandlers = {
   onContinuePlayback: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  // The time commands ripple every track. Resolves false when the command does not apply, leaving the key to its default.
+  onTimeCommand?: (command: TimeCommand) => boolean;
   onSplit: () => void;
   onConsolidate: () => void;
   onSelectAllClips: () => void;
@@ -91,6 +94,19 @@ const consume = (e: TimelineKeyboardEvent) => {
   e.preventDefault();
   e.stopPropagation();
 };
+
+// Cut, Copy, Paste and Duplicate Time are the plain commands' keys with Shift, and Delete Time is Shift with Delete, so these come before them.
+const timeShortcut = (command: TimeCommand, matches: TimelineShortcut["matches"]): TimelineShortcut => ({
+  id: `${command}-time`,
+  matches,
+  run: ({ e, path, handlers }) => {
+    if (path.some(isLocalTimelineKeyboardTarget)) return;
+
+    if (handlers.onTimeCommand?.(command)) consume(e);
+  },
+});
+
+const modShift = (e: TimelineKeyboardEvent, letter: string) => mod(e) && e.shiftKey && !e.altKey && keyIs(e, letter);
 
 // The first matching shortcut owns the event, whether or not it acts on it. Order is part of the contract.
 const timelineShortcuts: readonly TimelineShortcut[] = [
@@ -227,6 +243,12 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
       handlers.onAddGroupTrack();
     },
   },
+  timeShortcut("insert-silence", (e) => mod(e) && !e.altKey && !e.shiftKey && keyIs(e, "i")),
+  timeShortcut("delete", (e) => mod(e) && e.shiftKey && !e.altKey && (e.key === "Delete" || e.key === "Backspace")),
+  timeShortcut("cut", (e) => modShift(e, "x")),
+  timeShortcut("copy", (e) => modShift(e, "c")),
+  timeShortcut("paste", (e) => modShift(e, "v")),
+  timeShortcut("duplicate", (e) => modShift(e, "d")),
   {
     id: "duplicate",
     matches: (e) => mod(e) && keyIs(e, "d"),
