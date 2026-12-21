@@ -56,8 +56,8 @@
    "native/audio-core/tests/audio_core_test.cpp": "9355a73da5bd274c89025f488a4b975ae95b73e97394f6dc1b7f21ff6771d49f",
    "native/audio-host/tests/audio_host_test.cpp": "5cac6c2ba2df95af9d2fa0ee3f9d9fe19d89fcecb4d27a6292b2e849af6f2ef4",
    "native/audio-host/tests/realtime_callback_guard.test.ts": "023ad00b5850f0db2f6825625a84b536eeaffac8fb37deb17f4c836b22ede1c8",
-   "public/audio-core/daw-audio-core.wasm": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
-   "public/audio-core/daw-audio-core.manifest.json": "228c9c4e675cefaf3a8c52a42a1f51f3092b947dac34a0cbb14ed819c7b0d82f",
+   "public/audio-core/daw-audio-core.wasm": "e673d3c04eec05e81ca2363d1675101520bc8940547e1ebc0378551028e2da49",
+   "public/audio-core/daw-audio-core.manifest.json": "53ac1499435419274ea1f435854b70d0ea1d66ce75a1be44e92ac6429b837264",
    "public/audio-worklets/daw-portable-graph-envelope-v3.js": "1d08c60952958db91a2dfc7fabec764da6bc42a85bf132a79fc7e932b76a55a5",
    "public/audio-worklets/daw-portable-audio-core-host-v2.js": "2fa5d817133f355ad7f2f6981bdec61519f3bc2198ad1e02ccc311f9f94790d6",
    "public/audio-worklets/daw-portable-audio-core-processor-v2.js": "0c597b80b1c295c0ac739c613ae98ad3b5c6f92fcab99b3dbec088aefc4085b3",
@@ -3875,11 +3875,11 @@
    "judge": {
     "kind": "stdout",
     "exit": 0,
-    "value": "3074d73cbdbc37c17d52cc37aa40d8cd9d7cab03fec1756793d658b3f6ec6f33",
+    "value": "402544ba5a5826a15bb2ef281ade12b8dd07eee0cf8771d7f27a16d46fc4693d",
     "files": {
-     "public/audio-core/daw-audio-core.wasm": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
-     "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
-     "public/audio-core/daw-audio-core.manifest.json": "228c9c4e675cefaf3a8c52a42a1f51f3092b947dac34a0cbb14ed819c7b0d82f"
+     "public/audio-core/daw-audio-core.wasm": "e673d3c04eec05e81ca2363d1675101520bc8940547e1ebc0378551028e2da49",
+     "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm": "e673d3c04eec05e81ca2363d1675101520bc8940547e1ebc0378551028e2da49",
+     "public/audio-core/daw-audio-core.manifest.json": "53ac1499435419274ea1f435854b70d0ea1d66ce75a1be44e92ac6429b837264"
     }
    }
   },

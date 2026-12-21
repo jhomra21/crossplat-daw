@@ -1,0 +1,97 @@
+{
+ "name": "emsdk-7",
+ "sequence": 246,
+ "createdAt": "2026-12-21T14:47:28.790Z",
+ "revert": [],
+ "watched": [
+  {
+   "file": "public/audio-core/daw-audio-core.manifest.json",
+   "from": "228c9c4e675cefaf3a8c52a42a1f51f3092b947dac34a0cbb14ed819c7b0d82f",
+   "to": "53ac1499435419274ea1f435854b70d0ea1d66ce75a1be44e92ac6429b837264"
+  },
+  {
+   "file": "public/audio-core/daw-audio-core.wasm",
+   "from": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
+   "to": "e673d3c04eec05e81ca2363d1675101520bc8940547e1ebc0378551028e2da49"
+  }
+ ],
+ "changes": [
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "value"
+   ],
+   "old": "3074d73cbdbc37c17d52cc37aa40d8cd9d7cab03fec1756793d658b3f6ec6f33",
+   "new": "402544ba5a5826a15bb2ef281ade12b8dd07eee0cf8771d7f27a16d46fc4693d"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "public/audio-core/daw-audio-core.wasm"
+   ],
+   "old": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
+   "new": "e673d3c04eec05e81ca2363d1675101520bc8940547e1ebc0378551028e2da49"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm"
+   ],
+   "old": "b9b3b2ea60ac34c075afcdcb6450c18ec7e9090207ad87caf337101a00142a76",
+   "new": "e673d3c04eec05e81ca2363d1675101520bc8940547e1ebc0378551028e2da49"
+  },
+  {
+   "path": [
+    "gates",
+    "name=x-wasm-source-hash",
+    "judge",
+    "files",
+    "public/audio-core/daw-audio-core.manifest.json"
+   ],
+   "old": "228c9c4e675cefaf3a8c52a42a1f51f3092b947dac34a0cbb14ed819c7b0d82f",
+   "new": "53ac1499435419274ea1f435854b70d0ea1d66ce75a1be44e92ac6429b837264"
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "bless",
+  "allowedRejections": [],
+  "rejectionRuling": null,
+  "allowedUnexercised": [],
+  "unexercisedRuling": null,
+  "allowedNowPassing": [],
+  "nowPassingRuling": null,
+  "allowedRenamedWitness": [],
+  "renamedWitnessRuling": null,
+  "allowedRemovals": null,
+  "scope": "--full --base-commit origin/master",
+  "provenance": {
+   "scope": [
+    "--full",
+    "--base-commit",
+    "origin/master"
+   ],
+   "head": "1b71772b1d13813d78abbcaa04f49b72887fd597",
+   "gitStatusSha256": "9d9421e727b83ed68c1fcb9e6c476e98fd26cfac531729126ff6cd6db06af035",
+   "expectationsSha256": "022e7ae74758f0ae050cc684ea6b702848b3c603cdc832308917e2b552473f95",
+   "overlaySha256": null
+  },
+  "expectationsSha256": "022e7ae74758f0ae050cc684ea6b702848b3c603cdc832308917e2b552473f95",
+  "revertRun": null,
+  "liveRun": {
+   "dir": "/tmp/fast-cert/bless-emsdk-7-2026-12-21T14-21-24.846Z/live",
+   "resultSha256": "3d0989e38824fac41dd91516344c63cf8b3428d403a652ee86c762de5c0b3a79",
+   "seconds": 1563.8845660000002,
+   "observations": 3082
+  },
+  "unreachedByOverlay": []
+ }
+}
