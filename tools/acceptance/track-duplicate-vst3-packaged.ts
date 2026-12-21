@@ -18,6 +18,7 @@
 // - the corrected row still saves no state after an edit              -> 11-edit-after-upgrade-saves-state
 import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
+import { openSync } from "node:fs"
 import { appendFile, mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { z } from "zod"
@@ -157,8 +158,11 @@ const launchApp = async (existing?: { runDirectory: string }): Promise<App> => {
   const profile = path.join(runDirectory, "profile")
   await mkdir(profile, { recursive: true, mode: 0o700 })
 
+  // The main process's own console output (preflight and host defects), one file per launch, next to the results.
+  const mainLog = openSync(path.join(out, `main-process-${Date.now()}.log`), "a")
+
   const app = spawn(executable, ["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0", `--user-data-dir=${profile}`], {
-    cwd: root, detached: true, stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, DAW_DESKTOP_USER_DATA: profile },
+    cwd: root, detached: true, stdio: ["ignore", mainLog, mainLog], env: { ...process.env, DAW_DESKTOP_USER_DATA: profile },
   })
 
   if (!app.pid) throw new Error("Packaged app did not start")
@@ -548,7 +552,7 @@ const main = async () => {
       return { ...rest, manifest: manifestRest }
     })
 
-    await record("10-old-project-manifest-upgrades-without-history", downgraded.rows.length === 3 && downgraded.rows.every((row) => z.object({ manifest: z.object({ supportsState: z.boolean() }).passthrough() }).passthrough().parse(row).manifest.supportsState === false) && same(stripped(downgraded.rows), stripped(upgraded.rows)) && downgraded.history === upgraded.history, { rows: upgraded.rows.length, historyUnchanged: downgraded.history === upgraded.history, otherFieldsEqual: same(stripped(downgraded.rows), stripped(upgraded.rows)) })
+    await record("10-old-project-manifest-upgrades-without-history", downgraded.rows.length === 3 && downgraded.rows.every((row) => z.object({ manifest: z.object({ supportsState: z.boolean() }).passthrough() }).passthrough().parse(row).manifest.supportsState === false) && same(stripped(downgraded.rows), stripped(upgraded.rows)) && downgraded.history === upgraded.history, { rows: upgraded.rows.length, supportsStateBefore: downgraded.rows.map((row) => z.object({ manifest: z.object({ supportsState: z.boolean() }).passthrough() }).passthrough().parse(row).manifest.supportsState), historyUnchanged: downgraded.history === upgraded.history, otherFieldsEqual: same(stripped(downgraded.rows), stripped(upgraded.rows)) })
 
     // Playing, an edit now saves state: the row had no state and the capture skips rows that cannot save it.
     const oldSnapshot = await snapshotOf(current.profile, projectId)

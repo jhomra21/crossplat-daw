@@ -618,8 +618,12 @@ export const resolveNativeVst3AttachmentPlan = async (input: {
       signal: input.signal,
     })
 
-    if (result.status === "unavailable" || !matchesManifest(candidate.attachment, result)) {
-      throw new Error(`Native VST3 attachment "${candidate.attachment.instanceId}" failed preflight.`)
+    if (result.status === "unavailable") {
+      throw new Error(`Native VST3 attachment "${candidate.attachment.instanceId}" failed preflight: ${result.message}`)
+    }
+
+    if (!matchesManifest(candidate.attachment, result)) {
+      throw new Error(`Native VST3 attachment "${candidate.attachment.instanceId}" failed preflight: the worker manifest does not match the attachment plan.`)
     }
 
     if (candidate.attachment.bypassed) {
