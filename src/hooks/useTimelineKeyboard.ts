@@ -2,6 +2,7 @@ import { onSettled, onCleanup, type Accessor } from "solid-js";
 
 import {
   isArrangementKeyboardTarget,
+  isLocalDeleteKeyboardTarget,
   isLocalSpaceKeyboardTarget,
   isLocalTimelineKeyboardTarget,
   keyboardTargetOwner,
@@ -360,7 +361,7 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
     id: "delete",
     matches: (e) => e.key === "Delete" || e.key === "Backspace",
     run: ({ e, path, handlers }) => {
-      if (path.some(isLocalTimelineKeyboardTarget)) return;
+      if (path.some(isLocalTimelineKeyboardTarget) || path.some(isLocalDeleteKeyboardTarget)) return;
       consume(e);
       handlers.onDelete();
     },

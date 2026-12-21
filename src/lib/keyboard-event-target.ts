@@ -16,6 +16,12 @@ export const isLocalSpaceKeyboardTarget = (target: EventTarget | null) => (
   && target.closest('[data-timeline-keyboard-space="local"], [role="menubar"] [aria-haspopup]') !== null
 )
 
+// A control whose Delete and Backspace edit its own value, so they must not also delete the selected clip or track.
+export const isLocalDeleteKeyboardTarget = (target: EventTarget | null) => (
+  target instanceof Element
+  && target.closest('[data-timeline-keyboard-delete="local"]') !== null
+)
+
 // Arrow and Home keys drive the arrangement only from the page itself, a clip or a plain button (focus stays on a
 // transport button after a click), never from a control that uses those keys, such as a menu trigger or a tab.
 export const isArrangementKeyboardTarget = (path: readonly EventTarget[]) => {
