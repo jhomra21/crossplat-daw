@@ -159,6 +159,7 @@ function SynthKnob(props: {
   value: number
   percent?: boolean
   parseValue?: (text: string) => number | null
+  unit?: string
   valueLabel: string
   resetValue: number
   min: number
@@ -184,6 +185,7 @@ function SynthKnob(props: {
       value={props.value}
       percent={props.percent}
       parseValue={props.parseValue}
+      unit={props.unit}
       valueLabel={props.valueLabel}
       resetValue={props.resetValue}
       min={props.min}
@@ -365,10 +367,10 @@ function EnvelopeDrawer(props: {
     <div class="flex h-[10.5rem] flex-col gap-2 px-2 py-1.5">
       <div class="h-12 shrink-0 min-w-0 border-y border-border/60 bg-background/40"><EnvelopePreview envelope={props.envelope} color={props.previewColor} /></div>
       <div class="grid grid-cols-4 gap-1 justify-items-center">
-        <SynthKnob label="Attack" visibleLabel="A" value={props.envelope.attackSec} valueLabel={formatSeconds(props.envelope.attackSec)} resetValue={props.defaults.attackSec} {...SYNTH_PARAMETER_LIMITS.envelopeSeconds} step={0.001} logarithmic zeroAwareLogarithmic parameterId={parameterId('attack')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(attackSec) => props.onChange({ attackSec })} />
-        <SynthKnob label="Decay" visibleLabel="D" value={props.envelope.decaySec} valueLabel={formatSeconds(props.envelope.decaySec)} resetValue={props.defaults.decaySec} {...SYNTH_PARAMETER_LIMITS.envelopeSeconds} step={0.001} logarithmic zeroAwareLogarithmic parameterId={parameterId('decay')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(decaySec) => props.onChange({ decaySec })} />
+        <SynthKnob label="Attack" visibleLabel="A" value={props.envelope.attackSec} unit="s" valueLabel={formatSeconds(props.envelope.attackSec)} resetValue={props.defaults.attackSec} {...SYNTH_PARAMETER_LIMITS.envelopeSeconds} step={0.001} logarithmic zeroAwareLogarithmic parameterId={parameterId('attack')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(attackSec) => props.onChange({ attackSec })} />
+        <SynthKnob label="Decay" visibleLabel="D" value={props.envelope.decaySec} unit="s" valueLabel={formatSeconds(props.envelope.decaySec)} resetValue={props.defaults.decaySec} {...SYNTH_PARAMETER_LIMITS.envelopeSeconds} step={0.001} logarithmic zeroAwareLogarithmic parameterId={parameterId('decay')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(decaySec) => props.onChange({ decaySec })} />
         <SynthKnob label="Sustain" visibleLabel="S" value={props.envelope.sustain} percent valueLabel={formatPercent(props.envelope.sustain)} resetValue={props.defaults.sustain} {...SYNTH_PARAMETER_LIMITS.sustain} step={0.01} parameterId={parameterId('sustain')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(sustain) => props.onChange({ sustain })} />
-        <SynthKnob label="Release" visibleLabel="R" value={props.envelope.releaseSec} valueLabel={formatSeconds(props.envelope.releaseSec)} resetValue={props.defaults.releaseSec} {...SYNTH_PARAMETER_LIMITS.envelopeSeconds} step={0.001} logarithmic zeroAwareLogarithmic parameterId={parameterId('release')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(releaseSec) => props.onChange({ releaseSec })} />
+        <SynthKnob label="Release" visibleLabel="R" value={props.envelope.releaseSec} unit="s" valueLabel={formatSeconds(props.envelope.releaseSec)} resetValue={props.defaults.releaseSec} {...SYNTH_PARAMETER_LIMITS.envelopeSeconds} step={0.001} logarithmic zeroAwareLogarithmic parameterId={parameterId('release')} disabled={props.disabled} automationRangesByParameterId={props.automationRangesByParameterId} onAutomationParameterTouch={props.onAutomationParameterTouch} onManualAutomationOverride={props.onManualAutomationOverride} onValueChange={(releaseSec) => props.onChange({ releaseSec })} />
       </div>
     </div>
   )
