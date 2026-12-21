@@ -230,7 +230,7 @@ struct Bench {
     std::vector<daw_audio_graph_edge_descriptor> edges;
     std::vector<daw_audio_processor_descriptor> processors;
     const auto device = [&](uint32_t node, uint32_t instance, daw_audio_processor_kind kind, uint32_t version, const auto &state) {
-      processors.push_back({.node_id = node, .instance_id = instance, .kind = kind, .state_version = version, .state_size = sizeof(state),
+      processors.push_back({.node_id = node, .instance_id = instance, .kind = static_cast<uint32_t>(kind), .state_version = version, .state_size = sizeof(state),
         .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .state = reinterpret_cast<const uint8_t *>(&state)});
     };
     for (uint32_t track = 1; track <= kBenchTracks; ++track) {

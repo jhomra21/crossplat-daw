@@ -11319,18 +11319,31 @@ void *operator new[](std::size_t size) { return ::operator new(size); }
 void operator delete[](void *memory) noexcept { std::free(memory); }
 void operator delete(void *memory, std::size_t) noexcept { std::free(memory); }
 void operator delete[](void *memory, std::size_t) noexcept { std::free(memory); }
+// The Windows CRT frees _aligned_malloc memory only through _aligned_free.
 void *operator new(std::size_t size, std::align_val_t alignment) {
   ++allocation_count;
   if (first_allocation_size == 0) first_allocation_size = size;
+  const std::size_t bytes = std::max<std::size_t>(size, 1);
+#if defined(_WIN32)
+  if (void *memory = _aligned_malloc(bytes, static_cast<std::size_t>(alignment))) return memory;
+#else
   void *memory = nullptr;
-  if (posix_memalign(&memory, static_cast<std::size_t>(alignment), std::max<std::size_t>(size, 1)) == 0) return memory;
+  if (posix_memalign(&memory, static_cast<std::size_t>(alignment), bytes) == 0) return memory;
+#endif
   throw std::bad_alloc();
 }
+void free_aligned(void *memory) noexcept {
+#if defined(_WIN32)
+  _aligned_free(memory);
+#else
+  std::free(memory);
+#endif
+}
 void *operator new[](std::size_t size, std::align_val_t alignment) { return ::operator new(size, alignment); }
-void operator delete(void *memory, std::align_val_t) noexcept { std::free(memory); }
-void operator delete[](void *memory, std::align_val_t) noexcept { std::free(memory); }
-void operator delete(void *memory, std::size_t, std::align_val_t) noexcept { std::free(memory); }
-void operator delete[](void *memory, std::size_t, std::align_val_t) noexcept { std::free(memory); }
+void operator delete(void *memory, std::align_val_t) noexcept { free_aligned(memory); }
+void operator delete[](void *memory, std::align_val_t) noexcept { free_aligned(memory); }
+void operator delete(void *memory, std::size_t, std::align_val_t) noexcept { free_aligned(memory); }
+void operator delete[](void *memory, std::size_t, std::align_val_t) noexcept { free_aligned(memory); }
 
 int main(int argc, char **argv) {
   if (argc == 3 && std::strcmp(argv[1], "--phase-4-contract") == 0) {

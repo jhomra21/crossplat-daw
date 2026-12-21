@@ -833,7 +833,9 @@ void adaaAliasFor(const char *what) {
     const float a = static_cast<float>(Shaper::value(x));
     const float b = single.process(x);
     const auto up = os.up(x);
-    const float c = os.down(doubled.process(up.first), doubled.process(up.second));
+    const float shapedFirst = doubled.process(up.first);
+    const float shapedSecond = doubled.process(up.second);
+    const float c = os.down(shapedFirst, shapedSecond);
     const auto upNaive = osNaive.up(x);
     const float e = osNaive.down(static_cast<float>(Shaper::value(upNaive.first)), static_cast<float>(Shaper::value(upNaive.second)));
     if (n >= 0) {
@@ -1723,7 +1725,9 @@ void runBench() {
   dsp::HalfBandOversampler2x os2;
   bench("oversampler 2x + ADAA1 tanh, per base-rate sample", [&](int n) {
     const auto pair = os2.up(4.0F * input(n));
-    return os2.down(adaaTanh2x.process(pair.first), adaaTanh2x.process(pair.second));
+    const float shapedFirst = adaaTanh2x.process(pair.first);
+    const float shapedSecond = adaaTanh2x.process(pair.second);
+    return os2.down(shapedFirst, shapedSecond);
   });
   const dsp::SvfCoefficients svfCoefficients = dsp::designSvf(dsp::SvfMode::Bell, 1000.0, 48000.0, 1.0, 6.0);
   dsp::Svf<float> svfFloat;

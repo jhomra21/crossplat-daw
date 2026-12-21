@@ -10,7 +10,7 @@ const positiveInteger = (value: string | undefined) => {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
-const performanceCores = () => positiveInteger(spawnSync("sysctl", ["-n", "hw.perflevel0.logicalcpu"], { encoding: "utf8" }).stdout.trim())
+const performanceCores = () => process.platform !== "darwin" ? undefined : positiveInteger(spawnSync("sysctl", ["-n", "hw.perflevel0.logicalcpu"], { encoding: "utf8" }).stdout.trim())
 
 export const jobLimit = () => positiveInteger(process.env.DAW_JOBS) ?? Math.max(1, (performanceCores() ?? Math.floor(availableParallelism() / 2)) - 1)
 

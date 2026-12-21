@@ -183,7 +183,7 @@ void note_pb_toggle() {
     rig.note_on(1, kA4, 0);
     rig.control(DAW_AUDIO_INSTRUMENT_EVENT_PITCH_BEND, 1, 20000, 1.0F);
     rig.control(DAW_AUDIO_INSTRUMENT_EVENT_PITCH_BEND, 0, 50000, 0.5F);
-    rig.run(50000 + 20000);
+    rig.run(54000 + 16384);
     const double before = peak_hz(rig.left, 6000);
     const double own = peak_hz(rig.left, 24000);
     const double both = peak_hz(rig.left, 54000);

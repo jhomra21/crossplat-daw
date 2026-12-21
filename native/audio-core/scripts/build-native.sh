@@ -6,5 +6,11 @@ if ! command -v cmake >/dev/null 2>&1; then
   exit 127
 fi
 
-cmake -S native -B native/build/audio-core-debug -DDAW_BUILD_PLUGIN_HOST=OFF -DBUILD_TESTING=ON
+# Windows builds with clang and Ninja (the core uses GCC/Clang extensions); the preset shares the macOS build directory.
+if [ "${OS:-}" = "Windows_NT" ]; then
+  PATH="/c/Program Files/LLVM/bin:$PATH"
+  cmake -S native --preset audio-core-debug-windows -DBUILD_TESTING=ON
+else
+  cmake -S native -B native/build/audio-core-debug -DDAW_BUILD_PLUGIN_HOST=OFF -DBUILD_TESTING=ON
+fi
 cmake --build native/build/audio-core-debug --parallel "$(bun tools/jobs.ts)"

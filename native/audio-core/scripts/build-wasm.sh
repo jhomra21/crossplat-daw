@@ -23,7 +23,7 @@ contract_hash=$(bun -e "import { processorContractHash } from './packages/audio-
 maximum_bytes=655360
 source_hash=$(bun native/audio-core/scripts/portable-wasm-source-hash.ts)
 
-artifact_hash=$(shasum -a 256 "$artifact" | cut -d ' ' -f 1)
+artifact_hash=$(bun -e "console.log(new Bun.CryptoHasher('sha256').update(await Bun.file('$artifact').bytes()).digest('hex'))")
 artifact_size=$(wc -c < "$artifact" | tr -d ' ')
 
 cat > "$artifact_manifest" <<EOF

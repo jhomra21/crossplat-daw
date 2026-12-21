@@ -106,6 +106,8 @@ bun run ci                        # lint, typecheck, wasm build, tests and nativ
 
 `bun run ci` needs CMake and Emscripten on your PATH. Native VST3 work also needs macOS and the VST3 SDK, as described in [docs/native-vst3.md](docs/native-vst3.md).
 
+**On Windows.** The native core builds with clang and Ninja (it uses GCC/Clang extensions), and the build and CI scripts run under Git Bash's `sh`. Install LLVM (clang, lld), CMake 3.20 or newer, Ninja, the Windows SDK and the MSVC build tools (Visual Studio Build Tools, "Desktop development with C++"), Git for Windows, Node, Bun and the Emscripten SDK. Put `C:\Program Files\Git\usr\bin` on PATH so `sh` resolves, and run `emsdk_env.bat` before `bun run ci`. The build script adds `C:\Program Files\LLVM\bin` itself and uses the `audio-core-debug-windows` preset in `native/CMakePresets.json`.
+
 <details>
 <summary><strong>Names that stay on purpose</strong></summary>
 
