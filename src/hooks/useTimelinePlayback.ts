@@ -1003,6 +1003,14 @@ export function useTimelinePlayback(
     if (lastPublishedPlayheadSec !== sec) return ensureLivePortableSession()
   }
 
+  // The paused session carries what its last compile read, so a re-run without an edit keeps it.
+  const keepPausedPortableSession = (token = nativeLifecycleToken) => ensureLivePortableSession().then(() => {
+    if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {
+      schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint
+      adoptEditsPastBaseline()
+    }
+  })
+
   const ensureLiveGraph = async () => {
     if (nativePreviewRequested && await nativePlayback.ensureLivePreview(lastPublishedPlayheadSec) === "started") return
 
@@ -2005,13 +2013,7 @@ export function useTimelinePlayback(
 
       const token = nativeLifecycleToken
       // Without a native preview, the portable session is the paused graph this hook keeps live.
-      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {
-        // The paused session carries what its last compile read, so a re-run without an edit keeps it.
-        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {
-          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint
-          adoptEditsPastBaseline()
-        }
-      }).catch(() => undefined)
+      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)
 
       return
     }
@@ -2087,6 +2089,31 @@ export function useTimelinePlayback(
       })
     })
   })
+
+  // A browser lets audio start only after a user gesture, and making the context blocks the main thread for hundreds of
+  // milliseconds. Make it when the editor opens (a click already opened the project) or on the first gesture, so the
+  // paused session is prepared before Play and Play only starts the transport.
+  if (!requiresNativeAudio && portableBrowserOptions) {
+    const primeAudio = () => audioEngine.ensureAudio({ applyCachedTrackGains: false })
+
+    if (globalThis.navigator?.userActivation?.hasBeenActive) primeAudio()
+    else if (globalThis.addEventListener) {
+      const gestures = ['pointerdown', 'keydown']
+
+      const release = () => {
+        for (const gesture of gestures) globalThis.removeEventListener(gesture, onGesture, true)
+      }
+
+      const onGesture = () => {
+        release()
+        primeAudio()
+        void keepPausedPortableSession().catch(() => undefined)
+      }
+
+      for (const gesture of gestures) globalThis.addEventListener(gesture, onGesture, true)
+      onCleanup(release)
+    }
+  }
 
   onCleanup(() => {
     mounted = false

@@ -31,6 +31,29 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
     const nextEpoch = playback.epoch + 1
     const running = playback.playing
     const target = effectiveLoopForStart({ ...snapshot.transport, ...loop, playheadSec: sec }, frame, sampleRate)
+    const prepared = playback.activeTransport
+
+    // A start on a session that is paused at this very frame with this very loop already holds the schedule and the pages a locate
+    // would build again: it only runs the transport.
+    if (resume && !running && frame === playback.positionFrame && prepared?.state === "paused"
+      && prepared.loopEnabled === target.loopEnabled && prepared.loopStartSec === target.loopStartSec && prepared.loopEndSec === target.loopEndSec
+      && playback.activeFrameSchedule !== undefined) {
+      if (intent !== playback.transportIntent) return "unavailable"
+
+      try {
+        await session.setTransport(playback.epoch, true, frame)
+      } catch {
+        return superseded() ? "unavailable" : "rebuild"
+      }
+
+      if (superseded() || intent !== playback.transportIntent) return "unavailable"
+      session.markActive()
+      playback.activeTransport = { ...prepared, state: "playing" }
+      playback.playing = true
+
+      return "started"
+    }
+
     const horizonSec = Math.max(input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC, portableWasmPagedPageFrames / sampleRate)
 
     const compileAt = (windowSec: number) => preparedSession({ ...snapshot, transport: target }, sampleRate, nextEpoch, safeProjectGeneration(playback.activeProjectGeneration ?? 0),
