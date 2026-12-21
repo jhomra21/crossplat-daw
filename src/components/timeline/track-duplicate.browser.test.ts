@@ -14,7 +14,7 @@ type Truth = z.infer<typeof truthSchema>
 
 type Browser = (...args: string[]) => Promise<string>
 
-const ARTIFACTS = '/tmp/track-duplicate'
+const ARTIFACTS = '/tmp/track-duplicate-2'
 
 const names = (truth: Truth) => truth.tracks.map((track) => track.name)
 const trackNamed = (truth: Truth, name: string) => truth.tracks.find((track) => track.name === name)
@@ -96,18 +96,34 @@ const exercise = async (browser: Browser) => {
   await Bun.sleep(300)
   await browser('screenshot', `${ARTIFACTS}/4-clip-duplicate.png`)
 
-  return { initial, duplicated, edited, undone, redone, audioDuplicated, clipDuplicated, copySelected }
+  // A group: Ctrl+D on its header copies it with both children below the group's block. One Ctrl+Z removes all three, one redo brings them back.
+  await tagHeader('Bus', 'bus-header')
+  await browser('click', '[data-e2e="bus-header"]')
+  await Bun.sleep(300)
+  await browser('press', 'Control+d')
+  const groupDuplicated = await settled((truth) => truth.tracks.length === clipDuplicated.tracks.length + 3)
+  await Bun.sleep(300)
+  const groupCopySelected = await headerSelected('Bus 2')
+  await browser('screenshot', `${ARTIFACTS}/5-group-duplicate.png`)
+  await browser('eval', 'document.activeElement?.blur()')
+  await browser('press', 'Control+z')
+  const groupUndone = await settled((truth) => truth.tracks.length === clipDuplicated.tracks.length)
+  await browser('press', 'Control+Shift+z')
+  const groupRedone = await settled((truth) => truth.tracks.length === clipDuplicated.tracks.length + 3)
+  await browser('screenshot', `${ARTIFACTS}/6-group-redo.png`)
+
+  return { initial, duplicated, edited, undone, redone, audioDuplicated, clipDuplicated, copySelected, groupDuplicated, groupCopySelected, groupUndone, groupRedone }
 }
 
 const verify = (run: Awaited<ReturnType<typeof exercise>>) => {
   const results: Record<string, boolean> = {}
   const check = (name: string, ok: boolean) => { results[name] = ok }
-  const { initial, duplicated, edited, undone, redone, audioDuplicated, clipDuplicated } = run
+  const { initial, duplicated, edited, undone, redone, audioDuplicated, clipDuplicated, groupDuplicated, groupUndone, groupRedone } = run
   const original = trackNamed(duplicated, 'Keys')
   const copy = trackNamed(duplicated, 'Keys 2')
   const initialKeys = trackNamed(initial, 'Keys')
 
-  check('copy-is-directly-below', same(names(duplicated), ['Track 1', 'Audio', 'Keys', 'Keys 2', 'Last']) && duplicated.tracks.every((track, index) => track.index === index))
+  check('copy-is-directly-below', same(names(duplicated), ['Track 1', 'Audio', 'Keys', 'Keys 2', 'Last', 'Bus', 'Child A', 'Child B']) && duplicated.tracks.every((track, index) => track.index === index))
   check('copy-header-is-selected', run.copySelected)
   check('copy-has-its-own-ids', copy !== undefined && copy.id !== original?.id
     && clipsOf(duplicated, copy.id).every((clip) => !initial.clips.some((other) => other.id === clip.id))
@@ -153,16 +169,31 @@ const verify = (run: Awaited<ReturnType<typeof exercise>>) => {
     && !undone.clips.some((clip) => copyIds.has(clip.trackId)) && !undone.effects.some((effect) => copyIds.has(effect.targetId)) && !undone.automation.some((envelope) => copyIds.has(envelope.target.trackId ?? '')))
 
   const redoneCopy = trackNamed(redone, 'Keys 2')
-  check('redo-restores-the-copy', same(names(redone), ['Track 1', 'Audio', 'Keys', 'Keys 2', 'Last']) && clipsOf(redone, redoneCopy?.id).length === 1 && effectsOf(redone, redoneCopy?.id).length === 2 && automationOf(redone, redoneCopy?.id).length === 2
+  check('redo-restores-the-copy', same(names(redone), ['Track 1', 'Audio', 'Keys', 'Keys 2', 'Last', 'Bus', 'Child A', 'Child B']) && clipsOf(redone, redoneCopy?.id).length === 1 && effectsOf(redone, redoneCopy?.id).length === 2 && automationOf(redone, redoneCopy?.id).length === 2
     && same(clipsOf(redone, redoneCopy?.id).map(({ startSec, notes }) => ({ startSec, notes })), clipsOf(duplicated, original?.id).map(({ startSec, notes }) => ({ startSec, notes }))))
 
   const audioCopy = trackNamed(audioDuplicated, 'Audio 2')
   const audioOriginalClips = clipsOf(audioDuplicated, trackNamed(audioDuplicated, 'Audio')?.id)
-  check('audio-copy-shares-the-media-asset', same(names(audioDuplicated), ['Track 1', 'Audio', 'Audio 2', 'Keys', 'Keys 2', 'Last'])
+  check('audio-copy-shares-the-media-asset', same(names(audioDuplicated), ['Track 1', 'Audio', 'Audio 2', 'Keys', 'Keys 2', 'Last', 'Bus', 'Child A', 'Child B'])
     && clipsOf(audioDuplicated, audioCopy?.id).length === 2
     && clipsOf(audioDuplicated, audioCopy?.id).every((clip, index) => clip.sourceAssetKey !== null && clip.sourceAssetKey === audioOriginalClips[index]?.sourceAssetKey && clip.id !== audioOriginalClips[index]?.id))
 
   check('clip-selected-duplicate-copies-the-clip', clipDuplicated.tracks.length === audioDuplicated.tracks.length && clipDuplicated.clips.length === audioDuplicated.clips.length + 1)
+
+  const groupNames = ['Track 1', 'Audio', 'Audio 2', 'Keys', 'Keys 2', 'Last', 'Bus', 'Child A', 'Child B', 'Bus 2', 'Child A 2', 'Child B 2']
+  const groupCopy = trackNamed(groupDuplicated, 'Bus 2')
+  const originalGroup = trackNamed(groupDuplicated, 'Bus')
+
+  check('group-copy-takes-its-children-below-the-group', same(names(groupDuplicated), groupNames) && groupDuplicated.tracks.every((track, index) => track.index === index)
+    && groupCopy !== undefined && originalGroup !== undefined && groupCopy.id !== originalGroup.id
+    && ['Child A 2', 'Child B 2'].every((name) => trackNamed(groupDuplicated, name)?.groupId === groupCopy.id)
+    && ['Child A', 'Child B'].every((name) => trackNamed(groupDuplicated, name)?.groupId === originalGroup.id))
+  check('group-copy-is-selected', run.groupCopySelected)
+  check('group-undo-removes-all-of-it', same(names(groupUndone), names(clipDuplicated)) && groupUndone.tracks.every((track) => track.groupId === null || track.groupId === trackNamed(groupUndone, 'Bus')?.id))
+
+  const redoneGroup = trackNamed(groupRedone, 'Bus 2')
+  check('group-redo-restores-all-of-it', same(names(groupRedone), groupNames)
+    && redoneGroup !== undefined && ['Child A 2', 'Child B 2'].every((name) => trackNamed(groupRedone, name)?.groupId === redoneGroup.id))
 
   return results
 }
@@ -181,8 +212,8 @@ test('Ctrl+D on a selected track header copies the track below it with its clips
     },
   })
 
-  if (captured) await writeFile(`${ARTIFACTS}/run.json`, JSON.stringify({ change: 'click a track header, press Ctrl+D, edit the copy, Ctrl+Z, Ctrl+Shift+Z, duplicate Audio, Ctrl+D with a clip selected', results: outcome, ...captured }, null, 2) + '\n')
+  if (captured) await writeFile(`${ARTIFACTS}/run.json`, JSON.stringify({ change: 'click a track header, press Ctrl+D, edit the copy, Ctrl+Z, Ctrl+Shift+Z, duplicate Audio, Ctrl+D with a clip selected, Ctrl+D on the Bus group, Ctrl+Z, Ctrl+Shift+Z', results: outcome, ...captured }, null, 2) + '\n')
 
   expect(Object.entries(outcome).filter(([, ok]) => !ok).map(([name]) => name)).toEqual([])
-  expect(Object.keys(outcome)).toHaveLength(14)
+  expect(Object.keys(outcome)).toHaveLength(18)
 }, 300_000)

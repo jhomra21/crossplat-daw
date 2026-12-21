@@ -8,6 +8,7 @@ import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-t
 import { createTimelineTrackStructureBackend } from '~/lib/timeline-track-structure-backend'
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
 import type { TimelineTrackRow } from '~/lib/timeline-repository/types'
+import { listLocalExternalProcessors } from '~/lib/external-plugins'
 import { loadTrackEffectSnapshot } from '~/lib/track-state-snapshot'
 import { createOptimisticTrack, pushTrackCreateHistory } from '~/lib/tracks'
 import { planAssignTrackColorToClips, planGroupTracks, planMoveTrackToGroup, planResetClipColors, planSetTrackColor, planTrackReorder, planUngroupTracks, type ClipColorUpdate } from '~/lib/track-group-ops'
@@ -481,6 +482,17 @@ export function useTimelineActions(
     const effects = new Map<Track['id'], Awaited<ReturnType<typeof loadTrackEffectSnapshot>>>()
 
     try {
+      // A plug-in's state lives in a stored artifact the effect snapshot does not carry, and the history entry has no place for it. Only local projects hold VST3 devices.
+      if (isLocalId('project', projectId)) {
+        const blockIds = new Set(block.map((track) => track.id))
+
+        if ((await listLocalExternalProcessors(projectId)).some((processor) => blockIds.has(processor.targetId))) {
+          options.notify?.('Track not duplicated', 'This track has a VST3 plug-in, which cannot be duplicated yet.')
+
+          return
+        }
+      }
+
       for (const track of block) effects.set(track.id, await loadTrackEffectSnapshot(projectId, track.id))
     } catch {
       options.notify?.('Track not duplicated', 'The track could not be read.')

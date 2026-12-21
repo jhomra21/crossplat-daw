@@ -2,7 +2,7 @@
 //
 // The real Timeline mounts over a local project: Audio (two clips on one media asset, a compressor, volume automation),
 // Keys (a MIDI clip, a synth, a compressor with its threshold automated, the synth's gain automated, mix state and a color)
-// and an empty Last track. The driver clicks a track header, presses Ctrl+D as a real key, and reads the stored rows back.
+// and an empty Last track, then the group Bus with two child tracks. The driver clicks a track header, presses Ctrl+D as a real key, and reads the stored rows back.
 //
 // How Duplicate Track could fail, and the driver check that catches each
 // - The copy lands elsewhere than directly below                      -> copy-is-directly-below
@@ -14,6 +14,8 @@
 // - An edit on the copy reaches the original                          -> editing-the-copy-leaves-the-original
 // - Undo leaves rows of the copy behind, or redo does not restore     -> undo-removes-the-copy, redo-restores-the-copy
 // - Ctrl+D with a clip selected duplicates the track instead          -> clip-selected-duplicate-copies-the-clip
+// - A group copy leaves its children out, outside it or in the wrong place -> group-copy-takes-its-children-below-the-group
+// - A group copy is not selected, or Undo/Redo take it apart            -> group-copy-is-selected, group-undo-removes-all-of-it, group-redo-restores-all-of-it
 import '~/index.css'
 import { render } from '@solidjs/web'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/solid-router'
@@ -74,6 +76,9 @@ const main = async () => {
   const audio = await repository.createTrack({ name: 'Audio', kind: 'audio' })
   const keys = await repository.createTrack({ name: 'Keys', kind: 'instrument', volume: 0.7, pan: -0.25, muted: true, color: 'track-blue' })
   await repository.createTrack({ name: 'Last', kind: 'audio' })
+  const bus = await repository.createTrack({ name: 'Bus', kind: 'audio', channelRole: 'group' })
+  await repository.createTrack({ name: 'Child A', kind: 'audio', groupId: bus.id })
+  await repository.createTrack({ name: 'Child B', kind: 'audio', groupId: bus.id })
   const source = wavFile()
   const asset = await createLocalAsset({ projectId, file: source.file, metadata: { sourceKind: 'upload', durationSec: source.durationSec, sampleRate: source.sampleRate, channelCount: 1 } })
 
