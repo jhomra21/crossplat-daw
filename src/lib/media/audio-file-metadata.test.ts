@@ -54,8 +54,8 @@ test('an unrecognizable file lists the audio formats the import picker offers', 
 
   if (!(error instanceof Error)) return
 
-  expect(error.message).toStartWith('Audio file has an unsupported or unrecognizable format.')
-  expect(error.message).toBe('Audio file has an unsupported or unrecognizable format. Supported formats: WAV, MP3, OGG, FLAC, M4A, WEBM.')
+  expect(error.message).toStartWith("This isn't an audio file the app can read.")
+  expect(error.message).toBe("This isn't an audio file the app can read. Supported formats: WAV, MP3, OGG, FLAC, M4A, WEBM.")
 })
 
 test('reads capability-backed metadata through bounded ranges', async () => {
