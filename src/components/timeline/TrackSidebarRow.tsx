@@ -20,6 +20,7 @@ import { cn } from "~/lib/utils";
 import { RECORDING_TARGET_FINISHING, RECORDING_TARGET_LOCKED_BADGE, RECORDING_TARGET_LOCKED_REASON } from "~/lib/track-recording-target";
 import { parseHexColor } from "~/lib/color";
 import { instanceLimit } from "~/lib/desktop/vst-instance-failures";
+import { contextMenuShortcut } from "~/lib/runtime";
 import NativeLimitNotice, { BrowserVst3Notice } from "./native-limit-notice";
 import { FrozenTrackNotice } from "./FrozenTrackNotice";
 import { trackColorForClip } from "~/lib/clip-color";
@@ -214,7 +215,7 @@ const TrackSidebarRow: Component<TrackSidebarRowProps> = (props) => {
     {
       kind: "item",
       label: "Rename",
-      shortcut: "⌘R",
+      shortcut: contextMenuShortcut("⌘R"),
       onSelect: () => sidebar().rename.begin({ kind: "track", id: track.id }),
     },
     {
@@ -339,7 +340,7 @@ const TrackSidebarRow: Component<TrackSidebarRowProps> = (props) => {
     {
       kind: "item",
       label: "Delete track",
-      shortcut: "⌫",
+      shortcut: contextMenuShortcut("⌫"),
       disabled: recordingLocked(),
       onSelect: () => sidebar().onDeleteTrack(track.id),
     },

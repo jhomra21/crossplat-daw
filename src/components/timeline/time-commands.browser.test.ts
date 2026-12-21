@@ -7,6 +7,7 @@ import { runServedBrowserFixture } from '~/test-support/browser-fixture-test-sup
 const reports = new URL('../../../acceptance-reports/time-commands/', import.meta.url)
 
 const scenarios = [
+  'context-menu-shortcuts-use-platform-names',
   'copy-time-then-paste-time',
   'cut-time-then-paste-time',
   'delete-time-mac',

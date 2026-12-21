@@ -61,6 +61,7 @@ const click = (element: Element | undefined) => {
 }
 
 const menuItem = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => (item.querySelector('span')?.textContent ?? item.textContent) === label)
+const menuShortcut = (label: string) => menuItem(label)?.lastElementChild?.textContent ?? ''
 const isDisabled = (item: HTMLElement | undefined) => item === undefined || item.hasAttribute('data-disabled') || item.getAttribute('aria-disabled') === 'true'
 const timeCommands = ['Insert Silence', 'Delete Time', 'Cut Time', 'Copy Time', 'Duplicate Time', 'Paste Time']
 
@@ -299,6 +300,41 @@ const main = async () => {
     const landed = await reaches(duplicated)
 
     return opened && states.every((state) => !state) && landed && await oneStep('mac', duplicated)
+  })
+
+  await scenario('context-menu-shortcuts-use-platform-names', async () => {
+    const shortcuts: Record<string, string> = {}
+
+    for (const platform of ['mac', 'windows'] as const) {
+      const opened = await onPlatform(platform, async () => {
+        clipEl(a.id)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: xOf(3), clientY: laneY(keys.id) }))
+        const clipOpened = await until(() => menuItem('Rename') !== undefined)
+        shortcuts[platform + '-clip-rename'] = menuShortcut('Rename')
+        shortcuts[platform + '-clip-delete'] = menuShortcut('Delete')
+        await closeMenu()
+
+        laneEl(keys.id)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: xOf(4), clientY: laneY(keys.id) }))
+        const laneOpened = await until(() => menuItem('Cut Time') !== undefined)
+        shortcuts[platform + '-lane-cut-time'] = menuShortcut('Cut Time')
+        shortcuts[platform + '-lane-delete-time'] = menuShortcut('Delete Time')
+        await closeMenu()
+
+        return clipOpened && laneOpened
+      })
+
+      shortcuts[platform + '-menus-opened'] = String(opened)
+    }
+
+    data.contextMenuShortcuts = shortcuts
+
+    return shortcuts['mac-clip-rename'] === '⌘R' &&
+      shortcuts['mac-clip-delete'] === '⌫' &&
+      shortcuts['mac-lane-cut-time'] === '⇧⌘X' &&
+      shortcuts['mac-lane-delete-time'] === '⇧⌘⌫' &&
+      shortcuts['windows-clip-rename'] === 'Ctrl+R' &&
+      shortcuts['windows-clip-delete'] === 'Backspace' &&
+      shortcuts['windows-lane-cut-time'] === 'Ctrl+Shift+X' &&
+      shortcuts['windows-lane-delete-time'] === 'Ctrl+Shift+Backspace'
   })
 
   await scenario('time-commands-do-nothing-without-a-selection', async () => {

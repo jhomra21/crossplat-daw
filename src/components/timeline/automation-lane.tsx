@@ -13,6 +13,7 @@ import {
 } from '@daw-browser/shared'
 import { formatDeviceDb, formatDeviceFrequency, formatDevicePercent } from '~/lib/device-value-format'
 import { formatBarsBeatsSixteenths } from '~/lib/musical-time-format'
+import { contextMenuShortcut } from '~/lib/runtime'
 import { isEventFromDomDescendant } from '~/lib/pointer-event-target'
 import { windowAutomationPoints } from './automation-lane-geometry'
 import TimelineContextMenu, { type TimelineContextMenuItem } from './context-menu/timeline-context-menu'
@@ -381,7 +382,7 @@ export default function AutomationLane(props: AutomationLaneProps) {
       {
         kind: 'item',
         label: 'Delete selected point',
-        shortcut: '⌫',
+        shortcut: contextMenuShortcut('⌫'),
         disabled: !selectedPoint(),
         onSelect: deleteSelectedPoint,
       },
