@@ -1,12 +1,14 @@
-import { createComponent, createSignal, flush } from 'solid-js'
+import { createComponent, createSignal, flush, onSettled } from 'solid-js'
 import { render } from '@solidjs/web'
 import * as Dialog from '@kobalte/core/dialog'
 import { useTimelineKeyboard } from './useTimelineKeyboard'
+import { useTimelineViewport } from './useTimelineViewport'
 
 const calls: string[] = []
 const record = (name: string) => () => { calls.push(name) }
 let renameHasTarget = false
 let playheadSec = 0
+let zoomSelection = { startSec: 10, endSec: 14 }
 const [open, setOpen] = createSignal(false)
 const arrangement = document.createElement('div')
 
@@ -53,10 +55,31 @@ rangeSlider.type = 'range'
 rangeSlider.id = 'range-slider'
 
 const root = document.createElement('div')
+const zoomViewportElement = document.createElement('div')
 
-document.body.append(arrangement, button, rangeSlider, root)
+zoomViewportElement.style.width = '1000px'
+
+zoomViewportElement.style.height = '100px'
+
+document.body.append(arrangement, button, rangeSlider, zoomViewportElement, root)
+
+let visibleRange: (() => { startSec: number; endSec: number }) | undefined
 
 const dispose = render(() => {
+  const [pixelsPerSecond, setPixelsPerSecond] = createSignal(100 / 3)
+
+  const viewport = useTimelineViewport({
+    persistenceScope: () => 'zoom-key-test',
+    pixelsPerSecond,
+    previewPixelsPerSecond: setPixelsPerSecond,
+    commitPixelsPerSecond: setPixelsPerSecond,
+    durationSec: () => 30,
+    canZoom: () => true,
+  })
+
+  onSettled(() => viewport.bind(zoomViewportElement))
+  visibleRange = viewport.visibleRange
+
   useTimelineKeyboard({
     enabled: () => true,
     onSpace: record('space'),
@@ -96,6 +119,13 @@ const dispose = render(() => {
  return true },
     onUndo: record('undo'),
     onRedo: record('redo'),
+    onZoomIn: () => { calls.push('zoom-in'); viewport.zoomIn() },
+    onZoomOut: () => { calls.push('zoom-out'); viewport.zoomOut() },
+    onZoomToSelection: () => {
+      calls.push('zoom-selection')
+      viewport.zoomToSelection(zoomSelection)
+    },
+    onZoomPrevious: () => { calls.push('zoom-previous'); viewport.zoomPrevious() },
     onRename: () => {
       if (!renameHasTarget) return false
       calls.push('rename')
@@ -205,6 +235,9 @@ Object.assign(window, {
   keyboardRegression: {
     scenarios,
     calls,
+    send,
+    visibleRange: () => visibleRange?.(),
+    setZoomSelection: (startSec: number, endSec: number) => { zoomSelection = { startSec, endSec } },
     get playheadSec() { return playheadSec },
     renameInputSpace: () => {
       const renameInput = document.createElement('input')

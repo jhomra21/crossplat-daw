@@ -48,6 +48,10 @@ type KeyboardHandlers = {
   onUndo: () => void;
   onRedo: () => void;
   onRename?: () => boolean;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomToSelection?: () => void;
+  onZoomPrevious?: () => void;
 };
 
 type TimelineKeyboardEvent = Pick<
@@ -94,6 +98,42 @@ const consume = (e: TimelineKeyboardEvent) => {
 
 // The first matching shortcut owns the event, whether or not it acts on it. Order is part of the contract.
 const timelineShortcuts: readonly TimelineShortcut[] = [
+  {
+    id: "zoom-to-selection",
+    matches: (e) => keyIs(e, "z") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomToSelection) return;
+      consume(e);
+      handlers.onZoomToSelection();
+    },
+  },
+  {
+    id: "zoom-previous",
+    matches: (e) => keyIs(e, "x") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomPrevious) return;
+      consume(e);
+      handlers.onZoomPrevious();
+    },
+  },
+  {
+    id: "zoom-in",
+    matches: (e) => (e.key === "+" || e.key === "=") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomIn) return;
+      consume(e);
+      handlers.onZoomIn();
+    },
+  },
+  {
+    id: "zoom-out",
+    matches: (e) => (e.key === "-" || e.key === "_") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomOut) return;
+      consume(e);
+      handlers.onZoomOut();
+    },
+  },
   {
     id: "freeze-track",
     // Option changes the character on macOS, so the physical key identifies it.

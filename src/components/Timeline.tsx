@@ -1905,6 +1905,31 @@ const Timeline: Component<TimelineProps> = (props) => {
     timeSignature,
   });
 
+  const zoomToTimelineSelection = () => {
+    const range = selection.rangeSelection();
+
+    if (range) {
+      timelineViewport.zoomToSelection({ startSec: range.startSec, endSec: range.endSec });
+
+      return;
+    }
+
+    const selectedClipIds = selection.selectedClipIds();
+
+    if (selectedClipIds.size === 0) return;
+
+    const selectedClips = renderTracks().flatMap((track) =>
+      track.clips.filter((clip) => selectedClipIds.has(clip.id)),
+    );
+
+    if (selectedClips.length === 0) return;
+
+    timelineViewport.zoomToSelection({
+      startSec: Math.min(...selectedClips.map((clip) => clip.startSec)),
+      endSec: Math.max(...selectedClips.map((clip) => clip.startSec + clip.duration)),
+    });
+  };
+
   useTimelineKeyboard({
     enabled: () => props.dashboardView() === null,
     onFreezeTrack: () => freezeCommands.forTrack(selection.selectedTrackId() || undefined).run(),
@@ -1975,6 +2000,10 @@ const Timeline: Component<TimelineProps> = (props) => {
     onLoopSelection: loopSelectionSafely,
     onLocateStart: () => locatePlayhead(0),
     onLocateEnd: () => locatePlayhead(timelineContentEndSec(renderTracks())),
+    onZoomIn: timelineViewport.zoomIn,
+    onZoomOut: timelineViewport.zoomOut,
+    onZoomToSelection: zoomToTimelineSelection,
+    onZoomPrevious: timelineViewport.zoomPrevious,
     onNudgeClips: keepNudgedClipFocus(clipDrag.nudgeSelection),
     onNavigateClips: navigateClips,
     executeExtensionShortcut: timelineExtensionHost.shortcuts.execute,
