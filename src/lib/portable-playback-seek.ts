@@ -8,7 +8,7 @@ import type { SessionLifecycle } from "~/lib/portable-playback-session"
 import { isPlaybackCancellation, plainEngineFaultText } from "~/lib/engine-fault-text"
 
 export const createPlaybackSeek = ({ input, stretchRepository, playback }: PortableControllerContext, lifecycle: SessionLifecycle) => {
-  const { releaseExpiredPreparations, teardownSession } = lifecycle
+  const { releaseExpiredPreparations, disposeAdoptionCache, teardownSession } = lifecycle
 
 // A locate in place, in native's order: stop at the new position and epoch (the core clears its sources there), free the
   // old pages and prepare the target's, install the schedule and its sources, then run. It compiles the snapshot the
@@ -89,6 +89,8 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
       playback.positionSegments = initialPositionSegments(target, sampleRate)
       // The core cleared its sources at the epoch change, so every preparation has ended.
       await releaseExpiredPreparations(session, Number.POSITIVE_INFINITY)
+      // What a failed adoption kept prepared was chosen for the old position: its pins would stay out of the window's page budget.
+      await disposeAdoptionCache(session)
       const held = playback.activePreparations
 
       const fit = await fitPagedWindow({
