@@ -51,6 +51,17 @@ export const EditMenu: Component<{ toolbar: TransportControlsProps }> = (props) 
         </Show>
         <MenubarItem
           class={nativeMenuItemClass}
+          disabled={!edit().createFade.enabled}
+          onSelect={edit().createFade.run}
+        >
+          <span>Create Fade/Crossfade</span>
+          <MenubarShortcut>Ctrl/Cmd + Alt + F</MenubarShortcut>
+        </MenubarItem>
+        <Show when={edit().createFade.reason}>
+          {(reason) => <div class="px-2 pb-1 text-xs text-muted-foreground">{reason()}</div>}
+        </Show>
+        <MenubarItem
+          class={nativeMenuItemClass}
           onSelect={() => runUserCommand("loop-selection", toolbar())}
         >
           <span>Loop Selection</span>

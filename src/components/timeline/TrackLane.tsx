@@ -6,12 +6,15 @@ import { clipAppearance } from '~/lib/clip-appearance'
 import { resolveClipColor } from '~/lib/clip-color'
 import { clipRangeOverlap, type TimelineRangeSelection } from '~/lib/timeline-range-selection'
 import ClipComponent, { type ClipContextMenuActions } from './ClipComponent'
+import CrossfadeOverlay from './CrossfadeOverlay'
+import type { ClipFadeCrossfade } from './ClipFadeOverlay'
 import AutomationLane from './automation-lane'
 import { FrozenLaneOverlay } from './FrozenLaneOverlay'
 import { createAutomationTarget, type AutomationEnvelope, type AutomationParameterSelection } from '@daw-browser/shared'
 import TimelineContextMenu, { type TimelineContextMenuItem } from './context-menu/timeline-context-menu'
 import type { GroupClipOverviewSegment, TimelineTrackLayoutRow } from '~/lib/timeline-track-layout'
-import type { ClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { normalizeClipFades, type ClipFadeSide, type ClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { resolveTrackCrossfades, trackCrossfadeLimits, withCrossfade } from '@daw-browser/timeline-core/clip-crossfades'
 import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import { intersectTimelineRangeWithViewport } from '~/lib/timeline-viewport-geometry'
 import { isClipWithinRenderRange } from './clip-render-range'
@@ -122,6 +125,62 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
       color: clip.color,
     }))
   })
+
+  // A clip's crossfade with its neighbours: the active ones drawn over the border, and the reach each touching pair allows, found from
+  // the clip on either side of it.
+  const crossfades = createMemo(() => {
+    const sourceDurationSec = (clip: Track['clips'][number]) => clip.sourceDurationSec
+    const active = resolveTrackCrossfades(props.track.clips, sourceDurationSec, props.bpm)
+    const limits = trackCrossfadeLimits(props.track.clips, sourceDurationSec, props.bpm)
+
+    return {
+      active,
+      limits,
+      outgoingIds: new Set([...active.values()].map((crossfade) => crossfade.outgoingId)),
+      incomingByOutgoing: new Map([...limits].map(([incomingId, reach]) => [reach.outgoingId, incomingId])),
+      clips: new Map(props.track.clips.map((clip) => [clip.id, clip])),
+    }
+  })
+
+  const createCrossfade = (clipId: string, side: ClipFadeSide, overshootSec: number) => {
+    const { limits, incomingByOutgoing, clips } = crossfades()
+    const incomingId = side === 'fadeOut' ? incomingByOutgoing.get(clipId) : clipId
+    const reach = incomingId === undefined ? undefined : limits.get(incomingId)
+    const incoming = incomingId === undefined ? undefined : clips.get(incomingId)
+    const outgoing = reach === undefined ? undefined : clips.get(reach.outgoingId)
+
+    if (!reach || !incoming || !outgoing) return
+
+    // The clip's own fade on the dragged side sets how far the crossfade reaches on the other side of the border.
+    const own = side === 'fadeOut'
+      ? normalizeClipFades(outgoing.fades, outgoing.duration).fadeOutSec
+      : normalizeClipFades(incoming.fades, incoming.duration).fadeInSec
+
+    props.onCommitClipFades(
+      incoming.id,
+      side === 'fadeOut' ? withCrossfade(incoming, reach, own, overshootSec) : withCrossfade(incoming, reach, overshootSec, own),
+      normalizeClipFades(incoming.fades, incoming.duration),
+    )
+  }
+
+  const clipCrossfade = (clip: Track['clips'][number]): ClipFadeCrossfade => {
+    const { active, limits, outgoingIds, incomingByOutgoing } = crossfades()
+    const next = incomingByOutgoing.get(clip.id)
+
+    return {
+      startsWith: active.has(clip.id),
+      endsWith: outgoingIds.has(clip.id),
+      reachBeforeSec: limits.get(clip.id)?.maxBeforeSec ?? 0,
+      reachAfterSec: next === undefined ? 0 : limits.get(next)?.maxAfterSec ?? 0,
+      onCreate: (side, overshootSec) => createCrossfade(clip.id, side, overshootSec),
+    }
+  }
+
+  const crossfadeLook = (clip: Track['clips'][number]) => {
+    const look = clipAppearance(resolveClipColor(clip.color, appPreferences.appearance.themeTokens()), { selected: false, muted: props.track.muted === true })
+
+    return { '--clip-body': look.body, '--clip-content': look.content, '--clip-fade-shade': look.fadeShade }
+  }
 
   const segmentVisualColors = (color: string) => {
     const look = clipAppearance(resolveClipColor(color, appPreferences.appearance.themeTokens()), {
@@ -254,8 +313,32 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
               devicePixelRatio={props.devicePixelRatio}
               waveformVisible={props.waveformVisible}
               canEditFades={() => props.canEditClipFades(clip.id)}
+              crossfade={clipCrossfade(clip)}
               onCommitFades={props.onCommitClipFades}
             />
+          )}
+        </For>
+      )}
+      {!props.track.collapsed && (
+        <For each={[...crossfades().active.values()]}>
+          {(crossfade) => (
+            <Show when={crossfades().clips.get(crossfade.incomingId)}>
+              {(incoming) => (
+                <div class="contents" style={crossfadeLook(incoming())}>
+                  <CrossfadeOverlay
+                    crossfade={crossfade}
+                    limits={crossfades().limits.get(crossfade.incomingId) ?? { maxBeforeSec: crossfade.beforeSec, maxAfterSec: crossfade.afterSec }}
+                    incoming={incoming()}
+                    clipHeightPx={props.layout.clipLaneHeightPx - 1}
+                    pixelsPerSecond={props.pixelsPerSecond}
+                    timeToX={props.timeToX}
+                    clientXToTime={props.clientXToTime}
+                    canEdit={props.canEditClipFades(incoming().id)}
+                    onCommit={props.onCommitClipFades}
+                  />
+                </div>
+              )}
+            </Show>
           )}
         </For>
       )}
