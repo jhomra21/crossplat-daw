@@ -1,4 +1,5 @@
 import { deleteDB, type IDBPDatabase } from 'idb'
+import { deleteProjectPeaks } from '@daw-browser/waveforms/peak-db'
 import type { GlobalProjectsDB, ProjectDB } from './local-project-db-schema'
 import {
   withLocalProjectAssetLockIfAvailable,
@@ -125,6 +126,7 @@ export const finishLocalProjectDeletion = async (
     const filesRemoved = await withLocalStorageRootLock(() => removeDeletedProjectFiles(dependencies, projectId))
 
     if (!filesRemoved) return
+    await deleteProjectPeaks(projectId)
     // Database teardown needs only the project lock, not the storage-root lock.
     const dbName = await dependencies.closeProjectConnection(projectId)
 
