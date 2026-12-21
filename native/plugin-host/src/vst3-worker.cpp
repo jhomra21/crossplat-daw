@@ -92,7 +92,8 @@ class BoundedStateStream final : public IBStream {
 
   Steinberg::tresult PLUGIN_API read(void* buffer, Steinberg::int32 numBytes, Steinberg::int32* numBytesRead) override {
     if (!buffer || numBytes < 0) return Steinberg::kInvalidArgument;
-    const auto available = length_ - cursor_;
+    // A seek may leave the cursor past the end; reading there yields nothing.
+    const auto available = cursor_ < length_ ? length_ - cursor_ : 0;
     const auto count = std::min<std::size_t>(available, static_cast<std::size_t>(numBytes));
     std::memcpy(buffer, bytes_.data() + cursor_, count);
     cursor_ += count;
