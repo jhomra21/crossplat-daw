@@ -23,6 +23,8 @@ const clips = Array.from({ length: 10_001 }, (_, index) => ({
   duration: index === 5_000 ? 2 : 1,
   // The resized clip is trimmed, so its left edge has audio to restore before it reaches the audio start.
   bufferOffsetSec: index === 5_000 ? 2 : 0,
+  // 9.75 s of source from offset 2 ends at 20_007.75, off the quarter-note grid.
+  sourceDurationSec: index === 5_000 ? 9.75 : undefined,
   color: 'blue',
   createdAt: 0,
   updatedAt: 0,
@@ -347,7 +349,19 @@ const { resize, resolvedTracks } = createRoot((cleanup) => {
   const removedTrackEndsResize = !resize.isResizing()
   setCurrentSnapshot(snapshot)
 
+  // Dragging far past the end of the source stops the right edge there, on or off the grid.
+  setCurrentSnapshot({ ...snapshot, clips: snapshot.clips.filter((clip) => clip.id !== 'clip:5001') })
+  startResize('right', 12)
+  moveResize(12, 1_000)
+  const rightResizeGridStopDuration = readTiming().duration
+  dispatchWindowEvent(new PointerEvent('pointercancel', { pointerId: 12 }))
   setGridEnabled(false)
+  startResize('right', 13)
+  moveResize(13, 1_000)
+  const rightResizeStopDuration = readTiming().duration
+  dispatchWindowEvent(new PointerEvent('pointercancel', { pointerId: 13 }))
+  setCurrentSnapshot(snapshot)
+
   setVisibleStartSec(19_996)
   flush()
   startResize('left', 11)
@@ -383,6 +397,8 @@ const { resize, resolvedTracks } = createRoot((cleanup) => {
       removedTrackClearsDraft,
       removedTrackEndsResize,
       leftResizeWithRemoteNeighborStartSec,
+      rightResizeGridStopDuration,
+      rightResizeStopDuration,
     },
   })
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))

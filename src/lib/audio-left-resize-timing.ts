@@ -178,6 +178,27 @@ export function getAudioLeftResizeMinStartSec(input: {
   return Math.min(clip.startSec, sourceStartSec)
 }
 
+// The furthest end a right drag may reach: where the source ends on the timeline, never left of the clip's own end. A clip already past its source keeps its length.
+export function getAudioRightResizeMaxEndSec(input: {
+  baselineClip: AudioLeftResizeBaseline
+  bufferDurationSec: number
+  projectBpm: number
+}) {
+  const clip = input.baselineClip
+
+  const map = getResizeAudioClipTimeMap({
+    clip,
+    bufferDurationSec: input.bufferDurationSec,
+    projectBpm: input.projectBpm,
+  })
+
+  const sourceEndSec = map
+    ? map.sourceToTimelineSec(input.bufferDurationSec)
+    : clip.startSec + Math.max(0, clip.leftPadSec ?? 0) + input.bufferDurationSec - Math.max(0, clip.bufferOffsetSec ?? 0)
+
+  return Math.max(clip.startSec + clip.duration, sourceEndSec)
+}
+
 export function calculateAudioLeftResizeTiming(input: {
   baselineClip: AudioLeftResizeBaseline
   fixedRightSec: number

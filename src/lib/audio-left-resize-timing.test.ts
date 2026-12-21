@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { calculateAudioLeftResizeTiming, getAudioLeftResizeMinStartSec } from '~/lib/audio-left-resize-timing'
+import { calculateAudioLeftResizeTiming, getAudioLeftResizeMinStartSec, getAudioRightResizeMaxEndSec } from '~/lib/audio-left-resize-timing'
 
 const createClip = (input = {}) => ({
   id: 'clip',
@@ -134,5 +134,30 @@ describe('calculateAudioLeftResizeTiming', () => {
 
     // At 120 bpm over a 60 bpm source one source second plays in half a timeline second.
     expect(getAudioLeftResizeMinStartSec({ baselineClip, bufferDurationSec: 8, projectBpm: 120 })).toBeCloseTo(3.5, 9)
+  })
+})
+
+describe('getAudioRightResizeMaxEndSec', () => {
+  test('stops at the end of the source from the trimmed offset', () => {
+    const baselineClip = createClip({ startSec: 10, duration: 3, bufferOffsetSec: 2, sourceDurationSec: 20 })
+
+    expect(getAudioRightResizeMaxEndSec({ baselineClip, bufferDurationSec: 20, projectBpm: 120 })).toBe(28)
+  })
+
+  test('maps the source end through warp', () => {
+    const baselineClip = createClip({
+      startSec: 0,
+      duration: 4,
+      sourceDurationSec: 10,
+      audioWarp: { enabled: true, mode: 'repitch', sourceBpm: 60 },
+    })
+
+    expect(getAudioRightResizeMaxEndSec({ baselineClip, bufferDurationSec: 10, projectBpm: 120 })).toBe(5)
+  })
+
+  test('never pulls a clip already past its source back', () => {
+    const baselineClip = createClip({ startSec: 0, duration: 8, sourceDurationSec: 5 })
+
+    expect(getAudioRightResizeMaxEndSec({ baselineClip, bufferDurationSec: 5, projectBpm: 120 })).toBe(8)
   })
 })

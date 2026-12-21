@@ -3,7 +3,7 @@ import { onCleanup, type Accessor } from 'solid-js'
 
 import type { convexApi, convexClient } from '~/lib/convex'
 import { persistClipTimingAndAudioWarp } from '~/lib/clip-mutations'
-import { calculateAudioLeftResizeTiming, getAudioLeftResizeMinStartSec } from '~/lib/audio-left-resize-timing'
+import { calculateAudioLeftResizeTiming, getAudioLeftResizeMinStartSec, getAudioRightResizeMaxEndSec } from '~/lib/audio-left-resize-timing'
 import { audioWarpEqual, isLocalId } from '@daw-browser/shared'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { buildClipTimingHistoryEntry } from '~/lib/undo/builders'
@@ -274,14 +274,16 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
 
     const gridStepSec = (60 / Math.max(1e-6, options.bpm() || 0)) * (4 / Math.max(1, options.gridDenominator() || 4))
 
+    const isMidi = !!clip.midi
+    const windowDuration = resizeFixedRight - resizeFixedLeft
+    const fallbackBufferDur = Math.max(0, windowDuration - resizeOrigPad)
+    const sourceDur = clip.buffer?.duration ?? clip.sourceDurationSec
+    const bufferDur = sourceDur ?? fallbackBufferDur
+
     if (resizing.edge === 'left') {
       const right = resizeFixedRight
       const maxStartBound = right - MIN_CLIP_SEC
       const neighborEnd = resizePreviousClipEnd
-      const isMidi = !!clip.midi
-      const windowDuration = resizeFixedRight - resizeFixedLeft
-      const fallbackBufferDur = Math.max(0, windowDuration - resizeOrigPad)
-      const bufferDur = clip.buffer?.duration ?? clip.sourceDurationSec ?? fallbackBufferDur
 
       // An audio clip's left edge stops where its audio starts, so a drag never grows a silent left pad.
       const audioStartBound = isMidi || !resizeBaselineAudioClip ? 0 : getAudioLeftResizeMinStartSec({
@@ -338,12 +340,19 @@ export function useClipResize(options: ClipResizeOptions): ClipResizeHandlers {
       const minRightByLen = left + MIN_CLIP_SEC
       const neighborStart = resizeNextClipStart
 
-      let newRight = Math.max(minRightByLen, snapSec(pointerSec))
+      // An audio clip's right edge stops where its audio ends; the bound may sit off-grid.
+      const audioEndBound = isMidi || !resizeBaselineAudioClip || sourceDur === undefined ? Number.POSITIVE_INFINITY : getAudioRightResizeMaxEndSec({
+        baselineClip: resizeBaselineAudioClip,
+        bufferDurationSec: sourceDur,
+        projectBpm: options.bpm(),
+      })
+
+      let newRight = Math.min(audioEndBound, Math.max(minRightByLen, snapSec(pointerSec)))
 
       if (Number.isFinite(neighborStart)) {
         newRight = Math.min(newRight, neighborStart - 0.0001)
 
-        if (options.gridEnabled() && newRight < neighborStart && neighborStart - newRight <= gridStepSec + 1e-7) newRight = neighborStart
+        if (options.gridEnabled() && newRight < neighborStart && neighborStart - newRight <= gridStepSec + 1e-7) newRight = Math.min(neighborStart, audioEndBound)
       }
 
       const newDuration = Math.max(MIN_CLIP_SEC, newRight - left)
