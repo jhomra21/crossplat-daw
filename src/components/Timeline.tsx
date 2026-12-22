@@ -114,6 +114,7 @@ import {
   type BrowserDropTarget,
 } from "~/lib/timeline-browser/browser-drag-types";
 import type { TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { TimeCommand, TimeCommands } from "~/lib/timeline-section-edit";
 import type { AudioEffectChainPreset } from "~/lib/audio-effect-chain-presets";
 import type { InstrumentPreset } from "~/lib/instrument-presets";
 import { useTimelineSampleDetailController } from "~/hooks/useTimelineSampleDetailController";
@@ -1025,6 +1026,12 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   const projectControl = createMemo(() => createProjectControlClient({ projectId: projectId(), userId: userId(), convexClient, convexApi }));
 
+  // A control commit rewrites the stored clips and automation beside the timeline, so a local project reads both again.
+  const reloadLocalProject = async () => {
+    await mediaRecovery.reloadLocalTimeline({ authoritative: true });
+    await automation.reloadLocalEnvelopes();
+  };
+
   const tempo = createTimelineTempo({
     projectId, clampBpm, bpm, control: projectControl, canChangeCloudTempo: canChangeTimeSignature, cloudMoveActive: localProject.cloudMoveActive,
     isRecording: recordingTargetLock.holdsTempo, isPlaying, playheadSec, seekPlayhead,
@@ -1047,10 +1054,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     commitClipMidi: (clipId, midi) => handleLocalMidiSaved(clipId, midi),
     rescheduleChangedClips,
     pauseTimelineFollow,
-    refreshLocalTimeline: async () => {
-      await mediaRecovery.reloadLocalTimeline({ authoritative: true });
-      await Promise.resolve();
-    },
+    refreshLocalTimeline: reloadLocalProject,
     cancelTrackVolumeWrite,
     cancelTrackPanWrite,
     cancelTrackRoutingWrite,
@@ -1592,6 +1596,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     cutTimelineSelection,
     copyTimelineSelection,
     pasteTimelineSelection,
+    runTimeCommand,
     performDeleteTrack,
     requestDeleteTrack,
     hasWritableSelectedClips,
@@ -1629,7 +1634,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     applyAutomationEnvelope: automation.applyEnvelope,
     grantClipWrites,
     recordingTargetLock,
-    refreshLocalTimeline: () => mediaRecovery.reloadLocalTimeline({ authoritative: true }),
+    refreshLocalTimeline: reloadLocalProject,
     notify,
   });
 
@@ -2031,6 +2036,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       deleteTimelineSelectionSafely().catch(() => undefined);
     },
     onDuplicate: duplicateSelection,
+    onTimeCommand: runTimeCommand,
     onSplit: () => {
       void splitTimelineSelection();
     },
@@ -2621,6 +2627,14 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   const canSelectAllClips = createMemo(() => hasWritableClips());
 
+  const timeCommands = createMemo((): TimeCommands => ({
+    enabled: selection.rangeSelection() !== null,
+    canPaste: hasTimelineClipboard(),
+    run: (command: TimeCommand) => {
+      runTimeCommand(command);
+    },
+  }));
+
   const canDeleteSelection = createMemo(() => {
     if (provisionalMidiClipId() !== null && !isRecording()) return false;
 
@@ -2773,6 +2787,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         pasteTimelineSelection();
       },
       onSelectAllClips: selectAllTimelineClips,
+      time: timeCommands(),
       freeze: freezeCommands.forTrack(selection.selectedTrackId() || undefined),
     },
   }));
@@ -3135,6 +3150,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         onAddMidiClipToTrack={addFourBarMidiClipToTrack}
         onDeleteTrack={requestDeleteTrack}
         onDuplicateTrack={(trackId) => void duplicateTracks([trackId])}
+        timeCommands={timeCommands()}
         clipContextMenu={{
           selectClip: (trackId, clipId) =>
             selection.selectPrimaryClip({ trackId, clipId }),

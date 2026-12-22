@@ -4,6 +4,20 @@ export const desktopBridge = () => globalThis.window?.dawDesktop
 
 export const isMacPlatform = () => /Macintosh/.test(navigator.userAgent)
 
+export const contextMenuShortcut = (macShortcut: string) => {
+  if (isMacPlatform()) return macShortcut
+
+  const modifiers = [
+    ...(macShortcut.includes('⌘') ? ['Ctrl'] : []),
+    ...(macShortcut.includes('⇧') ? ['Shift'] : []),
+    ...(macShortcut.includes('⌥') ? ['Alt'] : []),
+  ]
+
+  const key = macShortcut.replace(/[⌘⇧⌥]/g, '').replace('⌫', 'Backspace')
+
+  return [...modifiers, key].join('+')
+}
+
 // Ableton copies a drag with Ctrl on Windows and Option on Mac.
 export const isCopyDragModifier = (event: Pick<PointerEvent, 'altKey' | 'ctrlKey'>) => isMacPlatform() ? event.altKey : event.ctrlKey
 

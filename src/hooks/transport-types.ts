@@ -8,6 +8,7 @@ import type { DashboardView } from "~/lib/dashboard-view";
 import type { CloudMoveMenuModel } from "~/lib/cloud-move/view";
 import type { TimelineBrowserTab } from "~/lib/timeline-browser/browser-types";
 import type { TrackFreezeCommand } from "~/hooks/create-timeline-freeze-commands";
+import type { TimeCommands } from "~/lib/timeline-section-edit";
 
 export type TimelineProjectMenuModel = {
   currentProjectId: string;
@@ -123,6 +124,7 @@ export type TransportControlsProps = {
     onCopySelection: () => void;
     onPasteSelection: () => void;
     onSelectAllClips: () => void;
+    time: TimeCommands;
     freeze: TrackFreezeCommand;
   };
   onAddAudio: () => void;

@@ -17,6 +17,7 @@ import type { LocatorRulerModel } from "./create-timeline-locators";
 import type { TimelineRenameModel } from "./create-timeline-rename";
 import ArrangementOverview from "~/components/timeline/ArrangementOverview";
 import TrackLane from "~/components/timeline/TrackLane";
+import type { TimeCommands } from "~/lib/timeline-section-edit";
 import { createFrozenTrackStatus } from "~/components/timeline/create-frozen-track-status";
 import type { TimelineFreezeCommands } from "~/hooks/create-timeline-freeze-commands";
 import type { ClipContextMenuActions } from "~/components/timeline/ClipComponent";
@@ -173,6 +174,7 @@ type Props = {
   onAddMidiClipToTrack?: (trackId: Track["id"], startSec: number) => void;
   onDeleteTrack: (trackId: Track["id"]) => void;
   onDuplicateTrack?: (trackId: Track["id"]) => void;
+  timeCommands: TimeCommands;
   clipContextMenu: ClipContextMenuActions;
   ensureClipBuffer: (clipId: string, sampleUrl?: string) => Promise<void>;
   resolveAudioSource: AudioPcmSourceResolver;
@@ -458,6 +460,7 @@ export default function TimelineWorkspace(props: Props) {
             onAddMidiClip={props.onAddMidiClipToTrack}
             onDeleteTrack={props.onDeleteTrack}
             onDuplicateTrack={props.onDuplicateTrack}
+            timeCommands={props.timeCommands}
             recordingTargetLock={props.recording.recordingTargetLock}
             clipContextMenu={props.clipContextMenu}
             onRetryMedia={(clipId) => {

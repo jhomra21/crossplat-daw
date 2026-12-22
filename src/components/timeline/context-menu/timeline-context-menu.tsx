@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 
 import { colorInputValue } from "~/lib/color";
 import { nativeListener } from "~/lib/native-listener"
+import { contextMenuShortcut } from "~/lib/runtime";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -85,7 +86,7 @@ const renderTimelineContextMenuEntry = (current: TimelineContextMenuItem) => {
     >
       <span class="min-w-0 flex-1 truncate">{current.label}</span>
       <Show when={current.shortcut}>
-        {(shortcut) => <ContextMenuShortcut>{shortcut()}</ContextMenuShortcut>}
+        {(shortcut) => <ContextMenuShortcut>{contextMenuShortcut(shortcut())}</ContextMenuShortcut>}
       </Show>
     </ContextMenuItem>
   );
