@@ -51,7 +51,7 @@ export const importThenPlay = async (file: File) => {
   render(() => <RouterProvider router={createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) })} />, document.body)
   await until(() => document.querySelector('[data-track-name]') !== null, 200)
 
-  const input = document.querySelector<HTMLInputElement>('input[type="file"][accept="audio/*"]')
+  const input = document.querySelector<HTMLInputElement>('input[type="file"][accept="audio/*,.mid,.midi"]')
   const transfer = new DataTransfer()
   transfer.items.add(file)
 
