@@ -57,6 +57,7 @@ const runFixture = async (runtime: URL, options: FixtureOptions) => {
           load: (id) => id === `${repositoryRoot}src/lib/convex.ts`
             ? `export { api as convexApi } from ${JSON.stringify(`${repositoryRoot}convex/_generated/api.js`)};
                export const convexClient = { mutation: async () => { throw new Error('Cloud mutation in a local fixture') }, query: async () => undefined };
+               export const requireConvexSignIn = async () => {};
                import { getFunctionName } from 'convex/server';
                // A fixture may publish window.__convexFixture, query name -> (args) => the stored result, to open a cloud project.
                export const useConvexQuery = (query, args) => ({ get data() { const current = args(); return current == null ? undefined : window.__convexFixture?.[getFunctionName(query)]?.(current) }, status: 'success', isPending: false, isLoading: false, isError: false, refetch: async () => ({ data: undefined }) });`
