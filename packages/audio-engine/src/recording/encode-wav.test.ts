@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { AudioSample, AudioSampleSource, BufferTarget, Output } from 'mediabunny'
 import {
   createWavOutputFormat,
   encodePlanarFloat32Wav,
@@ -70,7 +71,7 @@ describe('planar float32 WAV encoder', () => {
     expect(() => createWavOutputFormat({ channelCount: Number.NaN, capturedFrames: 1 })).toThrow('size arithmetic')
   })
 
-  test('writes an RF64 header before rejecting an incomplete synthetic large take', async () => {
+  test('rejects an incomplete synthetic large take, which is written as RF64', async () => {
     const output = outputSink()
     await expect(encodePlanarFloat32Wav({
       sampleRate: 48000,
@@ -79,8 +80,30 @@ describe('planar float32 WAV encoder', () => {
       blocks: blocks([{ frameCount: 1, channels: [Float32Array.of(1), Float32Array.of(2)] }]),
       sink: output.sink,
     })).rejects.toThrow('frame count changed')
-    expect(new TextDecoder().decode(output.bytes().subarray(0, 4))).toBe('RF64')
-    expect(new TextDecoder().decode(output.bytes().subarray(8, 12))).toBe('WAVE')
+    expect(output.aborted()).toBe(true)
+
+    // Mediabunny 1.66 no longer guarantees the header has reached the sink when the take is cancelled, so the container
+    // kind is read from a take that finishes.
+    const target = new BufferTarget()
+
+    const wav = new Output({ format: createWavOutputFormat({ channelCount: 2, capturedFrames: 2 ** 31 }), target })
+    const source = new AudioSampleSource({ codec: 'pcm-f32' })
+
+    wav.addAudioTrack(source)
+    await wav.start()
+
+    await source.add(new AudioSample({
+      format: 'f32-planar',
+      sampleRate: 48000,
+      numberOfChannels: 2,
+      timestamp: 0,
+      data: new Uint8Array(8),
+    }))
+
+    await wav.finalize()
+    const bytes = new Uint8Array(target.buffer ?? new ArrayBuffer(0))
+    expect(new TextDecoder().decode(bytes.subarray(0, 4))).toBe('RF64')
+    expect(new TextDecoder().decode(bytes.subarray(8, 12))).toBe('WAVE')
   })
 
   test('encodes mono samples with canonical timing and duration headers', async () => {
