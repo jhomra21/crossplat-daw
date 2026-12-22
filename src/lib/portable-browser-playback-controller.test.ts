@@ -1030,9 +1030,8 @@ test('promotes a pending portable preview without recompiling at the requested t
   await expect(started).resolves.toBe('started')
   expect(compileCalls).toBe(1)
   expect(createdSessions).toBe(1)
-  // The resume locates first (a stop at the new epoch), then runs.
+  // The preview is paused at the frame Play asks for, so the resume only runs the transport.
   expect(session.transports).toEqual([
-    { running: false, frame: 0 },
     { running: false, frame: 0 },
     { running: true, frame: 0 },
   ])
@@ -1260,7 +1259,7 @@ test('shares concurrent portable starts during preview promotion', async () => {
   promotion.resolve()
   await expect(Promise.all([first, second])).resolves.toEqual(['started', 'started'])
   expect(compileCalls).toBe(1)
-  expect(session.transports).toHaveLength(3)
+  expect(session.transports).toHaveLength(2)
   controller.dispose()
 })
 
