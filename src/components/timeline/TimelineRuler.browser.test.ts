@@ -60,6 +60,11 @@ test('loop gestures restore their baseline on cancellation', async () => {
       ...gestures.flatMap((gesture) => [gesture, `${gesture}-preview-only`, `${gesture}-commit-count`]),
       'pointerup-create-dialog-escape', 'pointerup-create-menu-escape',
       'dialog-escape-not-consumed', 'menu-escape-not-consumed',
+      ...['body', 'edge'].flatMap((part) => [
+        `brace-click-on-the-${part}-focuses-it-and-keeps-the-loop`,
+        `arrow-after-a-brace-click-on-the-${part}-nudges-it`,
+        `ctrl-arrow-after-a-brace-click-on-the-${part}-lengthens-it`,
+      ]),
       'subsequent-gesture-after-escape', 'unmount-cancel', 'nested-group-output',
       'expanded-group-not-aggregated', 'mounted-collapsed-group-updates',
     ]

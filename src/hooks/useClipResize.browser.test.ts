@@ -64,6 +64,8 @@ test('dense-track resize keeps its bounds and does not rescan clips per move', a
       removedTrackClearsDraft: z.boolean(),
       removedTrackEndsResize: z.boolean(),
       leftResizeWithRemoteNeighborStartSec: z.number(),
+      rightResizeGridStopDuration: z.number(),
+      rightResizeStopDuration: z.number(),
     }).parse(JSON.parse(JSON.parse(resultOutput)))
 
     expect(actual.constraintComputations).toBe(4)
@@ -87,6 +89,8 @@ test('dense-track resize keeps its bounds and does not rescan clips per move', a
     expect(actual.removedTrackClearsDraft).toBe(true)
     expect(actual.removedTrackEndsResize).toBe(true)
     expect(actual.leftResizeWithRemoteNeighborStartSec).toBeCloseTo(19_999.5001, 5)
+    expect(actual.rightResizeGridStopDuration).toBeCloseTo(7.75, 5)
+    expect(actual.rightResizeStopDuration).toBeCloseTo(7.75, 5)
   } finally {
     await browser('close').catch(() => undefined)
     await rm(directory, { recursive: true, force: true })

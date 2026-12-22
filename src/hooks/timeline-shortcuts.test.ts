@@ -21,7 +21,9 @@ class TestElement extends EventTarget {
   }
 
   matches(selector: string) {
-    return (this.isClip && selector === '[data-timeline-clip="1"]') || (this.isRangeSlider && selector === RANGE_SLIDER);
+    const selectors = selector.split(",").map((part) => part.trim());
+
+    return (this.isClip && selectors.includes('[data-timeline-clip="1"]')) || (this.isRangeSlider && selector === RANGE_SLIDER);
   }
 }
 

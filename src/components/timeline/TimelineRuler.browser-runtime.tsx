@@ -231,6 +231,64 @@ runGesture('pointerup', 'resize-end')
 
 runGesture('pointerup', 'move')
 
+// A click on the brace, without a drag, focuses it so the arrow keys reach it.
+const runBraceClick = (x: number) => {
+  const host = document.createElement('div')
+  host.style.cssText = 'position:fixed;left:0;top:0;width:1000px;height:24px'
+  document.body.append(host)
+  let disposeRuler = () => {}
+  const [loop, setLoop] = createSignal({ startSec: 1, endSec: 3 })
+
+  const dispose = createRoot((cleanup) => {
+    disposeRuler = render(() => (
+      <TimelineRuler
+        durationSec={20}
+        bpm={120}
+        denom={4}
+        timeSignature={DEFAULT_TIME_SIGNATURE}
+        gridEnabled={false}
+        pixelsPerSecond={100}
+        visibleRange={{ startSec: 0, endSec: 10 }}
+        viewportWidthPx={1000}
+        timeToX={(seconds) => seconds * 100}
+        xToTime={(pixels) => pixels / 100}
+        onPointerDown={() => {}}
+        loopEnabled
+        loopStartSec={loop().startSec}
+        loopEndSec={loop().endSec}
+        onSetLoopRegion={(startSec, endSec) => setLoop({ startSec, endSec })}
+      />
+    ), host)
+
+    return cleanup
+  })
+
+  flush()
+  const ruler = rulerOf(host)
+  send(ruler, new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5, pointerId: 4 }))
+  send(window, new PointerEvent('pointerup', { pointerId: 4 }))
+  const brace = host.querySelector('[aria-label^="Loop region"]')
+  const focused = brace !== null && document.activeElement === brace
+  const unchanged = untrack(loop)
+  const name = x === 200 ? 'body' : 'edge'
+  scenarios[`brace-click-on-the-${name}-focuses-it-and-keeps-the-loop`] = focused && unchanged.startSec === 1 && unchanged.endSec === 3
+
+  if (document.activeElement) send(document.activeElement, new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))
+  const nudged = untrack(loop)
+  scenarios[`arrow-after-a-brace-click-on-the-${name}-nudges-it`] = nudged.startSec === 1.5 && nudged.endSec === 3.5
+
+  if (document.activeElement) send(document.activeElement, new KeyboardEvent('keydown', { key: 'ArrowRight', ctrlKey: true, bubbles: true, cancelable: true }))
+  const lengthened = untrack(loop)
+  scenarios[`ctrl-arrow-after-a-brace-click-on-the-${name}-lengthens-it`] = lengthened.startSec === 1.5 && lengthened.endSec === 4
+  disposeRuler()
+  dispose()
+  host.remove()
+}
+
+runBraceClick(200)
+
+runBraceClick(100)
+
 runGesture('pointerup', 'create', 'dialog')
 
 runGesture('pointerup', 'create', 'menu')

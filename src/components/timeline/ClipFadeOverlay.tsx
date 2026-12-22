@@ -326,6 +326,17 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
 
     if (!next) return
     event.preventDefault()
+
+    // Delete is a whole edit, so it commits now against the baseline of any pending arrow-key edits.
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      keyboard = undefined
+      setDraftFades()
+
+      if (!clipFadesEqual(next, interaction.baseline, props.clip.duration)) props.onCommit(next, interaction.baseline)
+
+      return
+    }
+
     keyboard = interaction
     setDraftFades(next)
   }
@@ -410,6 +421,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             <button
               type="button"
               role="slider"
+              data-timeline-keyboard-delete="local"
               aria-label={`Adjust fade in start, ${props.clipName}`}
               tabindex={handleTabIndex()}
               aria-valuemin={0}
@@ -427,6 +439,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             <button
               type="button"
               role="slider"
+              data-timeline-keyboard-delete="local"
               aria-label={`Adjust fade in end, ${props.clipName}`}
               tabindex={handleTabIndex()}
               aria-valuemin={0}
@@ -444,6 +457,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             <button
               type="button"
               role="slider"
+              data-timeline-keyboard-delete="local"
               aria-label={`Adjust fade out start, ${props.clipName}`}
               tabindex={handleTabIndex()}
               aria-valuemin={0}
@@ -461,6 +475,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             <button
               type="button"
               role="slider"
+              data-timeline-keyboard-delete="local"
               aria-label={`Adjust fade out end, ${props.clipName}`}
               tabindex={handleTabIndex()}
               aria-valuemin={0}
@@ -478,6 +493,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             <Show when={showCurveHandle('fadeIn')}>
               <button
                 type="button"
+                data-timeline-keyboard-delete="local"
                 aria-label={`Adjust fade in curve, use left and right for position and up and down for gain, ${props.clipName}`}
                 tabindex={handleTabIndex()}
                 aria-valuetext={curveFadeControlValueText(curveValue('fadeIn'))}
@@ -498,6 +514,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             <Show when={showCurveHandle('fadeOut')}>
               <button
                 type="button"
+                data-timeline-keyboard-delete="local"
                 aria-label={`Adjust fade out curve, use left and right for position and up and down for gain, ${props.clipName}`}
                 tabindex={handleTabIndex()}
                 aria-valuetext={curveFadeControlValueText(curveValue('fadeOut'))}

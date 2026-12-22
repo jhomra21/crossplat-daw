@@ -62,6 +62,7 @@ const TimelineRuler: Component<TimelineRulerProps> = (props) => {
   const showLoop = () => props.loopEnabled && loopWidthPx() > 1
 
   let rootEl: HTMLDivElement | null = null
+  let braceEl: HTMLDivElement | undefined
   let dragging = false
   let dragMode: 'none' | 'resize-start' | 'resize-end' | 'create' | 'move' = 'none'
   let dragStartSec = 0
@@ -177,10 +178,14 @@ const TimelineRuler: Component<TimelineRulerProps> = (props) => {
   const onPointerUp = () => {
     if (!dragging) return
     const committed = loopPreview()
+    // The press prevented the default, so a click on the brace has to focus it itself for the arrow keys to reach it.
+    const clickedBrace = !committed && dragMode !== 'create'
 
     // Only the released brace reaches persistence and the playback observer.
     if (committed) props.onSetLoopRegion?.(committed.startSec, committed.endSec)
     finishGesture()
+
+    if (clickedBrace) braceEl?.focus()
   }
 
   const onLocalPointerDown = (e: PointerEvent) => {
@@ -429,6 +434,7 @@ const TimelineRuler: Component<TimelineRulerProps> = (props) => {
         <div
           role="group"
           tabindex={0}
+          ref={(el) => { braceEl = el }}
           aria-label={`Loop region, ${formatBarsBeatsSixteenths(props.loopStartSec ?? 0, props.bpm, props.timeSignature)} to ${formatBarsBeatsSixteenths(props.loopEndSec ?? 0, props.bpm, props.timeSignature)}`}
           class="absolute top-0 bottom-0 bg-green-400/10 border-y border-green-400/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary"
           style={{ left: `${loopStartPx()}px`, width: `${loopWidthPx()}px` }}

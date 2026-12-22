@@ -22,6 +22,7 @@ export const consolidateRefusals = {
   notMidi: 'Consolidate only merges MIDI clips into a MIDI clip.',
   stale: 'The clips changed since Consolidate was planned. Try again.',
   overlap: 'Clips overlap; move them apart before consolidating',
+  between: 'Consolidate would cover a clip that is not selected. Select it too, or consolidate the clips separately.',
   pressure: 'Consolidate cannot keep this poly pressure and channel pressure on the same notes. Merge the clips separately.',
 }
 

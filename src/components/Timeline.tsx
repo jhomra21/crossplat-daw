@@ -33,6 +33,7 @@ import { usePlayheadControls } from "~/hooks/usePlayheadControls";
 import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
 import type { NativeInstrumentRetryIdentity } from "~/lib/sampler-buffer-sync";
 import { useClipDrag } from "~/hooks/useClipDrag";
+import type { DropClearing } from "~/hooks/create-timeline-range-edit";
 import { useClipResize } from "~/hooks/useClipResize";
 import { useTimelineSelection, type TimelineLanePointerSurface } from "~/hooks/useTimelineSelection";
 import { useTimelineRangeDrag } from "~/hooks/useTimelineRangeDrag";
@@ -177,7 +178,7 @@ import { createTimelineExtensionHost } from "~/lib/extensions";
 import { createSampledInstrumentSession } from "~/lib/sampled-instrument-session";
 import { createAudioPcmSourceResolver } from "~/lib/audio-pcm-source-resolver";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
-import { desktopBridge, isDesktopRenderer } from "~/lib/runtime";
+import { desktopBridge, isDesktopRenderer, isPrimaryPress } from "~/lib/runtime";
 
 type TimelineProps = {
   bootstrapIfEmpty: boolean;
@@ -1375,6 +1376,9 @@ const Timeline: Component<TimelineProps> = (props) => {
     },
   ) => boolean = () => false;
 
+  // Set once the clip actions exist, which a drop only reaches after the timeline is set up.
+  let dropClearing: DropClearing = { clear: async () => null, restore: async () => {}, finish: async () => {} };
+
   const clipDrag = useClipDrag({
     placementTracks: () => placementTracks(),
     trackLayout,
@@ -1406,6 +1410,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       rescheduleChangedClips(ids);
     },
     historyPush: (entry, key, win) => pushHistory(entry, key, win),
+    dropClearing: { clear: (spans) => dropClearing.clear(spans), restore: (cleared) => dropClearing.restore(cleared), finish: (cleared, landed, bpm) => dropClearing.finish(cleared, landed, bpm) },
     grantWrite: grantTrackWrite,
     grantClipWrites,
     notify,
@@ -1538,8 +1543,10 @@ const Timeline: Component<TimelineProps> = (props) => {
     hasWritableClips,
     selectAllTimelineClips,
     hasTimelineClipboard,
+    dropClearing: clipDropClearing,
   } = useTimelineClipActions({
     tracks: renderTracks,
+    displayTrackIds: () => trackLayoutModel().displayTrackIds,
     insertLocalClip: projection.insertLocalClip,
     removeLocalClips: projection.removeLocalClips,
     commitClipTiming: projection.commitClipTiming,
@@ -1638,6 +1645,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   const marqueeSurface = timelineSelection.marqueeSurface;
   extendRangeSelectionToPointer =
     timelineSelection.extendRangeSelectionToPointer;
+  dropClearing = clipDropClearing;
 
   const handleReturnPointerDown: JSX.EventHandler<
     HTMLDivElement,
@@ -1985,7 +1993,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   > = (event) => {
     if (!isEventFromDomDescendant(event)) return;
 
-    if (event.button !== 0) return;
+    if (!isPrimaryPress(event)) return;
 
     if (
       event.target instanceof Element &&
