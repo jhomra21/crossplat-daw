@@ -1,3 +1,4 @@
+import { DEFAULT_MIXER_VOLUME } from "@daw-browser/shared";
 import type { Accessor, Component } from "solid-js";
 import { Show } from "solid-js";
 import MixerPanField from "./MixerPanField";
@@ -60,7 +61,7 @@ const TrackSidebarRowMixer: Component<TrackSidebarRowMixerProps> = (props) => {
               props.track.id,
               1,
               props.model.quantizeVolume(
-                props.model.sidebar().trackById.get(props.track.id)?.volume ?? props.track.volume ?? 0.8,
+                props.model.sidebar().trackById.get(props.track.id)?.volume ?? props.track.volume ?? DEFAULT_MIXER_VOLUME,
               ),
             )
           }

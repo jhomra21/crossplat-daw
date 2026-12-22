@@ -170,7 +170,7 @@ const isTrackEffectSnapshot = (value: JsonValue) => {
 }
 
 const isDeviceRef = (value: JsonValue) => isJsonObject(value)
-  && (value.kind === 'instrument' || (value.kind === 'effect' && isAudioEffectKind(value.effectKind) && isString(value.instanceId)))
+  && (value.kind === 'instrument' || value.kind === 'arpeggiator' || (value.kind === 'effect' && isAudioEffectKind(value.effectKind) && isString(value.instanceId)))
 
 const isExternalDeviceSnapshot = (value: JsonValue) => isJsonObject(value)
   && parseExternalProcessorValue(parseExternalPluginJsonValue(value.processor)).success

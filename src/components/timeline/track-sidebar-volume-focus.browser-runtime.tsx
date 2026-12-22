@@ -10,6 +10,7 @@ import { AppPreferencesProvider } from '~/context/app-preferences'
 import { defaultAppPreferences } from '~/lib/preferences/app-preferences'
 import { createRecordingTargetLock } from '~/lib/track-recording-target'
 import type { Track } from '@daw-browser/timeline-core/types'
+import { createLocalTrack } from '~/lib/tracks'
 
 HTMLElement.prototype.setPointerCapture = () => undefined
 
@@ -23,6 +24,7 @@ const updateSend = (trackId: string, targetId: string, amount: number) => {
 
 const [tracks, setTracks] = createSignal<Track[]>([
   { id: 'track-a', kind: 'audio', channelRole: 'track', name: 'Audio', volume: 0.8, pan: 0, clips: [], sends: [] },
+  createLocalTrack({ id: 'new-track', index: 1, kind: 'audio' }),
   { id: 'return-a', kind: 'audio', channelRole: 'return', name: 'Reverb', volume: 1, pan: 0, clips: [], sends: [] },
 ])
 

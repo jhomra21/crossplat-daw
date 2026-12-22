@@ -19,6 +19,8 @@ type SamplerProps = {
   onAddZone: (zone: SamplerZone) => void;
   onRemoveZone: (zoneId: string) => void;
   onReset: () => void;
+  enabled?: boolean;
+  onToggleEnabled?: (enabled: boolean) => void;
   onRetryZone: (zoneId: string) => void;
   onUpdate: (updates: Partial<SamplerParams>) => void;
   onUpdateZone: (zoneId: string, updates: Partial<SamplerZone>) => void;
@@ -82,7 +84,7 @@ const Sampler: Component<SamplerProps> = (props) => {
   const tabClass = (active: boolean) => ["border-b-2 px-2 py-1 text-2xs uppercase tracking-widest", active ? "border-cyan-400 text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"];
 
   return (
-    <EffectShell title="Sampler" typeLabel="Instrument" onReset={props.onReset} disabled={!props.canWrite} class="w-240 min-w-240" titleActions={(
+    <EffectShell title="Sampler" typeLabel="Instrument" enabled={props.enabled ?? true} onToggleEnabled={props.onToggleEnabled} onReset={props.onReset} disabled={!props.canWrite} class="w-240 min-w-240" titleActions={(
       <div class="flex items-center gap-3" role="tablist">
         <button type="button" role="tab" aria-selected={view() === "simpler" ? "true" : "false"} class={tabClass(view() === "simpler")} onClick={() => setView("simpler")}>Simpler</button>
         <button type="button" role="tab" aria-selected={view() === "zones" ? "true" : "false"} class={tabClass(view() === "zones")} onClick={() => setView("zones")}>Zones</button>

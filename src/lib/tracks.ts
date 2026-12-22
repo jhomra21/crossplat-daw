@@ -5,7 +5,7 @@ import {
 } from '~/lib/shared-timeline-operations-api'
 import { buildTrackCreateHistoryEntry } from '~/lib/undo/builders'
 import type { HistoryEntry } from '~/lib/undo/types'
-import { isJsonString, normalizeMixerPan, trackCreationCollapsed } from '@daw-browser/shared'
+import { DEFAULT_MIXER_VOLUME, isJsonString, normalizeMixerPan, trackCreationCollapsed } from '@daw-browser/shared'
 import type { Clip, Track } from '@daw-browser/timeline-core/types'
 
 type CreateLocalTrackOptions = {
@@ -49,13 +49,13 @@ type CreateOptimisticTrackOptions = {
 type HistoryPush = (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
 
 export function createLocalTrack(options: CreateLocalTrackOptions): Track {
-  const volume = options.volume ?? 0.8
+  const volume = options.volume ?? DEFAULT_MIXER_VOLUME
 
   const track: Track = {
     id: options.id,
     historyRef: options.historyRef ?? options.id,
     name: options.name ?? `Track ${options.index + 1}`,
-    volume: Number.isFinite(volume) ? volume : 0.8,
+    volume: Number.isFinite(volume) ? volume : DEFAULT_MIXER_VOLUME,
     pan: options.pan === undefined ? 0 : normalizeMixerPan(options.pan),
     clips: options.clips ?? [],
     muted: options.muted ?? false,
