@@ -1286,7 +1286,8 @@ test("a failed update write rejects flushPending once, reports once with its con
   });
 });
 
-// A release the engine did not install is saved, but never described to history or playback as installed.
+// A release the engine did not install is saved, but never described to playback as installed. A release that was saved and not replaced is
+// an undo step even when the engine could not take it, as on a stopped transport.
 const releaseWithApply = async (applyToEngine: (targetId: string, value: number) => Promise<void | EngineDisposition>) => {
   const persisted: number[] = [];
   const history: number[] = [];
@@ -1317,9 +1318,9 @@ test("a release whose apply was replaced by another request is not described as 
   expect(written).toEqual({ persisted: [1], history: [], announced: [] });
 });
 
-test("a release whose apply was aborted is not described as installed", async () => {
+test("a release whose apply was aborted is saved and entered in history, but not described to playback as installed", async () => {
   const written = await releaseWithApply(() => Promise.reject(new DOMException("cleared", "AbortError")));
-  expect(written).toEqual({ persisted: [1], history: [], announced: [] });
+  expect(written).toEqual({ persisted: [1], history: [1], announced: [] });
 });
 
 test("after the engine did not install a value, an equal request to the previously delivered value is sent again", async () => {
@@ -1379,8 +1380,8 @@ test("after the engine did not install a value, an equal request to the previous
   }
 });
 
-for (const [outcome, entries] of [["dropped", 0], ["superseded", 0], ["applied", 1], ["joined", 1]] as const) {
-  test(`a released change the engine answered ${outcome} is persisted and enters history ${entries} times`, async () => {
+for (const [outcome, historyEntries, announces] of [["dropped", 1, 0], ["superseded", 0, 0], ["applied", 1, 1], ["joined", 1, 1]] as const) {
+  test(`a released change the engine answered ${outcome} is persisted, enters history ${historyEntries} times and is announced ${announces} times`, async () => {
     await createRoot(async (dispose) => {
       const persisted: number[] = [];
       const history: number[] = [];
@@ -1401,8 +1402,8 @@ for (const [outcome, entries] of [["dropped", 0], ["superseded", 0], ["applied",
       state.setForTarget("track-1", 3);
       await state.flushPending();
       expect(persisted).toEqual([3]);
-      expect(history).toHaveLength(entries);
-      expect(announced).toHaveLength(entries);
+      expect(history).toHaveLength(historyEntries);
+      expect(announced).toHaveLength(announces);
       dispose();
     });
   });

@@ -1243,7 +1243,7 @@ describe("effect edits the engine did not install", () => {
     }
   }
 
-  for (const [outcome, committed] of [["dropped", 0], ["superseded", 0], ["applied", 1], ["joined", 1]] as const) {
+  for (const [outcome, committed] of [["dropped", 1], ["superseded", 0], ["applied", 1], ["joined", 1]] as const) {
     test(`a released edit the engine answered ${outcome} is entered in history ${committed} times`, async () => {
       await createRoot(async (dispose) => {
         const engine = new RefusingEngine(outcome);

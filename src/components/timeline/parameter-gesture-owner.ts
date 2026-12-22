@@ -104,7 +104,7 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
 
   type Live = Gesture<Target, Params>;
 
-  type Echo = { value: Params; record: Rec; write: ParameterSaveResult | { kind: "persisting" }; installed: boolean };
+  type Echo = { value: Params; record: Rec; write: ParameterSaveResult | { kind: "persisting" }; installed: boolean; superseded: boolean };
 
   const same = (target: Target, a: Params | undefined, b: Params | undefined) => a !== undefined && b !== undefined && adapter.equal(target, a, b);
   const scopeOf = () => untrack(adapter.scope);
@@ -331,7 +331,8 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
 
     if (!live(record.key, record.lifetime)) return;
 
-    if (echo.installed) adapter.history(record);
+    // A dropped apply (the engine is not prepared, as on a stopped transport) still saved the row, so it is still an undo step.
+    if (!echo.superseded) adapter.history(record);
 
     if (echo.installed && !queue.some(next => next.key === record.key && next !== record)) await adapter.announce?.(record);
   };
@@ -432,19 +433,21 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
   const runRecord = async (record: Rec) => {
     if (invalidated(record)) return;
     let installed = true;
+    let superseded = false;
 
     if (live(record.key, record.lifetime)) {
       record.status = "applying";
 
       try {
         const result = await deliver(record.target, record.latest, record.edit, record.baseline, "final", record.gesture, record.lifetime);
+        superseded = result === "superseded";
         installed = result !== "dropped" && result !== "superseded";
       } catch (cause) { return repairFailure(record, "apply", cause); }
     }
 
     if (invalidated(record)) return;
     record.status = "persisting";
-    const echo: Echo = { value: record.latest, record, write: { kind: "persisting" }, installed };
+    const echo: Echo = { value: record.latest, record, write: { kind: "persisting" }, installed, superseded };
 
     if (live(record.key, record.lifetime)) echoes.set(record.key, [...echoes.get(record.key) ?? [], echo]);
 
