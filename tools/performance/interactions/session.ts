@@ -29,8 +29,20 @@ const browserArguments = [
 
 const cadenceSchema = z.object({ hz: z.number(), visibility: z.string(), dpr: z.number(), width: z.number(), height: z.number() })
 
+export type SessionInput = {
+  readonly browser: string
+  readonly rootUrl: string
+  readonly fixture: FixtureName
+  readonly expectHz: number | undefined
+  // Appended to the script installed before the app starts (deep profiling counters).
+  readonly extraInstallScript?: string
+  // Runs on the attached page before the first navigation (deep profiling enables its CDP domains here).
+  readonly beforeNavigate?: (cdp: Cdp) => Promise<void>
+}
+
 export type Session = {
   readonly pid: number
+  readonly profile: string
   readonly cdp: () => Cdp
   readonly attach: () => Promise<Cdp>
   readonly detach: () => void
@@ -39,7 +51,7 @@ export type Session = {
 }
 
 // Opening a fresh profile occasionally stalls before the editor mounts (the New project click is lost). That says nothing about the build, so a stalled open is repeated with a new browser; a failure after the project is open is never retried.
-export const openSession = async (input: { browser: string; rootUrl: string; fixture: FixtureName; expectHz: number | undefined }): Promise<Session> => {
+export const openSession = async (input: SessionInput): Promise<Session> => {
   for (let attempt = 1; ; attempt += 1) {
     try {
       return await openSessionOnce(input)
@@ -50,7 +62,7 @@ export const openSession = async (input: { browser: string; rootUrl: string; fix
   }
 }
 
-const openSessionOnce = async (input: { browser: string; rootUrl: string; fixture: FixtureName; expectHz: number | undefined }): Promise<Session> => {
+const openSessionOnce = async (input: SessionInput): Promise<Session> => {
   const spec = fixtures[input.fixture]
 
   const launched = await launch({ executable: input.browser, args: browserArguments, env: process.env, profilePrefix: "dawperf-ix-", profileArgument: (profile) => `--user-data-dir=${profile}` })
@@ -72,7 +84,8 @@ const openSessionOnce = async (input: { browser: string; rootUrl: string; fixtur
 
     const cdp = await attach()
 
-    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: installScript })
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `${installScript};\n${input.extraInstallScript ?? ""}` })
+    await input.beforeNavigate?.(cdp)
     await cdp.send("Page.navigate", { url: input.rootUrl })
     urlPrefix = input.rootUrl
     await Bun.sleep(500)
@@ -97,6 +110,7 @@ const openSessionOnce = async (input: { browser: string; rootUrl: string; fixtur
 
     return {
       pid: launched.pid,
+      profile: launched.profile,
       cdp: () => {
         if (!current) throw new Error("No CDP session attached.")
 
