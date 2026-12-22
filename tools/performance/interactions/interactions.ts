@@ -29,6 +29,8 @@ export type Context = {
   // Collect compositor frame reports (a trace) instead of the in-page frame recorder's figures.
   readonly trace: boolean
   readonly shot: (name: string) => Promise<void>
+  // Deep profiling: brackets the gesture of each interaction (profiler, trace, counters). Never set in the before/after check.
+  readonly observe?: { readonly start: (name: string) => Promise<void>; readonly stop: (name: string) => Promise<void> }
 }
 
 export type Interaction = { readonly name: string; readonly state: "paused" | "playing" }
@@ -94,6 +96,7 @@ const measure = async (context: Context, interaction: Interaction, gesture: Gest
   await gesture.prepare?.()
   const events = context.trace ? await traceStart(cdp, traceCategories) : []
 
+  await context.observe?.start(interaction.name)
   await evaluate(cdp, "window.__ix.start()")
   const startedAt = performance.now()
   await gesture.gesture()
@@ -101,6 +104,8 @@ const measure = async (context: Context, interaction: Interaction, gesture: Gest
   await Bun.sleep(300)
   const recorded = recorderSchema.parse(await evaluate(cdp, "window.__ix.stop()"))
   const elapsedMs = performance.now() - startedAt
+
+  await context.observe?.stop(interaction.name)
 
   if (context.trace) await traceEnd(cdp)
   check(recorded.visibility === "visible", `the page was ${recorded.visibility}`)
@@ -292,11 +297,14 @@ const pressPlay = async (context: Context): Promise<Measured> => {
   await seekToStart(cdp)
   const button = z.object({ x: z.number(), y: z.number() }).parse(await evaluate(cdp, buttonCenter("Play")))
   const events = context.trace ? await traceStart(cdp, traceCategories) : []
+  await context.observe?.start(interaction.name)
   const armed = cdp.send("Runtime.evaluate", { expression: "window.__ix.armPlay()", awaitPromise: true, returnByValue: true })
 
   await Bun.sleep(50)
   await click(cdp, button)
   const reply = await armed
+
+  await context.observe?.stop(interaction.name)
 
   if (reply.exceptionDetails) throw new Error(`Play timing failed: ${JSON.stringify(reply.exceptionDetails).slice(0, 300)}`)
 
