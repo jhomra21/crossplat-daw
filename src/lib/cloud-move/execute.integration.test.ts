@@ -7,6 +7,9 @@
 // - the move touches the local project                            -> entity, asset and project-state rows are identical before and after
 // - cancel leaves a half-built project                            -> project, tracks and samples are gone and the journal is empty
 // - a clip with no audio file lands as an empty clip              -> the move is refused before the first cloud write
+// - a built-in sample clip (key asset:default:*, no project asset row) is refused as "no audio file", or lands without its key
+//     the clip row stores only the key and metadata; the V2 snapshot omits the source of both the local and the cloud copy,
+//     so verify cannot see a lost key -> the cloud clip rows are compared with a clip added directly with the same default sample
 // Not driven from convex-test: the audio upload goes to R2 through the worker, so these tests give the executor an upload port that
 // writes the sample row the worker's finalize writes. Everything else runs the real Convex mutations.
 import 'fake-indexeddb/auto'
@@ -37,6 +40,7 @@ import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-t
 import { installFakeOpfs } from '~/test-support/fake-opfs'
 import { installFreezeRenderEnvironment, keysSynth } from '~/test-support/freeze-render-harness'
 import { convexClient } from '~/lib/convex'
+import { summarizeCloudMove } from './summary'
 import { cancelCloudMove, CloudMoveBlockedError, runCloudMove, type CloudMoveConvex, type CloudMoveUpload } from './execute'
 import { readCloudMoveDone, readCloudMoveState } from './journal'
 import { compareCloudMoveSnapshots } from './verify'
@@ -406,4 +410,56 @@ test('a clip whose audio file is missing blocks the move before anything is writ
   ])
   expect((await cloudCounts(world)).projects).toBe(0)
   expect((await syncRows(project.id)).filter((row) => row.key.startsWith('cloud-move:'))).toEqual([])
+})
+
+// A built-in sample is referenced by key from the shared catalog: the clip row holds the key and metadata, the project has no asset row for it.
+test('a built-in sample clip moves by key, next to an imported clip, and matches the same sample added to a cloud project directly', async () => {
+  const key = 'default/Brash Full Metal Kick.wav'
+  const assetKey = `asset:default:${key}`
+  const sampleUrl = `/api/default-sample?key=${encodeURIComponent(key)}`
+  const project = await createLocalProject('Built-in sample')
+  const repository = createLocalTimelineRepository(project.id)
+  const track = await repository.createTrack({ kind: 'audio', name: 'Track 1' })
+  const wav = await createFloat32WavFile({ name: 'voice.wav', frames: 48_000 })
+  const imported = await createLocalAsset({ projectId: project.id, file: wav, metadata: { sourceKind: 'upload', durationSec: 1, sampleRate: 48_000, channelCount: 2 } })
+
+  const builtIn = { sourceAssetKey: assetKey, sourceKind: 'url' as const, sourceDurationSec: 0.5, sourceSampleRate: 44_100, sourceChannelCount: 1, sampleUrl }
+
+  // The same sample twice: each clip carries its own key, nothing is shared or mapped.
+  await repository.createClip({ trackId: track.id, startSec: 0, duration: 0.5, name: 'Brash Full Metal Kick.wav', ...builtIn })
+  await repository.createClip({ trackId: track.id, startSec: 1, duration: 0.5, name: 'Brash Full Metal Kick.wav', ...builtIn })
+  await repository.createClip({ trackId: track.id, startSec: 2, duration: 1, name: 'Voice', sourceAssetId: imported.id, sourceAssetKey: imported.id, sourceKind: 'upload', sourceDurationSec: 1, sourceSampleRate: 48_000, sourceChannelCount: 2 })
+
+  expect(summarizeCloudMove(await exportLocalProjectRows(project.id))).toMatchObject({ blockers: [], assetCount: 1 })
+
+  const world = makeWorld()
+  const moved = await runCloudMove({ projectId: project.id, name: 'Moved', convex: world.user, upload: world.upload, createCloudId: () => cloudId() })
+
+  // What a cloud project stores when the sample is added to it directly (the app's clip create payload).
+  const direct = 'direct-built-in'
+  await world.user.mutation(api.projects.createOwnedRoom, { projectId: direct, name: 'Direct' })
+  const directTrack = await world.user.mutation(api.tracks.serverCreate, { projectId: direct, name: 'Track 1', kind: 'audio' })
+
+  await world.user.mutation(api.clips.serverCreate, {
+    projectId: direct, trackId: directTrack ?? '', startSec: 0, duration: 0.5, name: 'Brash Full Metal Kick.wav', sampleUrl, assetKey,
+    sourceKind: 'url', durationSec: 0.5, sampleRate: 44_100, channelCount: 1, clipKind: 'audio',
+  })
+
+  const audioRows = (projectId: string) => world.t.run(async (ctx) => (await ctx.db.query('clips').withIndex('by_room', (q) => q.eq('projectId', projectId)).collect())
+    .filter((clip) => clip.sourceAssetKey?.startsWith('asset:default:'))
+    .map(({ sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate, sourceChannelCount, sampleUrl: url, duration, name }) => (
+      { sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate, sourceChannelCount, sampleUrl: url, duration, name }
+    )))
+
+  const movedRows = await audioRows(moved.cloudProjectId)
+  const directRows = await audioRows(direct)
+
+  expect(directRows).toHaveLength(1)
+  expect(movedRows).toEqual([directRows[0], directRows[0]])
+  expect(world.uploads).toEqual([expect.any(String)])
+  expect(moved.ids.assets.size).toBe(1)
+
+  const samples = await world.t.run(async (ctx) => (await ctx.db.query('samples').collect()).map((sample) => sample.projectId))
+  expect(samples).toEqual([moved.cloudProjectId])
+  expect(compareCloudMoveSnapshots({ local: await localSnapshot(project.id), cloud: await cloudSnapshot(world, moved.cloudProjectId), ids: moved.ids })).toEqual([])
 })
