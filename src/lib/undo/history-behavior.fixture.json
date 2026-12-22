@@ -102,6 +102,18 @@
       "redo",
       "ok"
     ],
+    "track-duplicate": [
+      "undo",
+      "ok",
+      "redo",
+      "grantTrackWrite",
+      "insertLocalTrack",
+      "applyAutomationEnvelope",
+      "grantClipWrite",
+      "insertLocalClip",
+      "rescheduleChangedClips",
+      "ok"
+    ],
     "track-volume": [
       "undo",
       "cancelTrackVolumeWrite",
@@ -285,6 +297,7 @@
     "track-create": 2,
     "track-clip-create": 2,
     "track-delete": 2,
+    "track-duplicate": 2,
     "track-volume": 1,
     "track-pan": 1,
     "track-mute": 1,

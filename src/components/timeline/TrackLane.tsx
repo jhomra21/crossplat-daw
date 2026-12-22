@@ -41,6 +41,7 @@ type TrackLaneProps = {
   resolveAudioSource: AudioPcmSourceResolver
   onAddMidiClip?: (trackId: Track['id'], startSec: number) => void
   onDeleteTrack?: (trackId: Track['id']) => void
+  onDuplicateTrack?: (trackId: Track['id']) => void
   recordingTargetLock: RecordingTargetLock
   bpm: number
   timeSignature: TimeSignature
@@ -84,6 +85,16 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
         kind: 'item',
         label: 'Add MIDI clip',
         onSelect: () => props.onAddMidiClip?.(props.track.id, insertStartSec()),
+      })
+    }
+
+    if (props.onDuplicateTrack) {
+      if (items.length > 1) items.push({ kind: 'separator' })
+      items.push({
+        kind: 'item',
+        label: 'Duplicate track',
+        shortcut: 'Ctrl/Cmd + D',
+        onSelect: () => props.onDuplicateTrack?.(props.track.id),
       })
     }
 

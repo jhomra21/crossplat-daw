@@ -3617,6 +3617,9 @@ export const createNativePlaybackController = (input: {
     // The worker's trust gate refused the launch record: not the plug-in's fault, so the existing trust flow (a rescan
     // after the acknowledgement) resolves it and the device does not show a crash. The mixer keeps playing.
     if (event.kind === "launch-not-trusted") return reportStopped(nativeVst3LaunchAuthorizationRequiredMessage, { retainPlayback: true })
+
+    // The project's stored row is the renderer's to correct, not the session's.
+    if (event.kind === "state-supported") return
     void (async () => {
       try {
         const result = await publishAttachmentLatency({ instanceId: event.instanceId, generation, latencyFrames: event.latencyFrames })

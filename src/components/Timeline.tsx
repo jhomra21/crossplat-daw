@@ -135,6 +135,7 @@ import {
   createLocalExternalProcessorCache,
   listLocalExternalProcessors,
   persistLocalExternalProcessorState,
+  upgradeLocalExternalProcessorStateSupport,
 } from "~/lib/external-plugins";
 import { localVstStateOwnerId } from "~/lib/external-plugin-artifacts";
 import TimelineChrome from "./timeline/timeline-chrome";
@@ -169,6 +170,7 @@ import { applyCreatedTrackInsertion } from "~/lib/timeline-track-creation-rollba
 import { createAttachedHostController, registerAttachedHostController } from "~/lib/desktop/attached-host-controller";
 import { createNativeVstParameterQueue } from "~/lib/desktop/native-vst-parameter-queue";
 import { createNativeVstStateCapture } from "~/lib/desktop/native-vst-state-capture";
+import { readTrackExternalDevices } from "~/lib/undo/track-duplicate-devices";
 import { createVstParameterFeedbackController } from "~/lib/desktop/vst-parameter-feedback-controller";
 import { createExportQueue } from "~/lib/export/export-queue";
 import { createImportJobQueue } from "~/lib/desktop/import-job-queue";
@@ -569,7 +571,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   // Set where the playback wiring exists, below the history hook that calls it.
   let syncExternalDevices: (() => void) | undefined = undefined;
 
-  const { pushHistory, groupHistory, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
+  const { pushHistory, groupHistory, applyNewEntry, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
     acceptance,
     projectId,
     userId,
@@ -1216,11 +1218,25 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeLocalTrack: projection.removeLocalTrack,
     });
 
+  // The plug-ins whose editor is open: an editor opened without playback holds the live state in its own session.
+  const openVstEditors = new Set<string>();
+
+  const readExternalDevices = (trackIds: ReadonlySet<Track["id"]>) => readTrackExternalDevices({
+    projectId: projectId(),
+    trackIds,
+    preflight: desktopBridge()?.pluginCatalog?.preflightInsertion,
+    // Only a prepared native session or an open editor can hold state the project has not seen.
+    captureState: (instanceIds) => captureNativeVstStates(projectId(), (processors) => processors.filter(
+      (processor) => instanceIds.includes(processor.instanceId) && (isNativePlaybackPrepared() || openVstEditors.has(processor.instanceId)),
+    )),
+  });
+
   const {
     createTimelineTrack,
     handleShare,
     jumpToClip,
     groupSelectedTracks,
+    duplicateTracks,
     ungroupTrack,
     moveTrackToGroup,
     reorderTracks,
@@ -1246,7 +1262,10 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeCloudTrack: removeCreatedCloudTrack,
       grantTrackWrite,
       pushHistory,
+      applyNewHistoryEntry: applyNewEntry,
     },
+    canWriteTrack,
+    readExternalDevices,
     defaultColors: {
       track: appPreferences.timeline.defaultTrackCreateColor,
       group: appPreferences.timeline.defaultGroupCreateColor,
@@ -1903,6 +1922,27 @@ const Timeline: Component<TimelineProps> = (props) => {
     }
   };
 
+  // A track is the selection when its header was clicked: a click in its lane binds the insert marker to the track instead.
+  // A time selection or selected clips are copied before a track is.
+  const duplicateSelection = () => {
+    const trackId = selection.selectedTrackId();
+
+    if (
+      trackId === "" ||
+      selection.insertMarker().trackIds.length > 0 ||
+      selection.rangeSelection() !== null ||
+      selection.selectedClipIds().size > 0 ||
+      selection.selectedClip() !== null
+    ) {
+      void duplicateTimelineSelection();
+
+      return;
+    }
+
+    if (localProject.cloudMoveActive()) return;
+    void duplicateTracks([trackId]);
+  };
+
   const addAudioTrack = () => addTrack();
   const addReturnTrack = () => addTrack({ channelRole: "return" });
   const addGroupTrack = () => addTrack({ channelRole: "group" });
@@ -1964,9 +2004,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       // Recording settlement already reported any failure before rejecting.
       deleteTimelineSelectionSafely().catch(() => undefined);
     },
-    onDuplicate: () => {
-      void duplicateTimelineSelection();
-    },
+    onDuplicate: duplicateSelection,
     onSplit: () => {
       void splitTimelineSelection();
     },
@@ -2475,9 +2513,21 @@ const Timeline: Component<TimelineProps> = (props) => {
 
     if (unsubscribeCapturedEditorState) onCleanup(unsubscribeCapturedEditorState);
 
+    const unsubscribeStateSupport = nativeBridge.audioHost?.session.onVstInstanceEvent((event) => {
+      if (event.kind !== "state-supported") return;
+      void upgradeLocalExternalProcessorStateSupport(projectId(), event).catch((error) => {
+        console.error("[native-vst3] stored plug-in state support not updated", error instanceof Error ? error.message : error);
+      });
+    });
+
+    if (unsubscribeStateSupport) onCleanup(unsubscribeStateSupport);
+
     // The playback worker owns a plug-in's state while a session is prepared, and an editor closing is a
     // persistence point (the editor session never reads such an instance).
     const unsubscribeEditorState = nativeBridge.audioHost?.onVstEditorState((payload) => {
+      if (payload.open) openVstEditors.add(payload.instanceId);
+      else openVstEditors.delete(payload.instanceId);
+
       if (!payload.open && payload.projectId === projectId()) requestNativeVstStateCapture(payload.instanceId);
     });
 
@@ -2677,9 +2727,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onRename: () => {
         rename.start();
       },
-      onDuplicateSelection: () => {
-        void duplicateTimelineSelection();
-      },
+      onDuplicateSelection: duplicateSelection,
       onSplitSelection: () => {
         void splitTimelineSelection();
       },
@@ -3056,6 +3104,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         onCommitClipFades={commitClipFades}
         onAddMidiClipToTrack={addFourBarMidiClipToTrack}
         onDeleteTrack={requestDeleteTrack}
+        onDuplicateTrack={(trackId) => void duplicateTracks([trackId])}
         clipContextMenu={{
           selectClip: (trackId, clipId) =>
             selection.selectPrimaryClip({ trackId, clipId }),
@@ -3126,6 +3175,7 @@ const Timeline: Component<TimelineProps> = (props) => {
             bottomPanel.setMode("effects");
             bottomPanel.setOpen(true);
             selection.selectTrackTarget(id, { clearClipSelection: true });
+            selection.setInsertMarker((marker) => ({ ...marker, trackIds: [] }));
           },
           browserVst3Tracks,
           freeze: freezeCommands,
@@ -3167,6 +3217,7 @@ const Timeline: Component<TimelineProps> = (props) => {
           onSidebarPointerDown,
           onToggleRecordArm: handleToggleRecordArm,
           onDeleteTrack: requestDeleteTrack,
+          onDuplicateTrack: (trackId) => void duplicateTracks([trackId]),
           onToggleTrackCollapsed: toggleTrackCollapsed,
           onSetTracksCollapsed: setTracksCollapsed,
           onGroupTracks: groupSelectedTracks,
