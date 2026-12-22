@@ -1,0 +1,55 @@
+{
+ "name": "release-fixes-465-anchor",
+ "sequence": 246,
+ "createdAt": "2026-12-22T14:56:13.000Z",
+ "revert": [],
+ "watched": [],
+ "changes": [
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:b6f3", "spec", "changes", "#0", "from"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:b6f3", "spec", "changes", "#0", "to"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:b6f2", "spec", "changes", "#0", "from"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:b6f2", "spec", "changes", "#0", "to"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:b6f", "spec", "changes", "#0", "from"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:b6f", "spec", "changes", "#0", "to"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:playback", "spec", "changes", "#0", "from"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n"
+  },
+  {
+   "path": ["mutations", "arms", "id=ledger:465:mutant:playback", "spec", "changes", "#0", "to"],
+   "old": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n",
+   "new": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
+  }
+ ],
+ "seedRecordChanges": [],
+ "evidence": {
+  "mode": "anchor",
+  "reason": "Tree: release-fixes c31522961. The full bless of this tree had 4 failures in 927 jobs: the active ledger:465 playback and b6f3 mutants failed on the stale anchor, b6f2 and b6f are retired, and c0:ts513 control and mutant failed because the main checkout lacked the @mediabunny encoder packages. A judged fast-cert --only run failed because the ledger:465 commands hard-code the main checkout's test path and therefore read an older tree. The same commands were then run directly by the parent with the test path pointed at the worktree and VITE_CONVEX_URL=https://fixture.convex.cloud. Control playback: 279 pass, 1 skip, 0 fail in 7 of 7 runs. Mutant playback: the recorded three failures (B6f3, B6f5 D, UD7n W-S11d-B2) in 6 of 7 runs; one run also failed C9d W-C9-warp-8 with a reported 998 s duration, not reproduced in six repeats, cause not established. b6f3 control: 1 pass; b6f3 mutant: 1 fail (B6f3). Commit 5c3d2ca38 rewrote the line in src/hooks/useTimelinePlayback.ts that these row-465 mutants break on purpose, so their overlays failed with 'Overlay requires one exact anchor'. Repoint only spec.changes[0].from and .to for ledger:465:mutant:b6f3, b6f2, b6f and playback to the paused-session helper line. The full bless is still to be rerun.",
+  "expectationsSha256": "370d81e95d681ef5dd97911501e62a74359a4faa581418029974e3bd93aee967"
+ }
+}
