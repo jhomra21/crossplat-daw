@@ -44,7 +44,7 @@ export const FileMenu: Component<{ toolbar: TransportControlsProps }> = (props) 
           class={nativeMenuItemClass}
           onSelect={() => runUserCommand("import-audio", toolbar())}
         >
-          Import Audio Files...
+          Import Audio or MIDI Files...
         </MenubarItem>
         <MenubarItem
           class={nativeMenuItemClass}
