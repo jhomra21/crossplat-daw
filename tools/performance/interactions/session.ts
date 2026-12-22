@@ -1,0 +1,124 @@
+// One browser session: a fresh Helium process with a private profile, the 30-track fixture imported and opened, ready to drive.
+import { statfs } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { z } from "zod"
+import { launch } from "../contract/launch"
+import { StepTimeout } from "../contract/timeout"
+import * as drive from "../contract/drive"
+import { type FixtureName, fixtures } from "../contract/spec"
+import { evaluate, type Cdp } from "../profile/cdp"
+import { idleCadence, installScript } from "./page-scripts"
+import { snapRefreshRate } from "./stats"
+
+const minimumFreeBytes = 5 * 1024 ** 3
+
+export const assertDiskSpace = async () => {
+  const stats = await statfs(tmpdir())
+
+  if (stats.bavail * stats.bsize < minimumFreeBytes) throw new Error("Less than 5 GiB of disk is free; stopping.")
+}
+
+export const defaultBrowser = process.platform === "win32" ? "C:\\Users\\jhonr\\AppData\\Local\\imput\\Helium\\Application\\chrome.exe" : "/Applications/Helium.app/Contents/MacOS/Helium"
+
+// The window must render at full rate: no occlusion, background or timer throttling. A throttled window would show a low, steady frame rate that is not the app's.
+const browserArguments = [
+  "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required",
+  "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-background-timer-throttling",
+  "--disable-features=CalculateNativeWinOcclusion", "--window-position=0,0", "--window-size=1440,900", "about:blank",
+]
+
+const cadenceSchema = z.object({ hz: z.number(), visibility: z.string(), dpr: z.number(), width: z.number(), height: z.number() })
+
+export type Session = {
+  readonly pid: number
+  readonly cdp: () => Cdp
+  readonly attach: () => Promise<Cdp>
+  readonly detach: () => void
+  readonly screen: { hz: number; budgetMs: number; dpr: number; width: number; height: number }
+  readonly quit: () => Promise<void>
+}
+
+// Opening a fresh profile occasionally stalls before the editor mounts (the New project click is lost). That says nothing about the build, so a stalled open is repeated with a new browser; a failure after the project is open is never retried.
+export const openSession = async (input: { browser: string; rootUrl: string; fixture: FixtureName; expectHz: number | undefined }): Promise<Session> => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await openSessionOnce(input)
+    } catch (error) {
+      if (attempt === 3 || !(error instanceof StepTimeout)) throw error
+      console.error(`[open failed, retrying] attempt ${attempt}: ${error.message.slice(0, 160)}`)
+    }
+  }
+}
+
+const openSessionOnce = async (input: { browser: string; rootUrl: string; fixture: FixtureName; expectHz: number | undefined }): Promise<Session> => {
+  const spec = fixtures[input.fixture]
+
+  const launched = await launch({ executable: input.browser, args: browserArguments, env: process.env, profilePrefix: "dawperf-ix-", profileArgument: (profile) => `--user-data-dir=${profile}` })
+  let current: Cdp | undefined
+  let urlPrefix = "about:blank"
+
+  try {
+    const attach = async () => {
+      const cdp = await launched.attachPage(urlPrefix)
+
+      await cdp.send("Page.enable")
+      await cdp.send("Page.bringToFront")
+      // A window that is not frontmost keeps its focus state, so focus is emulated rather than relied on.
+      await cdp.send("Emulation.setFocusEmulationEnabled", { enabled: true })
+      current = cdp
+
+      return cdp
+    }
+
+    const cdp = await attach()
+
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: installScript })
+    await cdp.send("Page.navigate", { url: input.rootUrl })
+    urlPrefix = input.rootUrl
+    await Bun.sleep(500)
+    await drive.importFixture(cdp, { archivePath: spec.archive, tracks: spec.tracks, clips: spec.clips })
+    await Bun.sleep(2000)
+    await cdp.send("Page.navigate", { url: input.rootUrl })
+    await drive.waitForProjectRow(cdp, spec.projectName)
+    await drive.openProjectByName(cdp, spec.projectName)
+    await drive.waitForLoadedProject(cdp, spec)
+    await drive.waitUntil(cdp, "document.querySelector('[aria-label=\"Playhead position\"]') !== null")
+    await Bun.sleep(3000)
+    await evaluate(cdp, "window.__ix.captureHome()")
+
+    const cadence = cadenceSchema.parse(await evaluate(cdp, idleCadence))
+    const snapped = snapRefreshRate(cadence.hz)
+
+    if (cadence.visibility !== "visible") throw new Error(`The page is ${cadence.visibility}; the window must be visible.`)
+
+    if (!snapped.trustworthy) throw new Error(`The idle frame rate is ${cadence.hz.toFixed(1)} Hz, which is no display rate: the window is throttled or the machine is busy.`)
+
+    if (input.expectHz !== undefined && snapped.hz !== input.expectHz) throw new Error(`The window renders at ${snapped.hz} Hz, expected ${input.expectHz} Hz.`)
+
+    return {
+      pid: launched.pid,
+      cdp: () => {
+        if (!current) throw new Error("No CDP session attached.")
+
+        return current
+      },
+      attach,
+      detach: () => { current?.close(); current = undefined },
+      screen: { hz: snapped.hz, budgetMs: 1000 / snapped.hz, dpr: cadence.dpr, width: cadence.width, height: cadence.height },
+      quit: () => launched.quit(),
+    }
+  } catch (error) {
+    await launched.quit()
+    throw error
+  }
+}
+
+const heapSchema = z.object({ usedSize: z.number() })
+
+// JS heap after two forced collections, in MB.
+export const forcedHeapMb = async (cdp: Cdp) => {
+  await cdp.send("HeapProfiler.collectGarbage")
+  await cdp.send("HeapProfiler.collectGarbage")
+
+  return heapSchema.parse(await cdp.send("Runtime.getHeapUsage")).usedSize / 1024 ** 2
+}

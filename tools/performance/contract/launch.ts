@@ -2,6 +2,7 @@
 // DevTools port, and tears down exactly the process tree it started.
 import { spawn } from "node:child_process"
 import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import path from "node:path"
 import { z } from "zod"
 import { ownedTree } from "../baseline/stats"
@@ -29,7 +30,7 @@ const cdpSendTimeoutMs = 60_000
 const bounded = (cdp: Cdp): Cdp => ({ ...cdp, send: (method, params) => withTimeout(`CDP ${method}`, cdpSendTimeoutMs, cdp.send(method, params)) })
 
 export const launch = async (input: { executable: string; args: readonly string[]; env: NodeJS.ProcessEnv; profilePrefix: string; profileArgument: (profile: string) => string }): Promise<Launched> => {
-  const profile = await mkdtemp(path.join("/tmp", input.profilePrefix))
+  const profile = await mkdtemp(path.join(tmpdir(), input.profilePrefix))
   const spawnedAtEpochMs = Date.now()
   let output = ""
 

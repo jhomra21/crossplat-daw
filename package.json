@@ -29,6 +29,8 @@
     "perf:measure:web": "bun tools/performance/contract/measure-web.ts",
     "perf:measure:mac": "bun tools/performance/contract/measure-mac.ts",
     "perf:gate": "bun tools/performance/contract/perf-gate.ts",
+    "perf:interactions": "bun tools/performance/interactions/run.ts",
+    "perf:interactions:compare": "bun tools/performance/interactions/compare.ts",
     "perf:bundle": "bun tools/performance/bundle-budget.ts",
     "perf:open-timing": "bun tools/performance/open-timing.ts",
     "perf:30-track:fixture": "bun tools/performance/30-track/generate-fixture.ts",

@@ -29,7 +29,20 @@ export const quietLoadAverage = async (maxWaitMs = 600_000) => {
   return smokeRun ? currentLoad() : assertQuietMachine(currentLoad())
 }
 
+// Windows: one CIM query; times are in 100 ns units and the working set is in bytes.
+const readWindowsProcessRows = async (): Promise<ProcessRow[]> => {
+  const script = "Get-CimInstance Win32_Process | ForEach-Object { '{0}`t{1}`t{2}`t{3}`t{4}' -f $_.ProcessId,$_.ParentProcessId,$_.WorkingSetSize,($_.KernelModeTime+$_.UserModeTime),$_.CommandLine }"
+  const { text: output } = await runCommand("powershell processes", ["powershell", "-NoProfile", "-NonInteractive", "-Command", script], { timeoutMs: 30_000 })
+
+  return output.split(/\r?\n/).flatMap((line) => {
+    const [pid, ppid, workingSet, time, ...command] = line.split("\t")
+
+    return pid === undefined || ppid === undefined || !/^\d+$/.test(pid) ? [] : [{ pid: Number(pid), ppid: Number(ppid), rssKb: Number(workingSet) / 1024, cpuSeconds: Number(time) / 1e7, command: command.join("\t") }]
+  })
+}
+
 export const readProcessRows = async (): Promise<ProcessRow[]> => {
+  if (process.platform === "win32") return readWindowsProcessRows()
   const { text: output } = await runCommand("ps", ["ps", "-axo", "pid=,ppid=,rss=,time=,command="], { timeoutMs: 15_000 })
 
   return output.split("\n").flatMap((line) => {
