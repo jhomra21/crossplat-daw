@@ -10,7 +10,8 @@ import { launch } from "./contract/launch"
 import { fixtures } from "./contract/spec"
 
 // A loaded project plays at once: from the Play press to the first audible output frame, with no main-thread long task around it.
-// Needs fixtures/30-track-v2.dawproject (bun run perf:30-track:fixture) and a production build (bun run build):
+// Needs fixtures/30-track-v2.dawproject (bun run perf:30-track:fixture) and a production build with a Convex URL (VITE_CONVEX_URL=<url> bun run build;
+// without it the app renders "Something went wrong" and no New project button ever appears):
 // AGENT_BROWSER_EXECUTABLE_PATH=/Applications/Helium.app/Contents/MacOS/Helium bun test tools/performance/instant-play.browser.test.ts
 // INSTANT_PLAY_RUNS=<n> repeats the scenario in fresh browser processes; INSTANT_PLAY_ARTIFACT=<file> names the numbers file.
 const browser = Bun.env.AGENT_BROWSER_EXECUTABLE_PATH ?? "/Applications/Helium.app/Contents/MacOS/Helium"

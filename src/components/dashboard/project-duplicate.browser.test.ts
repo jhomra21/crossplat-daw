@@ -121,7 +121,7 @@ test('a project is duplicated from the dashboard card and from File > Save a Cop
         expect(await read(playableSchema, `window.dup.playable(${JSON.stringify(copyId)})`)).toEqual(sourcePlayable)
 
     // The copy survives a reload.
-    await run('open', server.url.href)
+    await run('reload')
     await waitFor('!!window.dup || !!window.__fixtureError')
     names = await read(namesSchema, 'window.dup.names()')
     expect(names).toEqual([{ id: copyId, name: 'Duplicate source Copy' }])
