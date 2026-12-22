@@ -9,6 +9,7 @@ import {
 import { getExportAudioFormatMetadata, type ExportAudioFormat } from '@daw-browser/shared'
 import {
   createExportAudioOutputFormat,
+  ensureExportAudioEncoder,
   getExportAudioCodec,
   getExportAudioQuality,
 } from './export-audio-support'
@@ -185,6 +186,7 @@ export async function encodeAudioChunks(
 ): Promise<ExportResult> {
   const format = options.format ?? 'wav'
   const metadata = getExportAudioFormatMetadata(format)
+  await ensureExportAudioEncoder(format)
   const encodeTarget = createEncodeTarget(options.target)
   const output = new Output({ format: createExportAudioOutputFormat(format), target: encodeTarget.target })
   let sizeBytes = 0
