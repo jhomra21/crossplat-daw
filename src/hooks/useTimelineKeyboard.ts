@@ -20,6 +20,7 @@ type KeyboardHandlers = {
   onDuplicate: () => void;
   onSplit: () => void;
   onConsolidate: () => void;
+  onCreateFade: () => void;
   onSelectAllClips: () => void;
   // Cut returns false when there is nothing to cut, leaving the key to its default.
   onCut: () => boolean;
@@ -259,6 +260,18 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
       if (menuOwnsCommandKey) return;
       consume(e);
       handlers.onConsolidate();
+    },
+  },
+  {
+    id: "create-fade",
+    // Option+F types a different character on macOS, so the physical key is matched.
+    matches: (e) => mod(e) && e.altKey && !e.shiftKey && e.code === "KeyF",
+    run: ({ e, path, handlers, menuOwnsCommandKey }) => {
+      if (path.some(isLocalTimelineKeyboardTarget)) return;
+
+      if (menuOwnsCommandKey) return;
+      consume(e);
+      handlers.onCreateFade();
     },
   },
   {

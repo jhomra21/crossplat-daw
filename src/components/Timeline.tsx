@@ -11,7 +11,8 @@ import {
 import type { JSX } from "@solidjs/web";
 import type { Clip, ExternalSidechainRoute, Track } from "@daw-browser/timeline-core/types";
 import type { ExternalProcessor } from "@daw-browser/external-plugins";
-import { clipFadesEqual, type ClipFades } from "@daw-browser/timeline-core/clip-fades";
+import { clipFadesEqual, normalizeClipFades, type ClipFades } from "@daw-browser/timeline-core/clip-fades";
+import { planCreateFade } from "@daw-browser/timeline-core/clip-crossfades";
 import { getAudioEngine } from "~/lib/audio-engine-singleton";
 import { TIMELINE_HEADER_HEIGHT, timelineContentEndSec, timelineDurationSec } from "~/lib/timeline-utils";
 import { useTimelineViewport } from "~/hooks/useTimelineViewport";
@@ -1519,6 +1520,38 @@ const Timeline: Component<TimelineProps> = (props) => {
     }
   };
 
+  const createFadePlan = () => {
+    const range = selection.rangeSelection();
+
+    if (!range) return { reason: 'Select a time range to fade' };
+
+    if (range.trackIds.length !== 1) return { reason: 'Select a time range on one track' };
+
+    const track = renderTracks().find((candidate) => candidate.id === range.trackIds[0]);
+
+    if (!track) return { reason: 'Select a time range to fade' };
+    const plan = planCreateFade(track.clips, range, (clip) => clip.sourceDurationSec, bpm());
+
+    if ('reason' in plan) return plan;
+
+    return canWriteClip(plan.clip.id) ? plan : { reason: 'This clip cannot be edited' };
+  };
+
+  const createFadeCommand = () => {
+    const plan = createFadePlan();
+
+    return {
+      enabled: 'clip' in plan,
+      reason: 'reason' in plan ? plan.reason : undefined,
+      run: () => {
+        const current = createFadePlan();
+
+        if ('clip' in current) void commitClipFades(current.clip.id, current.fades, normalizeClipFades(current.clip.fades, current.clip.duration));
+        else notify('Create Fade/Crossfade refused', current.reason);
+      },
+    };
+  };
+
   const {
     onClipPointerUp: selectClipOnPointerUp,
     deleteSelectedClips,
@@ -1924,6 +1957,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     onConsolidate: () => {
       void consolidateTimelineSelection();
     },
+    onCreateFade: () => createFadeCommand().run(),
     onSelectAllClips: selectAllTimelineClips,
     onCut: cutTimelineSelection,
     onCopy: copyTimelineSelection,
@@ -2629,6 +2663,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         void splitTimelineSelection();
       },
       consolidate: consolidateCommand(),
+      createFade: createFadeCommand(),
       onCutSelection: () => {
         cutTimelineSelection();
       },

@@ -74,6 +74,9 @@ export const userCommands: Readonly<Record<DesktopApplicationMenuCommand, UserCo
   consolidate: (transport) => {
     if (!editableOrOverlayFocused() && !focusedLocalKeyboardOwner()) transport.edit.consolidate.run();
   },
+  "create-fade": (transport) => {
+    if (!editableOrOverlayFocused() && !focusedLocalKeyboardOwner()) transport.edit.createFade.run();
+  },
   // A focused field is handled by the menu click in the main process. These run the timeline only when no field or overlay owns focus.
   cut: (transport) => {
     if (!editableOrOverlayFocused() && !focusedLocalKeyboardOwner()) transport.edit.onCutSelection();

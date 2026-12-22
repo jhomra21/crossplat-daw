@@ -60,6 +60,7 @@ const press = (chord: Chord, options: PressOptions = {}) => {
       onDuplicate: record("duplicate"),
       onSplit: record("split"),
       onConsolidate: record("consolidate"),
+      onCreateFade: record("create-fade"),
       onSelectAllClips: record("select-all"),
       onCut: handled("cut", options.cutHandled ?? false),
       onCopy: handled("copy", options.copyHandled ?? false),

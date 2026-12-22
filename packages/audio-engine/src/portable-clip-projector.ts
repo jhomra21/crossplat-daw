@@ -3,6 +3,7 @@ import type { AudioAssetRef, AudioCoreSampleSourceEventDto } from '../../audio-c
 import { audioCoreContractVersion } from '../../audio-core-contract/src/index'
 import { getAudioClipTimeMap } from '@daw-browser/timeline-core/audio-clip-time-map'
 import { normalizeClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { crossfadePlayback, resolveTrackCrossfades, type ClipCrossfadePlayback, type CrossfadeRegion } from '@daw-browser/timeline-core/clip-crossfades'
 import type { Clip, Track } from '@daw-browser/timeline-core/types'
 import {
   validatePortablePreparedStretchAsset,
@@ -99,6 +100,7 @@ const projectClip = (
   input: PortableClipProject,
   sequence: number,
   sourceNodeId: string,
+  crossfade?: ClipCrossfadePlayback,
 ): {
   event: PortableProjectedSourceEvent
 } | {
@@ -116,9 +118,14 @@ const projectClip = (
     : undefined
 
   // A Stretch clip without a ready render plays as a straight Re-Pitch: the markers need the render.
-  const timeMapClip: Clip = warp?.mode === 'stretch' && !preparedStretch
+  const stretchedClip: Clip = warp?.mode === 'stretch' && !preparedStretch
     ? { ...clip, audioWarp: { ...warp, mode: 'repitch' } }
     : clip
+
+  // A crossfade widens the clip into its neighbour's span; its own fades are then the crossfade regions.
+  const timeMapClip: Clip = crossfade
+    ? { ...stretchedClip, startSec: crossfade.startSec, duration: crossfade.duration, bufferOffsetSec: crossfade.bufferOffsetSec }
+    : stretchedClip
 
   if (!clip.sourceAssetKey && !preparedStretch) {
     return { reason: `${clip.id}: no decoded source asset is available.` }
@@ -167,6 +174,20 @@ const projectClip = (
   if (asset.channelCount > 2) return { reason: `${clip.id}: only mono and stereo assets are supported.` }
   const fades = normalizeClipFades(clip.fades, clip.duration)
 
+  const fadeIn: CrossfadeRegion = crossfade?.fadeIn ?? {
+    startSec: clip.startSec + fades.fadeInStartSec,
+    endSec: clip.startSec + fades.fadeInSec,
+    curve: fades.fadeInCurve,
+    curvePosition: fades.fadeInCurvePosition,
+  }
+
+  const fadeOut: CrossfadeRegion = crossfade?.fadeOut ?? {
+    startSec: clip.startSec + clip.duration - fades.fadeOutSec,
+    endSec: clip.startSec + clip.duration - fades.fadeOutEndSec,
+    curve: fades.fadeOutCurve,
+    curvePosition: fades.fadeOutCurvePosition,
+  }
+
   const map = getAudioClipTimeMap({
     clip: timeMapClip,
     bufferDurationSec: preparedStretch?.sourceDurationSec ?? asset.frameCount / asset.sampleRateHz,
@@ -197,10 +218,12 @@ const projectClip = (
 
   const { frame: sourceOffsetFrame, fraction: sourceOffsetFraction } = sourceCursorAt(Math.max(0, sourceOffsetSec * asset.sampleRateHz))
 
+  // A count one frame over the event's span plays the source at a slightly different rate (a crossfaded split no longer matched its
+  // unsplit file), so float noise above a whole frame must not round up to the next one.
   const sourceFrameCount = Math.min(
     asset.frameCount - sourceOffsetFrame,
     Math.max(0, Math.ceil(
-      (preparedStretch ? map.timelineDurationSec : map.sourceDurationSec) * asset.sampleRateHz,
+      (preparedStretch ? map.timelineDurationSec : map.sourceDurationSec) * asset.sampleRateHz - 1e-6,
     )),
   )
 
@@ -226,14 +249,14 @@ const projectClip = (
       sourceFrameCount,
       playbackRate: map.mode === 'repitch' ? map.playbackRate : undefined,
       gain: normalizeClipGain(clip.gain ?? 1),
-      fadeInStartFrame: frameAt(clip.startSec + fades.fadeInStartSec, input.sampleRateHz),
-      fadeInEndFrame: frameAt(clip.startSec + fades.fadeInSec, input.sampleRateHz),
-      fadeOutStartFrame: frameAt(clip.startSec + clip.duration - fades.fadeOutSec, input.sampleRateHz),
-      fadeOutEndFrame: frameAt(clip.startSec + clip.duration - fades.fadeOutEndSec, input.sampleRateHz),
-      fadeInCurve: fades.fadeInCurve === 0 ? undefined : fades.fadeInCurve,
-      fadeInCurvePosition: fades.fadeInCurve === 0 ? undefined : fades.fadeInCurvePosition,
-      fadeOutCurve: fades.fadeOutCurve === 0 ? undefined : fades.fadeOutCurve,
-      fadeOutCurvePosition: fades.fadeOutCurve === 0 ? undefined : fades.fadeOutCurvePosition,
+      fadeInStartFrame: frameAt(fadeIn.startSec, input.sampleRateHz),
+      fadeInEndFrame: frameAt(fadeIn.endSec, input.sampleRateHz),
+      fadeOutStartFrame: frameAt(fadeOut.startSec, input.sampleRateHz),
+      fadeOutEndFrame: frameAt(fadeOut.endSec, input.sampleRateHz),
+      fadeInCurve: fadeIn.curve === 0 ? undefined : fadeIn.curve,
+      fadeInCurvePosition: fadeIn.curve === 0 ? undefined : fadeIn.curvePosition,
+      fadeOutCurve: fadeOut.curve === 0 ? undefined : fadeOut.curve,
+      fadeOutCurvePosition: fadeOut.curve === 0 ? undefined : fadeOut.curvePosition,
     },
   }
 }
@@ -358,8 +381,14 @@ export const projectPortableClipEvents = (input: PortableClipProject): PortableC
       continue
     }
 
+    const crossfades = crossfadePlayback(track.clips, resolveTrackCrossfades(track.clips, (clip) => {
+      const asset = clip.sourceAssetKey ? input.assets.get(clip.sourceAssetKey) : undefined
+
+      return asset && asset.frameCount / asset.sampleRateHz
+    }, input.bpm))
+
     for (const clip of track.clips) {
-      const result = projectClip(clip, input, sequence, track.id)
+      const result = projectClip(clip, input, sequence, track.id, crossfades.get(clip.id))
 
       if ('reason' in result && input.degradeBadClips) {
         // Every reason starts with the clip's id; the item carries the id beside the rest.

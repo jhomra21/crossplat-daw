@@ -79,6 +79,7 @@ export const toolbar: TransportControlsProps = {
     onDuplicateSelection: record("edit:duplicate"),
     onSplitSelection: record("edit:split"),
     consolidate: { enabled: true, reason: undefined, run: record("edit:consolidate") },
+    createFade: { enabled: true, reason: undefined, run: record("edit:create-fade") },
     onCutSelection: record("edit:cut"),
     onCopySelection: record("edit:copy"),
     onPasteSelection: record("edit:paste"),

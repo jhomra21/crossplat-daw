@@ -2,6 +2,7 @@ import { automationTargetKey, valueAtAutomationTime, type AutomationEnvelope, ty
 import { retempoSeconds } from '@daw-browser/timeline-core/retempo'
 import type { Clip, Track } from '@daw-browser/timeline-core/types'
 import { trackFreezeClipKey } from '@daw-browser/timeline-core/track-freeze'
+import { normalizeClipFades } from '@daw-browser/timeline-core/clip-fades'
 import { splitClip } from '@daw-browser/timeline-core/split-clip'
 import { buildClipCreateSnapshot } from '~/lib/clip-create'
 import type { TimelineTimeRange } from '~/lib/timeline-range-selection'
@@ -97,6 +98,8 @@ export const buildSectionClipFragments = (input: {
         clip: {
           ...snapshot,
           startSec: snapshot.startSec - input.section.range.startSec,
+          // The fragment is placed away from the clip it abutted, so its crossfade would attach to whatever it lands next to.
+          fades: snapshot.fades && normalizeClipFades({ ...snapshot.fades, crossfadeBeforeSec: undefined }, snapshot.duration),
         },
         buffer: clip.buffer ?? null,
       }]

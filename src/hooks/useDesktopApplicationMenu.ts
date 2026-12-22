@@ -105,6 +105,7 @@ export const useDesktopApplicationMenu = (
       // The piano roll and text fields own Cmd/Ctrl+E themselves, so the item is only live for the arrangement.
       canSplitSelection: !editable && !localOwner && transport.edit.canSplitSelection,
       canConsolidateSelection: !editable && !localOwner && transport.edit.consolidate.enabled,
+      canCreateFade: !editable && !localOwner && transport.edit.createFade.enabled,
       // A focused local editor owns the Delete key itself; the menu item would not reach it.
       canDeleteSelection: !editable && !localOwner && transport.edit.canDeleteSelection,
       editableFocused: editable,
@@ -142,6 +143,7 @@ export const useDesktopApplicationMenu = (
       canDuplicateSelection: false,
       canSplitSelection: false,
       canConsolidateSelection: false,
+      canCreateFade: false,
       canDeleteSelection: false,
       editableFocused: false,
       signedIn: false,

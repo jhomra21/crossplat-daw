@@ -21,6 +21,7 @@ export const clipFadesValidator = v.object({
   fadeOutCurve: v.number(),
   fadeInCurvePosition: v.optional(v.number()),
   fadeOutCurvePosition: v.optional(v.number()),
+  crossfadeBeforeSec: v.optional(v.number()),
 })
 
 export const midiValidator = v.object({

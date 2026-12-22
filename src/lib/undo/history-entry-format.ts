@@ -44,6 +44,7 @@ const isClipFades = (value: JsonValue) => isJsonObject(value)
   && isNumber(value.fadeOutSec)
   && isNumber(value.fadeInCurve)
   && isNumber(value.fadeOutCurve)
+  && (value.crossfadeBeforeSec === undefined || isNumber(value.crossfadeBeforeSec))
 
 const isClipTiming = (value: JsonValue) => isJsonObject(value)
   && isNumber(value.startSec)

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, onCleanup, Show, type Accessor, type Component } from 'solid-js'
 
-import { clipFadesEqual, getNormalizedClipFadeBezierControlPoint, normalizeClipFades, normalizedFadeGainAtClipTime, type ClipFades, type NormalizedClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { clipFadesEqual, getNormalizedClipFadeBezierControlPoint, normalizeClipFades, normalizedFadeGainAtClipTime, type ClipFadeSide, type ClipFades, type NormalizedClipFades } from '@daw-browser/timeline-core/clip-fades'
 import { nativeListener } from '~/lib/native-listener'
 import { DEFAULT_TIME_SIGNATURE } from '~/lib/musical-time-format'
 import type { TimeSignature } from '@daw-browser/timeline-core/types'
@@ -23,6 +23,16 @@ type ClipFadeOverlayClip = {
   sliceDurationSec?: number
 }
 
+// A clip next to another is crossfaded with it: the clip's own fade on that side is then the crossfade (drawn by the lane, not here), and
+// dragging the fade's outer handle past the clip's edge, as far as the neighbour's audio reaches, makes one.
+export type ClipFadeCrossfade = {
+  startsWith: boolean
+  endsWith: boolean
+  reachBeforeSec: number
+  reachAfterSec: number
+  onCreate: (side: ClipFadeSide, overshootSec: number) => void
+}
+
 type ClipFadeOverlayProps = {
   clip: FadeOverlayInput
   clipName: string
@@ -33,6 +43,7 @@ type ClipFadeOverlayProps = {
   bpm: number
   timeSignature?: TimeSignature
   canEdit: Accessor<boolean>
+  crossfade?: ClipFadeCrossfade
   onCommit: (fades: ClipFades, baseline: ClipFades) => void
 }
 
@@ -172,6 +183,8 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
   const [hoveredSide, setHoveredSide] = createSignal<'fadeIn' | 'fadeOut'>()
   const [focusedCurveSide, setFocusedCurveSide] = createSignal<'fadeIn' | 'fadeOut'>()
   let overlay: HTMLDivElement | undefined
+  // How far the pointer is past the clip's edge on a handle that can start a crossfade.
+  let overshootSec = 0
 
   let active:
     | { pointerId: number; captureTarget: Element; side: 'fadeIn' | 'fadeOut'; mode: FadeInteractionMode; left: number; top: number; width: number; height: number; baseline: NormalizedClipFades }
@@ -204,7 +217,12 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
       }
     } catch {}
 
-    if (commit && !clipFadesEqual(finalFades, interaction.baseline, props.clip.duration)) {
+    const crossfadeOvershootSec = overshootSec
+    overshootSec = 0
+
+    if (commit && crossfadeOvershootSec > 0) {
+      props.crossfade?.onCreate(interaction.side, crossfadeOvershootSec)
+    } else if (commit && !clipFadesEqual(finalFades, interaction.baseline, props.clip.duration)) {
       props.onCommit(finalFades, interaction.baseline)
     }
   }
@@ -213,6 +231,14 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
     if (!active || event.pointerId !== active.pointerId) return
     event.preventDefault()
     const position = pointerPositionInFadeOverlay(active, event)
+    const timeSec = props.clip.sliceStartSec + (position.x / active.width) * props.clip.sliceDurationSec
+
+    overshootSec = active.mode === 'fadeOutEnd'
+      ? Math.min(props.crossfade?.reachAfterSec ?? 0, Math.max(0, timeSec - props.clip.duration))
+      : active.mode === 'fadeInStart'
+        ? Math.min(props.crossfade?.reachBeforeSec ?? 0, Math.max(0, -timeSec))
+        : 0
+
     setDraftFades(updateFadeDraft({
       baseline: active.baseline,
       side: active.side,
@@ -285,7 +311,18 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
   }
 
   const fadePathMemo = createFadeOverlayPathMemo()
-  const fadePaths = () => fadePathMemo(props.clip, currentFades())
+
+  const fadePaths = () => {
+    const paths = fadePathMemo(props.clip, currentFades())
+    const crossfade = props.crossfade
+
+    return {
+      fadeIn: crossfade?.startsWith ? '' : paths.fadeIn,
+      fadeOut: crossfade?.endsWith ? '' : paths.fadeOut,
+      fadeInShade: crossfade?.startsWith ? '' : paths.fadeInShade,
+      fadeOutShade: crossfade?.endsWith ? '' : paths.fadeOutShade,
+    }
+  }
 
   const endpointPosition = (mode: Exclude<FadeInteractionMode, 'curve'>) => {
     const fades = currentFades()
@@ -418,7 +455,8 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             </Show>
           </svg>
           <Show when={props.canEdit()}>
-            <button
+            <Show when={!props.crossfade?.startsWith}>
+<button
               type="button"
               role="slider"
               data-timeline-keyboard-delete="local"
@@ -454,7 +492,9 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             >
               <span class="absolute left-1/2 top-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
             </button>
-            <button
+</Show>
+            <Show when={!props.crossfade?.endsWith}>
+<button
               type="button"
               role="slider"
               data-timeline-keyboard-delete="local"
@@ -490,7 +530,8 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
             >
               <span class="absolute left-1/2 bottom-0 size-2.5 -translate-x-1/2 border border-(--clip-content) bg-(--clip-body) pointer-events-none" />
             </button>
-            <Show when={showCurveHandle('fadeIn')}>
+</Show>
+            <Show when={showCurveHandle('fadeIn') && !props.crossfade?.startsWith}>
               <button
                 type="button"
                 data-timeline-keyboard-delete="local"
@@ -511,7 +552,7 @@ const ClipFadeOverlay: Component<ClipFadeOverlayProps> = (props) => {
                 <span class="absolute left-1/2 top-1/2 size-1.75 -translate-x-1/2 -translate-y-1/2 rotate-45 border border-(--clip-content) bg-(--clip-body) pointer-events-none group-hover/curve:bg-sky-200 group-active/curve:bg-sky-200 group-focus-visible/curve:bg-sky-200" />
               </button>
             </Show>
-            <Show when={showCurveHandle('fadeOut')}>
+            <Show when={showCurveHandle('fadeOut') && !props.crossfade?.endsWith}>
               <button
                 type="button"
                 data-timeline-keyboard-delete="local"

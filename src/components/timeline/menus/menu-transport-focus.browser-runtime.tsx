@@ -27,6 +27,7 @@ const dispose = render(() => {
     onDuplicate: record("timeline:duplicate"),
     onSplit: record("timeline:split"),
     onConsolidate: record("timeline:consolidate"),
+    onCreateFade: record("timeline:create-fade"),
     onSelectAllClips: record("timeline:select-all"),
     onCut: () => {
       calls.push("timeline:cut");
