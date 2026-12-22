@@ -7,6 +7,9 @@ import {
   isJsonString,
   isTrackChannelRole,
   isTrackKind,
+  defaultSampleKeyFromAssetKey,
+  sanitizeAudioSourceKind,
+  type AudioSourceKind,
   type JsonValue,
   type TrackChannelRole,
   type TrackKind,
@@ -160,6 +163,42 @@ const fieldOf = (row: LocalProjectEntityRow, key: string) => {
   return isJsonString(value) ? value : undefined
 }
 
+/** A built-in sample as its clip row stores it: the catalog key and the metadata the cloud requires, with no project asset behind it. */
+export type CloudMoveBuiltInSource = {
+  assetKey: string
+  sourceKind: AudioSourceKind
+  durationSec: number
+  sampleRate: number
+  channelCount: number
+}
+
+const numberOf = (row: LocalProjectEntityRow, key: string) => {
+  const value = jsonObject(row)?.[key]
+
+  return isJsonNumber(value) ? value : undefined
+}
+
+/** Clip id to source, for every clip that references a built-in sample with complete metadata. The cloud copy references the same key. */
+export const readBuiltInSources = (entities: readonly LocalProjectEntityRow[]): Map<string, CloudMoveBuiltInSource> => new Map(
+  entities.flatMap((row) => {
+    if (row.kind !== CLIP_ROW_KIND) return []
+    const assetKey = fieldOf(row, 'sourceAssetKey') ?? fieldOf(row, 'sourceAssetId')
+    const sourceKind = sanitizeAudioSourceKind(fieldOf(row, 'sourceKind'))
+    const durationSec = numberOf(row, 'sourceDurationSec')
+    const sampleRate = numberOf(row, 'sourceSampleRate')
+    const channelCount = numberOf(row, 'sourceChannelCount')
+
+    if (
+      assetKey === undefined || defaultSampleKeyFromAssetKey(assetKey) === undefined
+      || sourceKind === undefined || durationSec === undefined || sampleRate === undefined || channelCount === undefined
+    ) return []
+
+    const entry: [string, CloudMoveBuiltInSource] = [row.id, { assetKey, sourceKind, durationSec, sampleRate, channelCount }]
+
+    return [entry]
+  }),
+)
+
 export const preflightCloudMove = (rows: CloudMoveRows): CloudMovePreflight => {
   const names = new Map(readTracks(rows.entities).map((track) => [track.id, track.name]))
   const vst3Targets = new Set<string>()
@@ -185,8 +224,9 @@ export const preflightCloudMove = (rows: CloudMoveRows): CloudMovePreflight => {
   }))
 
   const readableAssets = new Set(rows.assets.filter((asset) => !asset.missing).map((asset) => asset.id))
+  const builtInSources = readBuiltInSources(rows.entities)
 
-  // A clip whose audio file is gone cannot be created in the cloud, so it stops the move instead of landing as an empty clip.
+  // A built-in sample has no file in the project: its row's key and metadata are enough. A clip whose audio file is gone cannot be created in the cloud, so it stops the move instead of landing as an empty clip.
   const missingAudioBlockers = rows.entities
     .filter((row) => row.kind === CLIP_ROW_KIND)
     .sort(byId)
@@ -194,7 +234,7 @@ export const preflightCloudMove = (rows: CloudMoveRows): CloudMovePreflight => {
       const assetId = fieldOf(row, 'sourceAssetId') ?? fieldOf(row, 'sourceAssetKey')
       const trackId = fieldOf(row, 'trackId') ?? ''
 
-      if (assetId === undefined || readableAssets.has(assetId)) return []
+      if (assetId === undefined || readableAssets.has(assetId) || builtInSources.has(row.id)) return []
 
       return [{ reason: 'missing-audio', clipId: row.id, clipName: fieldOf(row, 'name') ?? row.id, trackId, trackName: names.get(trackId) ?? trackId }]
     })
