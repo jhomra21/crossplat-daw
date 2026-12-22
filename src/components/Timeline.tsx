@@ -28,7 +28,7 @@ import { replaceEqualDeep } from "@tanstack/solid-query";
 import { useTimelineClipImport } from "~/hooks/useTimelineClipImport";
 import { useTimelineClipActions } from "~/hooks/useTimelineClipActions";
 import { convexClient, convexApi } from "~/lib/convex";
-import { useTimelineData } from "~/hooks/useTimelineData";
+import { useTimelineData, type ProjectDuplicateOutcome } from "~/hooks/useTimelineData";
 import { createProjectFromDashboard as createDashboardProject, openProjectFromDashboard as openDashboardProject } from "~/hooks/useTimelineProjectRoute";
 import { usePlayheadControls } from "~/hooks/usePlayheadControls";
 import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
@@ -268,6 +268,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     createProject,
     renameProject,
     deleteProject,
+    duplicateProject,
   } = useTimelineData({
     notify,
     bootstrapIfEmpty: untrack(() => props.bootstrapIfEmpty),
@@ -1874,6 +1875,19 @@ const Timeline: Component<TimelineProps> = (props) => {
     latestRequest: dashboardProjectRequest,
   });
 
+  // The copy holds the plug-in state saved in the project, so the open project's live VST3 state is saved into it first.
+  const saveProjectCopy = async (targetProjectId: string): Promise<ProjectDuplicateOutcome> => {
+    try {
+      if (targetProjectId === projectId()) await captureNativeVstStates(targetProjectId, (processors) => processors);
+    } catch {
+      notify("Save a copy failed", "A plug-in's state could not be saved.");
+
+      return { status: "error" };
+    }
+
+    return duplicateProject(targetProjectId);
+  };
+
   const toggleRecording = recordingTransport.record;
   const handleTransportPause = recordingTransport.pause;
   pauseTransport = handleTransportPause;
@@ -2580,6 +2594,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onOpenProject: openProjectFromDashboard,
       onCreateProject: createProjectFromDashboard,
       onDeleteProject: deleteProject,
+      onDuplicateProject: saveProjectCopy,
       onRenameProject: renameProject,
     onOpenExport: () => setExportOpen(true),
       onOpenDashboard: props.setDashboardParam,

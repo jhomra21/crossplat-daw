@@ -48,6 +48,14 @@ export const FileMenu: Component<{ toolbar: TransportControlsProps }> = (props) 
         </MenubarItem>
         <MenubarItem
           class={nativeMenuItemClass}
+          disabled={!canExportArchive()}
+          title={canExportArchive() ? undefined : "Cloud projects cannot be copied yet"}
+          onSelect={() => runUserCommand("save-copy", toolbar())}
+        >
+          Save a Copy...
+        </MenubarItem>
+        <MenubarItem
+          class={nativeMenuItemClass}
           onSelect={() => runUserCommand("import-archive", toolbar())}
         >
           Import .dawproject...

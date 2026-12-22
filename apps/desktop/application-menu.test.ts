@@ -178,7 +178,7 @@ describe("native application menu", () => {
 
     controller.setState({
       ready: true,
-      canExportArchive: true,
+      canExportArchive: true, canSaveCopy: true,
       canUndo: true,
       canRedo: false,
       canCut: false,
@@ -261,7 +261,7 @@ describe("native application menu", () => {
 
     const state: DesktopApplicationMenuState = {
       ready: true,
-      canExportArchive: false,
+      canExportArchive: false, canSaveCopy: false,
       canUndo: false,
       canRedo: false,
       canCut: true,
@@ -316,7 +316,7 @@ describe("native application menu", () => {
     })
     controller.setState({
       ready: true,
-      canExportArchive: true,
+      canExportArchive: true, canSaveCopy: true,
       canUndo: true,
       canRedo: false,
       canCut: false,
@@ -356,7 +356,7 @@ describe("native application menu", () => {
     })
 
     const state: DesktopApplicationMenuState = {
-      ready: true, canExportArchive: false, canUndo: false, canRedo: false, canCut: false, canCopy: false,
+      ready: true, canExportArchive: false, canSaveCopy: false, canUndo: false, canRedo: false, canCut: false, canCopy: false,
       canPaste: false, canSelectAll: false, canDuplicateSelection: false, canSplitSelection: false, canConsolidateSelection: false, canCreateFade: false, canDeleteSelection: false,
       editableFocused: false, signedIn: false, metronomeEnabled: false, loopEnabled: false, gridEnabled: false,
       followEnabled: false, mixerEnabled: false, syncMix: false, gridDenominator: 4,

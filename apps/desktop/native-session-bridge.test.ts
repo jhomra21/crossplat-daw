@@ -130,7 +130,7 @@ test("the preload forwards only schema-valid application menu messages and state
   if (!applicationMenu) throw new Error("preload did not expose applicationMenu")
 
   const state: DesktopApplicationMenuState = {
-    ready: true, canExportArchive: false, canUndo: false, canRedo: false, canCut: false, canCopy: false,
+    ready: true, canExportArchive: false, canSaveCopy: false, canUndo: false, canRedo: false, canCut: false, canCopy: false,
     canPaste: false, canSelectAll: false, canDuplicateSelection: false, canSplitSelection: false, canConsolidateSelection: false, canCreateFade: false, canDeleteSelection: false,
     editableFocused: false, signedIn: false, metronomeEnabled: false, loopEnabled: false, gridEnabled: false,
     followEnabled: false, mixerEnabled: false, syncMix: false, gridDenominator: 4,

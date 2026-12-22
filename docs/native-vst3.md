@@ -149,6 +149,8 @@ Plugins that report no state support are recreated from defaults plus persisted 
 
 Shared local state artifacts are reference-aware. Deleting one processor does not delete an artifact still used by another processor. Recovery may reuse an existing artifact only when the stored metadata and bytes match exactly.
 
+Saving a copy of a project (File > Save a Copy, or Duplicate on the dashboard card) gives the copy its own artifacts: each state artifact is rewritten under a new id and location with identical bytes, and processors that shared one artifact in the original share one in the copy. The open project's live plug-in state is captured into the project before it is copied. Saving or deleting a plug-in in either project never changes the other.
+
 ## Editor lifecycle
 
 A plugin that reports `supportsEditor` can create a native editor session.

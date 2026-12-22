@@ -167,6 +167,8 @@ window.projectFixture = {
 
           if (id.endsWith('lib/local-project-pending-writes')) return '\0stub:pending-writes.ts'
 
+          if (id.endsWith('lib/project-copy')) return '\0stub:project-copy.ts'
+
           if (id.endsWith('lib/session')) return '\0stub:session.ts'
 
           if (id.endsWith('lib/convex')) return '\0stub:convex.ts'
@@ -200,6 +202,8 @@ window.projectFixture = {
             export const isLocalProjectCatalogOpenError = () => false
             export const listLocalProjects = () => window.projectFixture.listLocalProjects()
             export const renameLocalProject = async () => {}`
+
+          if (id === '\0stub:project-copy.ts') return `export const duplicateLocalProject = async () => ({ id: 'project:copy' })`
 
           if (id === '\0stub:pending-writes.ts') return `export const flushLocalProjectPendingWrites = async () => {}`
 

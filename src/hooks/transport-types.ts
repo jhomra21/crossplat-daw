@@ -2,7 +2,7 @@ import type { Accessor } from "solid-js";
 import type { TimeSignature } from "@daw-browser/timeline-core/types";
 import type { ProjectLocator } from "@daw-browser/shared";
 import type { ShareRole } from "~/lib/cloud-projects-api";
-import type { ProjectMutationOutcome, TimelineProject } from "~/hooks/useTimelineData";
+import type { ProjectDuplicateOutcome, ProjectMutationOutcome, TimelineProject } from "~/hooks/useTimelineData";
 import type { CloudBackupStatus } from "~/lib/project-save-status";
 import type { DashboardView } from "~/lib/dashboard-view";
 import type { CloudMoveMenuModel } from "~/lib/cloud-move/view";
@@ -20,6 +20,8 @@ export type TimelineProjectMenuModel = {
   onCreateProject: (request?: { kind: "local" | "cloud"; name: string }) => void | ProjectMutationOutcome | Promise<void | ProjectMutationOutcome>;
   onDeleteProject: (projectId: string) => void | ProjectMutationOutcome | Promise<void | ProjectMutationOutcome>;
   onRenameProject: (projectId: string, name: string) => void | ProjectMutationOutcome | Promise<void | ProjectMutationOutcome>;
+  // Saves a copy as a new local project without opening it, like Live's Save a Copy.
+  onDuplicateProject: (projectId: string) => Promise<ProjectDuplicateOutcome>;
   onOpenExport: () => void;
   onOpenDashboard: (view: DashboardView) => void;
   onSignIn: () => void;
