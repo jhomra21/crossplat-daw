@@ -103,6 +103,7 @@ const press = (chord: Chord, options: PressOptions = {}) => {
       metaKey: chord.meta ?? false,
       altKey: chord.alt ?? false,
       shiftKey: chord.shift ?? false,
+      defaultPrevented: false,
       preventDefault: () => {
         prevented = true;
       },

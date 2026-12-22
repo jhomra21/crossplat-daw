@@ -13,6 +13,7 @@ import { isMacDesktop } from "~/lib/runtime";
 // On desktop macOS the Edit menu owns Cmd+L, Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+D, Cmd+E and Cmd+J as key equivalents.
 type KeyboardHandlers = {
   enabled: Accessor<boolean>;
+  midiKeyboardEnabled?: Accessor<boolean>;
   onSpace: () => void;
   // Shift+Space: play from where playback last stopped rather than from the insert marker.
   onContinuePlayback: () => void;
@@ -50,6 +51,10 @@ type KeyboardHandlers = {
   onUndo: () => void;
   onRedo: () => void;
   onRename?: () => boolean;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomToSelection?: () => void;
+  onZoomPrevious?: () => void;
 };
 
 type TimelineKeyboardEvent = Pick<
@@ -57,6 +62,7 @@ type TimelineKeyboardEvent = Pick<
   | "altKey"
   | "code"
   | "ctrlKey"
+  | "defaultPrevented"
   | "key"
   | "metaKey"
   | "preventDefault"
@@ -96,6 +102,42 @@ const consume = (e: TimelineKeyboardEvent) => {
 
 // The first matching shortcut owns the event, whether or not it acts on it. Order is part of the contract.
 const timelineShortcuts: readonly TimelineShortcut[] = [
+  {
+    id: "zoom-to-selection",
+    matches: (e) => keyIs(e, "z") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomToSelection) return;
+      consume(e);
+      handlers.onZoomToSelection();
+    },
+  },
+  {
+    id: "zoom-previous",
+    matches: (e) => keyIs(e, "x") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomPrevious) return;
+      consume(e);
+      handlers.onZoomPrevious();
+    },
+  },
+  {
+    id: "zoom-in",
+    matches: (e) => (e.key === "+" || e.key === "=") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomIn) return;
+      consume(e);
+      handlers.onZoomIn();
+    },
+  },
+  {
+    id: "zoom-out",
+    matches: (e) => (e.key === "-" || e.key === "_") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomOut) return;
+      consume(e);
+      handlers.onZoomOut();
+    },
+  },
   {
     id: "freeze-track",
     // Option changes the character on macOS, so the physical key identifies it.
@@ -385,6 +427,13 @@ export const createTimelineKeyboardHandler = (handlers: KeyboardHandlers) => (
   e: TimelineKeyboardEvent,
 ) => {
   if (!handlers.enabled()) return;
+
+  if (e.defaultPrevented) return;
+
+  if (
+    handlers.midiKeyboardEnabled?.()
+    && (e.code === "KeyZ" || e.code === "KeyX")
+  ) return;
 
   // The composed path includes editable nodes inside open shadow roots and
   // actual portal ancestry even though this listener runs in window capture.
