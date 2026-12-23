@@ -1,5 +1,5 @@
 // One run: a fresh browser, the fixture opened, then either the interactions (frames or trace) or the memory phases.
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { z } from "zod"
@@ -192,8 +192,19 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   }
 }
 
+// Without a Convex URL at build time the production app throws at startup and never shows "New project".
+const assertConvexUrl = async (dist: string) => {
+  const files = await readdir(path.join(dist, "assets"))
+  const hasUrl = await Promise.all(files.filter((file) => file.endsWith(".js")).map(async (file) => (await Bun.file(path.join(dist, "assets", file)).text()).includes("convex.cloud")))
+
+  if (!hasUrl.includes(true)) throw new Error(`${dist} was built without VITE_CONVEX_URL: build with VITE_CONVEX_URL=https://fixture.convex.cloud NODE_ENV=production bun run build.`)
+}
+
 export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
   await assertDiskSpace()
+
+  if (input.target !== "desktop") await assertConvexUrl(input.dist)
+
   const runtimeDirectory = await mkdtemp(path.join(tmpdir(), "perf-ix-runtime-"))
   const runtimePath = path.join(runtimeDirectory, "runtime.js")
 

@@ -12,7 +12,12 @@ export const waitUntil = async (cdp: Cdp, expression: string, timeoutMs = 60_000
 
     if (value) return value
 
-    if (performance.now() - startedAt > timeoutMs) throw new StepTimeout(`Timed out waiting for ${expression.slice(0, 120)}`)
+    if (performance.now() - startedAt > timeoutMs) {
+      const page = await evaluate(cdp, "document.body.innerText.slice(0, 300)").catch(() => "the page could not be read")
+
+      throw new StepTimeout(`Timed out waiting for ${expression.slice(0, 120)}. The page shows: ${JSON.stringify(page)}`)
+    }
+
     await Bun.sleep(50)
   }
 }
