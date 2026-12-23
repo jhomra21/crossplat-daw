@@ -246,9 +246,9 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
         const health = await finishHealth?.()
         const foreign = foreignCpuPercent(rowsBefore, await readProcessRows(), [session.pid, process.pid], (performance.now() - startedAt) / 1000)
 
-        const metrics: Record<string, number> = { ...body.metrics, ...health, ...stored, ...sound, "load.importMs": session.load.importMs, "load.openMs": session.load.openMs }
+        const metrics = { ...body.metrics, ...health, ...stored, ...sound, "load.importMs": session.load.importMs, "load.openMs": session.load.openMs }
 
-        if (refused) metrics["audio.refused"] = refused.refused ? 1 : 0
+        if (refused) Object.assign(metrics, { "audio.refused": refused.refused ? 1 : 0 })
 
         return {
           kind: input.kind,
