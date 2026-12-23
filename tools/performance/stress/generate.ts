@@ -62,6 +62,8 @@ try {
     }
   })
 
+  // The page reports its own failure as the result; without this the rename of a file never uploaded hides it.
+  if (received === 0) throw new Error(`The generator page uploaded nothing: ${result}`)
   await rename(temporary, archivePath)
   const digest = hash.digest("hex")
   await writeFile(`${archivePath}.sha256`, `${digest}  ${path.basename(archivePath)}\n`)

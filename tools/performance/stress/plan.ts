@@ -219,7 +219,8 @@ const midiArchetypes: readonly MidiArchetype[] = ["sparse", "dense", "fast", "ch
 
 const minor = [0, 2, 3, 5, 7, 8, 10] as const
 
-const scalePitch = (root: number, degree: number) => root + at(minor, ((degree % 7) + 7) % 7) + 12 * Math.floor(degree / 7)
+// Clamped to the MIDI range: the random walk of the dense pattern can drift out of it.
+const scalePitch = (root: number, degree: number) => Math.min(127, Math.max(0, root + at(minor, ((degree % 7) + 7) % 7) + 12 * Math.floor(degree / 7)))
 
 const notesFor = (archetype: MidiArchetype, clipBeats: number, root: number, random: Random): PlannedNote[] => {
   const velocity = () => round(random.range(0.45, 0.8), 2)

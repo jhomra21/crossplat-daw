@@ -33,7 +33,8 @@ export type LaunchInput = {
   readonly target?: "web" | "desktop"
   readonly fixture?: Fixture
   // "refused": the project is expected to be over an engine limit; Play is tried once and, when it is refused, only the paused interactions run.
-  readonly playback?: "plays" | "refused"
+  // "skipped": Play is never pressed, so a start that is still pending cannot begin inside a measured gesture.
+  readonly playback?: "plays" | "refused" | "skipped"
   readonly dragLanes?: { readonly from: number; readonly to: number }
   readonly verify?: Verify
   readonly health?: Health
@@ -57,6 +58,8 @@ const afterSettleMs = 15_000
 const playingSettleMs = 10_000
 const playingWindowMs = 15_000
 const repeatCycles = 2
+
+const playsBack = (input: LaunchInput) => input.playback === undefined || input.playback === "plays"
 
 const interactionMetrics = (passes: readonly (readonly Measured[])[], budgetMs: number) => {
   const metrics: Record<string, number> = {}
@@ -106,7 +109,7 @@ const interactionRun = async (session: Session, input: LaunchInput, trace: boole
   if (input.screenshots) await mkdir(screens, { recursive: true })
 
   const context = (): Context => ({
-    playback: input.playback !== "refused",
+    playback: playsBack(input),
     dragLanes: input.dragLanes,
     cdp: session.cdp(),
     budgetMs: session.screen.budgetMs,
@@ -151,7 +154,7 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   detail.idle = idle.processes
 
   const repeat = async (cdp: Cdp) => {
-    const context: Context = { playback: input.playback !== "refused", dragLanes: input.dragLanes, cdp, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
+    const context: Context = { playback: playsBack(input), dragLanes: input.dragLanes, cdp, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
 
     for (let cycle = 0; cycle < repeatCycles; cycle += 1) await runPass(context)
     await pause(cdp)
@@ -174,7 +177,7 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   }
 
   // A refused project has no playing reading; the paused interactions are still repeated to show growth.
-  if (input.playback === "refused") return { detail, metrics: await repeat(await session.attach()) }
+  if (!playsBack(input)) return { detail, metrics: await repeat(await session.attach()) }
 
   await pressPlayAndDetach(session)
   await Bun.sleep(playingSettleMs)
@@ -232,16 +235,20 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
       try {
         const finishHealth = await input.health?.begin(session)
         const stored = await input.verify?.stored(session.cdp())
-        const refused = await checkPlayback(session.cdp())
+        const refused = input.playback === "skipped" ? undefined : await checkPlayback(session.cdp())
 
-        if (input.playback !== "refused" && refused.refused) throw new Error(`Playback was refused for a project expected to play: ${refused.message}`)
+        if (playsBack(input) && refused?.refused) throw new Error(`Playback was refused for a project expected to play: ${refused.message}`)
 
-        if (input.playback === "refused" && !refused.refused) throw new Error("Playback started for a project expected to be refused: the limits table is out of date.")
+        if (input.playback === "refused" && !refused?.refused) throw new Error("Playback started for a project expected to be refused: the limits table is out of date.")
 
-        const sound = input.playback === "refused" ? undefined : await input.verify?.sound(session.cdp())
+        const sound = playsBack(input) ? await input.verify?.sound(session.cdp()) : undefined
         const body = input.kind === "memory" ? await memoryRun(session, input) : await interactionRun(session, input, input.kind === "trace").then(({ passes, metrics }) => ({ metrics, detail: { passes: passes.map((pass) => pass.map(({ name, loaf, slowInputs }) => ({ name, loaf: loaf.slice(0, 8), slowInputs: slowInputs.length }))) } }))
         const health = await finishHealth?.()
         const foreign = foreignCpuPercent(rowsBefore, await readProcessRows(), [session.pid, process.pid], (performance.now() - startedAt) / 1000)
+
+        const metrics: Record<string, number> = { ...body.metrics, ...health, ...stored, ...sound, "load.importMs": session.load.importMs, "load.openMs": session.load.openMs }
+
+        if (refused) metrics["audio.refused"] = refused.refused ? 1 : 0
 
         return {
           kind: input.kind,
@@ -252,8 +259,8 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
           budgetMs: session.screen.budgetMs,
           loadAverage1m: load,
           foreignCpuPercent: foreign.percent,
-          metrics: { ...body.metrics, ...health, ...stored, ...sound, "load.importMs": session.load.importMs, "load.openMs": session.load.openMs, "audio.refused": refused.refused ? 1 : 0 },
-          detail: { screen: session.screen, foreignTop: foreign.top, playbackMessage: refused.message, ...body.detail },
+          metrics,
+          detail: { screen: session.screen, foreignTop: foreign.top, playbackMessage: refused?.message, ...body.detail },
         }
       } finally {
         await session.quit()

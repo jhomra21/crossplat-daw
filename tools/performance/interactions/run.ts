@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 // Frame times during the DAW's real interactions, plus memory and CPU, in a production build.
 // Usage: bun tools/performance/interactions/run.ts --dist <client build directory> --out <absolute directory>
-//   [--runs 3] [--memory-runs <runs>] [--trace-runs 1] [--passes 2] [--expect-hz 120] [--pilot] [--quiet]
+//   [--runs 3] [--memory-runs <runs>] [--trace-runs 1] [--passes 2] [--expect-hz 120] [--pilot] [--quiet] [--no-play]
+// --no-play: never presses Play, for a project whose playback fails; only the paused interactions run.
 // Each run is a fresh Helium process with a private profile. Writes <out>/<kind>-<n>/result.json (kind: frames, memory, trace).
 // frames: in-page frame recorder, no tracing. trace: the compositor's presented/dropped frame report. memory: process tree memory and CPU.
 import { mkdir, writeFile } from "node:fs/promises"
@@ -21,6 +22,7 @@ const dist = argumentValue("--dist", "")
 const out = argumentValue("--out", "")
 const pilot = Bun.argv.includes("--pilot")
 const quiet = Bun.argv.includes("--quiet")
+const noPlay = Bun.argv.includes("--no-play")
 const frameRuns = count.parse(argumentValue("--runs", pilot ? "1" : "3"))
 
 const counts: Record<LaunchKind, number> = {
@@ -51,7 +53,7 @@ const runWithRetry = async (kind: LaunchKind, index: number) => {
 
   for (let attempt = 1; ; attempt += 1) {
     const result = await runLaunch({
-      dist, kind, browser, target, fixture: stress?.fixture ?? fixtures["30-track"], playback: stress?.playback ?? "plays", dragLanes: stress?.dragLanes, verify: stress?.verify, health: target === "desktop" ? desktopHealth : undefined, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
+      dist, kind, browser, target, fixture: stress?.fixture ?? fixtures["30-track"], playback: noPlay ? "skipped" : stress?.playback ?? "plays", dragLanes: stress?.dragLanes, verify: stress?.verify, health: target === "desktop" ? desktopHealth : undefined, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
       passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
     })
 
