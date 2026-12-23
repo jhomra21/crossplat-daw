@@ -8,7 +8,7 @@ import { planCounts, type PlannedTrack, type ProjectPlan } from "./plan"
 
 const storedSchema = z.object({ tracks: z.number(), clips: z.number(), notes: z.number(), effects: z.number(), lanes: z.number(), points: z.number() })
 
-// The editor's project database: one row per track, clip, device (instruments are stored as devices) and automation envelope.
+// The editor's project database: one row per track, clip, device (instruments and arpeggiators are stored as devices) and automation envelope.
 const readStored = `(async () => {
   const id = new URL(location.href).searchParams.get("projectId")
   const db = await new Promise((resolve, reject) => { const request = indexedDB.open("daw-browser-project-" + id); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error) })
@@ -31,7 +31,7 @@ export const verifyStored = async (cdp: Cdp, plan: ProjectPlan) => {
     ["tracks", stored.tracks, counts.tracks + counts.groups + counts.returns],
     ["clips", stored.clips, counts.audioClips + counts.midiClips],
     ["notes", stored.notes, counts.notes],
-    ["devices", stored.effects, counts.devices + plan.tracks.filter((track) => track.instrument !== undefined).length],
+    ["devices", stored.effects, counts.devices + plan.tracks.filter((track) => track.instrument !== undefined).length + plan.tracks.filter((track) => track.arpeggiator !== undefined).length],
     ["lanes", stored.lanes, counts.lanes],
     ["points", stored.points, counts.automationPoints],
   ] as const
