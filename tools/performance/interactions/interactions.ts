@@ -4,6 +4,7 @@ import { z } from "zod"
 import { evaluate, traceEnd, traceStart, type Cdp } from "../profile/cdp"
 import { click, dragThrough, wheel, type Point } from "./input"
 import { buttonCenter, clipById, clipInLane, laneTop, pixelsPerBar, readPlayhead, resetScroll, rulerRect, viewportRect, visibleStartBar } from "./page-scripts"
+import { editInteractions } from "./edit-interactions"
 import { intervalsOf, summarizeFrames } from "./stats"
 import { summarizeTraceFrames, traceCategories } from "./trace-frames"
 
@@ -31,6 +32,8 @@ export type Context = {
   // False for a project whose playback is refused (see playback-check.ts): the paused interactions run, the ones that need Play do not. Default true.
   readonly playback?: boolean
   // The lanes a clip drag starts in and crosses to; both must take the same kind of clip (an audio clip does not follow the pointer onto an instrument track). Default: lanes 2 and 4 of the 30-track fixture.
+  // Also run the edit interactions (trim, selection drag, undo/redo, device panels, fader, knob); they need the stress projects' lanes and are not part of the before/after check.
+  readonly extended?: boolean
   readonly dragLanes?: { readonly from: number; readonly to: number }
   readonly shot: (name: string) => Promise<void>
   // Deep profiling: brackets the gesture of each interaction (profiler, trace, counters). Never set in the before/after check.
@@ -50,7 +53,7 @@ export type Measured = {
   readonly play?: z.infer<typeof playSchema>
 }
 
-const check = (condition: boolean, message: string) => {
+export const check = (condition: boolean, message: string) => {
   if (!condition) throw new Error(`Interaction did not happen: ${message}`)
 }
 
@@ -90,7 +93,7 @@ type Gesture = {
 }
 
 // One measured window: settle, prepare, record, gesture, let the last frames land, stop, verify, restore.
-const measure = async (context: Context, interaction: Interaction, gesture: Gesture): Promise<Measured> => {
+export const measure = async (context: Context, interaction: Interaction, gesture: Gesture): Promise<Measured> => {
   const { cdp } = context
 
   await Bun.sleep(500)
@@ -322,6 +325,8 @@ const pressPlay = async (context: Context): Promise<Measured> => {
   return { name: interaction.name, state: interaction.state, intervalsMs: [], longTasks: [], slowInputs: [], loaf: [], play, trace: context.trace ? summarizeTraceFrames(events) : undefined }
 }
 
+const edits = editInteractions({ measure, check })
+
 // One pass over every interaction, paused ones first. Playback is stopped at the end.
 export const runPass = async (context: Context): Promise<Measured[]> => {
   const { cdp } = context
@@ -336,6 +341,8 @@ export const runPass = async (context: Context): Promise<Measured[]> => {
   results.push(await drag(context, "paused", "along"))
   results.push(await drag(context, "paused", "across"))
 
+  if (context.extended) results.push(...await edits.paused(context))
+
   if (context.playback === false) return results
 
   results.push(await pressPlay(context))
@@ -345,6 +352,8 @@ export const runPass = async (context: Context): Promise<Measured[]> => {
   results.push(await scrollGesture(context, "playing", "vertical"))
   results.push(await drag(context, "playing", "along"))
   results.push(await drag(context, "playing", "across"))
+
+  if (context.extended) results.push(...await edits.playing(context))
   results.push(await plain(context))
   await pause(cdp)
 

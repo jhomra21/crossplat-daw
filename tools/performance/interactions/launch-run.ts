@@ -108,6 +108,7 @@ const interactionRun = async (session: Session, input: LaunchInput, trace: boole
   const context = (): Context => ({
     playback: input.playback !== "refused",
     dragLanes: input.dragLanes,
+    extended: input.verify !== undefined,
     cdp: session.cdp(),
     budgetMs: session.screen.budgetMs,
     scale: input.scale,
