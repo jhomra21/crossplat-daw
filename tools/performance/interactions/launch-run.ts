@@ -7,6 +7,7 @@ import { median } from "../baseline/stats"
 import { withProductionBrowserServer } from "../browser-harness"
 import { currentLoad, foreignCpuPercent, readProcessRows, type ProcessFootprint } from "../contract/machine"
 import type { Fixture } from "../contract/spec"
+import type { Verify } from "../stress/fixture"
 import { evaluate } from "../profile/cdp"
 import { click } from "./input"
 import { pause, runPass, seekToStart, type Context, type Measured } from "./interactions"
@@ -34,6 +35,7 @@ export type LaunchInput = {
   // "refused": the project is expected to be over an engine limit; Play is tried once and, when it is refused, only the paused interactions run.
   readonly playback?: "plays" | "refused"
   readonly dragLanes?: { readonly from: number; readonly to: number }
+  readonly verify?: Verify
   readonly health?: Health
   readonly dist: string
   readonly kind: LaunchKind
@@ -220,12 +222,14 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
 
       try {
         const finishHealth = await input.health?.begin(session)
+        const stored = await input.verify?.stored(session.cdp())
         const refused = await checkPlayback(session.cdp())
 
         if (input.playback !== "refused" && refused.refused) throw new Error(`Playback was refused for a project expected to play: ${refused.message}`)
 
         if (input.playback === "refused" && !refused.refused) throw new Error("Playback started for a project expected to be refused: the limits table is out of date.")
 
+        const sound = input.playback === "refused" ? undefined : await input.verify?.sound(session.cdp())
         const body = input.kind === "memory" ? await memoryRun(session, input) : await interactionRun(session, input, input.kind === "trace").then(({ passes, metrics }) => ({ metrics, detail: { passes: passes.map((pass) => pass.map(({ name, loaf, slowInputs }) => ({ name, loaf: loaf.slice(0, 8), slowInputs: slowInputs.length }))) } }))
         const health = await finishHealth?.()
         const foreign = foreignCpuPercent(rowsBefore, await readProcessRows(), [session.pid, process.pid], (performance.now() - startedAt) / 1000)
@@ -239,7 +243,7 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
           budgetMs: session.screen.budgetMs,
           loadAverage1m: load,
           foreignCpuPercent: foreign.percent,
-          metrics: { ...body.metrics, ...health, "audio.refused": refused.refused ? 1 : 0 },
+          metrics: { ...body.metrics, ...health, ...stored, ...sound, "audio.refused": refused.refused ? 1 : 0 },
           detail: { screen: session.screen, foreignTop: foreign.top, playbackMessage: refused.message, ...body.detail },
         }
       } finally {
