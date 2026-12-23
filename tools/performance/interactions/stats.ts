@@ -64,6 +64,17 @@ export const judge = (base: readonly number[], candidate: readonly number[], rul
   return { verdict: worseBy > threshold ? "worse" : worseBy < -threshold ? "better" : "same", shift, threshold, noise }
 }
 
+export type JudgedRow = { readonly metric: string; readonly verdict: Verdict | "few samples"; readonly gated: boolean }
+
+// FAIL when a gated metric is worse, IMPROVED when none is worse and one is better; invalid runs decide before any metric.
+export const overallResult = (rows: readonly JudgedRow[], invalid: readonly string[]) => {
+  if (invalid.length > 0) return "INVALID"
+
+  if (rows.some((row) => row.gated && row.verdict === "worse")) return "FAIL"
+
+  return rows.some((row) => row.gated && row.verdict === "better") ? "IMPROVED" : "NO CLEAR DIFFERENCE"
+}
+
 // Metric names are "<interaction>.<measure>" or "<group>.<measure>"; the measure decides the rule.
 export const ruleFor = (name: string, budgetMs: number): MetricRule => {
   const measure = name.split(".").at(-1) ?? name
@@ -81,7 +92,9 @@ export const ruleFor = (name: string, budgetMs: number): MetricRule => {
     case "heapIdleMb":
     case "heapAfterRepeatMb": return { better: "lower", gated: true, absoluteFloor: 20, relativeFloor: 0.05 }
     case "playingPercent": return { better: "lower", gated: true, absoluteFloor: 5, relativeFloor: 0.1 }
-    case "fps": return { better: "higher", gated: false, absoluteFloor: 1, relativeFloor: 0.03 }
+    case "fps": return { better: "higher", gated: true, absoluteFloor: 1, relativeFloor: 0.03 }
+    case "longTaskMs":
+    case "worstMs": return { better: "lower", gated: true, absoluteFloor: budgetMs * 0.25, relativeFloor: 0.05 }
     case "heapGrowthMb":
     case "growthMb": return { better: "lower", gated: false, absoluteFloor: 20, relativeFloor: 0 }
     default: return { better: "lower", gated: false, absoluteFloor: budgetMs * 0.25, relativeFloor: 0.05 }

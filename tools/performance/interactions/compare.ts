@@ -12,7 +12,7 @@ import { argumentValue } from "../contract/spec"
 import { runLaunch, type LaunchKind } from "./launch-run"
 import { foreignCpuLimitPercent, resultSchema, type RunResult } from "./result"
 import { defaultBrowser } from "./session"
-import { judge, ruleFor, type Verdict } from "./stats"
+import { judge, overallResult, ruleFor, type Verdict } from "./stats"
 
 const count = z.coerce.number().int().positive()
 const side = { base: argumentValue("--base", ""), candidate: argumentValue("--candidate", "") }
@@ -135,7 +135,7 @@ const lines = rows.map((row) => `${(row.gated ? "*" : " ") + row.metric.padEnd(4
 
 const regressions = rows.filter((row) => row.gated && row.verdict === "worse")
 const improvements = rows.filter((row) => row.gated && row.verdict === "better")
-const result = invalid.length > 0 ? "INVALID" : regressions.length > 0 ? "FAIL" : improvements.length > 0 ? "IMPROVED" : "NO CLEAR DIFFERENCE"
+const result = overallResult(rows, invalid)
 
 const header = [
   `base:      ${side.base}`,

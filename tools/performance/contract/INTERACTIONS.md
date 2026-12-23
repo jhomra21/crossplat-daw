@@ -78,9 +78,17 @@ threshold = max( 1.5 x max(range(B), range(C)),  absolute floor,  relative floor
 ```
 
 `range` is max minus min over the runs of one side: the run-to-run noise measured in this very comparison, so a noisy machine widens its own threshold.
-The floors stop a lucky tight set of 3 from flagging a trivial shift. Gated metrics (marked `*`) decide the result: p95 frame time, over-budget share, dropped share,
+The floors stop a lucky tight set of 3 from flagging a trivial shift. Gated metrics (marked `*`) decide the result: p95 frame time, worst frame, fps, long-task time, over-budget share, dropped share,
 play-press timings, memory (idle, playing, after repeat, JS heap) and CPU. Result: FAIL if any gated metric is worse; IMPROVED if none is worse and one is better;
 otherwise NO CLEAR DIFFERENCE. Floors and calibration: see below.
+
+To judge a finished comparison again with the current rules, without a browser: `bun tools/performance/interactions/rejudge.ts <comparison directory>`.
+It reads each `<side>-<kind>-<n>/result.json`, prints the metrics that are worse or better, and exits 1 on FAIL or INVALID.
+Until fps, worst frame and long-task time were gated, master against release-fixes read IMPROVED although drag-across got worse
+(fps 102.7 to 98.6 paused, 102.9 to 98.6 playing; long tasks 553 to 697 ms and 569 to 694 ms, shifts far above their limits of about 3 fps and 28 ms);
+`rejudge.ts` on the stored runs now gives FAIL naming drag-across-paused/playing fps and longTaskMs. The stored `self` and `slow` comparisons
+were recorded with an earlier, shorter drag-across gesture (about 190 frames per run against 349 in master-vs-rf), so they show the gate does not fire on noise (self: NO CLEAR DIFFERENCE)
+and does fire on a real slowdown (slow: FAIL), but not on the final gesture. Re-record them before relying on them as calibration.
 
 ### Calibration (macOS, 120 Hz display, 30-track fixture)
 
