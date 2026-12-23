@@ -57,6 +57,8 @@ export type Session = {
   readonly attach: () => Promise<Cdp>
   readonly detach: () => void
   readonly screen: { hz: number; budgetMs: number; dpr: number; width: number; height: number }
+  // Import: archive chosen until every row is shown. Open: project clicked until Play or Pause is enabled.
+  readonly load: { importMs: number; openMs: number }
   readonly quit: () => Promise<void>
 }
 
@@ -108,12 +110,17 @@ const openSessionOnce = async (input: SessionInput): Promise<Session> => {
     if (!desktop) await cdp.send("Page.navigate", { url: input.rootUrl })
     urlPrefix = input.rootUrl
     await Bun.sleep(500)
+    const importStartedAt = performance.now()
     await drive.importFixture(cdp, { archivePath: spec.archive, tracks: spec.tracks, clips: spec.clips })
+    // importFixture ends with a fixed settle wait that is not import time.
+    const importMs = performance.now() - importStartedAt - drive.importSettleMs
     await Bun.sleep(2000)
     await cdp.send("Page.navigate", { url: input.rootUrl })
     await drive.waitForProjectRow(cdp, spec.projectName)
+    const openStartedAt = performance.now()
     await drive.openProjectByName(cdp, spec.projectName)
     await drive.waitForLoadedProject(cdp, spec)
+    const openMs = performance.now() - openStartedAt
     await drive.waitUntil(cdp, "document.querySelector('[aria-label=\"Playhead position\"]') !== null")
     await Bun.sleep(3000)
     await evaluate(cdp, "window.__ix.captureHome()")
@@ -135,6 +142,7 @@ const openSessionOnce = async (input: SessionInput): Promise<Session> => {
 
         return current
       },
+      load: { importMs, openMs },
       attach,
       detach: () => { current?.close(); current = undefined },
       screen: { hz: snapped.hz, budgetMs: 1000 / snapped.hz, dpr: cadence.dpr, width: cadence.width, height: cadence.height },

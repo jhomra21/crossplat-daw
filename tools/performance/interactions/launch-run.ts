@@ -8,7 +8,7 @@ import { withProductionBrowserServer } from "../browser-harness"
 import { currentLoad, foreignCpuPercent, readProcessRows, type ProcessFootprint } from "../contract/machine"
 import type { Fixture } from "../contract/spec"
 import type { Verify } from "../stress/fixture"
-import { evaluate } from "../profile/cdp"
+import { evaluate, type Cdp } from "../profile/cdp"
 import { click } from "./input"
 import { pause, runPass, seekToStart, type Context, type Measured } from "./interactions"
 import { buttonCenter } from "./page-scripts"
@@ -150,7 +150,31 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
 
   detail.idle = idle.processes
 
-  if (input.playback === "refused") return { detail, metrics: { "memory.idleMb": idle.totalMb, "memory.heapIdleMb": idleHeapMb } }
+  const repeat = async (cdp: Cdp) => {
+    const context: Context = { playback: input.playback !== "refused", dragLanes: input.dragLanes, cdp, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
+
+    for (let cycle = 0; cycle < repeatCycles; cycle += 1) await runPass(context)
+    await pause(cdp)
+    const afterHeapMb = await forcedHeapMb(cdp)
+
+    session.detach()
+    await Bun.sleep(afterSettleMs)
+    const after = await tree()
+
+    detail.afterRepeat = after.processes
+
+    return {
+      "memory.idleMb": idle.totalMb,
+      "memory.afterRepeatMb": after.totalMb,
+      "memory.growthMb": after.totalMb - idle.totalMb,
+      "memory.heapIdleMb": idleHeapMb,
+      "memory.heapAfterRepeatMb": afterHeapMb,
+      "memory.heapGrowthMb": afterHeapMb - idleHeapMb,
+    }
+  }
+
+  // A refused project has no playing reading; the paused interactions are still repeated to show growth.
+  if (input.playback === "refused") return { detail, metrics: await repeat(await session.attach()) }
 
   await pressPlayAndDetach(session)
   await Bun.sleep(playingSettleMs)
@@ -161,17 +185,7 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   const reattached = await session.attach()
 
   if (!(await evaluate(reattached, "document.querySelector(\"button[aria-label='Pause']\")!==null"))) throw new Error("Playback ended before the memory window closed.")
-  const context: Context = { cdp: reattached, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
-
-  for (let cycle = 0; cycle < repeatCycles; cycle += 1) await runPass(context)
-  await pause(reattached)
-  const afterHeapMb = await forcedHeapMb(reattached)
-
-  session.detach()
-  await Bun.sleep(afterSettleMs)
-  const after = await tree()
-
-  detail.afterRepeat = after.processes
+  const repeated = await repeat(reattached)
   const playingParts = footprintByPart(playing.processes)
   const cpuParts = cpuByPart(cpu.byType)
 
@@ -184,13 +198,8 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
     detail: { ...detail, cpuByType: cpu.byType },
     metrics: {
       ...partMetrics,
-      "memory.idleMb": idle.totalMb,
+      ...repeated,
       "memory.playingMb": playing.totalMb,
-      "memory.afterRepeatMb": after.totalMb,
-      "memory.growthMb": after.totalMb - idle.totalMb,
-      "memory.heapIdleMb": idleHeapMb,
-      "memory.heapAfterRepeatMb": afterHeapMb,
-      "memory.heapGrowthMb": afterHeapMb - idleHeapMb,
       "cpu.playingPercent": cpu.total,
     },
   }
@@ -243,7 +252,7 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
           budgetMs: session.screen.budgetMs,
           loadAverage1m: load,
           foreignCpuPercent: foreign.percent,
-          metrics: { ...body.metrics, ...health, ...stored, ...sound, "audio.refused": refused.refused ? 1 : 0 },
+          metrics: { ...body.metrics, ...health, ...stored, ...sound, "load.importMs": session.load.importMs, "load.openMs": session.load.openMs, "audio.refused": refused.refused ? 1 : 0 },
           detail: { screen: session.screen, foreignTop: foreign.top, playbackMessage: refused.message, ...body.detail },
         }
       } finally {
