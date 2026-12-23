@@ -9,8 +9,10 @@ export const fixtureNames = ["30-track", "devices"] as const
 
 export type FixtureName = (typeof fixtureNames)[number]
 
-// Track and clip counts the editor shows once the fixture is open.
-export const fixtures: Readonly<Record<FixtureName, { archive: string; projectName: string; tracks: number; clips: number }>> = {
+// An archive to import and the track and clip counts the editor shows once it is open.
+export type Fixture = { archive: string; projectName: string; tracks: number; clips: number }
+
+export const fixtures: Readonly<Record<FixtureName, Fixture>> = {
   "30-track": { archive: path.join(root, "tools/performance/fixtures", thirtyTrackArchiveName), projectName: thirtyTrackProjectName, tracks: 31, clips: 31 },
   devices: { archive: path.join(root, "tools/performance/fixtures", devicesArchiveName), projectName: devicesProjectName, tracks: 33, clips: 33 },
 }

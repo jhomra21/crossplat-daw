@@ -9,7 +9,9 @@ import path from "node:path"
 import { z } from "zod"
 import { median } from "../baseline/stats"
 import { quietLoadAverage } from "../contract/machine"
-import { argumentValue } from "../contract/spec"
+import { argumentValue, fixtures } from "../contract/spec"
+import { desktopHealth } from "./audio-health"
+import { stressRun } from "../stress/fixture"
 import { runLaunch, type LaunchKind } from "./launch-run"
 import { foreignCpuLimitPercent, type RunResult } from "./result"
 import { defaultBrowser } from "./session"
@@ -28,11 +30,16 @@ const counts: Record<LaunchKind, number> = {
 }
 
 const expectHz = argumentValue("--expect-hz", "")
-const browser = Bun.env.PERF_BROWSER ?? Bun.env.AGENT_BROWSER_EXECUTABLE_PATH ?? defaultBrowser
+const target = z.enum(["web", "desktop"]).parse(argumentValue("--target", "web"))
+const specId = argumentValue("--spec", "")
+const archiveDirectory = argumentValue("--archive-dir", "")
+const macApp = "apps/desktop/out/Crossplat DAW-darwin-arm64/Crossplat DAW.app/Contents/MacOS/Crossplat-DAW"
+const browser = target === "desktop" ? (Bun.env.PERF_MAC_APP ?? path.resolve(macApp)) : (Bun.env.PERF_BROWSER ?? Bun.env.AGENT_BROWSER_EXECUTABLE_PATH ?? defaultBrowser)
+const stress = specId === "" ? undefined : await stressRun(specId, archiveDirectory)
 
 if (!path.isAbsolute(out)) throw new Error("--out must be an absolute directory.")
 
-if (dist === "") throw new Error("--dist <client build directory> is required.")
+if (dist === "" && target === "web") throw new Error("--dist <client build directory> is required for --target web.")
 
 // A run that shared the machine with other work (foreign CPU above the limit) is discarded and repeated, at most twice.
 const maximumAttempts = 3
@@ -44,7 +51,7 @@ const runWithRetry = async (kind: LaunchKind, index: number) => {
 
   for (let attempt = 1; ; attempt += 1) {
     const result = await runLaunch({
-      dist, kind, browser, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
+      dist, kind, browser, target, fixture: stress?.fixture ?? fixtures["30-track"], playback: stress?.playback ?? "plays", health: target === "desktop" ? desktopHealth : undefined, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
       passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
     })
 

@@ -28,6 +28,8 @@ export type Context = {
   readonly scale: number
   // Collect compositor frame reports (a trace) instead of the in-page frame recorder's figures.
   readonly trace: boolean
+  // False for a project whose playback is refused (see playback-check.ts): the paused interactions run, the ones that need Play do not. Default true.
+  readonly playback?: boolean
   readonly shot: (name: string) => Promise<void>
   // Deep profiling: brackets the gesture of each interaction (profiler, trace, counters). Never set in the before/after check.
   readonly observe?: { readonly start: (name: string) => Promise<void>; readonly stop: (name: string) => Promise<void> }
@@ -331,6 +333,9 @@ export const runPass = async (context: Context): Promise<Measured[]> => {
   results.push(await scrollGesture(context, "paused", "vertical"))
   results.push(await drag(context, "paused", "along"))
   results.push(await drag(context, "paused", "across"))
+
+  if (context.playback === false) return results
+
   results.push(await pressPlay(context))
   results.push(await scrub(context, "playing"))
   results.push(await zoom(context, "playing"))

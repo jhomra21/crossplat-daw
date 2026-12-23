@@ -34,7 +34,7 @@ Compare the two on the same VST3 project: worker CPU, deadline misses, UI frames
 - The harness session opener takes `--target desktop` (hooks commit): it reuses the same in-page scripts, interactions and frame code as the browser.
 
 ## Desktop-only measurements
-- Native audio host as its own process (`daw-audio-host-macos`): CPU and memory from `process-split.ts` (main, renderer, GPU, audio host, VST3 workers, scanner).
+- Native audio host as its own process (`daw-audio-host-macos`): CPU and memory from `interactions/process-parts.ts` (main, renderer, GPU, audio host, VST3 workers, scanner).
 - Deadline misses, rejected blocks, processing p50/max and worklet faults from `host diagnostics-v2` through `contract/native-diagnostics.ts`, read before and after each run; the difference is what that run caused. Any miss, rejected block or worker crash fails the run, whatever the frames look like.
 - Underruns: the diagnostics carry `rejectedBlocks` and `deadlineMisses`; whether a separate underrun counter exists is unverified.
 - Time from Play to first sound: the harness's `play-press` interaction already reports `firstAudioMs` in the page; `contract/mac-play-after-load.ts` is the native-side method.
@@ -42,3 +42,15 @@ Compare the two on the same VST3 project: worker CPU, deadline misses, UI frames
 
 ## VST3 projects (desktop only)
 Insertion is through the Effects browser (public control cannot insert plug-ins), one instance per UI sequence (drive.addValhallaSupermassive): estimate 30-90 s per instance, unmeasured, so 60 instances take roughly 30-90 min and run last. Plug-ins: ValhallaSupermassive (installed in /Library/Audio/Plug-Ins/VST3), and the AE-08 test effect only if built (`DAW_BUILD_AE08_TEST_PLUGIN=ON`) and cataloged under the isolated profile. Mix 10/30/60 instances with built-ins; editor open/close; parameter automation; state save and reopen. Trust, scanner, fingerprint and worker-isolation gates stay on; a refusal is a finding. Whether 60 workers are allowed is unverified. The 64-node cap applies to these projects too, so a 60-instance project must stay within 63 channels.
+
+## Run commands (hooks in interactions/)
+
+```
+# browser, a stress project (archive from stress/generate.ts)
+bun tools/performance/interactions/run.ts --dist <client build> --out <abs dir> --spec ladder-060
+# packaged desktop app (PERF_MAC_APP overrides the executable path)
+bun tools/performance/interactions/run.ts --target desktop --out <abs dir> --spec ladder-060 [--archive-dir <dir>]
+```
+
+A project the limits table predicts is refused (e.g. `boundary-over-058`) records `audio.refused = 1` plus the app's message, runs the paused interactions only, and never passes the audio verdict.
+Not yet covered: open time, trim, 20-clip selection drag, fader/knob while playing, device panels, undo/redo, 10-minute soak, and web underrun counters (needs a measurement-only build flag).

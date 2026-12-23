@@ -5,7 +5,7 @@ import { z } from "zod"
 import { launch } from "../contract/launch"
 import { StepTimeout } from "../contract/timeout"
 import * as drive from "../contract/drive"
-import { type FixtureName, fixtures } from "../contract/spec"
+import { type Fixture, type FixtureName, fixtures } from "../contract/spec"
 import { evaluate, type Cdp } from "../profile/cdp"
 import { idleCadence, installScript } from "./page-scripts"
 import { snapRefreshRate } from "./stats"
@@ -27,12 +27,17 @@ const browserArguments = [
   "--disable-features=CalculateNativeWinOcclusion", "--window-position=0,0", "--window-size=1440,900", "about:blank",
 ]
 
+// The packaged desktop app serves the editor itself (daw://app/): no dev server, and its window needs only the DevTools port and a private profile.
+const desktopArguments = ["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0"]
+
 const cadenceSchema = z.object({ hz: z.number(), visibility: z.string(), dpr: z.number(), width: z.number(), height: z.number() })
 
 export type SessionInput = {
   readonly browser: string
   readonly rootUrl: string
-  readonly fixture: FixtureName
+  readonly fixture: FixtureName | Fixture
+  // "desktop": `browser` is the packaged app's executable and `rootUrl` is its own URL.
+  readonly target?: "web" | "desktop"
   readonly expectHz: number | undefined
   // Appended to the script installed before the app starts (deep profiling counters).
   readonly extraInstallScript?: string
@@ -63,11 +68,18 @@ export const openSession = async (input: SessionInput): Promise<Session> => {
 }
 
 const openSessionOnce = async (input: SessionInput): Promise<Session> => {
-  const spec = fixtures[input.fixture]
+  const spec = typeof input.fixture === "string" ? fixtures[input.fixture] : input.fixture
+  const desktop = input.target === "desktop"
 
-  const launched = await launch({ executable: input.browser, args: browserArguments, env: process.env, profilePrefix: "dawperf-ix-", profileArgument: (profile) => `--user-data-dir=${profile}` })
+  const launched = await launch({
+    executable: input.browser,
+    args: desktop ? desktopArguments : browserArguments,
+    env: desktop ? { ...process.env, DAW_BENCHMARK_STARTUP_TRACE: "1" } : process.env,
+    profilePrefix: desktop ? "dawperf-ix-desktop-" : "dawperf-ix-",
+    profileArgument: (profile) => `--user-data-dir=${profile}`,
+  })
   let current: Cdp | undefined
-  let urlPrefix = "about:blank"
+  let urlPrefix = desktop ? input.rootUrl : "about:blank"
 
   try {
     const attach = async () => {
@@ -86,7 +98,7 @@ const openSessionOnce = async (input: SessionInput): Promise<Session> => {
 
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `${installScript};\n${input.extraInstallScript ?? ""}` })
     await input.beforeNavigate?.(cdp)
-    await cdp.send("Page.navigate", { url: input.rootUrl })
+    if (!desktop) await cdp.send("Page.navigate", { url: input.rootUrl })
     urlPrefix = input.rootUrl
     await Bun.sleep(500)
     await drive.importFixture(cdp, { archivePath: spec.archive, tracks: spec.tracks, clips: spec.clips })

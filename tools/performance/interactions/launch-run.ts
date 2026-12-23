@@ -6,6 +6,7 @@ import { z } from "zod"
 import { median } from "../baseline/stats"
 import { withProductionBrowserServer } from "../browser-harness"
 import { currentLoad, foreignCpuPercent, readProcessRows, type ProcessFootprint } from "../contract/machine"
+import type { Fixture } from "../contract/spec"
 import { evaluate } from "../profile/cdp"
 import { click } from "./input"
 import { pause, runPass, seekToStart, type Context, type Measured } from "./interactions"
@@ -13,11 +14,26 @@ import { buttonCenter } from "./page-scripts"
 import { memoryKind, readTreeMemory, treeCpu } from "./process-tree"
 import type { RunResult } from "./result"
 import { assertDiskSpace, forcedHeapMb, openSession, type Session } from "./session"
+import { checkPlayback } from "./playback-check"
+import { cpuByPart, footprintByPart, parts, workerCount } from "./process-parts"
 import { summarizeFrames } from "./stats"
 
 export type LaunchKind = "frames" | "trace" | "memory"
 
+// Counters from the audio engine that a run reads next to its frame times: the page-side observer is installed before the app starts,
+// `begin` runs once the project is open and returns the function that ends the reading and gives the run's metrics.
+export type Health = {
+  readonly installScript: string
+  readonly begin: (session: Session) => Promise<() => Promise<Record<string, number>>>
+}
+
 export type LaunchInput = {
+  // "desktop": the packaged app; `browser` is its executable and `dist` is unused.
+  readonly target: "web" | "desktop"
+  readonly fixture: Fixture
+  // "refused": the project is expected to be over an engine limit; Play is tried once and, when it is refused, only the paused interactions run.
+  readonly playback: "plays" | "refused"
+  readonly health?: Health
   readonly dist: string
   readonly kind: LaunchKind
   readonly browser: string
@@ -87,6 +103,7 @@ const interactionRun = async (session: Session, input: LaunchInput, trace: boole
   if (input.screenshots) await mkdir(screens, { recursive: true })
 
   const context = (): Context => ({
+    playback: input.playback === "plays",
     cdp: session.cdp(),
     budgetMs: session.screen.budgetMs,
     scale: input.scale,
@@ -129,6 +146,8 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
 
   detail.idle = idle.processes
 
+  if (input.playback === "refused") return { detail, metrics: { "memory.idleMb": idle.totalMb, "memory.heapIdleMb": idleHeapMb } }
+
   await pressPlayAndDetach(session)
   await Bun.sleep(playingSettleMs)
   const cpu = await treeCpu(session.pid, playingWindowMs, () => Bun.sleep(playingWindowMs))
@@ -149,10 +168,19 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   const after = await tree()
 
   detail.afterRepeat = after.processes
+  const partMetrics: Record<string, number> = { "memory.vst3WorkerCount": workerCount(playing.processes) }
+  const playingParts = footprintByPart(playing.processes)
+  const cpuParts = cpuByPart(cpu.byType)
+
+  for (const part of parts) {
+    partMetrics[`memory.playing.${part}Mb`] = playingParts[part]
+    partMetrics[`cpu.playing.${part}Percent`] = cpuParts[part]
+  }
 
   return {
     detail: { ...detail, cpuByType: cpu.byType },
     metrics: {
+      ...partMetrics,
       "memory.idleMb": idle.totalMb,
       "memory.playingMb": playing.totalMb,
       "memory.afterRepeatMb": after.totalMb,
@@ -172,15 +200,21 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
 
   await writeFile(runtimePath, "export {}\n")
 
-  try {
-    return await withProductionBrowserServer(path.resolve(input.dist), runtimePath, async (server) => {
+  const measure = async (rootUrl: string) => {
       const startedAt = performance.now()
       const rowsBefore = await readProcessRows()
       const load = currentLoad()
-      const session = await openSession({ browser: input.browser, rootUrl: server.url.toString(), fixture: "30-track", expectHz: input.expectHz })
+      const session = await openSession({ browser: input.browser, rootUrl, fixture: input.fixture, target: input.target, expectHz: input.expectHz, extraInstallScript: input.health?.installScript })
 
       try {
+        const finishHealth = await input.health?.begin(session)
+        const refused = await checkPlayback(session.cdp())
+
+        if (input.playback === "plays" && refused.refused) throw new Error(`Playback was refused for a project expected to play: ${refused.message}`)
+        if (input.playback === "refused" && !refused.refused) throw new Error("Playback started for a project expected to be refused: the limits table is out of date.")
+
         const body = input.kind === "memory" ? await memoryRun(session, input) : await interactionRun(session, input, input.kind === "trace").then(({ passes, metrics }) => ({ metrics, detail: { passes: passes.map((pass) => pass.map(({ name, loaf, slowInputs }) => ({ name, loaf: loaf.slice(0, 8), slowInputs: slowInputs.length }))) } }))
+        const health = await finishHealth?.()
         const foreign = foreignCpuPercent(rowsBefore, await readProcessRows(), [session.pid, process.pid], (performance.now() - startedAt) / 1000)
 
         return {
@@ -192,13 +226,16 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
           budgetMs: session.screen.budgetMs,
           loadAverage1m: load,
           foreignCpuPercent: foreign.percent,
-          metrics: body.metrics,
-          detail: { screen: session.screen, foreignTop: foreign.top, ...body.detail },
+          metrics: { ...body.metrics, ...health, "audio.refused": refused.refused ? 1 : 0 },
+          detail: { screen: session.screen, foreignTop: foreign.top, playbackMessage: refused.message, ...body.detail },
         }
       } finally {
         await session.quit()
       }
-    })
+  }
+
+  try {
+    return input.target === "desktop" ? await measure("daw://app/") : await withProductionBrowserServer(path.resolve(input.dist), runtimePath, (server) => measure(server.url.toString()))
   } finally {
     await rm(runtimeDirectory, { recursive: true, force: true })
   }

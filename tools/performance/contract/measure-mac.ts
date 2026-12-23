@@ -8,64 +8,15 @@ import { z } from "zod"
 import { evaluate } from "../profile/cdp"
 import { addValhallaSupermassive, marksNamed, readMarks } from "./drive"
 import { launch } from "./launch"
-import { runCommand } from "./timeout"
+import { readDiagnostics, readDiagnosticsOnceUp } from "./native-diagnostics"
 import { recordTarget, type Adapter } from "./measure-core"
 import { commitsAfterOpen, dashboardCommitStamp, readyStamp, sessionCommitStamps, waitForStamp } from "./ready-stamp"
 import { argumentValue, fixtures, recordingOptions, root } from "./spec"
 
 const out = argumentValue("--out", "")
 const executable = Bun.env.PERF_MAC_APP ?? path.join(root, "apps/desktop/out/Crossplat DAW-darwin-arm64/Crossplat DAW.app/Contents/MacOS/Crossplat-DAW")
-const cli = path.join(root, "packages/control-cli/dist/daw-control.js")
 
 if (!path.isAbsolute(out)) throw new Error("--out must be an absolute directory.")
-
-const count = z.string().regex(/^\d+$/).transform(Number)
-
-const diagnosticsSchema = z.object({
-  data: z.object({
-    audio: z.object({ workletFaultCount: z.number() }),
-    native: z.object({
-      status: z.string(),
-      diagnostics: z.object({
-        rejectedBlocks: z.number(),
-        realtimePerformance: z.object({ deadlineMisses: count, processingP50Nanoseconds: count, processingMaximumNanoseconds: count, observationCount: count }).optional(),
-      }).optional(),
-    }),
-  }),
-})
-
-const readDiagnostics = async (profile: string) => {
-  const { text, exitCode } = await runCommand("control CLI host diagnostics", ["bun", cli, "host", "diagnostics-v2"], { timeoutMs: 30_000, env: { ...process.env, DAW_DESKTOP_USER_DATA: profile, DAW_CONTROL_AUTH_PATH: path.join(profile, "control-auth.json") } })
-
-  if (exitCode !== 0) throw new Error(`The control CLI host diagnostics exited with ${exitCode}.`)
-  const parsed = diagnosticsSchema.parse(JSON.parse(text))
-  const native = parsed.data.native.diagnostics
-
-  if (!native?.realtimePerformance) throw new Error(`Native realtime diagnostics are unavailable (status ${parsed.data.native.status}).`)
-
-  return {
-    deadlineMisses: native.realtimePerformance.deadlineMisses,
-    rejectedBlocks: native.rejectedBlocks,
-    workletFaults: parsed.data.audio.workletFaultCount,
-    callbackP50Ns: native.realtimePerformance.processingP50Nanoseconds,
-    callbackMaxNs: native.realtimePerformance.processingMaximumNanoseconds,
-    observations: native.realtimePerformance.observationCount,
-  }
-}
-
-// The page can finish loading while the native host is still starting after the project switch, and the CLI then reports it failed.
-const readDiagnosticsOnceUp = async (profile: string) => {
-  const startedAt = performance.now()
-
-  for (;;) {
-    try {
-      return await readDiagnostics(profile)
-    } catch (error) {
-      if (performance.now() - startedAt > 30_000) throw error
-      await Bun.sleep(100)
-    }
-  }
-}
 
 const readySchema = z.number()
 
