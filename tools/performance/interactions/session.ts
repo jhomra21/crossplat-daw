@@ -5,7 +5,7 @@ import { z } from "zod"
 import { launch } from "../contract/launch"
 import { StepTimeout } from "../contract/timeout"
 import * as drive from "../contract/drive"
-import { type FixtureName, fixtures } from "../contract/spec"
+import { type Fixture, type FixtureName, fixtures } from "../contract/spec"
 import { evaluate, type Cdp } from "../profile/cdp"
 import { idleCadence, installScript } from "./page-scripts"
 import { snapRefreshRate } from "./stats"
@@ -32,7 +32,7 @@ const cadenceSchema = z.object({ hz: z.number(), visibility: z.string(), dpr: z.
 export type SessionInput = {
   readonly browser: string
   readonly rootUrl: string
-  readonly fixture: FixtureName
+  readonly fixture: FixtureName | Fixture
   readonly expectHz: number | undefined
   // Appended to the script installed before the app starts (deep profiling counters).
   readonly extraInstallScript?: string
@@ -63,7 +63,8 @@ export const openSession = async (input: SessionInput): Promise<Session> => {
 }
 
 const openSessionOnce = async (input: SessionInput): Promise<Session> => {
-  const spec = fixtures[input.fixture]
+  // oxlint-disable-next-line anti-slop/no-runtime-typeof
+  const spec = typeof input.fixture === "string" ? fixtures[input.fixture] : input.fixture
 
   const launched = await launch({ executable: input.browser, args: browserArguments, env: process.env, profilePrefix: "dawperf-ix-", profileArgument: (profile) => `--user-data-dir=${profile}` })
   let current: Cdp | undefined

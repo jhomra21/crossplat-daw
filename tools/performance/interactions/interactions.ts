@@ -31,6 +31,8 @@ export type Context = {
   readonly shot: (name: string) => Promise<void>
   // Run only the interactions whose name contains this text (plus play-press, which starts playback for the playing ones).
   readonly only?: string
+  // In a project shorter than a few screens Follow pages past the dragged clip during playback, so each drag starts from the beginning.
+  readonly rewindPlayingDrags?: boolean
   // Deep profiling: brackets the gesture of each interaction (profiler, trace, counters). Never set in the before/after check.
   readonly observe?: { readonly start: (name: string) => Promise<void>; readonly stop: (name: string) => Promise<void> }
 }
@@ -230,6 +232,8 @@ const drag = (context: Context, state: Interaction["state"], kind: "along" | "ac
     prepare: async () => {
       await evaluate(cdp, resetScroll)
       await Bun.sleep(150)
+
+      if (state === "playing" && context.rewindPlayingDrags) await seekToStart(cdp)
       before = await clipOf(cdp, clipInLane(2))
       barWidth = z.number().parse(await evaluate(cdp, pixelsPerBar))
       const viewport = await rectOf(cdp, viewportRect)

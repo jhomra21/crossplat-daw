@@ -13,6 +13,7 @@ import { argumentValue } from "../contract/spec"
 import { runLaunch, type LaunchKind } from "./launch-run"
 import { foreignCpuLimitPercent, type RunResult } from "./result"
 import { defaultBrowser } from "./session"
+import { userCaseFixture } from "../user-case/fixture"
 
 const count = z.coerce.number().int().nonnegative()
 const dist = argumentValue("--dist", "")
@@ -28,6 +29,9 @@ const counts: Record<LaunchKind, number> = {
 }
 
 const expectHz = argumentValue("--expect-hz", "")
+
+// --fixture user-case: the 6-track project (tools/performance/user-case); default is the 30-track one.
+const fixture = argumentValue("--fixture", "30-track") === "user-case" ? userCaseFixture : undefined
 const browser = Bun.env.PERF_BROWSER ?? Bun.env.AGENT_BROWSER_EXECUTABLE_PATH ?? defaultBrowser
 
 if (!path.isAbsolute(out)) throw new Error("--out must be an absolute directory.")
@@ -45,7 +49,7 @@ const runWithRetry = async (kind: LaunchKind, index: number) => {
   for (let attempt = 1; ; attempt += 1) {
     const result = await runLaunch({
       dist, kind, browser, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
-      passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
+      passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, fixture, warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
     })
 
     if (result.foreignCpuPercent <= foreignCpuLimitPercent || attempt === maximumAttempts) {

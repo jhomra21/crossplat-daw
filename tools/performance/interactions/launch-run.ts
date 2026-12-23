@@ -6,6 +6,7 @@ import { z } from "zod"
 import { median } from "../baseline/stats"
 import { withProductionBrowserServer } from "../browser-harness"
 import { currentLoad, foreignCpuPercent, readProcessRows, type ProcessFootprint } from "../contract/machine"
+import type { Fixture } from "../contract/spec"
 import { evaluate } from "../profile/cdp"
 import { click } from "./input"
 import { pause, runPass, seekToStart, type Context, type Measured } from "./interactions"
@@ -29,6 +30,7 @@ export type LaunchInput = {
   // Scales gesture lengths; 1 is the real check, less is a pilot.
   readonly scale: number
   readonly warmup: boolean
+  readonly fixture?: Fixture
   readonly screenshots: boolean
 }
 
@@ -91,6 +93,7 @@ const interactionRun = async (session: Session, input: LaunchInput, trace: boole
     budgetMs: session.screen.budgetMs,
     scale: input.scale,
     trace,
+    rewindPlayingDrags: input.fixture?.rewindPlayingDrags,
     shot: async (name) => {
       if (!input.screenshots) return
       const shot = z.object({ data: z.string() }).parse(await session.cdp().send("Page.captureScreenshot", { format: "jpeg", quality: 60 }))
@@ -138,7 +141,7 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   const reattached = await session.attach()
 
   if (!(await evaluate(reattached, "document.querySelector(\"button[aria-label='Pause']\")!==null"))) throw new Error("Playback ended before the memory window closed.")
-  const context: Context = { cdp: reattached, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
+  const context: Context = { cdp: reattached, rewindPlayingDrags: input.fixture?.rewindPlayingDrags, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
 
   for (let cycle = 0; cycle < repeatCycles; cycle += 1) await runPass(context)
   await pause(reattached)
@@ -177,7 +180,7 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
       const startedAt = performance.now()
       const rowsBefore = await readProcessRows()
       const load = currentLoad()
-      const session = await openSession({ browser: input.browser, rootUrl: server.url.toString(), fixture: "30-track", expectHz: input.expectHz })
+      const session = await openSession({ browser: input.browser, rootUrl: server.url.toString(), fixture: input.fixture ?? "30-track", expectHz: input.expectHz })
 
       try {
         const body = input.kind === "memory" ? await memoryRun(session, input) : await interactionRun(session, input, input.kind === "trace").then(({ passes, metrics }) => ({ metrics, detail: { passes: passes.map((pass) => pass.map(({ name, loaf, slowInputs }) => ({ name, loaf: loaf.slice(0, 8), slowInputs: slowInputs.length }))) } }))
