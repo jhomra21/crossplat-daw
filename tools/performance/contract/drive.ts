@@ -21,11 +21,12 @@ const importInput = "input[accept='.dawproject,application/vnd.dawproject,applic
 const clickButton = (label: string) => `[...document.querySelectorAll('button')].find((e)=>e.textContent?.trim()===${JSON.stringify(label)})?.click()`
 const projectIdInUrl = "new URL(location.href).searchParams.get('projectId')"
 
-export const countsMatch = (tracks: number, clips: number) =>
-  `document.querySelectorAll('[aria-label^="Select track "]').length===${tracks} && document.querySelectorAll('[title$=" Clip"]').length===${clips}`
+// Clips are counted by their title, which only the fixture clips end in " Clip", and only the clips in view are in the page: a fixture without a clip count is checked by tracks alone.
+export const countsMatch = (tracks: number, clips: number | undefined) =>
+  `document.querySelectorAll('[aria-label^="Select track "]').length===${tracks}${clips === undefined ? "" : ` && document.querySelectorAll('[title$=" Clip"]').length===${clips}`}`
 
 // The New project button can render before its handler is attached; click until the editor mounts.
-export const importFixture = async (cdp: Cdp, input: { archivePath: string; tracks: number; clips: number }) => {
+export const importFixture = async (cdp: Cdp, input: { archivePath: string; tracks: number; clips: number | undefined }) => {
   await waitUntil(cdp, "[...document.querySelectorAll('button')].some((e)=>e.textContent?.trim()==='New project')")
   const startedAt = performance.now()
 
@@ -55,14 +56,14 @@ export const waitForProjectRow = (cdp: Cdp, name: string) => waitUntil(cdp, `[..
 
 // Pause counts as loaded: the armed auto play presses Play as the project completes, and a healthy engine then keeps playing.
 // Play is disabled while the loading dialog is up, so an enabled Play is what marks a project that can play.
-export const loadedProjectExpression = (input: { tracks: number; clips: number }) =>
+export const loadedProjectExpression = (input: { tracks: number; clips: number | undefined }) =>
   `${countsMatch(input.tracks, input.clips)} && document.querySelector("button[aria-label='Play']:not(:disabled), button[aria-label='Pause']") !== null`
 
-export const waitForLoadedProject = (cdp: Cdp, input: { tracks: number; clips: number }) => waitUntil(cdp, loadedProjectExpression(input), 120_000)
+export const waitForLoadedProject = (cdp: Cdp, input: { tracks: number; clips: number | undefined }) => waitUntil(cdp, loadedProjectExpression(input), 120_000)
 
 // Presses Play inside the page the moment the opened project is complete, so no harness polling enters the timing. A browser needs
 // a Play press before audio can start; the paused project alone never reaches ready-to-play.
-export const armAutoPlay = (cdp: Cdp, input: { tracks: number; clips: number }) => evaluate(cdp, `(()=>{let clicked=false;const check=()=>{if(clicked)return;const play=document.querySelector("button[aria-label='Play']");if(!play||play.disabled||!(${countsMatch(input.tracks, input.clips)}))return;clicked=true;observer.disconnect();play.click()};const observer=new MutationObserver(check);observer.observe(document,{childList:true,subtree:true,attributes:true});return true})()`)
+export const armAutoPlay = (cdp: Cdp, input: { tracks: number; clips: number | undefined }) => evaluate(cdp, `(()=>{let clicked=false;const check=()=>{if(clicked)return;const play=document.querySelector("button[aria-label='Play']");if(!play||play.disabled||!(${countsMatch(input.tracks, input.clips)}))return;clicked=true;observer.disconnect();play.click()};const observer=new MutationObserver(check);observer.observe(document,{childList:true,subtree:true,attributes:true});return true})()`)
 
 export const clickPlay = (cdp: Cdp) => evaluate(cdp, "document.querySelector(\"button[aria-label='Play']\")?.click()")
 

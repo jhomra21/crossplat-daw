@@ -32,7 +32,7 @@ const desktopArguments = ["--remote-debugging-address=127.0.0.1", "--remote-debu
 
 const fixtureSchema = z.union([
   z.enum(fixtureNames).transform((name) => fixtures[name]),
-  z.object({ archive: z.string(), projectName: z.string(), tracks: z.number(), clips: z.number() }),
+  z.object({ archive: z.string(), projectName: z.string(), tracks: z.number(), clips: z.number().optional() }),
 ])
 
 const cadenceSchema = z.object({ hz: z.number(), visibility: z.string(), dpr: z.number(), width: z.number(), height: z.number() })
