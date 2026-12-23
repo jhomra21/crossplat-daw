@@ -3811,6 +3811,22 @@ test('W-UD7p-6 a seek after a paused edit compiles the edited notes on the same 
   } finally { f.controller.dispose() }
 })
 
+// Play resumes the paused session without compiling, so a later locate still has to compile the snapshot the paused edit adopted.
+test('W-UD7p-8 a seek after a paused edit and a Play compiles the edited notes at the target', async () => {
+  const f = await w8Fixture({ clipSec: 4 })
+
+  try {
+    expect(await f.controller.ensurePrepared({ ...f.transport, state: 'paused' })).toBe('started')
+    f.state.notes = [w8Note('note', 0), w8Note('later', 4)]
+    expect(await f.adopt(f.noLoop)).toBe('adopted')
+    expect(await f.controller.start({ ...f.transport, state: 'playing' })).toBe('started')
+    const seeked = await f.controller.seek(1, f.noLoop)
+    expect({ seeked, sessions: f.sessions(), disposed: f.calls.includes('dispose'), origin: f.installs.at(-1)?.timeOrigin.frame,
+      laterNoteOn: f.noteEvents(f.installs.at(-1), 'note-on').some((event) => event.frame === 96_000) })
+      .toEqual({ seeked: 'started', sessions: 1, disposed: false, origin: 48_000, laterNoteOn: true })
+  } finally { f.controller.dispose() }
+})
+
 // A paused edit whose publish is refused leaves the session as it was. A paused session reports no rendered
 // frames, so the UD 8 resubmit runs once Play makes them flow, and Play itself resumes the same session.
 test('W-UD7p-7 a refused paused edit answers failed, keeps the session and is resubmitted once Play reports frames', async () => {
