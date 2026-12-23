@@ -51,7 +51,7 @@ const runWithRetry = async (kind: LaunchKind, index: number) => {
 
   for (let attempt = 1; ; attempt += 1) {
     const result = await runLaunch({
-      dist, kind, browser, target, fixture: stress?.fixture ?? fixtures["30-track"], playback: stress?.playback ?? "plays", health: target === "desktop" ? desktopHealth : undefined, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
+      dist, kind, browser, target, fixture: stress?.fixture ?? fixtures["30-track"], playback: stress?.playback ?? "plays", dragLanes: stress?.dragLanes, health: target === "desktop" ? desktopHealth : undefined, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
       passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
     })
 

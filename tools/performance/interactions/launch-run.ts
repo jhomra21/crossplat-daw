@@ -33,6 +33,7 @@ export type LaunchInput = {
   readonly fixture?: Fixture
   // "refused": the project is expected to be over an engine limit; Play is tried once and, when it is refused, only the paused interactions run.
   readonly playback?: "plays" | "refused"
+  readonly dragLanes?: { readonly from: number; readonly to: number }
   readonly health?: Health
   readonly dist: string
   readonly kind: LaunchKind
@@ -104,6 +105,7 @@ const interactionRun = async (session: Session, input: LaunchInput, trace: boole
 
   const context = (): Context => ({
     playback: input.playback !== "refused",
+    dragLanes: input.dragLanes,
     cdp: session.cdp(),
     budgetMs: session.screen.budgetMs,
     scale: input.scale,

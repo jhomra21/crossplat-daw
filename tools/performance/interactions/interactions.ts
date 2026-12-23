@@ -30,6 +30,8 @@ export type Context = {
   readonly trace: boolean
   // False for a project whose playback is refused (see playback-check.ts): the paused interactions run, the ones that need Play do not. Default true.
   readonly playback?: boolean
+  // The lanes a clip drag starts in and crosses to; both must take the same kind of clip (an audio clip does not follow the pointer onto an instrument track). Default: lanes 2 and 4 of the 30-track fixture.
+  readonly dragLanes?: { readonly from: number; readonly to: number }
   readonly shot: (name: string) => Promise<void>
   // Deep profiling: brackets the gesture of each interaction (profiler, trace, counters). Never set in the before/after check.
   readonly observe?: { readonly start: (name: string) => Promise<void>; readonly stop: (name: string) => Promise<void> }
@@ -212,8 +214,8 @@ const scrollGesture = (context: Context, state: Interaction["state"], axis: "hor
   })
 }
 
-// A clip rectangle is cut to the viewport, so its left edge does not show where the clip starts; its label ("..., bar 3") does.
-const barOf = (clip: z.infer<typeof clipSchema>) => Number(/bar (\d+)/.exec(clip.label)?.[1])
+// A clip rectangle is cut to the viewport, so its left edge does not show where the clip starts; its label ("..., bar 3") does. The position is the last "bar N": a clip name can hold one too ("clip-2 bar 1, T003, bar 3").
+const barOf = (clip: z.infer<typeof clipSchema>) => Number(/bar (\d+)(?!.*bar \d)/.exec(clip.label)?.[1])
 
 const drag = (context: Context, state: Interaction["state"], kind: "along" | "across") => {
   const { cdp } = context
@@ -228,10 +230,10 @@ const drag = (context: Context, state: Interaction["state"], kind: "along" | "ac
     prepare: async () => {
       await evaluate(cdp, resetScroll)
       await Bun.sleep(150)
-      before = await clipOf(cdp, clipInLane(2))
+      before = await clipOf(cdp, clipInLane(context.dragLanes?.from ?? 2))
       barWidth = z.number().parse(await evaluate(cdp, pixelsPerBar))
       const viewport = await rectOf(cdp, viewportRect)
-      const laneStep = z.number().parse(await evaluate(cdp, `${laneTop(4)} - ${laneTop(2)}`))
+      const laneStep = z.number().parse(await evaluate(cdp, `${laneTop(context.dragLanes?.to ?? 4)} - ${laneTop(context.dragLanes?.from ?? 2)}`))
 
       check(Number.isFinite(barOf(before)), `the clip label has no bar (${before.label})`)
       // A clip moves only when pressed on its title bar.
