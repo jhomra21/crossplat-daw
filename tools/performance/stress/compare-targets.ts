@@ -61,6 +61,9 @@ for (const size of [...new Set([...webResults.keys(), ...desktopResults.keys()])
 }
 
 await mkdir(out, { recursive: true })
+
 await writeFile(path.join(out, "target-comparison.txt"), lines.join("\n") + "\n")
+
 await writeFile(path.join(out, "target-comparison.json"), JSON.stringify(rows, null, 2))
+
 console.log(lines.join("\n"))

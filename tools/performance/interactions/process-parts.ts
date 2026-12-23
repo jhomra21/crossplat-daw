@@ -9,10 +9,15 @@ export type Part = (typeof parts)[number]
 // In the browser the root process has no --type and is the browser itself, so "main" is the browser process there.
 export const partOf = (type: string): Part => {
   if (type === "renderer") return "renderer"
+
   if (type === "gpu-process") return "gpu"
+
   if (type === "daw-audio-host-macos") return "audio-host"
+
   if (type === "daw-vst3-worker") return "vst3-worker"
+
   if (type === "daw-vst3-scanner") return "vst3-scanner"
+
   if (/crossplat|helium|chrome/i.test(type)) return "main"
 
   return "other"

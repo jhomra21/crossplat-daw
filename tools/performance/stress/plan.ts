@@ -1,6 +1,6 @@
 // Turns a ProjectSpec into concrete content: tracks, clips, notes, devices, automation and the audio assets they use.
 // Pure and deterministic: the same spec and options always give the same plan. No I/O, no app code beyond the registries.
-import { type AudioEffectKind, type InstrumentKind } from "@daw-browser/shared"
+import type { AudioEffectKind, InstrumentKind } from "@daw-browser/shared"
 import { recipeFor, type AssetRecipe } from "./audio"
 import { arpeggiatorPatterns, arpeggiatorRates, effectKinds, firstAutomationParameter, groupChain, instrumentKinds, masterChain, returnChains, uniformDeviceCycle } from "./catalog"
 import { childSeed, createRandom, type Random } from "./random"
@@ -176,6 +176,7 @@ const ladderAudioClips = (archetype: AudioArchetype, pool: readonly PlannedAsset
       const asset = pickAsset(pool, bars(length), random)
       clips.push(audioClip(asset, cursor, bars(length), random, { fades: { fadeInSec: round(random.range(0.01, 0.5)), fadeOutSec: round(random.range(0.01, 0.5)) } }))
       cursor += length
+
       // A gap now and then, never inside the section where everything plays.
       if (cursor < 112 && random.chance(0.2)) cursor += 4
     }
@@ -325,7 +326,7 @@ const ladderChains = (count: number, random: Random): AudioEffectKind[][] => {
   for (let index = 0; index < count; index += 1) {
     const chain: AudioEffectKind[] = []
 
-    for (let length = random.pick(chainLengths); chain.length < length;) {
+    for (const length = random.pick(chainLengths); chain.length < length;) {
       if (deck.length === 0) deck = random.shuffle(effectKinds)
       const next = deck.pop()
 
@@ -462,7 +463,8 @@ export const planProject = (spec: ProjectSpec, options: PlanOptions = defaultPla
     const effects = at(chains, index)
     const groupKey = groupCount > 0 && index >= memberStart ? `group-${Math.floor((index - memberStart) / memberSpan)}` : null
     const startBar = spec.uniform ? 0 : own.pick([0, 0, 8, 16, 32, 48, 64, 80, 96])
-    const common = { name: `T${trackLabel(index)}`, role: "track" as const, groupKey, pan: round(own.range(-0.6, 0.6), 2), volume: stagedVolume(total, own, options.trimDb), sends: [] as { returnKey: string; amount: number }[] }
+    const noSends: PlannedTrack["sends"] = []
+    const common = { name: `T${trackLabel(index)}`, role: "track" as const, groupKey, pan: round(own.range(-0.6, 0.6), 2), volume: stagedVolume(total, own, options.trimDb), sends: noSends }
 
     const lanes = spec.uniform
       ? (spec.uniform.automationPointsPerLane > 0 ? standardLanes(effects, spec.uniform.automationPointsPerLane, own, 6) : [])
@@ -510,7 +512,7 @@ export const planProject = (spec: ProjectSpec, options: PlanOptions = defaultPla
     tracks.push({ key: `return-${index}`, name: `Return ${String.fromCharCode(65 + index)}`, trackKind: "audio", role: "return", archetype: "return", groupKey: null, volume: 0.5, pan: 0, effects: at(returnChains, index), sends: [], lanes: [], clips: [] })
   }
 
-  const assets = [...pool.filter((asset) => audioCount > 0), ...longAssets, ...(needsSamples ? samples : [])]
+  const assets = [...(audioCount > 0 ? pool : []), ...longAssets, ...(needsSamples ? samples : [])]
   const usedKeys = new Set(tracks.flatMap((track) => [...track.clips.flatMap((clip) => clip.kind === "audio" ? [clip.assetKey] : []), ...(track.instrument?.sampleKeys ?? [])]))
 
   // An asset no clip or instrument uses would only add weight, so it is not generated.

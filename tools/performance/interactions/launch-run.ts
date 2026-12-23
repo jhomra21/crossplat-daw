@@ -29,10 +29,10 @@ export type Health = {
 
 export type LaunchInput = {
   // "desktop": the packaged app; `browser` is its executable and `dist` is unused.
-  readonly target: "web" | "desktop"
-  readonly fixture: Fixture
+  readonly target?: "web" | "desktop"
+  readonly fixture?: Fixture
   // "refused": the project is expected to be over an engine limit; Play is tried once and, when it is refused, only the paused interactions run.
-  readonly playback: "plays" | "refused"
+  readonly playback?: "plays" | "refused"
   readonly health?: Health
   readonly dist: string
   readonly kind: LaunchKind
@@ -103,7 +103,7 @@ const interactionRun = async (session: Session, input: LaunchInput, trace: boole
   if (input.screenshots) await mkdir(screens, { recursive: true })
 
   const context = (): Context => ({
-    playback: input.playback === "plays",
+    playback: input.playback !== "refused",
     cdp: session.cdp(),
     budgetMs: session.screen.budgetMs,
     scale: input.scale,
@@ -168,14 +168,13 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   const after = await tree()
 
   detail.afterRepeat = after.processes
-  const partMetrics: Record<string, number> = { "memory.vst3WorkerCount": workerCount(playing.processes) }
   const playingParts = footprintByPart(playing.processes)
   const cpuParts = cpuByPart(cpu.byType)
 
-  for (const part of parts) {
-    partMetrics[`memory.playing.${part}Mb`] = playingParts[part]
-    partMetrics[`cpu.playing.${part}Percent`] = cpuParts[part]
-  }
+  const partMetrics = Object.fromEntries([
+    ["memory.vst3WorkerCount", workerCount(playing.processes)],
+    ...parts.flatMap((part) => [[`memory.playing.${part}Mb`, playingParts[part]], [`cpu.playing.${part}Percent`, cpuParts[part]]]),
+  ])
 
   return {
     detail: { ...detail, cpuByType: cpu.byType },
@@ -204,13 +203,14 @@ export const runLaunch = async (input: LaunchInput): Promise<RunResult> => {
       const startedAt = performance.now()
       const rowsBefore = await readProcessRows()
       const load = currentLoad()
-      const session = await openSession({ browser: input.browser, rootUrl, fixture: input.fixture, target: input.target, expectHz: input.expectHz, extraInstallScript: input.health?.installScript })
+      const session = await openSession({ browser: input.browser, rootUrl, fixture: input.fixture ?? "30-track", target: input.target, expectHz: input.expectHz, extraInstallScript: input.health?.installScript })
 
       try {
         const finishHealth = await input.health?.begin(session)
         const refused = await checkPlayback(session.cdp())
 
-        if (input.playback === "plays" && refused.refused) throw new Error(`Playback was refused for a project expected to play: ${refused.message}`)
+        if (input.playback !== "refused" && refused.refused) throw new Error(`Playback was refused for a project expected to play: ${refused.message}`)
+
         if (input.playback === "refused" && !refused.refused) throw new Error("Playback started for a project expected to be refused: the limits table is out of date.")
 
         const body = input.kind === "memory" ? await memoryRun(session, input) : await interactionRun(session, input, input.kind === "trace").then(({ passes, metrics }) => ({ metrics, detail: { passes: passes.map((pass) => pass.map(({ name, loaf, slowInputs }) => ({ name, loaf: loaf.slice(0, 8), slowInputs: slowInputs.length }))) } }))

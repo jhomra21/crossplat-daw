@@ -5,7 +5,7 @@ import { z } from "zod"
 import { launch } from "../contract/launch"
 import { StepTimeout } from "../contract/timeout"
 import * as drive from "../contract/drive"
-import { type Fixture, type FixtureName, fixtures } from "../contract/spec"
+import { type Fixture, type FixtureName, fixtureNames, fixtures } from "../contract/spec"
 import { evaluate, type Cdp } from "../profile/cdp"
 import { idleCadence, installScript } from "./page-scripts"
 import { snapRefreshRate } from "./stats"
@@ -29,6 +29,11 @@ const browserArguments = [
 
 // The packaged desktop app serves the editor itself (daw://app/): no dev server, and its window needs only the DevTools port and a private profile.
 const desktopArguments = ["--remote-debugging-address=127.0.0.1", "--remote-debugging-port=0"]
+
+const fixtureSchema = z.union([
+  z.enum(fixtureNames).transform((name) => fixtures[name]),
+  z.object({ archive: z.string(), projectName: z.string(), tracks: z.number(), clips: z.number() }),
+])
 
 const cadenceSchema = z.object({ hz: z.number(), visibility: z.string(), dpr: z.number(), width: z.number(), height: z.number() })
 
@@ -68,7 +73,7 @@ export const openSession = async (input: SessionInput): Promise<Session> => {
 }
 
 const openSessionOnce = async (input: SessionInput): Promise<Session> => {
-  const spec = typeof input.fixture === "string" ? fixtures[input.fixture] : input.fixture
+  const spec = fixtureSchema.parse(input.fixture)
   const desktop = input.target === "desktop"
 
   const launched = await launch({
@@ -78,6 +83,7 @@ const openSessionOnce = async (input: SessionInput): Promise<Session> => {
     profilePrefix: desktop ? "dawperf-ix-desktop-" : "dawperf-ix-",
     profileArgument: (profile) => `--user-data-dir=${profile}`,
   })
+
   let current: Cdp | undefined
   let urlPrefix = desktop ? input.rootUrl : "about:blank"
 
@@ -98,6 +104,7 @@ const openSessionOnce = async (input: SessionInput): Promise<Session> => {
 
     await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `${installScript};\n${input.extraInstallScript ?? ""}` })
     await input.beforeNavigate?.(cdp)
+
     if (!desktop) await cdp.send("Page.navigate", { url: input.rootUrl })
     urlPrefix = input.rootUrl
     await Bun.sleep(500)

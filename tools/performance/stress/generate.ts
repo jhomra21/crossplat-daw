@@ -14,12 +14,19 @@ import { planProject } from "./plan"
 import { findSpec } from "./spec"
 
 const args = process.argv.slice(2)
-const flag = (name: string) => { const at = args.indexOf(name); return at === -1 ? undefined : args[at + 1] }
+
+const flag = (name: string) => {
+  const at = args.indexOf(name)
+
+  return at === -1 ? undefined : args[at + 1]
+}
+
 const spec = findSpec(args[0] ?? "")
 const trimDb = Number(flag("--trim-db") ?? "0")
 const directory = flag("--out") ?? path.join(os.tmpdir(), "daw-stress")
 
 await mkdir(directory, { recursive: true })
+
 await assertDiskRoom(directory, estimateBudget(planProject(spec, { trimDb })))
 
 const runtime = await buildBrowserRuntime({ entrypoint: path.join(import.meta.dir, "generator-runtime.ts"), name: `stress-${spec.id}` })
@@ -35,7 +42,7 @@ try {
     uploadUrl.searchParams.set("token", server.uploadToken)
     server.uploadStream = async (body) => {
       try {
-        await pipeline(Readable.fromWeb(body), new Transform({ transform(chunk: Buffer, _encoding, callback) { received += chunk.length; hash.update(chunk); callback(null, chunk) } }), createWriteStream(temporary, { flags: "wx" }))
+        await pipeline(Readable.from(body), new Transform({ transform(chunk: Buffer, _encoding, callback) { received += chunk.length; hash.update(chunk); callback(null, chunk) } }), createWriteStream(temporary, { flags: "wx" }))
 
         return new Response("ok")
       } catch (error) {

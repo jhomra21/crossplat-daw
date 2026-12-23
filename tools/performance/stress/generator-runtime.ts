@@ -25,11 +25,14 @@ const stage = (value: string) => {
 }
 
 type Repository = ReturnType<typeof createLocalTimelineRepository>
+
 type StoredAsset = { readonly id: string; readonly asset: PlannedAsset }
 
 const writeAsset = async (directory: FileSystemDirectoryHandle, asset: PlannedAsset) => {
   const handle = await directory.getFileHandle(asset.name, { create: true })
-  const writable = await handle.createWritable()
+  const writable = await handle.createWritable?.()
+
+  if (!writable) throw new Error("Writable file streams are not supported.")
 
   try {
     for (const page of wavPieces(asset)) await writable.write(page)
@@ -56,7 +59,13 @@ const instrumentParams = (track: PlannedTrack, assets: ReadonlyMap<string, Store
   const instrument = track.instrument
 
   if (!instrument) throw new Error(`${track.name}: no instrument.`)
-  const samples = instrument.sampleKeys.map((key) => { const entry = stored(assets, key); return { asset: entry.asset, assetId: entry.id } })
+
+  const samples = instrument.sampleKeys.map((key) => {
+    const entry = stored(assets, key)
+
+    return { asset: entry.asset, assetId: entry.id }
+  })
+
   const first = samples[0]
 
   switch (instrument.kind) {
@@ -67,6 +76,7 @@ const instrumentParams = (track: PlannedTrack, assets: ReadonlyMap<string, Store
 
       return { ...INSTRUMENT_CONTRACTS.sampler.createDefaultParams(), zones: [zoneFor(first.asset, first.assetId)] }
     }
+
     case "granular": {
       if (!first) throw new Error(`${track.name}: a Granular has no sample.`)
 
@@ -113,6 +123,7 @@ const run = async () => {
     for (const track of order) {
       stage(`track-${track.key}`)
       const index = plan.tracks.indexOf(track)
+
       const created = trackIds.size === 0
         ? await repository.updateTrack({ trackId: seeded.id, name: track.name, index, volume: track.volume, pan: track.pan })
         : await repository.createTrack({
@@ -141,10 +152,12 @@ const run = async () => {
     stage("export")
     const archiveName = `${directoryName}.dawproject`
     const archiveHandle = await directory.getFileHandle(archiveName, { create: true })
-    const writable = await archiveHandle.createWritable()
+    const writable = await archiveHandle.createWritable?.()
+
+    if (!writable) throw new Error("Writable file streams are not supported.")
 
     try {
-      await exportDawProjectArchiveStreamed(project.id, (chunk) => writable.write(chunk))
+      await exportDawProjectArchiveStreamed(project.id, (chunk) => writable.write(chunk.slice()))
       await writable.close()
     } catch (error) {
       await writable.abort().catch(() => undefined)
@@ -215,8 +228,8 @@ const createClip = async (repository: Repository, trackId: string, clip: Planned
     trackId, name: clip.name, startSec: clip.startSec, duration: clip.durationSec, bufferOffsetSec: clip.bufferOffsetSec, gain: clip.gain,
     sourceAssetId: source.id, sourceAssetKey: reference.assetKey, sourceKind: reference.sourceKind, sourceDurationSec: reference.source.durationSec,
     sourceSampleRate: reference.source.sampleRate, sourceChannelCount: reference.source.channelCount,
-    ...(clip.fades ? { fades: normalizeClipFades(clip.fades, clip.durationSec) } : {}),
-    ...(clip.warp ? { audioWarp: { enabled: true, sourceBpm: clip.warp.sourceBpm, mode: clip.warp.mode } } : {}),
+    fades: clip.fades ? normalizeClipFades(clip.fades, clip.durationSec) : undefined,
+    audioWarp: clip.warp ? { enabled: true, sourceBpm: clip.warp.sourceBpm, mode: clip.warp.mode } : undefined,
   })
 }
 
