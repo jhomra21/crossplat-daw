@@ -46,6 +46,7 @@ const fixtureHtml = async () => {
           return `
             export { api as convexApi } from ${JSON.stringify(`${root}/convex/_generated/api.js`)};
             export const convexClient = { mutation: async () => { throw new Error("Cloud mutation in engine fixture") }, query: async () => undefined };
+            export const requireConvexSignIn = async () => {};
             export const useConvexQuery = () => ({ data: undefined, status: "success", isPending: false, isLoading: false, isError: false, refetch: async () => ({ data: undefined }) });
           `;
         }

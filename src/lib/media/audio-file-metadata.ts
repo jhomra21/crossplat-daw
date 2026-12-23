@@ -11,6 +11,8 @@ export const audioImportExtensions: `.${string}`[] = ['.wav', '.mp3', '.ogg', '.
 
 const supportedFormats = audioImportExtensions.map((extension) => extension.slice(1).toUpperCase()).join(', ')
 
+const notAudioMessage = `This isn't an audio file the app can read. Supported formats: ${supportedFormats}.`
+
 class AudioFileMetadataError extends Error {
   constructor(message: string) {
     super(message)
@@ -43,7 +45,7 @@ export const readAudioFileMetadata = async (
   try {
     signal?.throwIfAborted()
 
-    if (!(await input.canRead())) fail(`Audio file has an unsupported or unrecognizable format. Supported formats: ${supportedFormats}.`)
+    if (!(await input.canRead())) fail(notAudioMessage)
     const track = await input.getPrimaryAudioTrack()
 
     if (!track) throw new AudioFileMetadataError('File does not contain an audio track.')
@@ -79,6 +81,13 @@ export const readAudioFileMetadata = async (
     }
 
     return { durationSec, sampleRate, channelCount }
+  } catch (error) {
+    if (error instanceof AudioFileMetadataError || signal?.aborted) throw error
+
+    // The parser's own text ("please report it alongside the file") is for developers: keep it in the console only.
+    console.warn(`[Import] ${file.name} could not be parsed`, error)
+
+    return fail(notAudioMessage)
   } finally {
     signal?.removeEventListener('abort', abortInput)
     input.dispose()

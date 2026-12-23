@@ -17,7 +17,7 @@ type Truth = z.infer<typeof truthSchema>
 
 type Browser = (...args: string[]) => Promise<string>
 
-type TransportReading = { sec: number; playing: boolean }
+type TransportReading = { sec: number; playing: boolean; atMs: number }
 
 const ARTIFACT = new URL('../../../acceptance-reports/clips-follow-tempo/local-tempo-120-to-90.json', import.meta.url)
 
@@ -29,6 +29,7 @@ const exercise = async (browser: Browser) => {
   const read = async () => truthSchema.parse(JSON.parse(JSON.parse(await browser('eval', '(async () => JSON.stringify(await window.__tempoFixture.truth()))()'))))
 
   const readTransport = async (): Promise<TransportReading> => JSON.parse(JSON.parse(await browser('eval', `JSON.stringify({
+    atMs: performance.now(),
     sec: Number(document.querySelector('[aria-label="Playhead position"]')?.getAttribute('aria-valuenow') ?? 0),
     playing: [...document.querySelectorAll('button[aria-label="Pause"]')].some(button => button.getClientRects().length > 0),
   })`)))
@@ -67,9 +68,14 @@ const exercise = async (browser: Browser) => {
   const after = await read()
   const afterTempo = await readTransport()
 
+  // The two readings are separate driver round trips, so playback legitimately advances between them. The beat may only move forward by the wall time between the readings (at most 120 BPM); keeping seconds instead of the beat would jump it by several beats.
+  const beatDrift = beats(afterTempo.sec, 90) - beats(beforeTempo.sec, 120)
+  const maxDrift = (afterTempo.atMs - beforeTempo.atMs) / 1000 * 120 / 60 + 0.05
+
   const playingBeatPreserved = started !== undefined
     && afterTempo.playing
-    && Math.abs(beats(afterTempo.sec, 90) - beats(beforeTempo.sec, 120)) < 0.05
+    && beatDrift > -0.05
+    && beatDrift < maxDrift
     && after.loop.enabled
     && afterTempo.sec >= after.loop.startSec
     && afterTempo.sec < after.loop.endSec

@@ -624,7 +624,7 @@ export async function* decodeAudioPages(
       )
   )
 
-  const { ALL_FORMATS, AudioSampleSink, Input, MP3 } = await loadMediabunny()
+  const { ALL_FORMATS, AudioSampleSink, Input, MP3, OGG } = await loadMediabunny()
 
   const input = new Input({
     source: await createInputSource(source, { ...options, remoteOperation: ownedRemoteOperation }),
@@ -651,7 +651,9 @@ export async function* decodeAudioPages(
     const track = await input.getPrimaryAudioTrack()
 
     if (!track) throw new Error('Audio source does not contain an audio track.')
-    const firstTimestamp = await input.getFirstTimestamp([track])
+    // Mediabunny trims an Ogg stream's start (Vorbis first block, Opus pre-skip): the first packet's timestamp is negative,
+    // but the decoded samples begin at 0.
+    const firstTimestamp = await input.getFormat() === OGG ? 0 : await input.getFirstTimestamp([track])
     const startSec = options.startSec
     const endSec = options.endSec
     const sink = new AudioSampleSink(track)

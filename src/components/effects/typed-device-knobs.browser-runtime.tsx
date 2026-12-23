@@ -13,7 +13,7 @@ import Limiter from '~/components/effects/Limiter'
 import Reverb from '~/components/effects/Reverb'
 import Utility from '~/components/effects/Utility'
 
-const [compressor, setCompressor] = createSignal(createDefaultCompressorParams())
+const [compressor, setCompressor] = createSignal({ ...createDefaultCompressorParams(), autoRelease: false })
 const [limiter, setLimiter] = createSignal(createDefaultLimiterParams())
 const [reverb, setReverb] = createSignal(createDefaultReverbParams())
 const [utility, setUtility] = createSignal(createDefaultUtilityParams())
@@ -33,7 +33,7 @@ render(() => (
 ), host)
 
 Object.defineProperty(window, '__typedKnobParams', {
-  value: () => ({ makeupDb: compressor().makeupDb, ratio: compressor().ratio, gainDb: limiter().gainDb, width: utility().width, preDelayMs: reverb().preDelayMs }),
+  value: () => ({ makeupDb: compressor().makeupDb, ratio: compressor().ratio, attackMs: compressor().attackMs, releaseMs: compressor().releaseMs, decaySec: reverb().decaySec, gainDb: limiter().gainDb, width: utility().width, preDelayMs: reverb().preDelayMs }),
 })
 
 Object.defineProperty(window, '__browserFixtureReady', { value: true })

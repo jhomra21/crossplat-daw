@@ -6,7 +6,9 @@
 // How the contract could fail, and the scenario that catches each
 // - Body drag moves the clip again                    -> body-drag-does-not-move-the-clip
 // - Title drag stops moving the clip                  -> title-drag-moves-the-clip, multi-selected-title-drag-moves-the-clips-together
-// - Ctrl-drag from the title stops duplicating        -> ctrl-drag-from-the-title-duplicates
+// - Copy-drag from the title stops duplicating         -> ctrl-drag-from-the-title-duplicates (the platform's key), option-drag-on-mac-duplicates,
+//   ctrl-drag-on-windows-duplicates, option-drag-on-windows-moves
+// - Ctrl-click on Mac copies or moves instead of opening the menu -> ctrl-click-on-mac-opens-the-menu-only
 // - Body drag stops selecting time                    -> body-drag-selects-a-time-range, body-drag-replaces-the-clip-selection
 // - Body click stops selecting / placing the marker   -> body-click-selects-the-clip, body-click-places-the-insert-marker-at-the-click
 // - Shift extends nothing from the body               -> shift-drag-from-the-body-extends-the-range
@@ -27,6 +29,7 @@ import { setLocalTrackFreeze } from '~/lib/freeze/local-track-freeze-store'
 import { createLocalProject } from '~/lib/local-project-db'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { bodySec, freezeOf, freezeWav, rate, renderedBpm, tailSec } from '~/components/timeline/track-freeze-rig'
+import { copyModifiers, onPlatform } from '~/components/timeline/time-selection-editing-rig'
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
@@ -47,7 +50,7 @@ const midi = { wave: 'sine' as const, notes }
 // A dispatched pointerdown has no live pointer to capture.
 HTMLElement.prototype.setPointerCapture = () => undefined
 
-type Mods = { shiftKey?: boolean; ctrlKey?: boolean; pointerType?: string; detail?: number }
+type Mods = { shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; pointerType?: string; detail?: number }
 
 const pointer = (target: EventTarget, type: string, x: number, y: number, mods: Mods = {}) => target.dispatchEvent(new PointerEvent(type, {
   bubbles: true, cancelable: true, composed: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true, pointerId: 1,
@@ -253,8 +256,37 @@ const main = async () => {
   // Ctrl-drag from the title duplicates; the original stays.
   const countDup = clipCount()
   const bLeft = leftOf(b.id)
-  await drag(titlePoint(b.id, 0.3), { ...titlePoint(b.id, 0.3), x: titlePoint(b.id, 0.3).x + 120 }, { ctrlKey: true })
+  await drag(titlePoint(b.id, 0.3), { ...titlePoint(b.id, 0.3), x: titlePoint(b.id, 0.3).x + 120 }, copyModifiers)
   results['ctrl-drag-from-the-title-duplicates'] = await eventually(() => clipCount() === countDup + 1) && near(leftOf(b.id), bLeft, 1)
+
+  // Ctrl-click is the secondary click on Mac: the menu opens, nothing is copied or moved, even if the pointer drifts.
+  // A drop commits to IndexedDB after the pointer is up; the next press must not land while it is in flight.
+  const dragTitleOf = async (mods: Mods, dx: number) => {
+    await drag(titlePoint(b.id, 0.3), { ...titlePoint(b.id, 0.3), x: titlePoint(b.id, 0.3).x + dx }, mods)
+    await sleep(500)
+  }
+
+  const countBeforeMenu = clipCount()
+  await onPlatform('mac', async () => {
+    const at = titlePoint(b.id, 0.3)
+    await dragTitleOf({ ctrlKey: true }, 0)
+    targetAt(at.x, at.y).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, button: 2, ctrlKey: true, clientX: at.x, clientY: at.y }))
+    results['ctrl-click-on-mac-opens-the-menu-only'] = await eventually(() => document.querySelector('[role="menu"]') !== null)
+      && clipCount() === countBeforeMenu && near(leftOf(b.id), bLeft, 1) && selected(b.id)
+    keyboard({ key: 'Escape', code: 'Escape' })
+    await sleep(150)
+    await dragTitleOf({ ctrlKey: true }, 120)
+    results['ctrl-click-on-mac-opens-the-menu-only'] &&= clipCount() === countBeforeMenu && near(leftOf(b.id), bLeft, 1)
+  })
+
+  // Option copies on Mac and Ctrl on Windows; the other key moves the clip.
+  await onPlatform('mac', () => dragTitleOf({ altKey: true }, 120))
+  results['option-drag-on-mac-duplicates'] = await eventually(() => near(leftOf(b.id), bLeft, 1))
+  await onPlatform('windows', () => dragTitleOf({ ctrlKey: true }, 120))
+  results['ctrl-drag-on-windows-duplicates'] = await eventually(() => near(leftOf(b.id), bLeft, 1))
+  // Clear of the copies the drags above left to its right.
+  await onPlatform('windows', () => dragTitleOf({ altKey: true }, 300))
+  results['option-drag-on-windows-moves'] = await eventually(() => leftOf(b.id) > bLeft + 40)
 
   Object.defineProperty(window, '__browserFixtureResults', { value: results })
 }

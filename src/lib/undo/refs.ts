@@ -122,6 +122,7 @@ export function buildHistoryRefIndex(entries: HistoryEntry[] | undefined, tracks
 
         break
       case 'track-delete':
+      case 'track-duplicate':
         {
           const recreatedTrackId = entry.data.recreatedTrackId
             ? currentTrackIdById.get(entry.data.recreatedTrackId)

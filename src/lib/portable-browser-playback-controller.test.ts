@@ -1030,9 +1030,8 @@ test('promotes a pending portable preview without recompiling at the requested t
   await expect(started).resolves.toBe('started')
   expect(compileCalls).toBe(1)
   expect(createdSessions).toBe(1)
-  // The resume locates first (a stop at the new epoch), then runs.
+  // The preview is paused at the frame Play asks for, so the resume only runs the transport.
   expect(session.transports).toEqual([
-    { running: false, frame: 0 },
     { running: false, frame: 0 },
     { running: true, frame: 0 },
   ])
@@ -1260,7 +1259,7 @@ test('shares concurrent portable starts during preview promotion', async () => {
   promotion.resolve()
   await expect(Promise.all([first, second])).resolves.toEqual(['started', 'started'])
   expect(compileCalls).toBe(1)
-  expect(session.transports).toHaveLength(3)
+  expect(session.transports).toHaveLength(2)
   controller.dispose()
 })
 
@@ -3805,6 +3804,22 @@ test('W-UD7p-6 a seek after a paused edit compiles the edited notes on the same 
     expect(await f.controller.ensurePrepared({ ...f.transport, state: 'paused' })).toBe('started')
     f.state.notes = [w8Note('note', 0), w8Note('later', 4)]
     expect(await f.adopt(f.noLoop)).toBe('adopted')
+    const seeked = await f.controller.seek(1, f.noLoop)
+    expect({ seeked, sessions: f.sessions(), disposed: f.calls.includes('dispose'), origin: f.installs.at(-1)?.timeOrigin.frame,
+      laterNoteOn: f.noteEvents(f.installs.at(-1), 'note-on').some((event) => event.frame === 96_000) })
+      .toEqual({ seeked: 'started', sessions: 1, disposed: false, origin: 48_000, laterNoteOn: true })
+  } finally { f.controller.dispose() }
+})
+
+// Play resumes the paused session without compiling, so a later locate still has to compile the snapshot the paused edit adopted.
+test('W-UD7p-8 a seek after a paused edit and a Play compiles the edited notes at the target', async () => {
+  const f = await w8Fixture({ clipSec: 4 })
+
+  try {
+    expect(await f.controller.ensurePrepared({ ...f.transport, state: 'paused' })).toBe('started')
+    f.state.notes = [w8Note('note', 0), w8Note('later', 4)]
+    expect(await f.adopt(f.noLoop)).toBe('adopted')
+    expect(await f.controller.start({ ...f.transport, state: 'playing' })).toBe('started')
     const seeked = await f.controller.seek(1, f.noLoop)
     expect({ seeked, sessions: f.sessions(), disposed: f.calls.includes('dispose'), origin: f.installs.at(-1)?.timeOrigin.frame,
       laterNoteOn: f.noteEvents(f.installs.at(-1), 'note-on').some((event) => event.frame === 96_000) })

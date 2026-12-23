@@ -78,6 +78,8 @@ static_assert(RestartFlag::kReloadComponent == Steinberg::Vst::kReloadComponent
   && RestartFlag::kNoteExpressionChanged == Steinberg::Vst::kNoteExpressionChanged,
   "RestartFlag must mirror the VST3 SDK restart flags");
 
+// IBStream lets a caller pass no out-pointer for a byte count or a seek result, and JUCE plug-ins such as Valhalla do both. Refusing
+// them made getState, and then setState, fail, so the plug-in reported no state support.
 class BoundedStateStream final : public IBStream {
  public:
   explicit BoundedStateStream(std::span<const std::uint8_t> input = {}) : bytes_(kMaximumWorkerStateBytes), length_(input.size()) {
@@ -89,34 +91,35 @@ class BoundedStateStream final : public IBStream {
   }
 
   Steinberg::tresult PLUGIN_API read(void* buffer, Steinberg::int32 numBytes, Steinberg::int32* numBytesRead) override {
-    if (!buffer || numBytes < 0 || !numBytesRead) return Steinberg::kInvalidArgument;
-    const auto available = length_ - cursor_;
+    if (!buffer || numBytes < 0) return Steinberg::kInvalidArgument;
+    // A seek may leave the cursor past the end; reading there yields nothing.
+    const auto available = cursor_ < length_ ? length_ - cursor_ : 0;
     const auto count = std::min<std::size_t>(available, static_cast<std::size_t>(numBytes));
     std::memcpy(buffer, bytes_.data() + cursor_, count);
     cursor_ += count;
-    *numBytesRead = static_cast<Steinberg::int32>(count);
+    if (numBytesRead) *numBytesRead = static_cast<Steinberg::int32>(count);
     return Steinberg::kResultOk;
   }
 
   Steinberg::tresult PLUGIN_API write(void* buffer, Steinberg::int32 numBytes, Steinberg::int32* numBytesWritten) override {
-    if (!buffer || numBytes < 0 || !numBytesWritten || cursor_ > kMaximumWorkerStateBytes
+    if (!buffer || numBytes < 0 || cursor_ > kMaximumWorkerStateBytes
       || static_cast<std::size_t>(numBytes) > kMaximumWorkerStateBytes - cursor_) {
       return Steinberg::kOutOfMemory;
     }
     std::memcpy(bytes_.data() + cursor_, buffer, static_cast<std::size_t>(numBytes));
     cursor_ += static_cast<std::size_t>(numBytes);
     length_ = std::max(length_, cursor_);
-    *numBytesWritten = numBytes;
+    if (numBytesWritten) *numBytesWritten = numBytes;
     return Steinberg::kResultOk;
   }
 
   Steinberg::tresult PLUGIN_API seek(Steinberg::int64 pos, Steinberg::int32 mode, Steinberg::int64* result) override {
     const auto base = mode == Steinberg::IBStream::kIBSeekSet ? 0 : mode == Steinberg::IBStream::kIBSeekCur
       ? static_cast<Steinberg::int64>(cursor_) : static_cast<Steinberg::int64>(length_);
-    if (!result || (pos > 0 && pos > static_cast<Steinberg::int64>(kMaximumWorkerStateBytes) - base)
+    if ((pos > 0 && pos > static_cast<Steinberg::int64>(kMaximumWorkerStateBytes) - base)
       || (pos < 0 && -pos > base)) return Steinberg::kInvalidArgument;
     cursor_ = static_cast<std::size_t>(base + pos);
-    *result = static_cast<Steinberg::int64>(cursor_);
+    if (result) *result = static_cast<Steinberg::int64>(cursor_);
     return Steinberg::kResultOk;
   }
 
@@ -1217,7 +1220,9 @@ bool Vst3Worker::ApplyState(const WorkerState& state) {
   if (implementation_->component->setState(&stream) != Steinberg::kResultOk) return false;
   if (implementation_->controller) {
     BoundedStateStream controllerStream{state.bytes};
-    if (implementation_->controller->setComponentState(&controllerStream) != Steinberg::kResultOk) return false;
+    // A controller with nothing to synchronise from the component state (Valhalla's) answers kNotImplemented; that is not a failure.
+    const auto result = implementation_->controller->setComponentState(&controllerStream);
+    if (result != Steinberg::kResultOk && result != Steinberg::kNotImplemented) return false;
   }
   return true;
 }

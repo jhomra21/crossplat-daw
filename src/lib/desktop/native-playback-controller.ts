@@ -2659,6 +2659,9 @@ export const createNativePlaybackController = (input: {
   }
 
   let preparedSeekSequence = 0
+  // The position the transport reports from a locate's request until it has run, as the browser engine does.
+  let pendingSeekSec: number | undefined
+  let pendingSeeks = 0
 
   const seekPrepared = async (playheadSec: number): Promise<NativeStartResult> => {
     const bridge = input.bridge
@@ -2670,6 +2673,8 @@ export const createNativePlaybackController = (input: {
     processorState.cancelPublication()
     const sequence = ++preparedSeekSequence
     const generation = preparedTransportTransitionGeneration
+    pendingSeekSec = playheadSec
+    pendingSeeks++
 
     try {
       return await queuePreparedTransportTransition(async () => {
@@ -2688,6 +2693,8 @@ export const createNativePlaybackController = (input: {
       reportEngineFailure(error)
       await disposeNativeSession(undefined, "native-seek-failure")
       throw error
+    } finally {
+      if (--pendingSeeks === 0) pendingSeekSec = undefined
     }
   }
 
@@ -3610,6 +3617,9 @@ export const createNativePlaybackController = (input: {
     // The worker's trust gate refused the launch record: not the plug-in's fault, so the existing trust flow (a rescan
     // after the acknowledgement) resolves it and the device does not show a crash. The mixer keeps playing.
     if (event.kind === "launch-not-trusted") return reportStopped(nativeVst3LaunchAuthorizationRequiredMessage, { retainPlayback: true })
+
+    // The project's stored row is the renderer's to correct, not the session's.
+    if (event.kind === "state-supported") return
     void (async () => {
       try {
         const result = await publishAttachmentLatency({ instanceId: event.instanceId, generation, latencyFrames: event.latencyFrames })
@@ -3623,6 +3633,8 @@ export const createNativePlaybackController = (input: {
 
   const currentPositionSec = () => {
     if (sampleRate <= 0) return undefined
+
+    if (pendingSeekSec !== undefined) return pendingSeekSec
 
     const loop = preparedSnapshot && loopAppliesAtTransportPosition
       ? loopFramesForTransport(preparedSnapshot.transport, sampleRate)

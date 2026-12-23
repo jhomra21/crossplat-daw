@@ -159,6 +159,7 @@ type EffectsPanelInstrumentDevice = {
     update: (updates: Partial<GranularParams>) => void;
   };
   activeInstrument: Accessor<TrackInstrumentParams | undefined>;
+  toggleInstrument: (enabled: boolean) => void;
   gestureOwner: ParameterGestureHandle;
   snapshotInstrumentBuffers: (
     targetId: string,
@@ -383,7 +384,7 @@ export function createEffectsPanelInstrumentDevice(
     },
   });
 
-  const instrumentState = createPersistedEffectState<InstrumentRow, TrackInstrumentParams>({
+  const persistedInstrumentState = createPersistedEffectState<InstrumentRow, TrackInstrumentParams>({
     acceptance: context.acceptance,
     audioEngine: context.audioEngine,
     usesLegacyAudioEngine: context.usesLegacyAudioEngine,
@@ -398,6 +399,8 @@ export function createEffectsPanelInstrumentDevice(
     createInitialParams: () => undefined,
     serializeParams: (params) => JSON.stringify(params),
     applyToEngine: (targetId, params, edit) => {
+      context.audioEngine().instruments.setTrackInstrumentEnabled(targetId, params.enabled !== false);
+
       if (params.kind === "synth") {
         drumRackBufferSync.clearTrack(targetId);
         samplerBufferSync.clearTrack(targetId);
@@ -488,6 +491,31 @@ export function createEffectsPanelInstrumentDevice(
       commitInstrumentChange(track.id, previous, next, edit, persistContext.projectId);
     },
   });
+
+  // The device activator belongs to the instrument, not to a knob: an edit of its params, or a reset, leaves it as it was.
+  const keepActivator = (previous: TrackInstrumentParams, next: TrackInstrumentParams): TrackInstrumentParams => (
+    previous.enabled === false && next.instanceId === previous.instanceId ? { ...next, enabled: false } : next
+  );
+
+  const instrumentState = {
+    ...persistedInstrumentState,
+    update: (updater: (previous: TrackInstrumentParams) => TrackInstrumentParams) => persistedInstrumentState.update((previous) => keepActivator(previous, updater(previous))),
+    updateForTarget: (targetId: string, updater: (previous: TrackInstrumentParams) => TrackInstrumentParams) => (
+      persistedInstrumentState.updateForTarget(targetId, (previous) => keepActivator(previous, updater(previous)))
+    ),
+  };
+
+  function handleInstrumentToggle(enabled: boolean): void {
+    const targetId = getTrackTargetId();
+
+    if (!targetId) return;
+
+    persistedInstrumentState.updateForTarget(targetId, (previous) => {
+      const { enabled: _enabled, ...rest } = previous;
+
+      return enabled ? rest : { ...previous, enabled: false };
+    });
+  }
 
   function handleArpChange(updates: Partial<ArpeggiatorParams>): void {
     arpState.update((prev) => ({ ...prev, ...updates }));
@@ -958,6 +986,7 @@ export function createEffectsPanelInstrumentDevice(
       },
     },
     activeInstrument: instrumentState.params,
+    toggleInstrument: handleInstrumentToggle,
     gestureOwner: instrumentState.gestureOwner,
     snapshotInstrumentBuffers: (targetId: string, instrument: TrackInstrumentParams) => {
       if (instrument.kind === "sampler") {

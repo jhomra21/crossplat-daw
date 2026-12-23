@@ -1,7 +1,7 @@
 import type { Doc, Id } from "./_generated/dataModel";
 import type { DatabaseReader, MutationCtx } from "./_generated/server";
 import type { SendTap } from "./validators";
-import { assert, assertDefined } from "@daw-browser/shared";
+import { assert, assertDefined, DEFAULT_MIXER_VOLUME } from "@daw-browser/shared";
 
 export type MixerSend = {
   targetId: Id<"tracks">;
@@ -77,7 +77,7 @@ function buildMixerChannelStateRecord(fields: MixerChannelStateOverrides = {}, n
   const lockState = normalizeMixerLockState(fields.lockedBy, fields.lockedAt, now);
   let volume = fields.volume;
 
-  if (volume === undefined) volume = 0.8;
+  if (volume === undefined) volume = DEFAULT_MIXER_VOLUME;
   let channelRole = fields.channelRole;
 
   if (channelRole === undefined) channelRole = "track";

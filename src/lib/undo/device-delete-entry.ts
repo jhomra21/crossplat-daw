@@ -10,14 +10,16 @@ import type { DeviceDeleteHistoryEntry, DeviceRef } from './types'
 // its params, its automation and the sidechain routes that name it. Undo restores that recovery; there is no second restore path to keep in step.
 const maxConflictAttempts = 5
 
+const removeActionKind = { instrument: 'instrument.remove', arpeggiator: 'arpeggiator.remove' } as const
+
 const deleteAction = (snapshot: ProjectSnapshotV2, input: { trackId?: Track['id']; device: DeviceRef }): ControlActionV1 | undefined => {
   const { trackId, device } = input
 
-  if (device.kind === 'instrument') {
+  if (device.kind === 'instrument' || device.kind === 'arpeggiator') {
     if (trackId === undefined) return undefined
-    const present = snapshot.processors.some((entry) => 'trackId' in entry.target && entry.target.trackId === trackId && entry.processor.kind === 'instrument')
+    const present = snapshot.processors.some((entry) => 'trackId' in entry.target && entry.target.trackId === trackId && entry.processor.kind === device.kind)
 
-    return present ? { kind: 'instrument.remove', target: { kind: 'track', track: { source: 'persisted', id: trackId } } } : undefined
+    return present ? { kind: removeActionKind[device.kind], target: { kind: 'track', track: { source: 'persisted', id: trackId } } } : undefined
   }
 
   const effect = snapshot.processors.find((entry) => (

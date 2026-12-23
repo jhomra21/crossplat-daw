@@ -1,35 +1,45 @@
 import { createSignal, type Accessor } from 'solid-js'
 
 import type { ControlActionV1, ControlCommitRequestV1, TrackRefV1 } from '@daw-browser/control'
-import { isLocalId, type AutomationEnvelope } from '@daw-browser/shared'
+import { automationTargetKey, isLocalId, type AutomationEnvelope } from '@daw-browser/shared'
 import type { Track } from '@daw-browser/timeline-core/types'
 import type { ClipBufferWriter } from '~/lib/clip-buffer-cache'
-import { createProjectedClips, createProjectedLocalClips, type BatchClipCreateItem } from '~/lib/clip-create'
+import { buildCreatedClipSelection, createProjectedClips, createProjectedLocalClips, type BatchClipCreateItem } from '~/lib/clip-create'
 import type { convexApi, convexClient } from '~/lib/convex'
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import type { OptimisticGrantScope } from '~/lib/optimistic-grant-scope'
 import { createProjectControlClient, isProjectControlError, isProjectControlRevisionConflict } from '~/lib/project-control-client'
+import { commitKeyedProjectAction } from '~/lib/project-control-commit'
 import { buildSharedClipCreateManyOperation, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
 import { createTimelineAutomationWriteAdapter } from '~/lib/timeline-automation-write-adapter'
 import {
   buildAutomationFragment,
   buildSectionClipFragments,
   pasteAutomationFragment,
+  planLocatorShift,
   planPasteClearRanges,
+  planTimeMove,
+  type PasteClearRange,
   type SectionAutomationFragment,
+  type TimeChange,
+  type TimeCommand,
 } from '~/lib/timeline-section-edit'
-import { createTimelineSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
+import { createTimelineSectionClipboard, placeSectionClipboard, type TimelineSectionClipboard } from '~/lib/timeline-section-clipboard'
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
-import { buildAutomationEnvelopeHistoryEntry, buildControlRangeDeleteHistoryEntry } from '~/lib/undo/builders'
+import { buildAutomationEnvelopeHistoryEntry, buildControlRangeDeleteHistoryEntry, buildLocatorHistoryEntry } from '~/lib/undo/builders'
 import { getTrackHistoryRef } from '~/lib/undo/refs'
 import type { HistoryEntry } from '~/lib/undo/types'
+import { timelineContentEndSec } from '~/lib/timeline-utils'
 import { userFacingError } from '~/lib/user-facing-error'
 
 type RangeEditOptions = {
   project: { id: Accessor<string | undefined>; userId: Accessor<string | undefined> }
   timeline: {
     tracks: Accessor<RuntimeTrack[]>
+    // The tracks as the timeline lists them, top to bottom.
+    displayTrackIds: Accessor<Track['id'][]>
+    canWriteTrack: (trackId: Track['id']) => boolean
     bpm: Accessor<number>
     playheadSec: Accessor<number>
     automationEnvelopes: Accessor<AutomationEnvelope[]>
@@ -61,15 +71,21 @@ const CLIP_UNDER_EPSILON_SEC = 1e-6
 
 type RangeSelection = NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>
 
-type RangeEdit = {
-  trackIds: Track['id'][]
-  startSec: number
-  endSec: number
+type RangeEdit = PasteClearRange & {
   action: Extract<ControlActionV1, { kind: 'timeline.range.delete' | 'timeline.range.move' }>
 }
 
 // The undo entries of a committed request, one per action, and the way to take the request back.
-type RangeCommit = { entries: Array<Extract<HistoryEntry, { type: 'control-range-delete' }>>; restore: () => Promise<void> }
+export type RangeCommit = { entries: Array<Extract<HistoryEntry, { type: 'control-range-delete' }>>; restore: () => Promise<void> }
+
+// What a dropped clip replaces: the spans are cut out of the project first, and brought back if the drop does not land.
+export type DropClearing = {
+  // Resolves null when the cut was refused; the user has been told why.
+  clear: (spans: Array<{ trackId: Track['id']; startSec: number; endSec: number }>) => Promise<RangeCommit | null>
+  restore: (cleared: RangeCommit) => Promise<void>
+  // The cut and what landed on it become one undo step; a drop that landed nothing puts back what it cut.
+  finish: (cleared: RangeCommit, landed: HistoryEntry[], basisTempoBpm: number) => Promise<void>
+}
 
 const trackRefs = (trackIds: Track['id'][]) => trackIds.map((id) => ({ source: 'persisted', id }) satisfies TrackRefV1)
 
@@ -78,7 +94,7 @@ export const buildSectionHistoryEntry = (projectId: string, entries: HistoryEntr
 )
 
 export const createTimelineRangeEdit = (options: RangeEditOptions) => {
-  const { automationEnvelopes, bpm, playheadSec, selection, tracks } = options.timeline
+  const { automationEnvelopes, bpm, canWriteTrack, displayTrackIds, playheadSec, selection, tracks } = options.timeline
   const { insertLocalClip, removeLocalClips, audioBufferCache, grantClipWrites } = options.clips
   const { convexClient, convexApi } = options.control
   const { applyAutomationEnvelope, getWritableSelectedClipIds, historyPush, notify, refuseFrozenEdit } = options
@@ -100,6 +116,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
   }
 
   const buildTimelineSectionClipboard = (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>) => ({
+    isTimeSelection: true,
     durationSec: range.endSec - range.startSec,
     trackIds: range.trackIds,
     clips: buildSectionClipFragments({
@@ -132,6 +149,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const trackIds = selectedTracks.map((track) => track.id)
 
     return {
+      isTimeSelection: false,
       durationSec: endSec - startSec,
       trackIds,
       clips: buildSectionClipFragments({ tracks: selectedTracks, section: { range: { startSec, endSec }, trackIds }, bpm: bpm() }),
@@ -150,26 +168,19 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     return writeTimelineClipboard(buildSelectedClipsClipboard(clipIds))
   }
 
-  const pasteTimelineSectionAt = async (clipboard: TimelineSectionClipboard | null, destinationStartSec: number) => {
+  // 'replace' clears what lies under the pasted clips. 'insert' opens the time for them on every track instead, and moves the locators.
+  const pasteTimelineSectionAt = async (clipboard: TimelineSectionClipboard | null, destinationStartSec: number, room: 'replace' | 'insert' = 'replace') => {
     const rid = projectId()
 
     if (!clipboard || !rid) return
+    const insertion: TimeChange = { kind: 'insert', atSec: destinationStartSec, lengthSec: clipboard.durationSec }
 
-    // What lies under the pasted clips is replaced: it is cleared first, and brought back if the clips are refused.
-    const cleared = await clearUnderPaste(clipboard, destinationStartSec)
+    // What is made room for is cleared or opened first, and brought back if the clips are refused.
+    const cleared = room === 'insert' ? await moveTime(insertion) : await clearUnderPaste(clipboard, destinationStartSec)
 
     if (!cleared) return
 
-    const restoreCleared = async () => {
-      try {
-        await cleared.restore()
-      } catch (error) {
-        notify('Paste refused', userFacingError(error, 'The clips the paste cleared could not be restored. Undo brings them back.'))
-        const entry = buildSectionHistoryEntry(rid, cleared.entries)
-
-        if (entry) historyPush(entry)
-      }
-    }
+    const restoreCleared = () => restoreClearedRanges(cleared, 'Paste refused')
 
     const historyEntries: HistoryEntry[] = [...cleared.entries]
 
@@ -255,7 +266,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const updatedAt = Date.now()
 
     for (const fragment of clipboard.automation) {
-      const existing = envelopesByTargetKey.get(fragment.sourceTargetKey)
+      const existing = envelopesByTargetKey.get(automationTargetKey({ kind: 'track', trackId: fragment.targetTrackId }, fragment.parameterId))
 
       const next = pasteAutomationFragment({
         envelope: existing,
@@ -264,6 +275,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
         destinationStartSec,
         updatedAt,
         retempo: { fromBpm: basisTempoBpm, toBpm: automationBasisTempoBpm },
+        replaceSpan: room !== 'insert',
       })
 
       // Device lanes of a frozen track refuse; its clips are already pasted and its volume lane passes.
@@ -273,22 +285,26 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
       }
     }
 
+    if (room === 'insert') historyEntries.push(...await shiftLocators(insertion))
     const historyEntry = buildSectionHistoryEntry(rid, historyEntries, basisTempoBpm)
 
     if (historyEntry) historyPush(historyEntry)
 
-    const destinationRange = {
-      startSec: destinationStartSec,
-      endSec: destinationStartSec + clipboard.durationSec,
-      trackIds: clipboard.trackIds,
-      primaryTrackId: clipboard.trackIds[0] ?? null,
+    // What was pasted is what is selected: the span of a time selection, the clips of whole clips.
+    if (clipboard.isTimeSelection) {
+      selection.selectTimeRange({
+        startSec: destinationStartSec,
+        endSec: destinationStartSec + clipboard.durationSec,
+        trackIds: clipboard.trackIds,
+        primaryTrackId: clipboard.trackIds[0] ?? null,
+      })
+
+      return
     }
 
-    selection.selectTimeRange(destinationRange)
-  }
+    const pasted = buildCreatedClipSelection(created)
 
-  const pasteTimelineSelectionAt = async (destinationStartSec: number) => {
-    await pasteTimelineSectionAt(sectionClipboard.read(), destinationStartSec)
+    if (pasted) selection.selectClipGroup(pasted)
   }
 
   const duplicateTimelineSelection = async () => {
@@ -308,10 +324,28 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     pasteTimelineSectionAt(buildTimelineSectionClipboard(range), destinationStartSec)
   )
 
+  // Like Live, a paste lands on the track of the insert marker, or the top track of the time selection, and at its time.
+  const pasteDestinationTrackId = (range: RangeSelection | null) => {
+    const shown = new Set(displayTrackIds())
+
+    if (range) return displayTrackIds().find((trackId) => range.trackIds.includes(trackId))
+
+    return [selection.selectedTrackId(), selection.insertMarker().trackIds[0]].find((trackId) => trackId !== undefined && shown.has(trackId))
+  }
+
   const pasteTimelineSelection = () => {
-    if (!sectionClipboard.read() || !projectId()) return false
+    const clipboard = sectionClipboard.read()
+
+    if (!clipboard || !projectId()) return false
     const range = selection.rangeSelection()
-    void pasteTimelineSelectionAt(range?.startSec ?? playheadSec())
+    const destinationTrackId = pasteDestinationTrackId(range)
+
+    const placed = destinationTrackId
+      ? placeSectionClipboard({ clipboard, tracks: tracks(), displayTrackIds: displayTrackIds(), destinationTrackId, canWriteTrack })
+      : { clipboard }
+
+    if ('refusal' in placed) notify('Paste refused', placed.refusal)
+    else void pasteTimelineSectionAt(placed.clipboard, range?.startSec ?? playheadSec())
 
     return true
   }
@@ -448,25 +482,172 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     return true
   }
 
-  const clearUnderPaste = async (clipboard: TimelineSectionClipboard, destinationStartSec: number): Promise<RangeCommit | null> => {
-    const clipsByTrackId = new Map(tracks().map((track) => [track.id, track.clips]))
+  // Cuts the ranges out of the project. Nothing to cut commits nothing.
+  const clearRanges = async (ranges: PasteClearRange[], failure: { title: string; message: string }): Promise<RangeCommit | null> => {
+    if (ranges.length === 0) return { entries: [], restore: async () => {} }
 
-    const edits = planPasteClearRanges(clipboard, destinationStartSec).flatMap((range): RangeEdit[] => {
-      const trackIds = range.trackIds.filter((trackId) => clipsByTrackId.get(trackId)?.some((clip) => (
-        clip.startSec < range.endSec - CLIP_UNDER_EPSILON_SEC && clip.startSec + clip.duration > range.startSec + CLIP_UNDER_EPSILON_SEC
-      )))
-
-      return trackIds.length === 0 ? [] : [{ ...range, trackIds, action: { kind: 'timeline.range.delete', tracks: trackRefs(trackIds), startSec: range.startSec, endSec: range.endSec } }]
-    })
-
-    // Nothing lies under the pasted clips, so there is nothing to commit.
-    if (edits.length === 0) return { entries: [], restore: async () => {} }
-
-    const committed = await commitRangeEdits(edits, { title: 'Paste refused', message: 'The clips under the paste could not be replaced.' })
+    const committed = await commitRangeEdits(
+      ranges.map((range) => ({ ...range, action: { kind: 'timeline.range.delete', tracks: trackRefs(range.trackIds), startSec: range.startSec, endSec: range.endSec } })),
+      failure,
+    )
 
     if (committed) await reloadAfterControl()
 
     return committed
+  }
+
+  // A restore that fails leaves the cut in place with an undo step that brings it back.
+  const restoreClearedRanges = async (cleared: RangeCommit, title: string) => {
+    try {
+      await cleared.restore()
+    } catch (error) {
+      notify(title, userFacingError(error, 'The clips that were cleared could not be restored. Undo brings them back.'))
+      const rid = projectId()
+      const entry = rid ? buildSectionHistoryEntry(rid, cleared.entries) : null
+
+      if (entry) historyPush(entry)
+    }
+  }
+
+  const clearUnderPaste = (clipboard: TimelineSectionClipboard, destinationStartSec: number) => {
+    const clipsByTrackId = new Map(tracks().map((track) => [track.id, track.clips]))
+
+    const ranges = planPasteClearRanges(clipboard, destinationStartSec).flatMap((range): PasteClearRange[] => {
+      const trackIds = range.trackIds.filter((trackId) => clipsByTrackId.get(trackId)?.some((clip) => (
+        clip.startSec < range.endSec - CLIP_UNDER_EPSILON_SEC && clip.startSec + clip.duration > range.startSec + CLIP_UNDER_EPSILON_SEC
+      )))
+
+      return trackIds.length === 0 ? [] : [{ ...range, trackIds }]
+    })
+
+    return clearRanges(ranges, { title: 'Paste refused', message: 'The clips under the paste could not be replaced.' })
+  }
+
+  const dropClearing: DropClearing = {
+    clear: (spans) => clearRanges(
+      spans.map((span) => ({ trackIds: [span.trackId], startSec: span.startSec, endSec: span.endSec })),
+      { title: 'Move refused', message: 'The clips under the dropped clips could not be replaced.' },
+    ),
+    restore: (cleared) => restoreClearedRanges(cleared, 'Move refused'),
+    finish: async (cleared, landed, basisTempoBpm) => {
+      const rid = projectId()
+      const entry = rid && landed.length > 0 ? buildSectionHistoryEntry(rid, [...cleared.entries, ...landed], basisTempoBpm) : null
+
+      if (entry) historyPush(entry)
+      else await restoreClearedRanges(cleared, 'Move refused')
+    },
+  }
+
+  const trackIdsOfProject = () => tracks().map((track) => track.id)
+
+  // Where the arrangement ends: the last clip end or automation point.
+  const contentEndSec = () => Math.max(
+    timelineContentEndSec(tracks()),
+    ...automationEnvelopes().flatMap((envelope) => envelope.points.map((point) => point.timeSec)),
+  )
+
+  // Opens or closes time on every track with one range move. Resolves null when the move was refused; the user has been told why.
+  const moveTime = async (change: TimeChange): Promise<RangeCommit | null> => {
+    const move = planTimeMove(change, contentEndSec())
+
+    if (!move) return { entries: [], restore: async () => {} }
+    const trackIds = trackIdsOfProject()
+
+    const committed = await commitRangeEdits(
+      [{ trackIds, startSec: move.startSec, endSec: move.endSec, action: { kind: 'timeline.range.move', tracks: trackRefs(trackIds), ...move } }],
+      { title: 'Time edit failed', message: 'The time could not be changed on every track.' },
+    )
+
+    if (committed) await reloadAfterControl()
+
+    return committed
+  }
+
+  // The locators follow the time. Each one is its own keyed commit with its own undo entry, so the edit's one history step carries all of them.
+  const shiftLocators = async (change: TimeChange): Promise<HistoryEntry[]> => {
+    const rid = projectId()
+    const uid = userId()
+
+    if (!rid || (!isLocalId('project', rid) && !uid)) return []
+    const control = createProjectControlClient({ projectId: rid, userId: uid, convexClient, convexApi })
+    const entries: HistoryEntry[] = []
+
+    try {
+      for (const { before, after } of planLocatorShift((await control.snapshotV2()).locators, change)) {
+        const { committed } = await commitKeyedProjectAction(control, rid, (fresh) => {
+          if (!fresh.locators.some((locator) => locator.id === before.id)) return undefined
+
+          return after ? { kind: 'locator.update', locator: after } : { kind: 'locator.remove', locatorId: before.id }
+        })
+
+        if (committed) entries.push(buildLocatorHistoryEntry({ projectId: rid, before, after }))
+      }
+    } catch (error) {
+      notify('Locators', userFacingError(error, 'The locators could not follow the time.'))
+    }
+
+    return entries
+  }
+
+  // Resolves false when the time could not be changed.
+  const rippleTime = async (change: TimeChange) => {
+    const rid = projectId()
+    const moved = await moveTime(change)
+
+    if (!moved || !rid) return false
+    const entry = buildSectionHistoryEntry(rid, [...moved.entries, ...await shiftLocators(change)], bpm())
+
+    if (entry) historyPush(entry)
+
+    return true
+  }
+
+  // The time commands act on every track, whichever tracks the time selection lists.
+  const buildAllTracksClipboard = (range: RangeSelection) => buildTimelineSectionClipboard({ ...range, trackIds: trackIdsOfProject() })
+
+  // A second time command while one runs would be built from the project before the first landed.
+  let timeCommandRunning = false
+
+  // Resolves false when the command does not apply: no time selection, or nothing to paste.
+  const runTimeCommand = (command: TimeCommand) => {
+    const range = selection.rangeSelection()
+    const clipboard = sectionClipboard.read()
+
+    if (command === 'paste' ? !clipboard || !projectId() : !range) return false
+
+    if (timeCommandRunning) return true
+    timeCommandRunning = true
+
+    const run = async () => {
+      if (command === 'paste') {
+        await pasteTimelineSectionAt(clipboard, range?.startSec ?? playheadSec(), 'insert')
+
+        return
+      }
+
+      if (!range) return
+
+      if (command === 'insert-silence') {
+        await rippleTime({ kind: 'insert', atSec: range.startSec, lengthSec: range.endSec - range.startSec })
+      } else if (command === 'copy') {
+        writeTimelineClipboard(buildAllTracksClipboard(range))
+      } else if (command === 'duplicate') {
+        await pasteTimelineSectionAt(buildAllTracksClipboard(range), range.endSec, 'insert')
+      } else {
+        const cutClipboard = buildAllTracksClipboard(range)
+
+        if (!await rippleTime({ kind: 'delete', startSec: range.startSec, endSec: range.endSec })) return
+        selection.clearTimeRange()
+
+        if (command === 'cut') writeTimelineClipboard(cutClipboard)
+      }
+    }
+
+    run().catch((error) => notify('Time edit failed', userFacingError(error, 'The time command could not be completed.'))).finally(() => {
+      timeCommandRunning = false
+    })
+
+    return true
   }
 
   const deleteRange = (range: RangeSelection) => commitRangeAction(
@@ -549,8 +730,10 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     pasteTimelineSelection,
     duplicateTimelineSelection,
     deleteTimelineSelection,
+    runTimeCommand,
     moveTimelineRange: moveRange,
     copyTimelineRange,
     hasTimelineClipboard,
+    dropClearing,
   }
 }

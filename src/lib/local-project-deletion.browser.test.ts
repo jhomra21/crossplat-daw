@@ -17,6 +17,7 @@ import {
 import { setLocalProjectAssetDirectory } from '~/lib/local-assets'
 import { createLocalProjectEntityRow } from '~/lib/local-project-db'
 import { acquireLocalEntityWriteQueue, getLocalEntityWriteQueueIfCreated } from '~/lib/local-write-queue'
+import { peakChunkKey, storePeakAssetRecord, storePeakChunk } from '@daw-browser/waveforms/peak-db'
 let project
 let catalog
 let directory
@@ -105,6 +106,26 @@ window.deletionFixture = {
       await completion
     } finally { IDBObjectStore.prototype.delete = originalDelete }
   },
+  // The waveform cache keys a local asset as the project id, a colon and the asset key (resolve-timeline-tracks), so a project owns its prefix.
+  peaks: async () => {
+    const doomed = await createLocalProject('Peaks owner')
+    const survivor = await createLocalProject('Peaks survivor')
+    for (const entry of [doomed, survivor]) {
+      for (const asset of ['asset:one', 'asset:two']) {
+        const assetKey = entry.id + ':' + asset
+        await storePeakAssetRecord({ formatVersion: 4, assetKey, generationId: 'generation', frameCount: 1, durationSec: 1, sampleRate: 1, channelCount: 1, levels: [] })
+        await storePeakChunk(peakChunkKey(assetKey, 'generation', 1, 0), [new Uint8Array(2)])
+      }
+    }
+    await deleteLocalProject(doomed.id)
+    const peaks = await openDB('audio-peaks-db')
+    const keys = [...await peaks.getAllKeys('asset-meta'), ...await peaks.getAllKeys('asset-chunks')].map(String)
+    peaks.close()
+    return {
+      doomed: keys.filter((key) => key.startsWith(doomed.id + ':')).length,
+      survivor: keys.filter((key) => key.startsWith(survivor.id + ':')).length,
+    }
+  },
   sharedDirectory: async () => {
     project = await createLocalProject('Shared directory owner')
     other = await createLocalProject('Shared directory survivor')
@@ -180,7 +201,9 @@ window.deletionFixture = {
     expect(await read()).toEqual({ listed: false, bytes: null, jobs: 0 })
     expect(JSON.parse(JSON.parse(await run('eval', 'deletionFixture.sharedDirectory().then(JSON.stringify)'))))
       .toEqual({ survivor: true, bytes: 'shared bytes' })
-    await Bun.write(`${directory}/result.json`, JSON.stringify({ catalogAbort: 'preserved', cleanupRetry: 'passed', sharedAsset: 'preserved' }))
+    expect(JSON.parse(JSON.parse(await run('eval', 'deletionFixture.peaks().then(JSON.stringify)'))))
+      .toEqual({ doomed: 0, survivor: 4 })
+    await Bun.write(`${directory}/result.json`, JSON.stringify({ catalogAbort: 'preserved', cleanupRetry: 'passed', sharedAsset: 'preserved', peaks: 'removed with their project' }))
     console.log(`Deletion Chromium evidence: ${directory}`)
   } finally {
     await run('close').catch(() => '')

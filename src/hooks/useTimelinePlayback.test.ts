@@ -8334,7 +8334,7 @@ const mountB6f5 = (world: B6f5World, nativeEnabled: boolean) => {
 
   const rebuild = (next: Track[]) => syncPlaybackBackend(next)
 
-  return { playback, faults, tracks, take, observeTracksRead: (observer: () => void) => { onTracksRead = observer }, edit, replaceInstrument, addEffect, insertEffect, insertLimiter, rebuild, expectEnd, settle, until, playFrom, pausedAt, resumingRebuild, setTracks, setVolume, setBpm, setLoop: (value: ReturnType<typeof loop>) => { setLoop(value); flush() }, hideAudioContext: () => { audioHidden = true }, readCompileTracksAtStart: () => { compileReadsAtStart = true }, mark: () => world.seq,
+  return { playback, faults, tracks, take, observeTracksRead: (observer: () => void) => { onTracksRead = observer }, edit, replaceInstrument, addEffect, insertEffect, insertLimiter, rebuild, expectEnd, settle, until, playFrom, pausedAt, resumingRebuild, setTracks, setVolume, setBpm, setLoop: (value: ReturnType<typeof loop>) => { setLoop(value); flush() }, hideAudioContext: () => { audioHidden = true }, readCompileTracksAtStart: () => { compileReadsAtStart = true }, compiles: () => compiles, mark: () => world.seq,
     locate: (sec: number) => playback.setPlayhead(sec, tracks()),
     liveSession: () => world.sessions.filter((session) => !session.closed).at(-1),
     holds: { resume: resumeHold, compile: compileHold, transport: world.transportHold, pause: world.pauseHold, install: world.installHold } }
@@ -9027,12 +9027,15 @@ test('B6f5 UD7p W-UD7p-2 a note edit while paused is adopted in place and Play r
       sessionsAfterMark: world.sessions.filter((entry) => entry.createdSeq > mark).length, runningAfterMark: session?.positions.filter((entry) => entry.seq > mark && entry.running).length,
       noteOns: session?.installedNoteOns }
 
+    const compilesBeforePlay = live.compiles()
     await live.playback.handlePlay([])
     await live.until(() => live.playback.isPortableBrowserPlayback() && !live.playback.isPreparingPlayback())
+    await live.settle()
+    // A resume compiles nothing: a Play that finds the adopted edit past its baseline would follow it with a second adoption.
     expect({ paused, resumed: live.playback.isPortableBrowserPlayback(), same: live.liveSession() === session, closed: session?.closed,
-      sessionsAfterMark: world.sessions.filter((entry) => entry.createdSeq > mark).length })
+      sessionsAfterMark: world.sessions.filter((entry) => entry.createdSeq > mark).length, compilesDuringPlay: live.compiles() - compilesBeforePlay })
       .toEqual({ paused: { adoptions: 1, closed: false, same: true, playing: false, sessionsAfterMark: 0, runningAfterMark: 0, noteOns: [96_000] },
-        resumed: true, same: true, closed: false, sessionsAfterMark: 0 })
+        resumed: true, same: true, closed: false, sessionsAfterMark: 0, compilesDuringPlay: 0 })
   }, false)
 })
 

@@ -543,8 +543,12 @@ describe('MediaBunny WAV encoding', () => {
     const bytes = new Uint8Array(await result.blob.arrayBuffer())
     const view = new DataView(bytes.buffer)
 
+    const wrapperFormat = view.getUint16(20, true)
+    const waveFormatExtensible = 0xfffe
+
+    // Mediabunny 1.66 writes integer PCM above 16 bits as WAVE_FORMAT_EXTENSIBLE: the codec is the first word of the sub-format GUID.
     return {
-      audioFormat: view.getUint16(20, true),
+      audioFormat: wrapperFormat === waveFormatExtensible ? view.getUint16(44, true) : wrapperFormat,
       bitsPerSample: view.getUint16(34, true),
       bytes,
     }

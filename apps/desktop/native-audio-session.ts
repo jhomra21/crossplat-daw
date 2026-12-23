@@ -9,6 +9,7 @@ import { createNativeVst3EditorSessionManager } from "./native-vst3-editor-sessi
 import type { DesktopAudioLifecycle } from "../../src/lib/desktop-audio-lifecycle"
 /* oxlint-enable eslint/no-restricted-imports */
 import type { NativeHostMeterBatch, NativeScheduleProgress } from "@daw-browser/audio-engine/native-host-wire"
+import type { DesktopVstInstanceEvent } from "@daw-browser/desktop-protocol"
 import { nativeAudioHostScheduleProgressBytes } from "@daw-browser/desktop-protocol/native-audio-host"
 import { deviceTapBlockBytes } from "@daw-browser/audio-engine/portable-wasm-protocol"
 import { createNativeVstProjectBindings } from "./native-vst-project-bindings"
@@ -106,8 +107,10 @@ export const createNativeAudioSession = (options: {
       rendererSession.send(vstParameterEditChannel, input)
     }
 
+    const sendVstInstanceEvent = (event: DesktopVstInstanceEvent) => { rendererSession.send(vstInstanceEventChannel, event) }
+
     const hostEvents = createNativeVst3HostEventHandlers({
-      sendInstanceEvent: (event) => { rendererSession.send(vstInstanceEventChannel, event) },
+      sendInstanceEvent: sendVstInstanceEvent,
       sendParameterEdit: (input) => sendVstParameterEdit({ ...input, source: "active-playback" }),
       sendEditorState: (input) => { rendererSession.send(vstEditorStateChannel, input) },
       projectFor: (instanceId) => activeEditorProjectBindings.projectFor(instanceId),
@@ -136,6 +139,7 @@ export const createNativeAudioSession = (options: {
         onEditorOpenState: (input) => {
           rendererSession.send(vstEditorStateChannel, input)
         },
+        reportInstanceEvent: sendVstInstanceEvent,
         onCapturedState: (input) => new Promise<void>((resolve, reject) => {
           const requestId = randomUUID()
 

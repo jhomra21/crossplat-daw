@@ -11,7 +11,8 @@ import {
 import type { JSX } from "@solidjs/web";
 import type { Clip, ExternalSidechainRoute, Track } from "@daw-browser/timeline-core/types";
 import type { ExternalProcessor } from "@daw-browser/external-plugins";
-import { clipFadesEqual, type ClipFades } from "@daw-browser/timeline-core/clip-fades";
+import { clipFadesEqual, normalizeClipFades, type ClipFades } from "@daw-browser/timeline-core/clip-fades";
+import { planCreateFade } from "@daw-browser/timeline-core/clip-crossfades";
 import { getAudioEngine } from "~/lib/audio-engine-singleton";
 import { TIMELINE_HEADER_HEIGHT, timelineContentEndSec, timelineDurationSec } from "~/lib/timeline-utils";
 import { useTimelineViewport } from "~/hooks/useTimelineViewport";
@@ -27,12 +28,13 @@ import { replaceEqualDeep } from "@tanstack/solid-query";
 import { useTimelineClipImport } from "~/hooks/useTimelineClipImport";
 import { useTimelineClipActions } from "~/hooks/useTimelineClipActions";
 import { convexClient, convexApi } from "~/lib/convex";
-import { useTimelineData } from "~/hooks/useTimelineData";
+import { useTimelineData, type ProjectDuplicateOutcome } from "~/hooks/useTimelineData";
 import { createProjectFromDashboard as createDashboardProject, openProjectFromDashboard as openDashboardProject } from "~/hooks/useTimelineProjectRoute";
 import { usePlayheadControls } from "~/hooks/usePlayheadControls";
 import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
 import type { NativeInstrumentRetryIdentity } from "~/lib/sampler-buffer-sync";
 import { useClipDrag } from "~/hooks/useClipDrag";
+import type { DropClearing } from "~/hooks/create-timeline-range-edit";
 import { useClipResize } from "~/hooks/useClipResize";
 import { useTimelineSelection, type TimelineLanePointerSurface } from "~/hooks/useTimelineSelection";
 import { useTimelineRangeDrag } from "~/hooks/useTimelineRangeDrag";
@@ -55,6 +57,7 @@ import { createRecordingTransportPolicy } from "~/hooks/recording-dispatch";
 import { createRecordingTargetLock } from "~/lib/track-recording-target";
 import { useMidiTrackRecording } from "~/hooks/useMidiTrackRecording";
 import { buildClipFadesHistoryEntry, buildClipMidiNotesHistoryEntry } from "~/lib/undo/builders";
+import type { DeviceRef } from "~/lib/undo/types";
 import type { MidiEditorNote } from "~/lib/midi-editor-grid";
 import createTimelineEffectCommit from "~/components/timeline/create-timeline-effect-commit";
 import createTimelineDeviceDelete from "~/components/timeline/create-timeline-device-delete";
@@ -111,6 +114,7 @@ import {
   type BrowserDropTarget,
 } from "~/lib/timeline-browser/browser-drag-types";
 import type { TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { TimeCommand, TimeCommands } from "~/lib/timeline-section-edit";
 import type { AudioEffectChainPreset } from "~/lib/audio-effect-chain-presets";
 import type { InstrumentPreset } from "~/lib/instrument-presets";
 import { useTimelineSampleDetailController } from "~/hooks/useTimelineSampleDetailController";
@@ -132,6 +136,7 @@ import {
   createLocalExternalProcessorCache,
   listLocalExternalProcessors,
   persistLocalExternalProcessorState,
+  upgradeLocalExternalProcessorStateSupport,
 } from "~/lib/external-plugins";
 import { localVstStateOwnerId } from "~/lib/external-plugin-artifacts";
 import TimelineChrome from "./timeline/timeline-chrome";
@@ -166,6 +171,7 @@ import { applyCreatedTrackInsertion } from "~/lib/timeline-track-creation-rollba
 import { createAttachedHostController, registerAttachedHostController } from "~/lib/desktop/attached-host-controller";
 import { createNativeVstParameterQueue } from "~/lib/desktop/native-vst-parameter-queue";
 import { createNativeVstStateCapture } from "~/lib/desktop/native-vst-state-capture";
+import { readTrackExternalDevices } from "~/lib/undo/track-duplicate-devices";
 import { createVstParameterFeedbackController } from "~/lib/desktop/vst-parameter-feedback-controller";
 import { createExportQueue } from "~/lib/export/export-queue";
 import { createImportJobQueue } from "~/lib/desktop/import-job-queue";
@@ -177,7 +183,7 @@ import { createTimelineExtensionHost } from "~/lib/extensions";
 import { createSampledInstrumentSession } from "~/lib/sampled-instrument-session";
 import { createAudioPcmSourceResolver } from "~/lib/audio-pcm-source-resolver";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
-import { desktopBridge, isDesktopRenderer } from "~/lib/runtime";
+import { desktopBridge, isDesktopRenderer, isPrimaryPress } from "~/lib/runtime";
 
 type TimelineProps = {
   bootstrapIfEmpty: boolean;
@@ -265,6 +271,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     createProject,
     renameProject,
     deleteProject,
+    duplicateProject,
   } = useTimelineData({
     notify,
     bootstrapIfEmpty: untrack(() => props.bootstrapIfEmpty),
@@ -565,7 +572,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   // Set where the playback wiring exists, below the history hook that calls it.
   let syncExternalDevices: (() => void) | undefined = undefined;
 
-  const { pushHistory, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
+  const { pushHistory, groupHistory, applyNewEntry, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
     acceptance,
     projectId,
     userId,
@@ -1019,8 +1026,14 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   const projectControl = createMemo(() => createProjectControlClient({ projectId: projectId(), userId: userId(), convexClient, convexApi }));
 
+  // A control commit rewrites the stored clips and automation beside the timeline, so a local project reads both again.
+  const reloadLocalProject = async () => {
+    await mediaRecovery.reloadLocalTimeline({ authoritative: true });
+    await automation.reloadLocalEnvelopes();
+  };
+
   const tempo = createTimelineTempo({
-    projectId, clampBpm, control: projectControl, canChangeCloudTempo: canChangeTimeSignature, cloudMoveActive: localProject.cloudMoveActive,
+    projectId, clampBpm, bpm, control: projectControl, canChangeCloudTempo: canChangeTimeSignature, cloudMoveActive: localProject.cloudMoveActive,
     isRecording: recordingTargetLock.holdsTempo, isPlaying, playheadSec, seekPlayhead,
     cloudProject: () => fullView.data?.project,
     refreshLocalTimeline: () => mediaRecovery.reloadLocalTimeline({ authoritative: true }),
@@ -1041,10 +1054,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     commitClipMidi: (clipId, midi) => handleLocalMidiSaved(clipId, midi),
     rescheduleChangedClips,
     pauseTimelineFollow,
-    refreshLocalTimeline: async () => {
-      await mediaRecovery.reloadLocalTimeline({ authoritative: true });
-      await Promise.resolve();
-    },
+    refreshLocalTimeline: reloadLocalProject,
     cancelTrackVolumeWrite,
     cancelTrackPanWrite,
     cancelTrackRoutingWrite,
@@ -1212,11 +1222,25 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeLocalTrack: projection.removeLocalTrack,
     });
 
+  // The plug-ins whose editor is open: an editor opened without playback holds the live state in its own session.
+  const openVstEditors = new Set<string>();
+
+  const readExternalDevices = (trackIds: ReadonlySet<Track["id"]>) => readTrackExternalDevices({
+    projectId: projectId(),
+    trackIds,
+    preflight: desktopBridge()?.pluginCatalog?.preflightInsertion,
+    // Only a prepared native session or an open editor can hold state the project has not seen.
+    captureState: (instanceIds) => captureNativeVstStates(projectId(), (processors) => processors.filter(
+      (processor) => instanceIds.includes(processor.instanceId) && (isNativePlaybackPrepared() || openVstEditors.has(processor.instanceId)),
+    )),
+  });
+
   const {
     createTimelineTrack,
     handleShare,
     jumpToClip,
     groupSelectedTracks,
+    duplicateTracks,
     ungroupTrack,
     moveTrackToGroup,
     reorderTracks,
@@ -1242,7 +1266,10 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeCloudTrack: removeCreatedCloudTrack,
       grantTrackWrite,
       pushHistory,
+      applyNewHistoryEntry: applyNewEntry,
     },
+    canWriteTrack,
+    readExternalDevices,
     defaultColors: {
       track: appPreferences.timeline.defaultTrackCreateColor,
       group: appPreferences.timeline.defaultGroupCreateColor,
@@ -1332,6 +1359,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     getScrollElement: () => scrollRef,
     getFileInput: () => fileInputRef,
     bpm,
+    timeSignature,
     gridEnabled,
     gridDenominator,
     pixelsPerSecond,
@@ -1375,6 +1403,9 @@ const Timeline: Component<TimelineProps> = (props) => {
     },
   ) => boolean = () => false;
 
+  // Set once the clip actions exist, which a drop only reaches after the timeline is set up.
+  let dropClearing: DropClearing = { clear: async () => null, restore: async () => {}, finish: async () => {} };
+
   const clipDrag = useClipDrag({
     placementTracks: () => placementTracks(),
     trackLayout,
@@ -1406,6 +1437,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       rescheduleChangedClips(ids);
     },
     historyPush: (entry, key, win) => pushHistory(entry, key, win),
+    dropClearing: { clear: (spans) => dropClearing.clear(spans), restore: (cleared) => dropClearing.restore(cleared), finish: (cleared, landed, bpm) => dropClearing.finish(cleared, landed, bpm) },
     grantWrite: grantTrackWrite,
     grantClipWrites,
     notify,
@@ -1514,6 +1546,38 @@ const Timeline: Component<TimelineProps> = (props) => {
     }
   };
 
+  const createFadePlan = () => {
+    const range = selection.rangeSelection();
+
+    if (!range) return { reason: 'Select a time range to fade' };
+
+    if (range.trackIds.length !== 1) return { reason: 'Select a time range on one track' };
+
+    const track = renderTracks().find((candidate) => candidate.id === range.trackIds[0]);
+
+    if (!track) return { reason: 'Select a time range to fade' };
+    const plan = planCreateFade(track.clips, range, (clip) => clip.sourceDurationSec, bpm());
+
+    if ('reason' in plan) return plan;
+
+    return canWriteClip(plan.clip.id) ? plan : { reason: 'This clip cannot be edited' };
+  };
+
+  const createFadeCommand = () => {
+    const plan = createFadePlan();
+
+    return {
+      enabled: 'clip' in plan,
+      reason: 'reason' in plan ? plan.reason : undefined,
+      run: () => {
+        const current = createFadePlan();
+
+        if ('clip' in current) void commitClipFades(current.clip.id, current.fades, normalizeClipFades(current.clip.fades, current.clip.duration));
+        else notify('Create Fade/Crossfade refused', current.reason);
+      },
+    };
+  };
+
   const {
     onClipPointerUp: selectClipOnPointerUp,
     deleteSelectedClips,
@@ -1532,14 +1596,17 @@ const Timeline: Component<TimelineProps> = (props) => {
     cutTimelineSelection,
     copyTimelineSelection,
     pasteTimelineSelection,
+    runTimeCommand,
     performDeleteTrack,
     requestDeleteTrack,
     hasWritableSelectedClips,
     hasWritableClips,
     selectAllTimelineClips,
     hasTimelineClipboard,
+    dropClearing: clipDropClearing,
   } = useTimelineClipActions({
     tracks: renderTracks,
+    displayTrackIds: () => trackLayoutModel().displayTrackIds,
     insertLocalClip: projection.insertLocalClip,
     removeLocalClips: projection.removeLocalClips,
     commitClipTiming: projection.commitClipTiming,
@@ -1567,7 +1634,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     applyAutomationEnvelope: automation.applyEnvelope,
     grantClipWrites,
     recordingTargetLock,
-    refreshLocalTimeline: () => mediaRecovery.reloadLocalTimeline({ authoritative: true }),
+    refreshLocalTimeline: reloadLocalProject,
     notify,
   });
 
@@ -1638,6 +1705,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   const marqueeSurface = timelineSelection.marqueeSurface;
   extendRangeSelectionToPointer =
     timelineSelection.extendRangeSelectionToPointer;
+  dropClearing = clipDropClearing;
 
   const handleReturnPointerDown: JSX.EventHandler<
     HTMLDivElement,
@@ -1831,6 +1899,19 @@ const Timeline: Component<TimelineProps> = (props) => {
     latestRequest: dashboardProjectRequest,
   });
 
+  // The copy holds the plug-in state saved in the project, so the open project's live VST3 state is saved into it first.
+  const saveProjectCopy = async (targetProjectId: string): Promise<ProjectDuplicateOutcome> => {
+    try {
+      if (targetProjectId === projectId()) await captureNativeVstStates(targetProjectId, (processors) => processors);
+    } catch {
+      notify("Save a copy failed", "A plug-in's state could not be saved.");
+
+      return { status: "error" };
+    }
+
+    return duplicateProject(targetProjectId);
+  };
+
   const toggleRecording = recordingTransport.record;
   const handleTransportPause = recordingTransport.pause;
   pauseTransport = handleTransportPause;
@@ -1844,6 +1925,27 @@ const Timeline: Component<TimelineProps> = (props) => {
     } catch {
       notify("Track not added", "The track could not be saved.");
     }
+  };
+
+  // A track is the selection when its header was clicked: a click in its lane binds the insert marker to the track instead.
+  // A time selection or selected clips are copied before a track is.
+  const duplicateSelection = () => {
+    const trackId = selection.selectedTrackId();
+
+    if (
+      trackId === "" ||
+      selection.insertMarker().trackIds.length > 0 ||
+      selection.rangeSelection() !== null ||
+      selection.selectedClipIds().size > 0 ||
+      selection.selectedClip() !== null
+    ) {
+      void duplicateTimelineSelection();
+
+      return;
+    }
+
+    if (localProject.cloudMoveActive()) return;
+    void duplicateTracks([trackId]);
   };
 
   const addAudioTrack = () => addTrack();
@@ -1898,8 +2000,34 @@ const Timeline: Component<TimelineProps> = (props) => {
     timeSignature,
   });
 
+  const zoomToTimelineSelection = () => {
+    const range = selection.rangeSelection();
+
+    if (range) {
+      timelineViewport.zoomToSelection({ startSec: range.startSec, endSec: range.endSec });
+
+      return;
+    }
+
+    const selectedClipIds = selection.selectedClipIds();
+
+    if (selectedClipIds.size === 0) return;
+
+    const selectedClips = renderTracks().flatMap((track) =>
+      track.clips.filter((clip) => selectedClipIds.has(clip.id)),
+    );
+
+    if (selectedClips.length === 0) return;
+
+    timelineViewport.zoomToSelection({
+      startSec: Math.min(...selectedClips.map((clip) => clip.startSec)),
+      endSec: Math.max(...selectedClips.map((clip) => clip.startSec + clip.duration)),
+    });
+  };
+
   useTimelineKeyboard({
     enabled: () => props.dashboardView() === null,
+    midiKeyboardEnabled: midiKeyboard.enabled,
     onFreezeTrack: () => freezeCommands.forTrack(selection.selectedTrackId() || undefined).run(),
     onSpace: recordingTransport.space,
     onContinuePlayback: recordingTransport.continueFromStop,
@@ -1907,15 +2035,15 @@ const Timeline: Component<TimelineProps> = (props) => {
       // Recording settlement already reported any failure before rejecting.
       deleteTimelineSelectionSafely().catch(() => undefined);
     },
-    onDuplicate: () => {
-      void duplicateTimelineSelection();
-    },
+    onDuplicate: duplicateSelection,
+    onTimeCommand: runTimeCommand,
     onSplit: () => {
       void splitTimelineSelection();
     },
     onConsolidate: () => {
       void consolidateTimelineSelection();
     },
+    onCreateFade: () => createFadeCommand().run(),
     onSelectAllClips: selectAllTimelineClips,
     onCut: cutTimelineSelection,
     onCopy: copyTimelineSelection,
@@ -1968,6 +2096,10 @@ const Timeline: Component<TimelineProps> = (props) => {
     onLoopSelection: loopSelectionSafely,
     onLocateStart: () => locatePlayhead(0),
     onLocateEnd: () => locatePlayhead(timelineContentEndSec(renderTracks())),
+    onZoomIn: timelineViewport.zoomIn,
+    onZoomOut: timelineViewport.zoomOut,
+    onZoomToSelection: zoomToTimelineSelection,
+    onZoomPrevious: timelineViewport.zoomPrevious,
     onNudgeClips: keepNudgedClipFocus(clipDrag.nudgeSelection),
     onNavigateClips: navigateClips,
     executeExtensionShortcut: timelineExtensionHost.shortcuts.execute,
@@ -1985,7 +2117,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   > = (event) => {
     if (!isEventFromDomDescendant(event)) return;
 
-    if (event.button !== 0) return;
+    if (!isPrimaryPress(event)) return;
 
     if (
       event.target instanceof Element &&
@@ -2095,24 +2227,28 @@ const Timeline: Component<TimelineProps> = (props) => {
     )
       return false;
 
-    if (!actions.setInstrumentForTarget(targetId, preset.instrument))
-      return false;
+    // A preset is one undo step. A device it adds is recorded as an insert; one it replaces records its own params change.
+    return groupHistory(projectId(), async () => {
+      const added: DeviceRef[] = actions.hasInstrumentForTarget(targetId) ? [] : [{ kind: "instrument" }];
 
-    for (const effect of preset.midiEffects ?? []) {
-      if (
-        effect.kind === "arpeggiator" &&
-        !actions.setArpeggiatorForTarget(targetId, effect.params)
-      )
+      if (!actions.setInstrumentForTarget(targetId, preset.instrument))
         return false;
-    }
 
-    if (
-      audioEffectChain &&
-      !(await actions.addAudioEffectChainToTarget(targetId, audioEffectChain))
-    )
-      return false;
+      for (const effect of preset.midiEffects ?? []) {
+        if (effect.kind !== "arpeggiator") continue;
 
-    return true;
+        if (!actions.hasArpeggiatorForTarget(targetId)) added.push({ kind: "arpeggiator" });
+
+        if (!actions.setArpeggiatorForTarget(targetId, effect.params))
+          return false;
+      }
+
+      await actions.flushInstrumentWrites();
+      const chainAdded = !audioEffectChain || await actions.addAudioEffectChainToTarget(targetId, audioEffectChain);
+      deviceHistory.inserted(targetId, added);
+
+      return chainAdded;
+    });
   };
 
   const handleBrowserDeviceDrop = async (
@@ -2413,9 +2549,21 @@ const Timeline: Component<TimelineProps> = (props) => {
 
     if (unsubscribeCapturedEditorState) onCleanup(unsubscribeCapturedEditorState);
 
+    const unsubscribeStateSupport = nativeBridge.audioHost?.session.onVstInstanceEvent((event) => {
+      if (event.kind !== "state-supported") return;
+      void upgradeLocalExternalProcessorStateSupport(projectId(), event).catch((error) => {
+        console.error("[native-vst3] stored plug-in state support not updated", error instanceof Error ? error.message : error);
+      });
+    });
+
+    if (unsubscribeStateSupport) onCleanup(unsubscribeStateSupport);
+
     // The playback worker owns a plug-in's state while a session is prepared, and an editor closing is a
     // persistence point (the editor session never reads such an instance).
     const unsubscribeEditorState = nativeBridge.audioHost?.onVstEditorState((payload) => {
+      if (payload.open) openVstEditors.add(payload.instanceId);
+      else openVstEditors.delete(payload.instanceId);
+
       if (!payload.open && payload.projectId === projectId()) requestNativeVstStateCapture(payload.instanceId);
     });
 
@@ -2479,6 +2627,14 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   const canSelectAllClips = createMemo(() => hasWritableClips());
 
+  const timeCommands = createMemo((): TimeCommands => ({
+    enabled: selection.rangeSelection() !== null,
+    canPaste: hasTimelineClipboard(),
+    run: (command: TimeCommand) => {
+      runTimeCommand(command);
+    },
+  }));
+
   const canDeleteSelection = createMemo(() => {
     if (provisionalMidiClipId() !== null && !isRecording()) return false;
 
@@ -2497,7 +2653,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       isPlaying: isPlaying(),
       isPlayPending: isPlayPending(),
       isLoading: loadGate.isLoading(),
-      playheadSec,
+      playheadSec: () => tempo.readoutSec(playheadSec()),
       onLocate: locatePlayhead,
       onPlay: recordingTransport.play,
       onPause: handleTransportPause,
@@ -2532,6 +2688,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onOpenProject: openProjectFromDashboard,
       onCreateProject: createProjectFromDashboard,
       onDeleteProject: deleteProject,
+      onDuplicateProject: saveProjectCopy,
       onRenameProject: renameProject,
     onOpenExport: () => setExportOpen(true),
       onOpenDashboard: props.setDashboardParam,
@@ -2614,13 +2771,12 @@ const Timeline: Component<TimelineProps> = (props) => {
       onRename: () => {
         rename.start();
       },
-      onDuplicateSelection: () => {
-        void duplicateTimelineSelection();
-      },
+      onDuplicateSelection: duplicateSelection,
       onSplitSelection: () => {
         void splitTimelineSelection();
       },
       consolidate: consolidateCommand(),
+      createFade: createFadeCommand(),
       onCutSelection: () => {
         cutTimelineSelection();
       },
@@ -2631,6 +2787,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         pasteTimelineSelection();
       },
       onSelectAllClips: selectAllTimelineClips,
+      time: timeCommands(),
       freeze: freezeCommands.forTrack(selection.selectedTrackId() || undefined),
     },
   }));
@@ -2992,6 +3149,8 @@ const Timeline: Component<TimelineProps> = (props) => {
         onCommitClipFades={commitClipFades}
         onAddMidiClipToTrack={addFourBarMidiClipToTrack}
         onDeleteTrack={requestDeleteTrack}
+        onDuplicateTrack={(trackId) => void duplicateTracks([trackId])}
+        timeCommands={timeCommands()}
         clipContextMenu={{
           selectClip: (trackId, clipId) =>
             selection.selectPrimaryClip({ trackId, clipId }),
@@ -3062,6 +3221,7 @@ const Timeline: Component<TimelineProps> = (props) => {
             bottomPanel.setMode("effects");
             bottomPanel.setOpen(true);
             selection.selectTrackTarget(id, { clearClipSelection: true });
+            selection.setInsertMarker((marker) => ({ ...marker, trackIds: [] }));
           },
           browserVst3Tracks,
           freeze: freezeCommands,
@@ -3103,6 +3263,7 @@ const Timeline: Component<TimelineProps> = (props) => {
           onSidebarPointerDown,
           onToggleRecordArm: handleToggleRecordArm,
           onDeleteTrack: requestDeleteTrack,
+          onDuplicateTrack: (trackId) => void duplicateTracks([trackId]),
           onToggleTrackCollapsed: toggleTrackCollapsed,
           onSetTracksCollapsed: setTracksCollapsed,
           onGroupTracks: groupSelectedTracks,

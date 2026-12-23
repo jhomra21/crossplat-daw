@@ -74,6 +74,7 @@ export type ControlProjectSnapshotInput = {
       fadeOutCurve: number;
       fadeInCurvePosition?: number;
       fadeOutCurvePosition?: number;
+      crossfadeBeforeSec?: number;
     };
     midi?: Omit<MidiClip, "wave"> & { wave: string };
   }>;

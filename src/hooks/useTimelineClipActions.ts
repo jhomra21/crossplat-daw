@@ -16,7 +16,7 @@ import { planMidiConsolidate } from '~/lib/timeline-consolidate'
 import { commitTimelineConsolidate } from '~/lib/timeline-consolidate-commit'
 import { createSplitGate, planTimelineSplit, timelineSplitTarget, type PlannedClipSplit, type SplitTarget } from '~/lib/timeline-split'
 import { createTimelineClipWriteAdapter } from '~/lib/timeline-clip-write-adapter'
-import { buildSectionHistoryEntry, createTimelineRangeEdit } from './create-timeline-range-edit'
+import { buildSectionHistoryEntry, createTimelineRangeEdit, type DropClearing } from './create-timeline-range-edit'
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
 import { consolidateRefusals } from '@daw-browser/timeline-core/consolidate-midi'
@@ -31,6 +31,7 @@ import type { RuntimeClip, RuntimeTrack } from '~/lib/timeline-runtime-types'
 import type { convexApi, convexClient } from '~/lib/convex'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
+import type { TimeCommand } from '~/lib/timeline-section-edit'
 import { createInsertMidiClipAction } from './create-insert-midi-clip'
 
 type ConvexClientType = typeof convexClient
@@ -43,6 +44,7 @@ const isString = (cause: unknown): cause is string => typeof cause === 'string'
 
 type TimelineClipActionsOptions = {
   tracks: Accessor<RuntimeTrack[]>
+  displayTrackIds: Accessor<Track['id'][]>
   insertLocalClip: (trackId: Track['id'], clip: RuntimeClip) => void
   removeLocalClips: (clipIds: Iterable<string>) => void
   commitClipTiming: (clipId: string, patch: { startSec: number; duration: number; leftPadSec?: number; bufferOffsetSec?: number; midiOffsetBeats?: number; fades?: Clip['fades'] }) => void
@@ -89,6 +91,7 @@ type TimelineClipActionsHandlers = {
   deleteTimelineSelection: () => Promise<void>
   moveTimelineRange: (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>, toStartSec: number) => Promise<boolean>
   copyTimelineRange: (range: NonNullable<ReturnType<TimelineSelectionController['rangeSelection']>>, toStartSec: number) => Promise<void>
+  runTimeCommand: (command: TimeCommand) => boolean
   cutTimelineSelection: () => boolean
   copyTimelineSelection: () => boolean
   pasteTimelineSelection: () => boolean
@@ -98,11 +101,13 @@ type TimelineClipActionsHandlers = {
   hasWritableClips: () => boolean
   selectAllTimelineClips: () => void
   hasTimelineClipboard: Accessor<boolean>
+  dropClearing: DropClearing
 }
 
 export function useTimelineClipActions(options: TimelineClipActionsOptions): TimelineClipActionsHandlers {
   const {
     tracks,
+    displayTrackIds,
     insertLocalClip,
     removeLocalClips,
     removeLocalTrack,
@@ -490,7 +495,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
 
   const rangeEdit = createTimelineRangeEdit({
     project: { id: projectId, userId },
-    timeline: { tracks, bpm, playheadSec, automationEnvelopes, selection },
+    timeline: { tracks, displayTrackIds, canWriteTrack, bpm, playheadSec, automationEnvelopes, selection },
     clips: { insertLocalClip, removeLocalClips, audioBufferCache: audioBufferCache.writer, grantClipWrites },
     control: { convexClient, convexApi },
     getWritableSelectedClipIds,

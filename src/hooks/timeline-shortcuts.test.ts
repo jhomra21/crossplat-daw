@@ -21,7 +21,9 @@ class TestElement extends EventTarget {
   }
 
   matches(selector: string) {
-    return (this.isClip && selector === '[data-timeline-clip="1"]') || (this.isRangeSlider && selector === RANGE_SLIDER);
+    const selectors = selector.split(",").map((part) => part.trim());
+
+    return (this.isClip && selectors.includes('[data-timeline-clip="1"]')) || (this.isRangeSlider && selector === RANGE_SLIDER);
   }
 }
 
@@ -58,6 +60,7 @@ const press = (chord: Chord, options: PressOptions = {}) => {
       onDuplicate: record("duplicate"),
       onSplit: record("split"),
       onConsolidate: record("consolidate"),
+      onCreateFade: record("create-fade"),
       onSelectAllClips: record("select-all"),
       onCut: handled("cut", options.cutHandled ?? false),
       onCopy: handled("copy", options.copyHandled ?? false),
@@ -100,6 +103,7 @@ const press = (chord: Chord, options: PressOptions = {}) => {
       metaKey: chord.meta ?? false,
       altKey: chord.alt ?? false,
       shiftKey: chord.shift ?? false,
+      defaultPrevented: false,
       preventDefault: () => {
         prevented = true;
       },

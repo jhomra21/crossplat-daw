@@ -17,21 +17,23 @@ import { resolveDefaultSampleReference } from '~/lib/default-sample-cache'
 import { buildTrackClipCreateHistoryEntry } from '~/lib/undo/builders'
 import { isAbortError } from '~/lib/dom-errors'
 import type { HistoryEntry } from '~/lib/undo/types'
-import type { Clip, Track, TrackChannelRole, TrackKind } from '@daw-browser/timeline-core/types'
+import type { Clip, TimeSignature, Track, TrackChannelRole, TrackKind } from '@daw-browser/timeline-core/types'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import type { UploadToR2 } from '~/lib/clip-media-types'
 import { createSerialQueue } from '~/lib/serial-queue'
+import { isMidiFile, midiImportExtensions } from '~/lib/midi/parse-midi-file'
+import { createMidiFileImport } from './create-import-midi-file'
 import type { ImportFileOutcome, ImportProjectBinding, ImportSummary } from '~/lib/import-summary'
 
 export type InsertSampleInput = SampleDragReference
 
 type CreateTimelineTrack = (
-  options?: { kind?: TrackKind; channelRole?: TrackChannelRole },
+  options?: { kind?: TrackKind; channelRole?: TrackChannelRole; index?: number },
   behavior?: { pushHistory?: boolean; select?: boolean },
 ) => Promise<Track | null>
 
-type TimelineClipImportOptions = {
+export type TimelineClipImportOptions = {
   audioEngine: AudioEngine
   tracks: Accessor<Track[]>
   trackLayout: Accessor<TimelineTrackLayoutRow[]>
@@ -47,6 +49,7 @@ type TimelineClipImportOptions = {
   getScrollElement: () => HTMLDivElement | undefined
   getFileInput: () => HTMLInputElement | undefined
   bpm: Accessor<number>
+  timeSignature: Accessor<TimeSignature>
   gridEnabled: Accessor<boolean>
   gridDenominator: Accessor<number>
   pixelsPerSecond: Accessor<number>
@@ -175,7 +178,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     return created ? { track: created, autoCreated: true } : null
   }
 
-  const resolveClipStartSec = (track: Track, desiredStart: number, duration: number) => {
+  const resolveClipStartSec = (track: Pick<Track, 'clips'>, desiredStart: number, duration: number) => {
     const startSec = gridEnabled()
       ? quantizeSecToGrid(Math.max(0, desiredStart), bpm(), gridDenominator(), 'round')
       : Math.max(0, desiredStart)
@@ -273,6 +276,8 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     },
     onLocalSaveFailed: options.onLocalSaveFailed,
   })
+
+  const importMidiFile = createMidiFileImport({ options, assertCurrentImport, removeCreatedTrack, resolveClipStartSec })
 
   const handleFilesInternal = async (
     file: File,
@@ -397,6 +402,11 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       }
 
       try {
+        if (isMidiFile(file)) {
+          outcomes.push(await importMidiFile(file, { laneTrackId: selection.selectedTrackId() || undefined, desiredStartSec: playheadSec(), binding: importBinding }))
+          continue
+        }
+
         const outcome = await handleFilesInternal(file, undefined, undefined, undefined, signal, importBinding)
         outcomes.push(outcome)
       } catch (error) {
@@ -495,6 +505,11 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     for (const file of files) {
       if (projectId() !== binding.projectId
         || options.mountedProjectGeneration() !== binding.mountedProjectGeneration) break
+
+      if (isMidiFile(file)) {
+        await importMidiFile(file, { laneTrackId: capturedTrackId, desiredStartSec: nextDesiredStart, binding })
+        continue
+      }
 
       let source: Awaited<ReturnType<typeof readAudioFileMetadata>>
 
@@ -602,10 +617,10 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       try {
         ;[fileHandle] = await window.showOpenFilePicker({
           multiple: false,
-          types: [{
-            description: 'Audio files',
-            accept: { 'audio/*': audioImportExtensions },
-          }],
+          types: [
+            { description: 'Audio files', accept: { 'audio/*': audioImportExtensions } },
+            { description: 'MIDI files', accept: { 'audio/midi': midiImportExtensions } },
+          ],
         })
       } catch (error) {
         if (isAbortError(error)) return

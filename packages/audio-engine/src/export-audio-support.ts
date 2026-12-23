@@ -80,11 +80,37 @@ export const createExportAudioOutputFormat = (format: ExportAudioFormat): Output
   return exportAudioEncodingDescriptors[format].createOutputFormat()
 }
 
+const registrations = new Map<ExportAudioFormat, Promise<void>>()
+
+// Browsers ship no FLAC encoder and often no MP3 encoder. The Mediabunny extensions (libFLAC, LAME; WASM in a Worker) are
+// imported only when the browser cannot encode the codec itself, so their code stays out of every other path.
+export const ensureExportAudioEncoder = (format: ExportAudioFormat): Promise<void> => {
+  const pending = registrations.get(format)
+
+  if (pending) return pending
+
+  const registration = (async () => {
+    if (format !== 'flac' && format !== 'mp3') return
+
+    if (await canEncodeAudio(getExportAudioCodec(format))) return
+
+    if (format === 'flac') (await import('@mediabunny/flac-encoder')).registerFlacEncoder()
+    else (await import('@mediabunny/mp3-encoder')).registerMp3Encoder()
+  })()
+
+  registrations.set(format, registration)
+
+  registration.catch(() => registrations.delete(format))
+
+  return registration
+}
+
 export async function getSupportedExportAudioFormats(req: ExportAudioSupportRequest = {}): Promise<ExportAudioFormat[]> {
   const supportChecks = exportAudioFormats.map(async (format): Promise<ExportAudioFormat | undefined> => {
     const codec = getExportAudioCodec(format)
 
     if (format === 'wav') return format
+    await ensureExportAudioEncoder(format).catch(() => undefined)
     const canEncode = await canEncodeAudio(codec, getExportAudioEncodingConfig(format, req))
 
     return canEncode ? format : undefined

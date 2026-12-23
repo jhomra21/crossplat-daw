@@ -8,7 +8,7 @@ import type { SessionLifecycle } from "~/lib/portable-playback-session"
 import { isPlaybackCancellation, plainEngineFaultText } from "~/lib/engine-fault-text"
 
 export const createPlaybackSeek = ({ input, stretchRepository, playback }: PortableControllerContext, lifecycle: SessionLifecycle) => {
-  const { releaseExpiredPreparations, teardownSession } = lifecycle
+  const { releaseExpiredPreparations, disposeAdoptionCache, teardownSession } = lifecycle
 
 // A locate in place, in native's order: stop at the new position and epoch (the core clears its sources there), free the
   // old pages and prepare the target's, install the schedule and its sources, then run. It compiles the snapshot the
@@ -31,6 +31,29 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
     const nextEpoch = playback.epoch + 1
     const running = playback.playing
     const target = effectiveLoopForStart({ ...snapshot.transport, ...loop, playheadSec: sec }, frame, sampleRate)
+    const prepared = playback.activeTransport
+
+    // A start on a session that is paused at this very frame with this very loop already holds the schedule and the pages a locate
+    // would build again: it only runs the transport.
+    if (resume && !running && frame === playback.positionFrame && prepared?.state === "paused"
+      && prepared.loopEnabled === target.loopEnabled && prepared.loopStartSec === target.loopStartSec && prepared.loopEndSec === target.loopEndSec
+      && playback.activeFrameSchedule !== undefined) {
+      if (intent !== playback.transportIntent) return "unavailable"
+
+      try {
+        await session.setTransport(playback.epoch, true, frame)
+      } catch {
+        return superseded() ? "unavailable" : "rebuild"
+      }
+
+      if (superseded() || intent !== playback.transportIntent) return "unavailable"
+      session.markActive()
+      playback.activeTransport = { ...prepared, state: "playing" }
+      playback.playing = true
+
+      return "started"
+    }
+
     const horizonSec = Math.max(input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC, portableWasmPagedPageFrames / sampleRate)
 
     const compileAt = (windowSec: number) => preparedSession({ ...snapshot, transport: target }, sampleRate, nextEpoch, safeProjectGeneration(playback.activeProjectGeneration ?? 0),
@@ -66,6 +89,8 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
       playback.positionSegments = initialPositionSegments(target, sampleRate)
       // The core cleared its sources at the epoch change, so every preparation has ended.
       await releaseExpiredPreparations(session, Number.POSITIVE_INFINITY)
+      // What a failed adoption kept prepared was chosen for the old position: its pins would stay out of the window's page budget.
+      await disposeAdoptionCache(session)
       const held = playback.activePreparations
 
       const fit = await fitPagedWindow({
@@ -172,7 +197,11 @@ const queueSeek = (sec: number, loop: AdoptionLoop, intent: number, resubmits: n
     const run = playback.seekTail
       .then((): Promise<PortableSeekResult> | PortableSeekResult =>
         intent === playback.transportIntent ? seekAttempt(sec, loop, intent, resubmits, resume) : playback.active ? "started" : "unavailable")
-      .finally(() => { playback.pendingSeeks -= 1 })
+      .finally(() => {
+        playback.pendingSeeks -= 1
+
+        if (playback.pendingSeeks === 0) playback.pendingSeekSec = undefined
+      })
 
     playback.seekTail = run.catch(() => undefined)
 
@@ -182,6 +211,7 @@ const queueSeek = (sec: number, loop: AdoptionLoop, intent: number, resubmits: n
 const seek = async (sec: number, loop: AdoptionLoop, resume = false): Promise<PortableSeekResult> => {
     if (playback.recording) throw new Error("Portable recording must stop before playback can seek.")
     playback.retries.delete("seek")
+    playback.pendingSeekSec = sec
 
     return queueSeek(sec, loop, ++playback.transportIntent, 0, resume)
   }

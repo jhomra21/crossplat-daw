@@ -11,7 +11,7 @@ import { localSidechainRouteRowId } from '~/lib/local-effects'
 import { createProjectControlClient } from '~/lib/project-control-client'
 import type { CloudMoveConvex } from './execute'
 import { writeMasterChain } from './master-effects'
-import type { CloudMoveStep } from './plan'
+import type { CloudMoveBuiltInSource, CloudMoveStep } from './plan'
 
 export type CloudMoveStepContext = {
   convex: CloudMoveConvex
@@ -19,6 +19,8 @@ export type CloudMoveStepContext = {
   /** The local project as the canonical snapshot reads it: the source of every row the planner does not carry. */
   local: ProjectSnapshotV2
   cloudProjectId: string
+  /** Clips of built-in samples. The snapshot leaves their source out, so the move reads it from the clip row. */
+  builtIn: ReadonlyMap<string, CloudMoveBuiltInSource>
   ids: { tracks: Map<string, string>; clips: Map<string, string>; assets: Map<string, string> }
   steps: readonly CloudMoveStep[]
   /** Records one created track or clip so a resume finds it. */
@@ -86,17 +88,20 @@ const createClip = async (context: CloudMoveStepContext, step: CloudMoveStep) =>
   if (context.ids.clips.has(localId)) return
   const clip = found(context.local.clips.find((candidate) => candidate.id === localId), `clip ${localId}`)
 
+  // A built-in sample keeps its catalog key: the cloud derives the sample URL from it, as it does for a sample added directly.
+  const builtIn = context.builtIn.get(localId)
+
   const cloudId = await context.convex.mutation(convexApi.clips.serverCreate, {
     projectId: context.cloudProjectId,
     trackId: mappedId(context.ids.tracks, clip.trackId, 'track'),
     startSec: clip.startSec,
     duration: clip.duration,
     name: clip.name,
-    assetKey: clip.source && mappedId(context.ids.assets, clip.source.assetId, 'asset'),
-    sourceKind: clip.source?.sourceKind,
-    durationSec: clip.source?.durationSec,
-    sampleRate: clip.source?.sampleRate,
-    channelCount: clip.source?.channelCount,
+    assetKey: builtIn?.assetKey ?? (clip.source && mappedId(context.ids.assets, clip.source.assetId, 'asset')),
+    sourceKind: builtIn?.sourceKind ?? clip.source?.sourceKind,
+    durationSec: builtIn?.durationSec ?? clip.source?.durationSec,
+    sampleRate: builtIn?.sampleRate ?? clip.source?.sampleRate,
+    channelCount: builtIn?.channelCount ?? clip.source?.channelCount,
     leftPadSec: clip.leftPadSec,
     bufferOffsetSec: clip.bufferOffsetSec,
     midiOffsetBeats: clip.midiOffsetBeats,

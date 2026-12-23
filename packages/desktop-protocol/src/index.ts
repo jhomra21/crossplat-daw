@@ -74,7 +74,9 @@ export const desktopVstParameterEditPayloadSchema = z.object({
 export type DesktopVstParameterEditPayload = z.infer<typeof desktopVstParameterEditPayloadSchema>
 
 // What a loaded plug-in instance tells the renderer. "failed" is only ever the plug-in's own fault;
-// "launch-not-trusted" is the worker's trust gate refusing the launch record, which the trust flow resolves.
+// "launch-not-trusted" is the worker's trust gate refusing the launch record, which the trust flow resolves;
+// "state-supported" is a worker that passed the class and fingerprint gates saying it can save state, so a row
+// stored before the host could tell (supportsState false) is corrected.
 export const desktopVstInstanceEventSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("launch-not-trusted"), instanceId: z.string().uuid() }).strict(),
   z.object({
@@ -83,6 +85,12 @@ export const desktopVstInstanceEventSchema = z.discriminatedUnion("kind", [
     latencyFrames: z.number().int().min(0).max(65_536),
   }).strict(),
   z.object({ kind: z.literal("failed"), instanceId: z.string().uuid() }).strict(),
+  z.object({
+    kind: z.literal("state-supported"),
+    instanceId: z.string().uuid(),
+    classId: z.string().min(1).max(128),
+    binaryFingerprint: z.string().min(1).max(256),
+  }).strict(),
 ])
 
 export type DesktopVstInstanceEvent = z.infer<typeof desktopVstInstanceEventSchema>

@@ -21,6 +21,7 @@ import { clipAppearance } from "~/lib/clip-appearance";
 import { resolveClipColor } from "~/lib/clip-color";
 import { barIndexAtTime } from "~/lib/musical-time-format";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
+import { isPrimaryPress } from "~/lib/runtime";
 import { LANE_HEIGHT } from "~/lib/timeline-utils";
 import { getTimelineClipViewportSlice } from "~/lib/timeline-viewport-geometry";
 import { waveformCanvasSize } from "~/lib/waveform-canvas";
@@ -37,6 +38,7 @@ import {
 import ClipFadeOverlay, {
   createFadeOverlayInput,
   stabilizeFadeOverlayInput,
+  type ClipFadeCrossfade,
   type FadeOverlayInput,
 } from "./ClipFadeOverlay";
 import type { ClipRangeOverlap } from "~/lib/timeline-range-selection";
@@ -103,6 +105,7 @@ type ClipComponentProps = {
   waveformVisible?: boolean;
   rangeOverlap: ClipRangeOverlap | null;
   canEditFades: () => boolean;
+  crossfade?: ClipFadeCrossfade;
   onCommitFades: (clipId: string, fades: ClipFades, baseline: ClipFades) => void;
 };
 
@@ -660,7 +663,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       onPointerDown={(e) => {
         if (!isEventFromDomDescendant(e)) return;
 
-        if (e.button !== 0) {
+        if (!isPrimaryPress(e)) {
           e.stopPropagation();
           selectedTapStart = undefined;
 
@@ -712,7 +715,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       onPointerUp={(e) => {
         if (!isEventFromDomDescendant(e)) return;
 
-        if (e.button !== 0) {
+        if (!isPrimaryPress(e)) {
           e.stopPropagation();
           selectedTapStart = undefined;
 
@@ -754,7 +757,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           onPointerDown={(e) => {
             e.stopPropagation();
 
-            if (e.button !== 0) return;
+            if (!isPrimaryPress(e)) return;
             props.onResizeStart(props.trackId, props.clip.id, "left", e);
           }}
         >
@@ -768,7 +771,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           onPointerDown={(e) => {
             e.stopPropagation();
 
-            if (e.button !== 0) return;
+            if (!isPrimaryPress(e)) return;
             props.onResizeStart(props.trackId, props.clip.id, "right", e);
           }}
         >
@@ -792,6 +795,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
         bpm={props.bpm}
         timeSignature={props.timeSignature}
         canEdit={() => props.canEditFades()}
+        crossfade={props.crossfade}
         onCommit={(fades, baseline) => props.onCommitFades(props.clip.id, fades, baseline)}
       />
       {!props.isSelected && overlapProjection() && (
@@ -811,7 +815,9 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
               left: `${overlapProjection()?.left ?? 0}px`,
               width: `${overlapProjection()?.width ?? 0}px`,
             }}
-          />
+          >
+            <div class="absolute inset-x-0 top-0 bg-blue-500/25" style={{ height: `${CLIP_TITLE_HEADER_H}px` }} />
+          </div>
         </>
       )}
       {mediaStatusLabel() && (

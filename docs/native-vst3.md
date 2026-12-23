@@ -147,7 +147,15 @@ For plugins that support state capture, the project can persist the captured sta
 
 Plugins that report no state support are recreated from defaults plus persisted parameter values.
 
+A plug-in row stored before the host could read a JUCE plug-in's state says `supportsState: false` and would never save any. When a worker's hello reports `supportsState: true` for an attachment that passed the class and fingerprint gates, the renderer sets that one field on the stored row if its manifest class, launch-reference class and binary fingerprint all match the report. It writes nothing else and adds no history entry. A fingerprint change never upgrades a row.
+
 Shared local state artifacts are reference-aware. Deleting one processor does not delete an artifact still used by another processor. Recovery may reuse an existing artifact only when the stored metadata and bytes match exactly.
+
+Saving a copy of a project (File > Save a Copy, or Duplicate on the dashboard card) gives the copy its own artifacts: each state artifact is rewritten under a new id and location with identical bytes, and processors that shared one artifact in the original share one in the copy. The open project's live plug-in state is captured into the project before it is copied. Saving or deleting a plug-in in either project never changes the other.
+
+### Duplicate track
+
+Duplicating a track, or a group whose children hold VST3 plug-ins, runs only in the desktop app and in local projects. It first saves the live state of each plug-in that supports state, preflights every distinct plug-in against the native host, and then adds a copy of each processor (new instance ID, same chain position and parameter values, automation retargeted, its own state artifact) in the same history section as the track. It reads the state from the running instance, also while its editor is open: an editor opened without playback holds the plug-in in its own session, and the state request reads it from there. It refuses with the host's reason, and creates nothing, when a plug-in's state cannot be saved or the host rejects it. One Undo removes the copy and its processors, and the original's artifact stays. The copy starts through the normal attach path.
 
 ## Editor lifecycle
 

@@ -21,6 +21,7 @@ export const clipFadesValidator = v.object({
   fadeOutCurve: v.number(),
   fadeInCurvePosition: v.optional(v.number()),
   fadeOutCurvePosition: v.optional(v.number()),
+  crossfadeBeforeSec: v.optional(v.number()),
 })
 
 export const midiValidator = v.object({
@@ -165,10 +166,10 @@ export const legacySynthParamsValidator = v.object({
 });
 
 export const trackInstrumentValidator = v.union(
-  v.object({ kind: v.literal("synth"), instanceId: v.string(), params: v.union(synthParamsValidator, legacySynthParamsValidator) }),
-  v.object({ kind: v.literal("drum-rack"), instanceId: v.string(), params: v.any() }),
-  v.object({ kind: v.literal("sampler"), instanceId: v.string(), params: v.any() }),
-  v.object({ kind: v.literal("granular"), instanceId: v.string(), params: v.any() }),
+  v.object({ kind: v.literal("synth"), instanceId: v.string(), enabled: v.optional(v.literal(false)), params: v.union(synthParamsValidator, legacySynthParamsValidator) }),
+  v.object({ kind: v.literal("drum-rack"), instanceId: v.string(), enabled: v.optional(v.literal(false)), params: v.any() }),
+  v.object({ kind: v.literal("sampler"), instanceId: v.string(), enabled: v.optional(v.literal(false)), params: v.any() }),
+  v.object({ kind: v.literal("granular"), instanceId: v.string(), enabled: v.optional(v.literal(false)), params: v.any() }),
 );
 
 const manifestEntityRowValidator = v.object({

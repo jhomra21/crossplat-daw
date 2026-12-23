@@ -92,6 +92,8 @@ const ExportSelect: Component<ExportSelectProps> = (props) => (
   </div>
 )
 
+const unsupportedFormatReason = "this browser can't encode it at these settings"
+
 const ExportFormatOption: Component<{
   format: ExportAudioFormat
   selected: boolean
@@ -103,6 +105,7 @@ const ExportFormatOption: Component<{
   return (
     <label
       class={["flex h-7 min-w-0 items-center gap-2 whitespace-nowrap text-xs", { "text-muted-foreground": !props.supported }]}
+      title={props.supported ? undefined : unsupportedFormatReason}
     >
       <input
         type="checkbox"
@@ -110,7 +113,7 @@ const ExportFormatOption: Component<{
         disabled={!props.supported}
         onChange={(event) => props.onChange(event.currentTarget.checked)}
       />
-      {props.supported ? metadata().label : `${metadata().label} unavailable`}
+      {props.supported ? metadata().label : `${metadata().label} unavailable: ${unsupportedFormatReason}`}
     </label>
   )
 }

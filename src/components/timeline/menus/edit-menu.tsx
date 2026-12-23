@@ -51,6 +51,17 @@ export const EditMenu: Component<{ toolbar: TransportControlsProps }> = (props) 
         </Show>
         <MenubarItem
           class={nativeMenuItemClass}
+          disabled={!edit().createFade.enabled}
+          onSelect={edit().createFade.run}
+        >
+          <span>Create Fade/Crossfade</span>
+          <MenubarShortcut>Ctrl/Cmd + Alt + F</MenubarShortcut>
+        </MenubarItem>
+        <Show when={edit().createFade.reason}>
+          {(reason) => <div class="px-2 pb-1 text-xs text-muted-foreground">{reason()}</div>}
+        </Show>
+        <MenubarItem
+          class={nativeMenuItemClass}
           onSelect={() => runUserCommand("loop-selection", toolbar())}
         >
           <span>Loop Selection</span>
@@ -73,6 +84,31 @@ export const EditMenu: Component<{ toolbar: TransportControlsProps }> = (props) 
         <MenubarItem class={nativeMenuItemClass} onSelect={edit().onRename}>
           <span>Rename</span>
           <MenubarShortcut>Ctrl/Cmd + R</MenubarShortcut>
+        </MenubarItem>
+        <MenubarSeparator />
+        <MenubarItem class={nativeMenuItemClass} disabled={!edit().time.enabled} onSelect={() => edit().time.run("cut")}>
+          <span>Cut Time</span>
+          <MenubarShortcut>Ctrl/Cmd + Shift + X</MenubarShortcut>
+        </MenubarItem>
+        <MenubarItem class={nativeMenuItemClass} disabled={!edit().time.enabled} onSelect={() => edit().time.run("copy")}>
+          <span>Copy Time</span>
+          <MenubarShortcut>Ctrl/Cmd + Shift + C</MenubarShortcut>
+        </MenubarItem>
+        <MenubarItem class={nativeMenuItemClass} disabled={!edit().time.canPaste} onSelect={() => edit().time.run("paste")}>
+          <span>Paste Time</span>
+          <MenubarShortcut>Ctrl/Cmd + Shift + V</MenubarShortcut>
+        </MenubarItem>
+        <MenubarItem class={nativeMenuItemClass} disabled={!edit().time.enabled} onSelect={() => edit().time.run("duplicate")}>
+          <span>Duplicate Time</span>
+          <MenubarShortcut>Ctrl/Cmd + Shift + D</MenubarShortcut>
+        </MenubarItem>
+        <MenubarItem class={nativeMenuItemClass} disabled={!edit().time.enabled} onSelect={() => edit().time.run("delete")}>
+          <span>Delete Time</span>
+          <MenubarShortcut>Ctrl/Cmd + Shift + Delete</MenubarShortcut>
+        </MenubarItem>
+        <MenubarItem class={nativeMenuItemClass} disabled={!edit().time.enabled} onSelect={() => edit().time.run("insert-silence")}>
+          <span>Insert Silence</span>
+          <MenubarShortcut>Ctrl/Cmd + I</MenubarShortcut>
         </MenubarItem>
         <MenubarSeparator />
         <MenubarItem
