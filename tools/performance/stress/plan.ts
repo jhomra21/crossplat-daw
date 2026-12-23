@@ -559,6 +559,25 @@ export const assertPlanCoverage = (plan: ProjectPlan) => {
 
   if (!sounding) throw new Error("A track is silent during the section where everything plays.")
 
+  const assetKeys = new Set(plan.assets.map((asset) => asset.key))
+
+  // A track that is meant to sound must have something to play it: clips for audio, an instrument with its samples and notes for MIDI.
+  for (const track of plan.tracks.filter((candidate) => candidate.role === "track")) {
+    if (track.trackKind === "audio" && !track.clips.some((clip) => clip.kind === "audio")) throw new Error(`${track.name}: an audio track has no audio clip.`)
+
+    if (track.trackKind === "instrument") {
+      if (!track.instrument) throw new Error(`${track.name}: a MIDI track has no instrument.`)
+
+      if (!track.clips.some((clip) => clip.kind === "midi" && clip.notes.length > 0)) throw new Error(`${track.name}: a MIDI track has no notes.`)
+
+      if (track.instrument.kind !== "synth" && track.instrument.sampleKeys.length === 0) throw new Error(`${track.name}: a ${track.instrument.kind} has no sample.`)
+    }
+
+    for (const key of [...track.instrument?.sampleKeys ?? [], ...track.clips.flatMap((clip) => clip.kind === "audio" ? [clip.assetKey] : [])]) {
+      if (!assetKeys.has(key)) throw new Error(`${track.name}: asset ${key} is not in the plan.`)
+    }
+  }
+
   for (const track of plan.tracks) {
     for (const clip of track.clips) {
       if (clip.kind === "midi" && clip.notes.length > 500) throw new Error(`${track.name}: a MIDI clip has ${clip.notes.length} notes; the format allows 500.`)

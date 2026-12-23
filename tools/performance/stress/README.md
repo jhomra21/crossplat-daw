@@ -25,6 +25,9 @@ Packaged app only (`VST3_SDK_PATH=/Users/juan/Documents/vst3sdk-3.8.0 bun run pa
 ## Growth table
 Rows: interaction x metric. Columns: 6/30/60/100/200 tracks. Label each row by fitting the single-variable runs: flat (no change with tracks), grows with visible content (changes with clips on screen, not tracks), grows with whole project (changes with off-screen content). Also report the first size over 8.3 ms and the first size with audio dropouts.
 
+## Capacity versus performance
+`LIMITS.md` lists every engine limit with file:line, what the user sees and what cost depends on it. Nodes = tracks + groups + returns + 1, capped at 64, so `boundary-fit-057` (64 nodes) is the largest size in this mix that should play and `boundary-over-058` the first that should not; 100 and 200 tracks stay full size. `size-report.ts` prints each project's predicted verdict (`expectedPlayback`). A project that is refused still gets every UI measurement (open, scroll, zoom, drag, scrub while stopped) and its audio result is REFUSED. REFUSED is not a pass and is not a frame result; the playing interactions are skipped (`playback: false` hook) and the Play message is recorded.
+
 ## Known limits that block sizes (record as findings, do not lower the load)
 - Graph caps: 64 nodes, 256 edges, 512 processors (native/audio-core/src/audio_core_internal.h:78-80; portable-wasm-protocol.ts:30-31; check at portable-session-compiler.ts:680-682). 100 and 200 tracks very likely refuse to play.
 - Assets 256 total including 128 Drum Rack slots (audio_core.h:185; portable-wasm-protocol.ts:33), so at most ~128 clip assets.

@@ -75,7 +75,17 @@ export const singleVariableSpecs: readonly ProjectSpec[] = variableNames.flatMap
   }))
 ))
 
-export const allSpecs: readonly ProjectSpec[] = [...ladderSizes.map(ladderSpec), ...singleVariableSpecs]
+// The graph holds 64 nodes: every track, group and return, plus the master (native/audio-core/src/audio_core_internal.h:78). The plan adds
+// floor(tracks / 16) groups and 3 returns from 30 tracks up, so 57 tracks make 57 + 3 + 3 = 63 channels and 64 nodes (the most that fits),
+// and 58 tracks make 65 nodes (the first that does not). limits.ts predicts this from the plan; the first run confirms it.
+export const boundaryTracks = { fit: 57, over: 58 } as const
+
+export const boundarySpecs: readonly ProjectSpec[] = [
+  { id: "boundary-fit-057", title: "Stress boundary 57 tracks (fits)", seed: stressSeed + boundaryTracks.fit, tracks: boundaryTracks.fit },
+  { id: "boundary-over-058", title: "Stress boundary 58 tracks (over)", seed: stressSeed + boundaryTracks.over, tracks: boundaryTracks.over },
+]
+
+export const allSpecs: readonly ProjectSpec[] = [...ladderSizes.map(ladderSpec), ...boundarySpecs, ...singleVariableSpecs]
 
 export const findSpec = (id: string) => {
   const spec = allSpecs.find((candidate) => candidate.id === id)
