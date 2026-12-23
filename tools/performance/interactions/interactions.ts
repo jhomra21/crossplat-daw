@@ -29,9 +29,13 @@ export type Context = {
   // Collect compositor frame reports (a trace) instead of the in-page frame recorder's figures.
   readonly trace: boolean
   readonly shot: (name: string) => Promise<void>
+  // Run only the interactions whose name contains this text (plus play-press, which starts playback for the playing ones).
+  readonly only?: string
   // Deep profiling: brackets the gesture of each interaction (profiler, trace, counters). Never set in the before/after check.
   readonly observe?: { readonly start: (name: string) => Promise<void>; readonly stop: (name: string) => Promise<void> }
 }
+
+const only = Bun.env.PERF_ONLY
 
 export type Interaction = { readonly name: string; readonly state: "paused" | "playing" }
 
@@ -319,26 +323,35 @@ const pressPlay = async (context: Context): Promise<Measured> => {
 }
 
 // One pass over every interaction, paused ones first. Playback is stopped at the end.
+// PERF_ONLY=<text> keeps only the interactions whose name contains the text (play-press always runs: it starts playback for the playing ones).
 export const runPass = async (context: Context): Promise<Measured[]> => {
   const { cdp } = context
   const results: Measured[] = []
 
+  const steps: readonly (readonly [string, () => Promise<Measured>])[] = [
+    ["scrub-paused", () => scrub(context, "paused")],
+    ["zoom-paused", () => zoom(context, "paused")],
+    ["scroll-h-paused", () => scrollGesture(context, "paused", "horizontal")],
+    ["scroll-v-paused", () => scrollGesture(context, "paused", "vertical")],
+    ["drag-along-paused", () => drag(context, "paused", "along")],
+    ["drag-across-paused", () => drag(context, "paused", "across")],
+    ["play-press", () => pressPlay(context)],
+    ["scrub-playing", () => scrub(context, "playing")],
+    ["zoom-playing", () => zoom(context, "playing")],
+    ["scroll-h-playing", () => scrollGesture(context, "playing", "horizontal")],
+    ["scroll-v-playing", () => scrollGesture(context, "playing", "vertical")],
+    ["drag-along-playing", () => drag(context, "playing", "along")],
+    ["drag-across-playing", () => drag(context, "playing", "across")],
+    ["playback-plain", () => plain(context)],
+  ]
+
   await pause(cdp)
   await seekToStart(cdp)
-  results.push(await scrub(context, "paused"))
-  results.push(await zoom(context, "paused"))
-  results.push(await scrollGesture(context, "paused", "horizontal"))
-  results.push(await scrollGesture(context, "paused", "vertical"))
-  results.push(await drag(context, "paused", "along"))
-  results.push(await drag(context, "paused", "across"))
-  results.push(await pressPlay(context))
-  results.push(await scrub(context, "playing"))
-  results.push(await zoom(context, "playing"))
-  results.push(await scrollGesture(context, "playing", "horizontal"))
-  results.push(await scrollGesture(context, "playing", "vertical"))
-  results.push(await drag(context, "playing", "along"))
-  results.push(await drag(context, "playing", "across"))
-  results.push(await plain(context))
+
+  for (const [name, run] of steps) {
+    if (only === undefined || name === "play-press" || name.includes(only)) results.push(await run())
+  }
+
   await pause(cdp)
 
   return results

@@ -25,6 +25,7 @@ bun run perf:interactions -- --pilot --dist <dir>\dist\client --out C:\abs\pilot
 bun run perf:interactions:compare -- --base <base>\dist\client --candidate <cand>\dist\client --out C:\abs\compare
 ```
 
+`PERF_ONLY=<text>` limits a run to the interactions whose name contains the text (play-press always runs), for example `PERF_ONLY=drag-across`; use it to bisect one interaction, not for the verdict.
 `run.ts` measures one build (`--runs`, `--memory-runs`, `--trace-runs`, `--passes`, `--expect-hz`, `--screenshots`). `compare.ts` runs
 `--pairs` (default 5, minimum 3) frame runs and memory runs per side plus `--trace-pairs` (default 3) trace runs, alternating base, candidate, base, candidate,
 after one discarded warm-up run per side. It prints a table and exits 1 when the candidate is clearly worse (FAIL, or INVALID if the runs are not comparable).
