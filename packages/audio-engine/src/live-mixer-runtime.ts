@@ -93,8 +93,8 @@ type LiveMixerRuntimeOptions = {
 const joinedDisposition = (underlying: EngineDisposition): EngineDisposition => underlying === 'applied' ? 'joined' : underlying
 
 // Playback and metering run in the portable or native core, so the Web Audio track graph only carries the recording
-// monitor. It exists for the monitored tracks and what they route into, only while monitoring; effect chains asked for
-// meanwhile are kept and installed when a track's nodes are built.
+// monitor. It is built for the monitored tracks and what they route into, and released when monitoring ends; effect
+// chains asked for meanwhile are kept and installed when a track's nodes are built.
 export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const inputs = new Map<string, GainNode>()
   const postFxOutputs = new Map<string, GainNode>()
@@ -606,9 +606,10 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     mixedTrackIds = trackIds
     publishGraphLatency()
     const channelsById = new Map(graph.channels.map((entry) => [entry.channel.id, entry]))
-    // A Set visits what is added while it is iterated, so this follows every route out of the monitored tracks.
-    const monitoredIds = new Set(Array.from(monitors, (monitor) => monitor.trackId))
-    const routed = new Set<string>([...monitoredIds].filter((id) => trackIds.has(id)))
+    // Nodes built during a monitoring session stay until it ends: releasing a return when its send goes quiet would cut
+    // the send fade and the reverb tail. A Set visits what is added while it is iterated, so this follows every route.
+    const held = monitors.size > 0 ? [...Array.from(monitors, (monitor) => monitor.trackId), ...inputs.keys()] : []
+    const routed = new Set<string>(held.filter((id) => trackIds.has(id)))
 
     for (const id of routed) {
       const channel = channelsById.get(id)
@@ -618,7 +619,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       for (const send of channel?.sends ?? []) routed.add(send.targetId)
     }
 
-    for (const id of Array.from(inputs.keys())) if (!routed.has(id) && !monitoredIds.has(id)) releaseTrackNodes(id)
+    for (const id of Array.from(inputs.keys())) if (!routed.has(id)) releaseTrackNodes(id)
     const channels = graph.channels.filter((entry) => routed.has(entry.channel.id))
     const trackNodes = new Map<string, TrackNodeGroup>()
     const staticGainSync = new Map<string, { gain: boolean; outputGain: boolean; muteGain: boolean; created: boolean }>()
