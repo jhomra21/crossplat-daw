@@ -1,14 +1,15 @@
 import { ConvexClient } from "convex/browser";
 import { useQuery, useQueryClient } from "@tanstack/solid-query";
-import { createEffect, untrack } from "solid-js";
+import { createEffect, createMemo, untrack } from "solid-js";
 import { z } from "zod";
 
 import { api } from "../../convex/_generated/api";
 import type {
   FunctionReference,
   FunctionArgs,
+  FunctionReturnType,
 } from "convex/server";
-import { withSettledData } from "~/lib/settled-query";
+import { withSettledData, type SettledQueryResult } from "~/lib/settled-query";
 
 const convexUrl = z.string().min(1).parse(import.meta.env.VITE_CONVEX_URL);
 let convexAuthConfigured = false;
@@ -105,6 +106,10 @@ if (hasBrowserWindowCapabilities(globalThis.window)) {
   globalThis.window.addEventListener('online', signInAgain);
 }
 
+export type ConvexQueryResult<TData> = Pick<SettledQueryResult<TData, Error>, 'data' | 'status' | 'error' | 'isPending' | 'isLoading'> & {
+  refetch: () => Promise<void>
+}
+
 // Type-safe Convex query hook using TanStack Query with real-time subscriptions
 export function useConvexQuery<
   Query extends FunctionReference<"query">,
@@ -112,29 +117,37 @@ export function useConvexQuery<
   query: Query,
   args: () => FunctionArgs<Query> | null | undefined,
   queryKey: () => (string | number | boolean | null | undefined)[],
-) {
+): ConvexQueryResult<FunctionReturnType<Query>> {
   const queryClient = useQueryClient();
 
-  const tanstackQuery = useQuery(() => ({
-    queryKey: ['convex', ...queryKey()],
-    queryFn: async () => {
-      const currentArgs = args();
+  const hasArgs = createMemo(() => {
+    const currentArgs = args();
 
-      if (currentArgs === null || currentArgs === undefined) {
-        throw new Error('Query args are null or undefined');
-      }
+    return currentArgs !== null && currentArgs !== undefined;
+  });
 
-      return await convex.query(query, currentArgs);
-    },
-    enabled: () => {
-      const currentArgs = args();
+  // A disabled Query 6 query with nothing cached hands Solid one promise that never settles, which keeps every disposed
+  // reader alive (TanStack/query#12886), so the query exists only while there is something to ask for or already cached.
+  const hasQuery = createMemo(() => hasArgs() || queryClient.getQueryData(['convex', ...queryKey()]) !== undefined);
 
-      return currentArgs !== null && currentArgs !== undefined;
-    },
-    staleTime: 1000 * 60 * 5, // 5 minutes - we rely on real-time invalidation
-    refetchOnWindowFocus: false, // Rely on real-time updates instead
-    refetchOnReconnect: true, // Refetch when connection is restored
-  }));
+  const activeQuery = createMemo(() => hasQuery()
+    ? untrack(() => withSettledData(useQuery(() => ({
+      queryKey: ['convex', ...queryKey()],
+      queryFn: async () => {
+        const currentArgs = args();
+
+        if (currentArgs === null || currentArgs === undefined) {
+          throw new Error('Query args are null or undefined');
+        }
+
+        return await convex.query(query, currentArgs);
+      },
+      enabled: hasArgs(),
+      staleTime: 1000 * 60 * 5, // 5 minutes - we rely on real-time invalidation
+      refetchOnWindowFocus: false, // Rely on real-time updates instead
+      refetchOnReconnect: true, // Refetch when connection is restored
+    }))))
+    : undefined);
 
   // Set up Convex real-time subscription to invalidate TanStack Query cache
   createEffect(
@@ -181,7 +194,26 @@ export function useConvexQuery<
     },
   );
 
-  return withSettledData(tanstackQuery);
+  return {
+    get data() {
+      return activeQuery()?.data;
+    },
+    get status() {
+      return activeQuery()?.status ?? 'pending';
+    },
+    get error() {
+      return activeQuery()?.error ?? null;
+    },
+    get isPending() {
+      return activeQuery()?.isPending ?? true;
+    },
+    get isLoading() {
+      return activeQuery()?.isLoading ?? false;
+    },
+    refetch: async () => {
+      await activeQuery()?.refetch();
+    },
+  };
 }
 
 export const convexClient = convex;

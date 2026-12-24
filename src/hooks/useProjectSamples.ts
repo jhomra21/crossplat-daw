@@ -309,6 +309,35 @@ function mergeDefaultSampleMetadata(
   }
 }
 
+const fetchDefaultSampleCatalog = async (): Promise<DefaultSampleCatalogItem[]> => {
+  const catalogUrl = resolveRendererApiUrlForRuntime('/api/default-samples')
+
+  if (!catalogUrl) return []
+  const res = await fetch(catalogUrl).catch(() => null)
+
+  if (!res || !res.ok) return []
+  const data = await res.json().catch(() => null)
+  const list = isProjectSamplePayload(data) && Array.isArray(data.samples) ? data.samples : []
+
+  return list.flatMap((sample) => {
+    try {
+      return [normalizeDefaultSampleCatalogItem(sample)]
+    } catch {
+      return []
+    }
+  })
+}
+
+// Module scope: the cache keeps these functions for gcTime, and functions written inside the hook would keep its editor too.
+const defaultSampleCatalogQuery = {
+  queryKey: ['default-samples'],
+  queryFn: fetchDefaultSampleCatalog,
+  staleTime: 1000 * 60 * 60,
+  gcTime: 1000 * 60 * 60 * 24,
+  refetchOnWindowFocus: false,
+  placeholderData: (prev: DefaultSampleCatalogItem[] | undefined) => prev ?? [],
+}
+
 const sortProjectAssetFolders = (folders: ProjectAssetFolder[]) => (
   [...folders].sort((left, right) => left.name.localeCompare(right.name))
 )
@@ -436,32 +465,7 @@ export function useProjectSamples(options: UseProjectSamplesArgs): UseProjectSam
 
   const [cachedDefaultSampleMetadataByKey, setCachedDefaultSampleMetadataByKey] = createSignal<Map<string, AudioSourceMetadata>>(new Map())
 
-  const defaultSamplesQuery = useQuery(() => ({
-    queryKey: ['default-samples'],
-    enabled: enabled ? enabled() : true,
-    queryFn: async (): Promise<DefaultSampleCatalogItem[]> => {
-      const catalogUrl = resolveRendererApiUrlForRuntime('/api/default-samples')
-
-      if (!catalogUrl) return []
-      const res = await fetch(catalogUrl).catch(() => null)
-
-      if (!res || !res.ok) return []
-      const data = await res.json().catch(() => null)
-      const list = isProjectSamplePayload(data) && Array.isArray(data.samples) ? data.samples : []
-
-      return list.flatMap((sample) => {
-        try {
-          return [normalizeDefaultSampleCatalogItem(sample)]
-        } catch {
-          return []
-        }
-      })
-    },
-    staleTime: 1000 * 60 * 60,
-    gcTime: 1000 * 60 * 60 * 24,
-    refetchOnWindowFocus: false,
-    placeholderData: (prev: DefaultSampleCatalogItem[] | undefined) => prev ?? [],
-  }))
+  const defaultSamplesQuery = useQuery(() => ({ ...defaultSampleCatalogQuery, enabled: enabled ? enabled() : true }))
 
   const limitedDefaultSamples = createMemo(() => {
     return Array.isArray(defaultSamplesQuery.data)

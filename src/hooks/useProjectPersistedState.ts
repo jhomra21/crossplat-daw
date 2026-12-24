@@ -126,9 +126,9 @@ export function useProjectPersistedState<TValue>(
 
       publishHydrated(false)
       const unsubscribe = options.subscribeToChanges?.(projectId, refresh)
-
-      if (unsubscribe) onCleanup(unsubscribe)
       refresh()
+
+      return unsubscribe
     }),
   )
 
