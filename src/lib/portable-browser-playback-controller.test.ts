@@ -5652,6 +5652,36 @@ test('a locate between live note on and off leaves no hung note and sends nothin
   } finally { f.controller.dispose() }
 })
 
+test('a live note on a paused session left behind by a locate moves it there first', async () => {
+  const f = liveNoteFixture()
+
+  try {
+    expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+    const prepared = f.epoch()
+    f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: f.transport })
+    await Bun.sleep(0)
+    // Already standing at the note's playhead: no locate.
+    expect(f.epoch()).toBe(prepared)
+    f.controller.startLiveNote({ trackId: 'synth', pitch: 62, velocity: 0.8, transport: { ...f.transport, playheadSec: 0.25 } })
+    await Bun.sleep(0)
+    await Bun.sleep(0)
+    expect(f.epoch()).not.toBe(prepared)
+    expect(f.flat().map(event => [event.epoch, event.note])).toEqual([[prepared, 60], [f.epoch(), 62]])
+  } finally { f.controller.dispose() }
+})
+
+test('a live note on a playing session never moves its transport', async () => {
+  const f = liveNoteFixture()
+
+  try {
+    expect(await f.controller.start({ ...f.transport, state: 'playing' })).toBe('started')
+    const playing = f.epoch()
+    f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: { ...f.transport, playheadSec: 0.25 } })
+    await Bun.sleep(0)
+    expect(f.flat().map(event => [event.epoch, event.note])).toEqual([[playing, 60]])
+  } finally { f.controller.dispose() }
+})
+
 test('a locate in flight holds a live note until its epoch is the session epoch', async () => {
   const f = liveNoteFixture()
 

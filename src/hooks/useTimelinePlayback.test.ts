@@ -7694,12 +7694,23 @@ test("B6f a locate during a pending Play or a rebuild's Play plays from the loca
   })
 })
 
-test('B6f a paused locate moves the live paused portable session to the locate', async () => {
+// A locate runs once per pointer move of a scrub, so it must not reach the session: compiling its schedule costs the
+// whole project.
+test('B6f a paused locate only records the position, and Play starts there', async () => {
   await runB6fLive(async (live) => {
     await live.pausedAt(1)
+
+    for (let turn = 0; turn < 2_000; turn += 1) await Promise.resolve()
     const mark = live.mark()
-    live.playback.setPlayhead(3, live.tracks())
-    await live.expectLive(false, 3, mark, 'none')
+
+    for (const sec of [2, 4, 3]) live.playback.setPlayhead(sec, live.tracks())
+
+    for (let turn = 0; turn < 2_000; turn += 1) await Promise.resolve()
+    expect({ sent: live.mark() - mark, playhead: live.playback.playheadSec(), preparing: live.playback.isPreparingPlayback() })
+      .toEqual({ sent: 0, playhead: 3, preparing: false })
+    await live.playback.handlePlay(live.tracks())
+    await live.expectLive(true, 3, mark, 'none')
+    expect(live.sessionCount()).toBe(1)
   })
 })
 
@@ -7814,7 +7825,7 @@ const runB6f2Live = async (body: (live: ReturnType<typeof mountB6fLive>, root: B
   }
 }
 
-test('B6f2 a paused locate during a pending Pause moves the live paused portable session to the locate', async () => {
+test('B6f2 Play after a locate made during a pending Pause starts at the locate', async () => {
   await runB6f2Live(async (live, root) => {
     await live.playFrom(1)
     const mark = live.mark()
@@ -7824,7 +7835,8 @@ test('B6f2 a paused locate during a pending Pause moves the live paused portable
     live.playback.setPlayhead(3, live.tracks())
     releaseB6fLive(root.pauseHold)
     await pause
-    await live.expectLive(false, 3, mark, 'none')
+    await live.playback.handlePlay(live.tracks())
+    await live.expectLive(true, 3, mark, 'none')
   })
 })
 
@@ -7856,46 +7868,6 @@ test('B6f2 an unmount during the Stop re-prepare leaves no portable session behi
     await stop
     await live.until(() => live.summary(0).openSessions > 0)
     expect(live.summary(0).openSessions).toBe(0)
-  })
-})
-
-test('B6f2 a paused locate whose re-prepare settles after a Play committed keeps the Play running', async () => {
-  await runB6f2Live(async (live) => {
-    await live.pausedAt(1)
-    const mark = live.mark()
-    live.holds.resume.armed = true
-    live.playback.setPlayhead(3, live.tracks())
-    await live.holds.resume.reached.promise
-    live.holds.resume.armed = false
-    const play = live.playback.handlePlay(live.tracks())
-    await live.expectLive(true, 3, mark, 'none')
-    releaseB6fLive(live.holds.resume)
-    await play
-
-    // Nothing after the Play's running transport: the locate's re-prepare does not pause it.
-    const afterRunning = () => {
-      const positions = live.liveSession()?.positions.filter((entry) => entry.seq > mark) ?? []
-
-      return positions.slice(positions.map((entry) => entry.running).lastIndexOf(true) + 1)
-    }
-
-    await live.until(() => afterRunning().length > 0)
-    expect(afterRunning()).toEqual([])
-    expect(live.summary(mark)).toMatchObject({ playing: true, position: { sec: 3, running: true } })
-  })
-})
-
-test('B6f2 two paused locates while the first seek is pending end at the second', async () => {
-  await runB6f2Live(async (live, root) => {
-    await live.pausedAt(1)
-    const mark = live.mark()
-    // The seek stops the transport first: holding that answer holds the seek.
-    root.pauseHold.armed = true
-    live.playback.setPlayhead(3, live.tracks())
-    await root.pauseHold.reached.promise
-    live.playback.setPlayhead(5, live.tracks())
-    releaseB6fLive(root.pauseHold)
-    await live.expectLive(false, 5, mark, 'none')
   })
 })
 
@@ -8556,16 +8528,18 @@ const b6f5Cell = (state: B6f5State, kind: B6f5Kind, nativeEnabled: boolean) => r
     return live.expectEnd(true, undefined, mark, kind, false)
   }
 
-  // A paused locate moves the kept session in place; an edit that lands with it reaches that session.
+  // A paused locate leaves the kept session where it is; an edit that lands with it reaches that session, and Play takes
+  // both to the locate.
   await live.pausedAt(1)
-  // The Pause keeps its session: a paused re-run with no edit prepares nothing else, and disposes nothing a locate then needs.
+  // The Pause keeps its session: a paused re-run with no edit prepares nothing else, and disposes nothing Play then needs.
   await live.until(() => world.sessions.length !== 1)
   expect(world.sessions.length).toBe(1)
   const mark = live.mark()
   live.locate(3)
   live.edit(kind)
+  await playback.handlePlay([])
 
-  return live.expectEnd(false, 3, mark, kind, false)
+  return live.expectEnd(true, undefined, mark, kind, false)
 }, nativeEnabled)
 
 test('B6f5 A a mixer, master, automation or instrument edit while playing is adopted by the playing portable session', async () => {
@@ -9206,7 +9180,7 @@ test('B6f5 E with native playback on, an edit during a pending browser Play keep
   for (const [state, kind] of cells) await b6f5Cell(state, kind, true)
 })
 
-test('B6f5 F a live processor edit during a Play or a paused locate in flight reaches the session it commits', async () => {
+test('B6f5 F a live processor edit during a pending Play or with a paused locate reaches the session that plays', async () => {
   const cells: [B6f5State, B6f5Kind][] = [['pending-cold-play-postcompile', 'proc-live'], ['paused-locate', 'proc-live'],
     ['paused-locate', 'synth-live']]
 

@@ -975,32 +975,24 @@ export function useTimelinePlayback(
     return handlePlay(tracks)
   }
 
-  // The portable counterpart of ensureLivePreview: the paused browser session stays live at the playhead. A browser
-  // audio context exists only once a gesture created it, so before the first Play there is no session to keep.
+  // The portable counterpart of ensureLivePreview: a paused browser session is kept live, prepared at the playhead. A
+  // browser audio context exists only once a gesture created it, so before the first Play there is no session to keep.
   // Portable options exist only in the browser build, which has no native host to prepare or lifecycle to wait on.
   const ensureLivePortableSession = async (): Promise<void> => {
     const owned = () => mounted && portableBrowserOptions !== undefined && Boolean(audioEngine.getAudioContext?.())
       && !untrack(isPlaying) && playAttempt === undefined && !rebuildInProgress
 
-    // A locate inside a Pause's round trip waits for the Pause, so the session ends at the locate, not the pause position.
+    // The session still runs until a Pause's round trip ends, and preparing a running one would move its transport.
     await pendingBackendPause?.promise.catch(() => undefined)
 
     if (!owned()) return
     await audioEngine.resume()
 
     if (!owned()) return
-    const sec = lastPublishedPlayheadSec
-    const { isActive, start, end } = getLoopParams()
-
-    const result = await portableBrowserPlayback.ensurePrepared({
-      state: "paused", playheadSec: sec, loopEnabled: isActive, loopStartSec: start, loopEndSec: end,
-    })
+    const result = await portableBrowserPlayback.ensurePrepared(pausedLiveTransport())
 
     if (result !== "started" || !owned()) return
     setActiveBackend("portable-browser")
-
-    // A pending ensurePrepared answers a newer locate with the older position: seek again.
-    if (lastPublishedPlayheadSec !== sec) return ensureLivePortableSession()
   }
 
   // The paused session carries what its last compile read, so a re-run without an edit keeps it.
@@ -1340,10 +1332,9 @@ export function useTimelinePlayback(
     if (!isPlaying()) {
       audioEngine.cancelAutomationSchedules()
       audioEngine.onTransportSeek(sec, SCHED_AHEAD_SEC)
+      // A kept paused session stays where it is: moving it compiles the whole project's schedule, and a scrub locates
+      // once per pointer move. Play and a live note move it to the playhead.
       audioEngine.applyAutomationAtTimelineSec(sec)
-
-      // A kept paused session follows a paused locate, so a warm start and its schedule begin at the playhead.
-      if (portableBrowserPlayback.isPrepared()) void ensureLivePortableSession().catch(() => undefined)
 
       return
     }

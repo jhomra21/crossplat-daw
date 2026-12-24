@@ -3,6 +3,7 @@ import {
   createMemo,
   createSignal,
   For,
+  merge,
   Show,
   onCleanup,
   onSettled,
@@ -528,6 +529,48 @@ export default function TimelineWorkspace(props: Props) {
     );
   };
 
+  // Getters, not values: an object rebuilt per read subscribes the reader of any field to all of them.
+  const sidebarProps = merge(() => props.sidebar, {
+    get tracks() { return visibleTracks(); },
+    get allTracks() { return props.tracks; },
+    get trackById() { return trackById(); },
+    get trackLayout() { return props.trackLayout; },
+    scrollElement: () => sidebarScrollElement,
+    get contentHeightPx() { return scrollContentHeight(); },
+    get selectedTrackId() { return props.selection.selectedTrackId(); },
+    get selectedTrackIds() { return selectedTrackIds(); },
+    get sidebarWidth() { return props.sidebarWidth; },
+    get bottomOffsetPx() { return props.bottomPanelOffsetPx; },
+    get stickyFooterHeightPx() { return stickyFooterHeight(); },
+    get recordArmTrackId() { return props.recording.recordArmTrackId; },
+    get recordingTargetLock() { return props.recording.recordingTargetLock; },
+    frozenTracks,
+  });
+
+  const overlayTimeline = {
+    get tracks() { return props.tracks; },
+    get trackLookup() { return props.trackLookup; },
+    get durationSec() { return props.durationSec; },
+    get pixelsPerSecond() { return props.pixelsPerSecond; },
+    get visibleStartSec() { return props.viewport.visibleRange.startSec; },
+    get viewportWidthPx() { return props.viewport.width; },
+    get bpm() { return props.bpm; },
+    get timeSignature() { return props.timeSignature; },
+    get gridDenominator() { return props.gridDenominator; },
+    get gridEnabled() { return props.gridEnabled; },
+    get loopEnabled() { return props.loopEnabled; },
+    get loopStartSec() { return props.loopStartSec; },
+    get loopEndSec() { return props.loopEndSec; },
+    get playheadSec() { return props.playheadSec; },
+    get dropAtNewTrack() { return props.dropAtNewTrack; },
+    get marqueeRect() { return props.marqueeSurface === "scrolling" ? props.marqueeRect : null; },
+    get rowLayouts() { return props.trackLayout.scrollingRows; },
+    get trackAreaHeight() { return trackAreaHeight(); },
+    get range() { return props.selection.rangeSelection(); },
+    get dragRange() { return props.rangeDragDestination; },
+    get insertMarker() { return props.selection.insertMarker(); },
+  };
+
   return (
     <div class="flex-1 flex min-h-0" ref={props.containerRef}>
       <div
@@ -617,32 +660,7 @@ export default function TimelineWorkspace(props: Props) {
                   }}
                 </For>
                 <TimelineOverlays
-                  timeline={{
-                    tracks: props.tracks,
-                    trackLookup: props.trackLookup,
-                    durationSec: props.durationSec,
-                    pixelsPerSecond: props.pixelsPerSecond,
-                    visibleStartSec: props.viewport.visibleRange.startSec,
-                    viewportWidthPx: props.viewport.width,
-                    bpm: props.bpm,
-                    timeSignature: props.timeSignature,
-                    gridDenominator: props.gridDenominator,
-                    gridEnabled: props.gridEnabled,
-                    loopEnabled: props.loopEnabled,
-                    loopStartSec: props.loopStartSec,
-                    loopEndSec: props.loopEndSec,
-                    playheadSec: props.playheadSec,
-                    dropAtNewTrack: props.dropAtNewTrack,
-                    marqueeRect:
-                      props.marqueeSurface === "scrolling"
-                        ? props.marqueeRect
-                        : null,
-                    rowLayouts: props.trackLayout.scrollingRows,
-                    trackAreaHeight: trackAreaHeight(),
-                    range: props.selection.rangeSelection(),
-                    dragRange: props.rangeDragDestination,
-                    insertMarker: props.selection.insertMarker(),
-                  }}
+                  timeline={overlayTimeline}
                   recording={props.recording}
                 />
               </div>
@@ -813,60 +831,7 @@ export default function TimelineWorkspace(props: Props) {
           sidebarScrollElement = element;
           verticalScrollSync.bindSidebar(element);
         }}
-        sidebar={{
-          tracks: visibleTracks(),
-          allTracks: props.tracks,
-          trackById: trackById(),
-          trackLayout: props.trackLayout,
-          scrollElement: () => sidebarScrollElement,
-          contentHeightPx: scrollContentHeight(),
-          selectedTrackId: props.selection.selectedTrackId(),
-          selectedTrackIds: selectedTrackIds(),
-          sidebarWidth: props.sidebarWidth,
-          bottomOffsetPx: props.bottomPanelOffsetPx,
-          stickyFooterHeightPx: stickyFooterHeight(),
-          master: props.sidebar.master,
-          recordArmTrackId: props.recording.recordArmTrackId,
-          recordingTargetLock: props.recording.recordingTargetLock,
-          currentUserId: props.sidebar.currentUserId,
-          subscribeTrackLevels: props.sidebar.subscribeTrackLevels,
-          subscribeMasterLevels: props.sidebar.subscribeMasterLevels,
-          onTrackClick: props.sidebar.onTrackClick,
-          browserVst3Tracks: props.sidebar.browserVst3Tracks,
-          frozenTracks,
-          freeze: props.sidebar.freeze,
-          canWriteTrackRouting: props.sidebar.canWriteTrackRouting,
-          onSendPreview: props.sidebar.onSendPreview,
-          onSendChange: props.sidebar.onSendChange,
-          onSendCancel: props.sidebar.onSendCancel,
-          onTrackOutputTargetChange:
-            props.sidebar.onTrackOutputTargetChange,
-          onVolumePreview: props.sidebar.onVolumePreview,
-          onVolumeChange: props.sidebar.onVolumeChange,
-          onPanPreview: props.sidebar.onPanPreview,
-          onPanChange: props.sidebar.onPanChange,
-          onPanCancel: props.sidebar.onPanCancel,
-          onToggleMute: props.sidebar.onToggleMute,
-          onToggleSolo: props.sidebar.onToggleSolo,
-          onSidebarPointerDown: props.sidebar.onSidebarPointerDown,
-          onToggleRecordArm: props.sidebar.onToggleRecordArm,
-          onDeleteTrack: props.sidebar.onDeleteTrack,
-          onDuplicateTrack: props.sidebar.onDuplicateTrack,
-          onToggleTrackCollapsed: props.sidebar.onToggleTrackCollapsed,
-          onSetTracksCollapsed: props.sidebar.onSetTracksCollapsed,
-          onGroupTracks: props.sidebar.onGroupTracks,
-          onUngroupTrack: props.sidebar.onUngroupTrack,
-          onMoveTrackToGroup: props.sidebar.onMoveTrackToGroup,
-          onReorderTracks: props.sidebar.onReorderTracks,
-          onSetTrackColor: props.sidebar.onSetTrackColor,
-          onResetTrackColor: props.sidebar.onResetTrackColor,
-          onAssignTrackColorToClips:
-            props.sidebar.onAssignTrackColorToClips,
-          onResetClipColors: props.sidebar.onResetClipColors,
-          onSelectAllClipsInGroup:
-            props.sidebar.onSelectAllClipsInGroup,
-          rename: props.sidebar.rename,
-        }}
+        sidebar={sidebarProps}
         automation={props.automation}
       />
     </div>

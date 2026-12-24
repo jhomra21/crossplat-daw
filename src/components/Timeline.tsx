@@ -140,6 +140,7 @@ import {
 } from "~/lib/external-plugins";
 import { localVstStateOwnerId } from "~/lib/external-plugin-artifacts";
 import TimelineChrome from "./timeline/timeline-chrome";
+import type { TimelinePanelsProps } from "~/components/timeline/timeline-panels";
 import { createTimelineLocators } from "./timeline/create-timeline-locators";
 import { createTimelineRename } from "./timeline/create-timeline-rename";
 import { createTimelineTempo } from "./timeline/create-timeline-tempo";
@@ -2837,45 +2838,42 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   syncExternalDevices = () => onMixedReorderCommitted(undefined);
 
-  // One object for the life of the timeline: panelsProps is evaluated again at every playhead update, and the device panel
-  // resubscribes whenever it is handed a different source.
-  const deviceTap = { subscribeChain: subscribeDeviceChainLevels, subscribeActivity: subscribeInstrumentActivity };
-
-  // oxlint-disable-next-line solid/reactivity
-  const panelsProps = countEvaluations("timeline.panels-props", () => ({
+  // One object for the life of the timeline, with a getter per changing field: an object rebuilt per read subscribes the
+  // reader of any field to all of them, so each automated value of a scrub re-ran the whole device panel.
+  const panels: TimelinePanelsProps = {
     exportQueue,
     exportService,
     chat: {
-      bottomOffsetPx: bottomPanel.bottomPanelOffsetPx(),
-      sharedChatOpen: bottomPanel.sharedChatOpen(),
-      projectId: projectId(),
-      userId: userId(),
+      get bottomOffsetPx() { return bottomPanel.bottomPanelOffsetPx(); },
+      get sharedChatOpen() { return bottomPanel.sharedChatOpen(); },
+      get projectId() { return projectId(); },
+      get userId() { return userId(); },
       toggleSharedChat: bottomPanel.toggleSharedChat,
       closeSharedChat: bottomPanel.closeSharedChat,
     },
     effectsPanel: {
       acceptance,
-      isOpen: bottomPanel.open() && bottomPanel.mode() === "effects",
-      showOpenButton: bottomPanel.mode() === "effects",
+      get isOpen() { return bottomPanel.open() && bottomPanel.mode() === "effects"; },
+      get showOpenButton() { return bottomPanel.mode() === "effects"; },
       shell: {
-        heightPx: bottomPanel.heightPx(),
+        get heightPx() { return bottomPanel.heightPx(); },
         onHeightPreview: bottomPanel.previewHeightPx,
         onHeightCommit: bottomPanel.commitHeightPx,
       },
       clipTab: {
-        canOpen: Boolean(sampleDetail.selectedClip()),
+        get canOpen() { return Boolean(sampleDetail.selectedClip()); },
         onOpen: () => {
           if (!sampleDetail.selectedClip()) return;
           bottomPanel.setMode("clip-detail");
           bottomPanel.setOpen(true);
         },
       },
-      selectedFXTarget: selection.selectedFXTarget(),
-      tracks: renderTracks(),
-      sidechainRoutes: sidechainRoutes(),
+      get selectedFXTarget() { return selection.selectedFXTarget(); },
+      get tracks() { return renderTracks(); },
+      get sidechainRoutes() { return sidechainRoutes(); },
       playheadSec,
-      projectId: projectId(),
-      userId: userId(),
+      get projectId() { return projectId(); },
+      get userId() { return userId(); },
       audioEngine,
       samplerBufferSync: sampledInstrumentSession.samplerBufferSync,
       drumRackBufferSync: sampledInstrumentSession.drumRackBufferSync,
@@ -2891,7 +2889,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         });
       },
       spectrumProvider: subscribeSpectrum,
-      deviceTap,
+      deviceTap: { subscribeChain: subscribeDeviceChainLevels, subscribeActivity: subscribeInstrumentActivity },
       canWriteTrackRouting: canWriteTrack,
       grantClipWrite,
       onSelectClip: jumpToClip,
@@ -2922,7 +2920,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onEffectError: notify,
       onDeviceInsertActionsChange: setDeviceInsertActions,
       onExportSnapshotChange: setEffectsExportSnapshot,
-      autoOpenExternalProcessorId: externalEditorRequests.autoOpenInstanceId(),
+      get autoOpenExternalProcessorId() { return externalEditorRequests.autoOpenInstanceId(); },
       onExternalProcessorAutoOpenHandled: externalEditorRequests.autoOpenHandled,
       captureStructuralPlaybackIntent,
       onExternalProcessorUpdated: (
@@ -2942,7 +2940,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         });
       },
       onMixedReorderCommitted,
-      automationEnvelopes: automation.envelopes(),
+      get automationEnvelopes() { return automation.envelopes(); },
       onSelectAutomationParameter: (targetKey: Track["id"] | "master", parameterId: string, effectInstanceId?: string) =>
         midiMapping.map.select({ targetKey, parameterId, effectInstanceId }) || automation.effectsPanel.selectParameter(targetKey, { parameterId, effectInstanceId }),
       onManualAutomationOverride: (
@@ -2960,12 +2958,12 @@ const Timeline: Component<TimelineProps> = (props) => {
       onEffectChainElementChange: (element: HTMLElement | undefined) => {
         effectsChainElement = element;
       },
-      evaluatedValuesByTargetKey: automation.evaluatedValuesByTargetKey(),
+      get evaluatedValuesByTargetKey() { return automation.evaluatedValuesByTargetKey(); },
     },
     sampleDetailPanel: {
-      isOpen: bottomPanel.open() && bottomPanel.mode() === "clip-detail",
-      selectedClip: sampleDetail.selectedAudioClip(),
-      projectBpm: bpm(),
+      get isOpen() { return bottomPanel.open() && bottomPanel.mode() === "clip-detail"; },
+      get selectedClip() { return sampleDetail.selectedAudioClip(); },
+      get projectBpm() { return bpm(); },
       audioEngine,
       bpmDetection: audioWarpController.bpmDetection,
       resolveAudioSource,
@@ -2974,7 +2972,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onGainChange: sampleDetail.changeGain,
       onMarkerDragStateChange: sampleDetail.setMarkerDragging,
       shell: {
-        heightPx: bottomPanel.heightPx(),
+        get heightPx() { return bottomPanel.heightPx(); },
         onHeightPreview: bottomPanel.previewHeightPx,
         onHeightCommit: bottomPanel.commitHeightPx,
       },
@@ -2985,13 +2983,13 @@ const Timeline: Component<TimelineProps> = (props) => {
       },
     },
     midiClipPanel: {
-      isOpen: bottomPanel.open() && bottomPanel.mode() === "clip-detail",
-      clip: sampleDetail.selectedMidiClip(),
-      bpm: bpm(),
-      gridDenominator: gridDenominator(),
-      trackId: selection.selectedClip()?.trackId,
-      userId: userId(),
-      projectId: projectId(),
+      get isOpen() { return bottomPanel.open() && bottomPanel.mode() === "clip-detail"; },
+      get clip() { return sampleDetail.selectedMidiClip(); },
+      get bpm() { return bpm(); },
+      get gridDenominator() { return gridDenominator(); },
+      get trackId() { return selection.selectedClip()?.trackId; },
+      get userId() { return userId(); },
+      get projectId() { return projectId(); },
       canWriteClip: (clipId: string) =>
         clipId !== provisionalMidiClipId() && canWriteClip(clipId),
       onAuditionNote: auditionNote,
@@ -3000,7 +2998,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onNotesEdited: handleMidiNotesEdited,
       onNoteDragStateChange: sampleDetail.setMarkerDragging,
       shell: {
-        heightPx: bottomPanel.heightPx(),
+        get heightPx() { return bottomPanel.heightPx(); },
         onHeightPreview: bottomPanel.previewHeightPx,
         onHeightCommit: bottomPanel.commitHeightPx,
       },
@@ -3011,21 +3009,21 @@ const Timeline: Component<TimelineProps> = (props) => {
       },
     },
     exportDialog: {
-      isOpen: exportOpen(),
+      get isOpen() { return exportOpen(); },
       getTracks: renderTracks,
-      selectedTrackIds: selectedExportTrackIds(),
-      bpm: bpm(),
-      masterVolume: masterVolume.volume(),
-      loopEnabled: loopEnabled(),
-      loopStartSec: loopStartSec(),
-      loopEndSec: loopEndSec(),
-      projectId: projectId(),
-      userId: userId(),
-      sidechainRoutes: sidechainRoutes(),
+      get selectedTrackIds() { return selectedExportTrackIds(); },
+      get bpm() { return bpm(); },
+      get masterVolume() { return masterVolume.volume(); },
+      get loopEnabled() { return loopEnabled(); },
+      get loopStartSec() { return loopStartSec(); },
+      get loopEndSec() { return loopEndSec(); },
+      get projectId() { return projectId(); },
+      get userId() { return userId(); },
+      get sidechainRoutes() { return sidechainRoutes(); },
       ensureClipBuffer: clipBuffers.preload,
       onClose: () => setExportOpen(false),
     },
-  }));
+  };
 
   return (
     <MidiMapModeContext value={midiMapping.map}>
@@ -3052,7 +3050,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         localSaveFailure={localProject.localSaveFailure()}
         onExportArchive={isLocalId("project", projectId()) ? localProject.exportArchive : undefined}
         onDismissLocalSaveFailure={() => localProject.setLocalSaveFailure(projectId(), null)}
-        panels={panelsProps()}
+        panels={panels}
       />
 
       {props.dashboardEnabled ? (
@@ -3186,13 +3184,13 @@ const Timeline: Component<TimelineProps> = (props) => {
           recordingTargetLock,
         }}
         sidebar={{
-          currentUserId: userId(),
+          get currentUserId() { return userId(); },
           master: {
-            selected: selection.selectedFXTarget() === "master",
-            ready: masterVolume.ready(),
-            canEditVolume: masterVolume.canEdit(),
-            volume: masterVolume.volume(),
-            collapsed: masterCollapsed(),
+            get selected() { return selection.selectedFXTarget() === "master"; },
+            get ready() { return masterVolume.ready(); },
+            get canEditVolume() { return masterVolume.canEdit(); },
+            get volume() { return masterVolume.volume(); },
+            get collapsed() { return masterCollapsed(); },
             onClick: () => {
               bottomPanel.setMode("effects");
               bottomPanel.setOpen(true);

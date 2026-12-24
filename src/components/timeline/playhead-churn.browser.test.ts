@@ -10,7 +10,7 @@ const countersSchema = z.record(z.string(), z.number())
 // The fixture zooms to 300 px a second, so the playhead reaches the right edge of the first view within this time.
 const PLAY_MS = 5000
 
-test('the playhead does not rebuild the transport or panels models, and Follow still turns the page at the right edge', async () => {
+test('the playhead does not rebuild the transport model, and Follow still turns the page at the right edge', async () => {
   const outcome: Record<string, boolean> = {}
   const measured: Record<string, number | null> = {}
 
@@ -41,10 +41,9 @@ test('the playhead does not rebuild the transport or panels models, and Follow s
       const right = z.number().nullable().parse(await evalJson('window.__playheadChurn.rulerRight()'))
       const evaluations = (owner: string) => (during[owner] ?? 0) - (before[owner] ?? 0)
 
-      Object.assign(measured, { playheadSec: playhead, transportEvaluations: evaluations('timeline.transport-props'), panelsEvaluations: evaluations('timeline.panels-props'), firstViewLeftPx: startedAtView.left, firstViewRightPx: startedAtView.right, handleLeftPx: left, rulerRightPx: right })
+      Object.assign(measured, { playheadSec: playhead, transportEvaluations: evaluations('timeline.transport-props'), firstViewLeftPx: startedAtView.left, firstViewRightPx: startedAtView.right, handleLeftPx: left, rulerRightPx: right })
       Object.assign(outcome, {
         'transport-model-is-not-rebuilt-by-the-playhead': evaluations('timeline.transport-props') === 0,
-        'panels-model-is-not-rebuilt-by-the-playhead': evaluations('timeline.panels-props') === 0,
         // The view is narrower than the playhead's path: without Follow the handle would sit past the ruler's right edge.
         'the-playhead-passed-the-first-view': playhead * 300 > startedAtView.right - startedAtView.left,
         'follow-keeps-the-playhead-inside-the-view': left !== null && right !== null && left >= startedAtView.left - 1 && left <= right,

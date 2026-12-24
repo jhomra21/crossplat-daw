@@ -292,7 +292,8 @@ const postLiveNoteEvent = (session: PortableSession, handle: PortableLiveNoteHan
     })()
   }
 
-// `transport` prepares the paused session when none exists; with a session or a start in flight it is not used.
+// `transport` is where a session that is not playing has to stand for the note, since automation sounds as it stands
+  // there: it prepares one, or moves the kept one. A playing session is left alone.
   // `when` is the note's audio time in seconds on the context clock.
   const startLiveNote = (note: { trackId: string; pitch: number; velocity: number; when?: number; transport?: LivePlaybackTransport }): PortableLiveNoteHandle | undefined => {
     if (!Number.isInteger(note.pitch) || note.pitch < 0 || note.pitch > 127 || !(note.velocity >= 0 && note.velocity <= 1)) return undefined
@@ -305,9 +306,11 @@ const postLiveNoteEvent = (session: PortableSession, handle: PortableLiveNoteHan
     playback.liveNotes.set(handle, state)
 
     enqueueLiveNote(async () => {
-      const waitsForSession = !playback.active
+      // The epoch of a session the note finds ready: any other epoch after the waits means the note had to wait for one.
+      const readyEpoch = playback.active ? playback.epoch : undefined
 
-      if (waitsForSession) await (playback.pendingStart ?? (note.transport ? ensurePrepared(note.transport) : undefined))
+      if (note.transport && !playback.playing) await ensurePrepared(note.transport)
+      else if (!playback.active) await playback.pendingStart
       await settledSeeks()
       const session = playback.active
 
@@ -320,7 +323,7 @@ const postLiveNoteEvent = (session: PortableSession, handle: PortableLiveNoteHan
       const sentEpoch = playback.epoch
       const currentTime = input.getAudioContext()?.currentTime
 
-      if (waitsForSession && state.requestedAt !== undefined && currentTime !== undefined) state.startedAt = Math.max(state.requestedAt, currentTime)
+      if (readyEpoch !== playback.epoch && state.requestedAt !== undefined && currentTime !== undefined) state.startedAt = Math.max(state.requestedAt, currentTime)
       await postLiveNoteEvent(session, handle, "note-on", note.velocity, state.startedAt ?? note.when)
       state.sent = { session, epoch: sentEpoch }
     })
