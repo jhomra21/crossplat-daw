@@ -92,7 +92,49 @@ Full snapshot compile with `structuredClone` of tracks, effects and automation, 
 | Fingerprinting by serializing | No reference covers it. Design note: a revision number bumped by edits, or identity comparison of the unchanged track objects | none read |
 | Rows and clips off screen | Vertical virtualization: `opencode/packages/app/src/session/timeline/virtualizer.tsx:169` (`createVirtualizer` with a range extractor), `solid-primitives/packages/virtual` (`createVirtualList`, fixed row height only) | yes |
 | Visible clips within a track | No reference covers a time-interval lookup. Clips are already sorted by start, so a binary search plus a max-end prefix would do | none read |
-| `monorepo-new`, `daw-effect-research` | No timeline to learn from: `monorepo-new` holds only API code (26 TS files), `daw-effect-research` is the Tone.js package | checked |
+| `monorepo-new`, `daw-effect-research` | No timeline to learn from: the local `monorepo-new` clone holds only API code (26 TS files), `daw-effect-research` is the Tone.js package. The `monorepo-new` video editor now has its own repo, covered below | checked |
+
+### Main reference for drag, scrub, scroll and waveforms: `diffusionstudio/editor`
+
+[github.com/diffusionstudio/editor](https://github.com/diffusionstudio/editor) at `eea968f`: SolidJS, entities in a `koota` store, one canvas for the whole timeline. It is MPL-2.0, so take the patterns and copy no code. Everything here is read from source; nothing was run or measured. Paths are under its `apps/web/src/`; `runtime/` means `packages/runtime/src/`.
+
+**Patterns to take**
+- **A drag writes only what it moves.** The origin is noted on each dragged clip and only those clips are written (`engine/timeline/drag.ts:71-75`, `:121-139`). Overlaps are settled at drop, among the siblings of the sequences the clips landed in (`drag.ts:95-101`, `engine/overlap.ts:32-57`). Undo keeps one before/after entry per changed property (`engine/history.ts:262-272`). The file writer is debounced by 120 ms (`projects/edits.ts:20`, `:160-163`).
+- **One draw pass on one canvas** reads the current state (`engine/timeline/timeline.ts:25-84`). Top-level rows outside the visible time range are skipped (`engine/timeline/render/layers.ts:73-78`).
+- **Scroll and zoom are plain view data** that no reactive reader observes (`engine/timeline/view.ts:5-13`). The controller still reports them to the debounced file writer, without undo history (`engine/timeline/controller.ts:71-74`, `:177`).
+- **Waveform peaks** are derived once per file, cut for the visible stretch plus 50% on each side at one peak per pixel, and cut again only when the view leaves that margin or the zoom changes. A newer request replaces the queued one (`engine/timeline/peaks.ts:19`, `:90-105`, `:186-229`, `:252-257`).
+- **Solid hears only about row structure changes**, compared by entity and flags, with no deep data comparison (`engine/hooks/use-timeline-index.ts:26`, `:37-54`).
+
+**Limits: do not take these**
+- **It redraws when nothing changed.** The engine loop requests the next frame unconditionally and runs every system, including the timeline, which clears and repaints the whole canvas (`engine/create-engine.ts:189-196`, `:234-244`; `timeline.ts:43-44`). The loop stops only for export (`context/render.ts:90`) and disposal. Draw on change instead.
+- **The row tree is rebuilt every frame, twice:** for drawing (`layers.ts:91`) and for the Solid hook, which then walks it to compare. A sequence also probes its clips for keyframes while building (`runtime/queries/timeline-index.ts:36-47`, `:111-112`). So an idle frame is at least O(T + C). Playback also visits every visible node per frame (`runtime/systems/playback.ts:451-454`).
+- **No vertical culling.** Rows above or below the canvas are still drawn if their time range is visible (`layers.ts:73-86`).
+- **No time culling inside a row.** A sequence draws all of its clips (`layers.ts:133-140`, `engine/timeline/render/clip.ts:38-129`). A DAW track is this case.
+- **Snapping walks the whole scene per dragged clip per frame** (`drag.ts:134`, `engine/timeline/snapping.ts:41-67`, `:79-114`). With N clips and D dragged, that is O(N * D^2) per frame.
+- **The drag is applied from inside the draw** (`clip.ts:249-254`). By reading, a selected top-level clip that is wholly off screen in time gets a drag origin but never moves. Not run.
+
+**Does it solve our hot paths?** "Solves" means the design does not have the cost, not that the change drops into our code.
+
+| Our hot path (summary row) | Verdict | Why |
+| --- | --- | --- |
+| 1. Warped-clip stretch render | Partly | Stretches decoded buffers as they play, for visible clips only (`runtime/systems/playback.ts:188-201`, `runtime/media/audio.ts:166-209`), so there is no whole-project render after opening. It still runs on the main thread (no worker in the runtime) |
+| 2. Overlap drop hashes the whole project | Partly | Touches only the affected siblings. It has no canonical snapshot or digest like our local control, so it does not show how to keep those guarantees |
+| 3. Paused scrub compiles the schedule | Solves | There is no compiled schedule. A paused decoder is only reset (`playback.ts:188-201`). Same direction as experiment C |
+| 4. Drag: resolve, MIDI normalize, deep compare (4e) | Solves | Only moved clips are written; nothing is re-resolved or diffed |
+| 4a, 4c. Drag: sidebar and effect rows | Partly | The structure-only signal keeps a clip move away from row readers. The signal itself costs a rebuild and walk of the row tree every frame |
+| 4b, 4d. Drag: fingerprint, snapshot compile, export capture | Solves | No step on its drag path serializes or compiles the project. Playback reads live state per frame |
+| 4f. Drag: undo clone | Solves | One entry per changed property |
+| Multi-clip drag (not measured here) | Does not | Writes stay limited to dragged clips, but snapping is O(N * D^2) per frame |
+| 5. Scrub rebuilds panel props and effect rows | Solves for the timeline | The canvas reads the playhead when it draws, and the row signal does not change. Its inspector panels were not checked |
+| 6. Selection change | Solves | Only the clips entering or leaving the selection change (`engine/editor.ts:391-408`); the next frame shows it |
+| 7. Sideways scroll | Partly | No reactive readers rerun, but every frame still builds the row tree and draws every clip of a visible track: O(T + C) |
+| Rows off screen vertically | Does not | Use the virtualizer references in the table above |
+| Clips off screen within a track | Does not | Needs a time-interval lookup, as in the table above |
+| 8. Automation normalized and sorted on every read | Partly | Keyframes are re-sorted when they change, not when read (`runtime/world/observers.ts:91-97`). Its Web Audio parameter automation was not compared |
+| 9. Routing index rebuilt per track | Does not | Nothing comparable in the code read |
+| Waveforms (not one of the measured hot paths) | Solves the recompute | Ours recomputes the layout, request plan and a serialized plan key per rendered clip when the visible range changes (`src/hooks/useClipWaveformViewModel.ts:125-170`, our repo). Its margin test skips that work for small scrolls |
+
+**Net:** take the write-only-what-moved drag, the unobserved scroll position, the margin-based peak window and the structure-only signal. Add what it lacks: vertical and time culling, a snap-target list built once at drag start, and drawing only on change.
 
 ## Part 3: measured cost
 
