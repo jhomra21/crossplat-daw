@@ -7,7 +7,7 @@ import {
   type AutomationTarget,
 } from '@daw-browser/shared'
 import { afterEach, expect, test } from 'bun:test'
-import { createFxTestAudio } from '../test-support/fx-runtime-test-audio'
+import { createFxTestAudio, queuedEvents } from '../test-support/fx-runtime-test-audio'
 import { AudioEngine } from './audio-engine'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 
@@ -43,8 +43,10 @@ const harness = () => {
     else Reflect.deleteProperty(globalThis, 'AudioContext')
   })
 
-  const mixer = Reflect.get(engine, 'mixer')
-  const masterGain = Reflect.get(engine, 'masterGain')
+  const mixer = engine['mixer']
+  const masterGain = engine['masterGain']
+
+  if (!masterGain) throw new Error('No master input.')
 
   return {
     audio,
@@ -126,7 +128,7 @@ test('a track monitored during playback gets the schedule that live nodes would 
   audio.context.currentTime = 2
   monitor('a')
 
-  expect(trackVolume('a').events()).toEqual([['set', 1, 0], ['ramp', 0, 4]])
+  expect(queuedEvents(trackVolume('a'))).toEqual([['set', 1, 0], ['ramp', 0, 4]])
 })
 
 test('a schedule cancelled before monitoring is replayed only up to the cancel', () => {
@@ -139,7 +141,7 @@ test('a schedule cancelled before monitoring is replayed only up to the cancel',
   engine.cancelAutomationSchedules()
   monitor('a')
 
-  expect(trackVolume('a').events()).toEqual([['set', 1, 0]])
+  expect(queuedEvents(trackVolume('a'))).toEqual([['set', 1, 0]])
 })
 
 test('an automated track with nothing applied yet starts at its fader value', () => {

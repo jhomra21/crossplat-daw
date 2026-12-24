@@ -58,6 +58,7 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
         safeDisconnect(masterGain, input)
         releaseResource()
       }
+
       routingTransitionOwner = createGainTransitionOwner(nextRoutingGain, () => ctx.currentTime, options.transitionScheduler)
     }
 

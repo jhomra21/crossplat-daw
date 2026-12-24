@@ -203,6 +203,7 @@ test('the query cache does not keep a closed cloud editor alive', async () => {
   // A helper so no test-scope variable holds an editor.
   const openAndClose = async () => {
     const editor = { projectId: `cloud-${opened += 1}` }
+
     const dispose = createFlushedRoot((dispose) => {
       mountElement(() => createComponent(QueryClientProvider, {
         client,
@@ -215,6 +216,7 @@ test('the query cache does not keep a closed cloud editor alive', async () => {
 
       return dispose
     })
+
     await Bun.sleep(1)
     flush()
     dispose()

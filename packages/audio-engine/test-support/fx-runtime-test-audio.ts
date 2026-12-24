@@ -1,4 +1,5 @@
 import { AUDIO_EFFECT_CONTRACTS, type CompressorParams, type EqParams } from '@daw-browser/shared'
+import type { AutomationAudioBinding } from '../src/automation'
 import { createLiveWorkletBudget } from '../src/effects/live-worklet-budget'
 import { createLiveMixerRuntime } from '../src/live-mixer-runtime'
 import { createMasterFxRuntime } from '../src/master-fx-runtime'
@@ -60,14 +61,19 @@ let gainRampCount = 0
 let failNextConnection = false
 let failRampValue: number | undefined
 
-const createParam = (value = 0) => {
-  // The timed events still queued, as [kind, value, time].
-  let events: Array<['set' | 'ramp', number, number]> = []
+type QueuedEvent = ['set' | 'ramp', number, number]
 
-  return {
+const queued = new WeakMap<AutomationAudioBinding['param'], () => QueuedEvent[]>()
+
+// The timed events still queued on a fake parameter, as [kind, value, time].
+export const queuedEvents = (param: AutomationAudioBinding['param']) => queued.get(param)?.()
+
+const createParam = (value = 0) => {
+  let events: QueuedEvent[] = []
+
+  const param = {
     get value() { return value },
     set value(next: number) { value = next },
-    events: () => [...events],
     cancelScheduledValues: (time: number) => {
       events = events.filter((event) => event[2] < time)
     },
@@ -88,6 +94,10 @@ const createParam = (value = 0) => {
     },
     setTargetAtTime: () => {},
   }
+
+  queued.set(param, () => [...events])
+
+  return param
 }
 
 const connections: Array<{ source: object; target: object }> = []

@@ -146,6 +146,7 @@ test('a monitor that ends while its chain is installing leaves no worklet behind
 })
 
 const fed = { sends: [{ targetId: 'return', amount: 0.5 }] }
+
 const silencers = [
   ['muting', [{ ...track('a', fed), muted: true }, track('other')]],
   ['soloing another track over', [track('a', fed), { ...track('other'), soloed: true }]],
