@@ -16,7 +16,7 @@ import {
   instrumentAutomationKey,
   synthAutomationKey,
   type AutomationEnvelope,
-  type AutomationTargetIdentity,
+  type AutomationTarget,
   type SamplerZone,
 } from '@daw-browser/shared'
 import Timeline from '~/components/Timeline'
@@ -82,9 +82,10 @@ const runFixture = async () => {
   await setLocalEffectInstance(projectId, audio.id, 'compressor', createDefaultCompressorParams(), { instanceId: compressor })
 
   // Every control ramps from `from` at 0 s to `to` at 4 s.
-  const ramp = async (identity: AutomationTargetIdentity, parameterId: string, from: number, to: number, effectInstanceId?: string, key?: string) => {
+  const ramp = async (identity: AutomationTarget, parameterId: string, from: number, to: number, effectInstanceId?: string, key?: string) => {
     const target = createAutomationTarget(identity, effectInstanceId)
     const targetKey = key ?? automationTargetKey(target, parameterId)
+
     const envelope: AutomationEnvelope = {
       id: targetKey, projectId, target, targetKey, parameterId, enabled: true, updatedAt: 1,
       points: [{ id: `${targetKey}-a`, timeSec: 0, value: from, interpolation: 'linear' }, { id: `${targetKey}-b`, timeSec: 4, value: to, interpolation: 'linear' }],

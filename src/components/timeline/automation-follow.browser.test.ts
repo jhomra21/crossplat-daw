@@ -50,6 +50,7 @@ test('mixer, effect, synth and instrument controls follow automation through scr
         if (row.select) await browser('click', `[aria-label="Select track ${row.select}"]`)
         await settle()
         const check = (claim: string, ok: boolean) => { outcome[`${row.name}: ${claim}`] = ok }
+
         const record = async (label: string) => {
           const read = await value(row.control)
           measured[`${row.name}: ${label}`] = read
@@ -93,6 +94,7 @@ test('mixer, effect, synth and instrument controls follow automation through scr
         const second = await record('playing, 500 ms later')
         check('Play starts at the scrubbed position', firstPlayhead >= 1 && firstPlayhead < 2.2)
         check('follows during playback', first >= atOne && second > first)
+
         if (row.select === '2: Audio') check('meters move during playback', await meterLevel() > 0)
 
         // Scrub while playing.
