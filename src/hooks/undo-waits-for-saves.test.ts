@@ -224,7 +224,8 @@ test('MIDI note edit still waiting to be saved', async () => {
   const track = await world.repository.createTrack({ index: 0, kind: 'instrument' })
   const clip = await world.repository.createClip({ trackId: track.id, startSec: 0, duration: 4, midi: { wave: 'sine', notes: [] } })
   teardown.push(await installPortableExportBrowserEnvironment())
-  Reflect.set(globalThis, 'window', globalThis)
+  // Defined, not assigned: another file in the same run can leave a read-only `window` behind.
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: globalThis })
   teardown.push(() => { Reflect.deleteProperty(globalThis, 'window') })
 
   const persistence = createRoot((dispose) => {
