@@ -240,3 +240,95 @@ test("a viewer cannot preview or commit a move", async () => {
   })).rejects.toThrow("Viewers cannot execute");
   expect(await spansOf(t)).toEqual([[0, 8]]);
 });
+
+const longEnvelopes = (count: number) => (["volume", "pan"] as const).map((parameterId) => ({
+  parameterId,
+  // One point every 0.1s, so [20, 22] holds 21 points whatever the envelope's length.
+  points: Array.from({ length: count }, (_, index) => ({
+    id: `${parameterId}-${index}`,
+    timeSec: index / 10,
+    value: index % 2 === 0 ? 0.25 : 0.75,
+    interpolation: index % 3 === 0 ? "hold" as const : "linear" as const,
+  })),
+}));
+
+const addLongEnvelopes = (t: World, trackId: Id<"tracks">, count: number) => t.run(async (ctx) => {
+  for (const { parameterId, points } of longEnvelopes(count)) {
+    await ctx.db.insert("automationEnvelopes", {
+      projectId, targetKind: "track", trackId, targetKey: `automation:v2:${JSON.stringify(["track", String(trackId), null, parameterId])}`,
+      parameterId, enabled: true, points, updatedAt: 1,
+    });
+  }
+});
+
+const pointsOf = (t: World) => t.run(async (ctx) => (
+  (await ctx.db.query("automationEnvelopes").collect()).map((row) => ({ parameterId: row.parameterId, points: row.points }))
+));
+
+for (const count of [1_001, 10_000]) {
+  test(`a move over ${count}-point envelopes undoes and redoes exactly`, async () => {
+    const t = await setup();
+    const audio = await addTrack(t, { name: "Audio", index: 0 });
+    await addClip(t, audio, "Source", 20, 2);
+    await addClip(t, audio, "Covered", 39, 6);
+    await addLongEnvelopes(t, audio, count);
+    const before = await snapshotOf(t);
+    const points = await pointsOf(t);
+    const actions = [moveAction(audio, 20, 22, 40.05)];
+
+    const committed = await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+      request: await approved(t, actions, `long-move-${count}`),
+    });
+
+    const moved = await pointsOf(t);
+    expect(moved).not.toEqual(points);
+    await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+      request: commitRequest([{ kind: "recovery.restore", recovery: { id: committed.recoveries[0]!.id } }], `long-move-undo-${count}`),
+    });
+    expect(await pointsOf(t)).toEqual(points);
+    // The deleted clip comes back under a new row.
+    expect((await snapshotOf(t)).clips.length).toBe(before.clips.length);
+
+    await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+      request: await approved(t, actions, `long-move-redo-${count}`),
+    });
+    expect(await pointsOf(t)).toEqual(moved);
+  });
+}
+
+test("undo after a tempo change puts a long envelope's removed points back on their beats", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addLongEnvelopes(t, audio, 1_001);
+  const points = await pointsOf(t);
+  const actions = [{ kind: "timeline.range.delete", tracks: [track(audio)], startSec: 20, endSec: 22 }];
+
+  const committed = await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: await approved(t, actions, "long-delete"),
+  });
+
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "project.settings.set", tempoBpm: 60 }], "halve-tempo"),
+  });
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "recovery.restore", recovery: { id: committed.recoveries[0]!.id } }], "long-delete-undo"),
+  });
+
+  for (const [index, envelope] of (await pointsOf(t)).entries()) {
+    const original = points[index]!.points;
+    expect(envelope.points.map((point) => point.id)).toEqual(original.map((point) => point.id));
+
+    for (const [at, point] of envelope.points.entries()) expect(point.timeSec).toBeCloseTo(original[at]!.timeSec * 2, 9);
+  }
+});
+
+test("an edit that removes more points than a recovery holds is refused without writes", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addLongEnvelopes(t, audio, 1_200);
+  const points = await pointsOf(t);
+
+  await expect(approved(t, [{ kind: "timeline.range.delete", tracks: [track(audio)], startSec: 0, endSec: 119 }], "too-much"))
+    .rejects.toThrow("Recovery payload exceeds recovery limits.");
+  expect(await pointsOf(t)).toEqual(points);
+});

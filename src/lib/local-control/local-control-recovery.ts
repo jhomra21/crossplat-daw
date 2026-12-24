@@ -12,6 +12,7 @@ import {
 } from '@daw-browser/control'
 import {
   buildTimelineRangeEditPatchV1,
+  captureRangeRecoveryAutomation,
   collectDeletedTrackIdsV1,
   isTimelineRangeEditAction,
   timelineRangeEditBoundsV1,
@@ -560,11 +561,12 @@ export const captureLocalRecoveryPayload = (input: {
             entry.before.parameterId,
           )
 
-          return {
+          return captureRangeRecoveryAutomation({
             id,
             before: automationPayload(input.projectId, entry.before, id).automation,
+            after: entry.after.points,
             expectedAfterDigest: timelineRangeRecoveryAutomationDigestV2(entry.after),
-          }
+          })
         }),
       },
     }

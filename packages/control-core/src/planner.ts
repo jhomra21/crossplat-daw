@@ -53,6 +53,7 @@ import type { TimelineRangeDeletePatchV1 } from './timeline-range-delete'
 import { buildTimelineRangeEditPatchV1, timelineRangeEditDestroysPersistedV1 } from './timeline-range-move'
 import { applyTempoChange, type TempoChangePatchV1 } from './tempo-change'
 import { retempoLoopRange } from '@daw-browser/timeline-core/retempo'
+import { restoredRangeRecoveryPoints } from './range-recovery-automation'
 import { rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
 
 type ContextualRefV1 = { source: 'persisted'; id: string } | { source: 'client'; clientRef: string }
@@ -1752,7 +1753,7 @@ export function planControlRequestV1(
 
             if (!current) throw new Error('Range recovery automation is unavailable.')
             // The recovery row is stored-entity shaped; the snapshot entry keeps its own target.
-            snapshot.automation[index] = { ...current, enabled: update.before.enabled, points: update.before.points }
+            snapshot.automation[index] = { ...current, enabled: update.before.enabled, points: restoredRangeRecoveryPoints(update, current.points) }
           }
         } else if (availableRecovery.payload.kind === 'track.delete' || availableRecovery.payload.kind === 'track.ungroup') {
           const data = availableRecovery.payload.data

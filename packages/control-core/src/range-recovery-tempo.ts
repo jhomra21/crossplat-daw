@@ -1,4 +1,4 @@
-import { retempoAutomationPoints, retempoClip } from '@daw-browser/timeline-core/retempo'
+import { retempoAutomationPoints, retempoClip, retempoSeconds } from '@daw-browser/timeline-core/retempo'
 import {
   timelineRangeRecoveryAutomationDigestV2,
   timelineRangeRecoveryClipDigestV2,
@@ -39,9 +39,16 @@ export const rangeRecoveryAtTempo = (data: RangeRecoveryData, tempoBpm: number):
     tempoBpm,
     deletedClips: data.deletedClips.map((entry) => ({ ...entry, before: clip(entry.before) })),
     updatedClips: data.updatedClips.map((entry) => ({ ...entry, before: clip(entry.before) })),
-    automation: data.automation.map((entry) => ({
-      ...entry,
-      before: { ...entry.before, points: retempoAutomationPoints(entry.before.points, recordedBpm, tempoBpm) },
-    })),
+    automation: data.automation.map((entry) => 'removedPoints' in entry
+      ? {
+        ...entry,
+        removedPoints: entry.removedPoints.map(({ index, point }) => (
+          { index, point: { ...point, timeSec: retempoSeconds(point.timeSec, recordedBpm, tempoBpm) } }
+        )),
+      }
+      : {
+        ...entry,
+        before: { ...entry.before, points: retempoAutomationPoints(entry.before.points, recordedBpm, tempoBpm) },
+      }),
   }
 }

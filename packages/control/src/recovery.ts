@@ -189,7 +189,7 @@ export const isCloudRecoveryAssetV1 = (
   asset: RecoveryAssetV1,
 ): asset is CloudRecoveryAssetV1 => 'r2Key' in asset
 
-const recoveryAutomationSchemaV1 = z.object({
+const recoveryAutomationTargetFieldsV1 = {
   projectId: projectIdSchema,
   targetKind: z.enum(['track', 'master']),
   trackId: stableIdSchema.optional(),
@@ -197,9 +197,10 @@ const recoveryAutomationSchemaV1 = z.object({
   targetKey: stableIdSchema,
   parameterId: stableIdSchema,
   enabled: z.boolean(),
-  points: z.array(recoveryPointSchemaV1).max(controlLimitsV1.maxRecoveryAutomationPoints),
   updatedAt: z.number().int().nonnegative(),
-}).strict().superRefine((row, context) => {
+}
+
+const requireRecoveryAutomationTrack = (row: { targetKind: 'track' | 'master'; trackId?: string }, context: z.RefinementCtx) => {
   if (row.targetKind === 'track' && row.trackId === undefined) {
     context.addIssue({ code: 'custom', message: 'Track automation needs a track ID.', path: ['trackId'] })
   }
@@ -207,7 +208,30 @@ const recoveryAutomationSchemaV1 = z.object({
   if (row.targetKind === 'master' && row.trackId !== undefined) {
     context.addIssue({ code: 'custom', message: 'Master automation cannot carry a track ID.', path: ['trackId'] })
   }
-})
+}
+
+const recoveryAutomationSchemaV1 = z.object({
+  ...recoveryAutomationTargetFieldsV1,
+  points: z.array(recoveryPointSchemaV1).max(controlLimitsV1.maxRecoveryAutomationPoints),
+}).strict().superRefine(requireRecoveryAutomationTrack)
+
+const recoveryRangeAutomationSchemaV2 = z.union([
+  // Only the points the edit changed: what it removed, at its old position, and the positions of what it added.
+  z.object({
+    id: stableIdSchema,
+    before: z.object(recoveryAutomationTargetFieldsV1).strict().superRefine(requireRecoveryAutomationTrack),
+    removedPoints: z.array(z.object({ index: z.number().int().nonnegative(), point: recoveryPointSchemaV1 }).strict())
+      .max(controlLimitsV1.maxRecoveryAutomationPoints),
+    addedIndexes: z.array(z.number().int().nonnegative()),
+    expectedAfterDigest: requestDigestSchema,
+  }).strict(),
+  // Stored by earlier builds: the whole envelope as it was.
+  z.object({
+    id: stableIdSchema,
+    before: recoveryAutomationSchemaV1,
+    expectedAfterDigest: requestDigestSchema,
+  }).strict(),
+])
 
 const recoverySidechainSchemaV1 = z.object({
   projectId: projectIdSchema,
@@ -416,12 +440,15 @@ const validateRecoveryRangeDataV2 = (
     deletedClips: Array<{ id: string; before: { trackId: string } }>
     updatedClips: Array<{ id: string; before: { trackId: string } }>
     createdClips: Array<{ id: string }>
-    automation: Array<{ id: string; before: { points: unknown[] } }>
+    automation: Array<{ id: string } & ({ removedPoints: unknown[] } | { before: { points: unknown[] } })>
   },
   context: z.RefinementCtx,
 ) => {
   const entities = data.deletedClips.length + data.updatedClips.length + data.createdClips.length + data.automation.length
-  const points = data.automation.reduce((total, entry) => total + entry.before.points.length, 0)
+
+  const points = data.automation.reduce((total, entry) => (
+    total + ('removedPoints' in entry ? entry.removedPoints : entry.before.points).length
+  ), 0)
 
   if (entities > controlLimitsV1.maxRecoveryEntities) context.addIssue({ code: 'custom', message: 'Recovery entity limit exceeded.' })
 
@@ -475,11 +502,7 @@ const recoveryRangeDataSchemaV2 = z.object({
     expectedAfterDigest: requestDigestSchema,
     expectedOwnershipDigest: requestDigestSchema,
   }).strict()).max(controlLimitsV1.maxRecoveryEntities),
-  automation: z.array(z.object({
-    id: stableIdSchema,
-    before: recoveryAutomationSchemaV1,
-    expectedAfterDigest: requestDigestSchema,
-  }).strict()).max(controlLimitsV1.maxRecoveryEntities),
+  automation: z.array(recoveryRangeAutomationSchemaV2).max(controlLimitsV1.maxRecoveryEntities),
 }).strict().superRefine(validateRecoveryRangeDataV2)
 
 // `clear` captures the removed record. `set` captures the record it replaced, and `replacedBy` names the freeze that must still be

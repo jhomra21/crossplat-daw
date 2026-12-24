@@ -13,6 +13,8 @@ import {
 } from "@daw-browser/control";
 import {
   buildTimelineRangeEditPatchV1,
+  captureRangeRecoveryAutomation,
+  restoredRangeRecoveryPoints,
   collectDeletedTrackIdsV1,
   deriveTrackDeletionAfterStatesV1,
   deriveTrackUngroupAfterStatesV1,
@@ -477,11 +479,12 @@ export const captureRecoveryPayload = async (
 
         if (!row) throw new Error("Range recovery automation is unavailable.");
 
-        return {
+        return captureRangeRecoveryAutomation({
           id: String(row._id),
           before: automationPayload(row),
+          after: entry.after.points,
           expectedAfterDigest: rangeRecoveryAutomationDigest(entry.after, tempoBpm),
-        };
+        });
       }),
     };
   }
@@ -1388,6 +1391,8 @@ const restoreTimelineRange = async (
     ) throw new ControlDomainError("validation", "Recovery state has drifted.", input.actionIndex);
   }
 
+  const restoredPoints = new Map<string, ReturnType<typeof restoredRangeRecoveryPoints>>();
+
   for (const update of data.automation) {
     const currentId = ctx.db.normalizeId("automationEnvelopes", update.id);
     const row = currentId ? await ctx.db.get(currentId) : null;
@@ -1404,6 +1409,8 @@ const restoreTimelineRange = async (
     if (!current || rangeRecoveryAutomationDigest(current, data.tempoBpm) !== update.expectedAfterDigest) {
       throw new ControlDomainError("validation", "Recovery state has drifted.", input.actionIndex);
     }
+
+    restoredPoints.set(update.id, restoredRangeRecoveryPoints(update, current.points));
   }
 
   for (const creation of data.createdClips) {
@@ -1450,7 +1457,7 @@ const restoreTimelineRange = async (
     if (!current) throw new Error("Range recovery automation is unavailable.");
     await ctx.db.patch(current._id, {
       enabled: update.before.enabled,
-      points: update.before.points,
+      points: restoredPoints.get(update.id),
       ...automationValuesVersionStamp(current.parameterId),
       updatedAt: Date.now(),
     });
