@@ -3,7 +3,7 @@ import { installPortableExportBrowserEnvironment } from '~/test-support/portable
 // edit is still saving: Undo has to take back that edit, not the step before it.
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test } from 'bun:test'
-import { createRoot, flush } from 'solid-js'
+import { createRoot, createSignal, flush } from 'solid-js'
 import { automationTargetKey, type AutomationEnvelope } from '@daw-browser/shared'
 import type { Track } from '@daw-browser/timeline-core/types'
 import { createTimelineTrackIndex } from '@daw-browser/timeline-core/track-index'
@@ -318,4 +318,58 @@ test('MIDI take that ends by itself', async () => {
   expect(tracked).toHaveLength(1)
   await undoDuring(world, Promise.all(tracked))
   expect(world.undone.map((entry) => entry.type)).toEqual(['clip-create'])
+})
+
+// The timeline stays mounted when another project opens, so one history serves both.
+test('a save still pending in another project does not hold Undo', async () => {
+  const stuck = await createLocalProject(`Stuck ${crypto.randomUUID()}`)
+  const open = await createLocalProject(`Open ${crypto.randomUUID()}`)
+  const [projectId, setProjectId] = createSignal(stuck.id)
+  const undone: string[] = []
+
+  const history = createRoot((dispose) => {
+    teardown.push(dispose)
+
+    return useTimelineHistory({
+      projectId,
+      userId: () => 'local',
+      getTracks: () => [],
+      convexClient,
+      convexApi,
+      grantTrackWrite: noop,
+      grantClipWrite: noop,
+      persistLocalMix: noop,
+      replay: {
+        undo: async (entry) => {
+          undone.push(entry.projectId)
+
+          return { applied: true, skipped: [] }
+        },
+        redo: async () => ({ applied: true, skipped: [] }),
+      },
+      getActions: () => unusedHistoryActions,
+    })
+  })
+
+  flush()
+  let finish = () => {}
+  const pending = history.trackEdit(new Promise<void>((resolve) => { finish = resolve }))
+
+  setProjectId(open.id)
+  flush()
+  expect(history.canUndo()).toBe(false)
+  history.pushHistory({ type: 'clip-delete', projectId: open.id, data: { items: [] } })
+  const undo = history.handleUndo()
+  const first = await Promise.race([undo.then(() => 'undone'), new Promise((resolve) => { setTimeout(() => resolve('held'), 500) })])
+
+  expect(first).toBe('undone')
+  expect(undone).toEqual([open.id])
+
+  // Back in the first project, its own save still holds Undo.
+  setProjectId(stuck.id)
+  flush()
+  expect(history.canUndo()).toBe(true)
+  finish()
+  await pending
+  await undo
 })

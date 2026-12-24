@@ -96,6 +96,8 @@ type UseTimelineHistoryReturn = {
 
 type HistoryScopeContext = {
   manager: UndoManager
+  // Saves whose step is not in history yet. Per project: the timeline stays mounted when another project opens.
+  pendingEdits: Set<Promise<unknown>>
   tracks: Track[]
   pendingRun: Promise<void>
   pendingLocalHistorySave: Promise<void>
@@ -136,10 +138,9 @@ export function useTimelineHistory(
   const scopeContexts = new Map<string, HistoryScopeContext>()
   const [historyCanUndo, setHistoryCanUndo] = createSignal(false)
   const [canRedo, setCanRedo] = createSignal(false)
-  const [pendingEditCount, setPendingEditCount] = createSignal(0)
 
-  const publishAvailability = (manager?: UndoManager) => {
-    setHistoryCanUndo(manager?.canUndo() ?? false)
+  const publishAvailability = (manager?: UndoManager, pendingEdits?: ReadonlySet<unknown>) => {
+    setHistoryCanUndo((manager?.canUndo() ?? false) || (pendingEdits?.size ?? 0) > 0)
     setCanRedo(manager?.canRedo() ?? false)
   }
 
@@ -169,10 +170,11 @@ export function useTimelineHistory(
 
     const localProject = isLocalId('project', scope.projectId)
     let hydrating = false
+    const pendingEdits = new Set<Promise<unknown>>()
 
     const manager = createUndoManager({
       onChange: (state) => {
-        if (scopeKey === readCurrentScopeKey()) publishAvailability(manager)
+        if (scopeKey === readCurrentScopeKey()) publishAvailability(manager, pendingEdits)
 
         if (hydrating) return
 
@@ -211,6 +213,7 @@ export function useTimelineHistory(
 
     const context: HistoryScopeContext = {
       manager,
+      pendingEdits,
       tracks: [],
       pendingRun: Promise.resolve(),
       pendingLocalHistorySave: Promise.resolve(),
@@ -300,20 +303,28 @@ export function useTimelineHistory(
     }
   }
 
-  const pendingEdits = new Set<Promise<unknown>>()
-
   const trackEdit: TrackEdit = (edit) => {
+    const scope = readCurrentScope()
+
+    if (!scope) return edit
+    const { manager, pendingEdits } = getScopeContext(scope)
+    const scopeKey = buildOptimisticGrantScopeKey(scope)
+
+    const publish = () => {
+      if (scopeKey === readCurrentScopeKey()) publishAvailability(manager, pendingEdits)
+    }
+
     pendingEdits.add(edit)
-    setPendingEditCount((count) => count + 1)
+    publish()
     void edit.finally(() => {
       pendingEdits.delete(edit)
-      setPendingEditCount((count) => count - 1)
+      publish()
     }).catch(() => undefined)
 
     return edit
   }
 
-  const settlePendingEdits = async () => {
+  const settlePendingEdits = async (pendingEdits: ReadonlySet<Promise<unknown>>) => {
     while (pendingEdits.size > 0) await Promise.allSettled(pendingEdits)
   }
 
@@ -355,7 +366,7 @@ export function useTimelineHistory(
     options.acceptance?.ui(mode === 'undo' ? 'ui-undo' : 'ui-redo', () => scopeKey)
 
     const run = async () => {
-      await settlePendingEdits()
+      await settlePendingEdits(context.pendingEdits)
       const manager = context.manager
       const fresh = await prepare?.()
 
@@ -626,7 +637,7 @@ export function useTimelineHistory(
 
       const context = getScopeContext(scope)
       context.tracks = cloneHistoryTracks(tracks)
-      publishAvailability(context.manager)
+      publishAvailability(context.manager, context.pendingEdits)
     },
   )
 
@@ -643,7 +654,7 @@ export function useTimelineHistory(
     trackEdit,
     handleUndo,
     handleRedo,
-    canUndo: () => historyCanUndo() || pendingEditCount() > 0,
+    canUndo: historyCanUndo,
     canRedo,
   }
 }
