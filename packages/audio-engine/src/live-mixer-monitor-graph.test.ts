@@ -145,6 +145,35 @@ test('a monitor that ends while its chain is installing leaves no worklet behind
   expect(audio.connections()).toEqual([])
 })
 
+const fed = { sends: [{ targetId: 'return', amount: 0.5 }] }
+const silencers = [
+  ['muting', [{ ...track('a', fed), muted: true }, track('other')]],
+  ['soloing another track over', [track('a', fed), { ...track('other'), soloed: true }]],
+  ['removing the send of', [track('a'), track('other')]],
+  ['rerouting', [track('a', { outputTargetId: 'other' }), track('other', { channelRole: 'group' })]],
+] as const
+
+for (const [action, next] of silencers) {
+  test(`${action} the only monitored track keeps the return and its tail`, async () => {
+    const { audio, mixer, source } = harness()
+    const returnTrack = track('return', { channelRole: 'return' })
+    mixer.updateTrackGains([track('a', fed), track('other'), returnTrack])
+    await mixer.setTrackFxInstances('return', [reverb])
+    const disconnect = mixer.connectRecordingMonitor('a', source)
+    await Bun.sleep(0)
+
+    mixer.updateTrackGains([...next, returnTrack])
+
+    expect(audio.liveWorkletCount()).toBe(1)
+    expect(mixer.getTrackOutput('return')).toBeDefined()
+
+    disconnect()
+
+    expect(audio.liveWorkletCount()).toBe(0)
+    expect(audio.connections()).toEqual([])
+  })
+}
+
 test('removing a track that is not monitored disposes its instrument', () => {
   const { mixer, disposedSynths } = harness()
   mixer.updateTrackGains([track('a'), track('b')])

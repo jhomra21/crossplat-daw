@@ -216,6 +216,8 @@ export const createFxTestAudio = () => {
     },
     createGain,
     createStereoPanner,
+    // Never ends by itself: a retiring send stays connected, as it does until its fade has run.
+    createConstantSource: () => Object.assign(createNode(), { onended: null, start: () => {}, stop: () => {} }),
     createDelay: () => {
       const delay = Object.assign(createNode(), { delayTime: createParam() })
       delays.push(delay)
