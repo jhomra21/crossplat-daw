@@ -5,6 +5,30 @@ T tracks, C clips, N MIDI notes, E automation lanes, P points per lane, V render
 
 **Status: Part 3 (profiles) and the cause experiments are measured. Parts 1 and 2 are the earlier code reading; where Part 3 disagrees, Part 3 wins.**
 
+## Summary, sorted by measured cost
+
+Times are main-thread time unless said. "Proven" means a one-change experiment with 3 alternating runs per side. "Measured" means profiles or runs without an experiment. Sizes are tracks; table of fps by size: `stress-growth-2026-12-22.md`.
+
+| # | Interaction and cause | Where | Now | Needed | Cost by size | Status | Root change (design note) |
+| - | --- | --- | --- | --- | --- | --- | --- |
+| 1 | Anything after the first pointer press: warped-clip stretch render | `audio-stretching.ts:741` | O(warped audio) on the main thread | off the main thread | about 100 s at about 94% busy at 57; first Play starts after 36 s at 30, 93 s at 57 (the link to the render is inferred) | measured | render in a worker; start with what Play needs |
+| 2 | Drop onto another clip (trim goes through local control) | `local-control-state.ts:208`, `local-control-execution.ts:1035` | O(project) canonicalize + SHA-256, several times per edit | O(changed entities) | 1.2 s per drop at 30 tracks, 240 clips | measured | per-entity digests; hash once |
+| 3 | Scrub with a kept paused session: schedule compile per move | `portable-playback-start.ts:470`, `useTimelinePlayback.ts:1346` | O(C + N) per move | O(1); seek on Play | 1.0 ms/move at 6 ladder tracks; 8 to 13 ms at 30 tracks by clips and notes | proven: 33 -> 119 fps | a paused locate records the position only |
+| 4 | Drag: everything that reads the tracks reruns per position update | `Timeline.tsx:1004` | O(T + C + N) per update | O(moved clips) | 68 / 147 / 209 / 196 ms per update at 6 / 30 / 57 / 100 | proven: along 10 -> 39 fps, across 53 -> 88 | committed tracks for every reader except lanes and drag planning |
+| 4a | - sidebar getter (`s6-` item) | `Timeline.tsx:3188` | O(T + D) | O(changed) | 6 / 26 / 49 / 43 | measured | `s6-` |
+| 4b | - schedule fingerprint | `useTimelinePlayback.ts:1957`, `playback-session-reconciliation.ts:195` | O(C + N), serialized twice | O(1) | 1 / 18 / 18 / 20 | measured | revision number bumped by edits |
+| 4c | - effect rows: panel sync and `desiredFx` | `useEffectsPanelAudioSync.ts:382`, `Timeline.tsx:470` | O(T + D) | 0 for a clip move | 5 / 19 / 31 / 33 | measured | depend on effect rows and track ids, not clip content |
+| 4d | - snapshot compile and export-row capture, Play never pressed | `create-playback-snapshot-compiler.ts:66`, `capture-local-export-render-rows.ts:15` | O(C + N + points) | 0 during a drag | 6 / 20 / 26 / 23 | measured | compile when something consumes it |
+| 4e | - resolve, MIDI normalize, deep compare | `resolve-timeline-tracks.ts`, `reuse-equal.ts` | O(C + N) | O(moved) | 0 / 13 / 16 / 18 | proven small: D and E change nothing measurable | lower priority |
+| 4f | - undo history clone | `useTimelineHistory.ts:610` | O(C + N) | 0 during a drag | 0 / 7 / 7 / 8 | measured | clone at commit |
+| 5 | Scrub: eager automation read rebuilds panel props and all effect rows | `Timeline.tsx:2963` (`s6-` item) | O(T + D) per move, routing T^2 | O(visible lanes) | 8 / 14 / 23 ms per move at 6 / 30 / 57 | proven: 16 -> 111 fps, worst 592 -> 75 ms | read the values where they are shown |
+| 6 | Selection change | same readers as row 4 | O(T + C) | O(selected) | 77 / 103 / 138 / 206 ms per click at 6 / 30 / 57 / 100 | measured | as row 4 |
+| 7 | Sideways scroll | `TrackLane.tsx` | O(C) | O(visible) | 9 / 14 / 17 / 18 ms per wheel event | measured | virtualize rows; search clips by time |
+| 8 | Automation points normalized and sorted twice per lane per playhead value | `automation.ts:118`, `useTimelineAutomationController.ts:1065` | O(E * P log P) | O(E log P) | about 0.8 ms per scrub move at 57 | measured | normalize at edit and load only |
+| 9 | Routing index rebuilt per track | `track-routing-core.ts:125` | O(T^2) | O(T) | 0.1 to 1 ms per drag update; small on scrub at 57 | measured | build the index once |
+
+**Not measured:** cost per frame while playing (only scrub and scroll during playback, at 6 to 57), multi-clip drag, gain or automation edits, undo. Scrub at 100 tracks (a modal covered the ruler). Their entries below are read from code.
+
 ## Part 1: inventory
 
 ### Drag (one clip, paused). Per changed snapped position (`useClipDrag.ts:486`)
