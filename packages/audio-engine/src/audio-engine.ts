@@ -88,10 +88,12 @@ export class AudioEngine {
     getMasterInput: () => this.masterGain,
     getDestination: () => this.destination,
     disposeSynthTrack: (trackId) => this.disposeSynthTrack(trackId),
-    // Without a live master chain the graph latency still comes from the chain last asked for.
-    getMasterFx: () => this.masterFxLive
-      ? this.masterFx.getMixerFx()
-      : { masterFxInstances: [...this.masterFx.retainedInstances()] },
+    // Every mixer refresh writes the master gain, so it must carry the fader value. Without a live master chain the
+    // graph latency still comes from the chain last asked for.
+    getMasterFx: () => ({
+      masterVolume: this.masterVolume,
+      ...(this.masterFxLive ? this.masterFx.getMixerFx() : { masterFxInstances: [...this.masterFx.retainedInstances()] }),
+    }),
     workletBudget: this.workletBudget,
     getFaultGeneration: () => this.faultGeneration,
     onGraphLatencyChange: (frames) => {

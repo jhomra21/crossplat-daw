@@ -60,25 +60,35 @@ let gainRampCount = 0
 let failNextConnection = false
 let failRampValue: number | undefined
 
-const createParam = (value = 0) => ({
-  get value() { return value },
-  set value(next: number) { value = next },
-  cancelScheduledValues: (_time: number) => {},
-  setValueAtTime: (next: number, _time: number) => {
-    value = next
-  },
-  linearRampToValueAtTime: (target: number, _endTime: number) => {
-    gainRampCount += 1
+const createParam = (value = 0) => {
+  // The timed events still queued, as [kind, value, time].
+  let events: Array<['set' | 'ramp', number, number]> = []
 
-    if (failRampValue === target) {
-      failRampValue = undefined
-      throw new Error(`Audio ramp to ${target} failed.`)
-    }
+  return {
+    get value() { return value },
+    set value(next: number) { value = next },
+    events: () => [...events],
+    cancelScheduledValues: (time: number) => {
+      events = events.filter((event) => event[2] < time)
+    },
+    setValueAtTime: (next: number, time: number) => {
+      events.push(['set', next, time])
+      value = next
+    },
+    linearRampToValueAtTime: (target: number, endTime: number) => {
+      gainRampCount += 1
 
-    value = target
-  },
-  setTargetAtTime: () => {},
-})
+      if (failRampValue === target) {
+        failRampValue = undefined
+        throw new Error(`Audio ramp to ${target} failed.`)
+      }
+
+      events.push(['ramp', target, endTime])
+      value = target
+    },
+    setTargetAtTime: () => {},
+  }
+}
 
 const connections: Array<{ source: object; target: object }> = []
 

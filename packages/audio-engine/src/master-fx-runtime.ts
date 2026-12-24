@@ -5,6 +5,7 @@ import { normalizeAudioEffectRuntimeInstances, type AudioEffectRuntimeInstance }
 import type { ResolveMixerGraphOptions } from './mixer/types'
 import type { StaticWorkletNodeChain } from './effects/static-worklet-chain'
 import { observeResource, type ResourceObserver } from './runtime-diagnostics'
+import { safeDisconnect } from './safe-disconnect'
 import { countStaticWorklets, type LiveWorkletBudget } from './effects/live-worklet-budget'
 import { getEffectChainTiming } from './effects/timing'
 import { createChainAdmission } from './chain-admission'
@@ -50,8 +51,13 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       nextRoutingGain = ctx.createGain()
       nextRoutingGain.gain.value = 1
       routingGain = nextRoutingGain
-      releaseRoutingGain = observeResource(options.resourceObserver, 'audio-nodes', nextRoutingGain)
-      masterGain.connect(nextRoutingGain)
+      const releaseResource = observeResource(options.resourceObserver, 'audio-nodes', nextRoutingGain)
+      const input = nextRoutingGain
+      masterGain.connect(input)
+      releaseRoutingGain = () => {
+        safeDisconnect(masterGain, input)
+        releaseResource()
+      }
       routingTransitionOwner = createGainTransitionOwner(nextRoutingGain, () => ctx.currentTime, options.transitionScheduler)
     }
 
