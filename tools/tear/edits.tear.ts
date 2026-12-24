@@ -11,7 +11,7 @@
 //   two edits that run at once lose or duplicate one of them                 no-overlap, unwind
 import "./offline-socket"
 import "fake-indexeddb/auto"
-import { assert, choice, host, knownBug, test, type Choice } from "@anomaly/tear/mbt"
+import { assert, choice, host, test, type Choice } from "@anomaly/tear/mbt"
 import { automationTargetKey, type AutomationEnvelope, type AutomationPoint } from "@daw-browser/shared"
 import { createRoot, createSignal, flush } from "solid-js"
 import { useTimelineClipActions } from "~/hooks/useTimelineClipActions"
@@ -37,7 +37,7 @@ type Edit =
 
 type Act = Edit | { op: "undo" } | { op: "redo" } | { op: "unwind" } | { op: "overlap"; first: Edit; second: Edit | { op: "undo" } }
 
-// The project as a user sees it: ids are left out, since undo brings a clip or track back under a new one.
+// The project as a user sees it: ids are left out.
 type Project = string
 
 const round = (value: number) => Math.round(value * 1e6) / 1e6
@@ -203,6 +203,7 @@ const openApp = async () => {
       gridEnabled: () => false,
       gridDenominator: () => 4,
       historyPush,
+      trackEdit: history.trackEdit,
       automationEnvelopes: envelopes,
       sidechainRoutes: () => [],
       applyAutomationEnvelope,
@@ -441,18 +442,11 @@ const edits: Edit[] = [
   { op: "delete-track", track: "b" },
 ]
 
-type State = {
-  // A range edit or split ran, which gives the pieces it creates new ids again when redone.
-  cut: boolean
-  cutThenDeleted: boolean
-  racedUndo: boolean
-}
-
-export default test<Act, State, { edits: typeof editsHost }>({
+export default test<Act, object, { edits: typeof editsHost }>({
   id: "edits",
   maxSteps: 8,
   hosts: { edits: editsHost },
-  state: () => ({ cut: false, cutThenDeleted: false, racedUndo: false }),
+  state: () => ({}),
   choices(): Choice<Act>[] {
     return [
       ...edits.map((edit) => choice<Act>(edit, 4)),
@@ -467,25 +461,12 @@ export default test<Act, State, { edits: typeof editsHost }>({
     ]
   },
   act(w, action) {
-    if (action.op === "delete-clip" && w.state.cut) w.state.cutThenDeleted = true
-
-    if (action.op === "split" || action.op === "move-range" || action.op === "delete-range") w.state.cut = true
-
-    if (action.op === "overlap" && action.second.op === "undo") w.state.racedUndo = true
     w.hosts.edits.send(action)
   },
   check(w) {
     const { violations } = w.snapshots.edits
 
-    // planner.ts:1736 restores a deleted clip under a new id, and the earlier step that trimmed it still looks for the old one.
-    if (violations.some((violation) => violation.includes("Recovery state has drifted"))) knownBug("undo-refused-after-clip-restored")
     const [violation] = violations
-
-    // exec.ts:698 redoes a clip delete by the id recorded at undo time, which a redone range edit no longer uses.
-    if (w.state.cutThenDeleted && violations.some((entry) => /^(redo-exact|unwind-redo):/.test(entry))) knownBug("redo-misses-deleted-piece")
-
-    // Clip edits never call history.trackEdit, so an undo does not wait for one that is still saving.
-    if (w.state.racedUndo && violations.some((entry) => entry.startsWith("no-overlap:"))) knownBug("undo-races-unsaved-edit")
 
     assert(violation === undefined, violation?.slice(0, violation.indexOf(":")) || "edits-hold", violation ?? "")
   },
