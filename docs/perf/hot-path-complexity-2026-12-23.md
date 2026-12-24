@@ -3,7 +3,7 @@
 Diagnosis only. Source: `d1bc213ab` (file paths and lines are from that commit).
 T tracks, C clips, N MIDI notes, E automation lanes, P points per lane, V rendered clips, K moved clips.
 
-**Status of this draft: everything below is read from code. Nothing is measured yet.**
+**Status: Part 3 (profiles) is measured. Parts 1 and 2 are the earlier code reading; where Part 3 disagrees, Part 3 wins. Cause experiments are not done yet.**
 
 ## Part 1: inventory
 
@@ -69,3 +69,86 @@ Full snapshot compile with `structuredClone` of tracks, effects and automation, 
 | Rows and clips off screen | Vertical virtualization: `opencode/packages/app/src/session/timeline/virtualizer.tsx:169` (`createVirtualizer` with a range extractor), `solid-primitives/packages/virtual` (`createVirtualList`, fixed row height only) | yes |
 | Visible clips within a track | No reference covers a time-interval lookup. Clips are already sorted by start, so a binary search plus a max-end prefix would do | none read |
 | `monorepo-new`, `daw-effect-research` | No timeline to learn from: `monorepo-new` holds only API code (26 TS files), `daw-effect-research` is the Tone.js package | checked |
+
+## Part 3: measured cost
+
+One profiled run per project and gesture (exploratory), unminified profiling build of the same source, Helium, paused, M-series Mac, lid open, no sleep. Profiler overhead is included, so compare sizes and shares, not absolute fps.
+A drag along applies 10 snapped positions whatever the project size (5 across lanes), so drag cost is per position update, not per pointermove.
+
+### Drag along one lane, ms of main thread per position update (excludes the drop digest and time-stretch)
+
+| Cost | 6 tracks | 30 | 57 | 100 | Grows with |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Eager `sidebar` getter (`s6-`) | 6 | 26 | 49 | 43 | T, devices |
+| Other app code | 27 | 15 | 21 | 16 | mixed |
+| DOM, style, native | 16 | 16 | 21 | 16 | V |
+| Schedule fingerprint (`useTimelinePlayback.ts:1957`, `:393`) | 1 | 18 | 18 | 20 | N |
+| `desiredFx` and other `Timeline.tsx` | 2 | 9 | 15 | 17 | T, devices |
+| Effects panel row sync (`useEffectsPanelAudioSync.ts:382`) | 3 | 10 | 16 | 16 | T, devices |
+| Playback snapshot compile (`create-playback-snapshot-compiler.ts:66`), Play never pressed | 2 | 11 | 14 | 13 | C, N, automation points |
+| Export row capture (`capture-local-export-render-rows.ts:15`) | 4 | 9 | 12 | 10 | devices, automation points |
+| GC | 2 | 7 | 10 | 8 | |
+| Panel props | 3 | 6 | 9 | 9 | T |
+| Resolve: `normalizeMidi` | 0 | 6 | 6 | 8 | N |
+| Undo history clone (`useTimelineHistory.ts:610`) | 0 | 7 | 7 | 8 | N |
+| Resolve: `reuseResolvedTracks` | 0 | 5 | 7 | 7 | C, N |
+| Lanes and clips | 2 | 4 | 6 | 6 | V |
+| Resolve: rest, including routing | 0 | 2 | 3 | 3 | T, C |
+| **Total** | **68** | **147** | **209** | **196** | |
+| Worst frame, ms | 32 | 117 | 174 | 535 | |
+
+100 tracks delivered only 6 pointermoves in the 750 ms gesture, which is why its total is not above 57.
+Resolving the project (the last four resolve rows) is about 16 ms of 209. Most of the cost is in other readers of `renderTracks()` that do not need a half-finished drag.
+
+### Single-variable projects (30 tracks), same unit
+
+| | clips/track 1 / 8 / 32 | notes/clip 8 / 64 / 256 | automation points 0 / base / 1000 | devices 0 / 8 |
+| --- | --- | --- | --- | --- |
+| Total per update | 101 / 104 / 169 | 112 / 104 / 167 | 108 / 104 / 267 | 112 / 120 |
+| Schedule fingerprint | 1 / 7 / 28 | 2 / 7 / 27 | flat | flat |
+| Snapshot compile | 3 / 6 / 15 | 4 / 6 / 13 | 6 / 6 / 38 | flat |
+| Export row capture | flat | flat | 3 / 3 / 75 | 2 / 5 |
+| History clone | 0 / 3 / 11 | 1 / 3 / 10 | flat | flat |
+| `normalizeMidi` + reuse compare | 1 / 5 / 17 | 2 / 5 / 16 | flat | flat |
+
+Every row is linear in its variable. The only super-linear step found on the drag path is routing normalization (T^2), and it costs 0.1 to 1 ms per update.
+
+### Scrub, paused, ms per pointermove (excludes time-stretch)
+
+| Cost | 6 | 30 | 57 |
+| --- | ---: | ---: | ---: |
+| `Timeline.tsx` (`desiredFx` over every effect row) | 1.2 | 4.3 | 7.5 |
+| Effects panel row sync (routing rebuilt per track) | 1.0 | 3.2 | 5.5 |
+| Panel props | 1.0 | 2.8 | 4.7 |
+| Total | 8 | 14 | 23 |
+
+Trigger: `panelsProps()` reads `automation.evaluatedValuesByTargetKey()` eagerly (`Timeline.tsx:2963`, an `s6-` item), so every playhead value rebuilds the panel props and reruns the effect-row work for all tracks. `normalizeAutomationPoints` runs twice per lane per move (8,342 calls for 97 moves at 57 tracks).
+Playing and paused-again scrubs look the same (25 to 35 ms at 30 and 57 tracks).
+100 tracks: not measured. A dialog backdrop covered the ruler when the scrub started.
+
+**Paused session.** When a paused portable session is kept, each scrub move calls `ensureLivePortableSession` -> `seek` (`portable-playback-start.ts:470`), which compiles the whole project's frame schedule. Single-variable projects, ms per move: clips/track 1 / 8 / 32 = 4.7 / 8.0 / 11.6; notes/clip 8 / 64 / 256 = 3.0 / 8.0 / 13.3. At 30+ ladder tracks playback fails with an engine error, so no session survives and the cost does not show.
+
+### Sideways scroll, ms per wheel event
+6 / 30 / 57 / 100 tracks: 9 / 14 / 17 / 18 (lanes and clips 0.6 / 1.1 / 1.9 / 3.8). Mild growth.
+
+### Once per edit or per load
+- **Drop that overlaps another clip.** The app trims the other clip with a `timeline.range.delete` through local control, which canonicalizes and SHA-256 hashes the whole project snapshot on the main thread, more than once: 750 ms in the digest plus 440 ms in the rest of the transaction at 30 tracks and 240 clips (`local-control-state.ts:208`, `local-control-execution.ts:1035`). Verified by the new `controlCommits` row. A drop without overlap does not take this path.
+- **Warped-clip time-stretch** (`audio-stretching.ts:741`) renders on the main thread after the project opens. It took about 3.9 s of CPU inside a 6 s window at 30, 57 and 100 tracks, and it lands on whatever the user does first.
+
+### Call counts per gesture (precise coverage)
+
+| | 6 | 30 | 57 | 100 |
+| --- | ---: | ---: | ---: | ---: |
+| `resolveTimelineTracks`, drag along | 11 | 11 | 11 | 4 (3 updates) |
+| `normalizeMidi`, drag along | 4,031 | 12,265 | 23,793 | 14,632 |
+| `sameData`, drag along | 65,867 | 1,485,600 | 1,692,743 | 1,259,935 |
+| `normalizeTrackRouting`, drag along | 518 | 2,550 | 4,725 | 2,834 |
+
+(The 100-track count pass applied 3 updates, not 10.)
+
+### Requester leads, checked
+- Drag resolves the whole project per update: true, but it is under a tenth of the cost.
+- `applyTrackMix` -> T^2 routing: true in the code, under 1.5 ms per update in the resolve path. The same function costs more on scrub, called from the effects panel sync.
+- Scrub cancels and reapplies all automation: true but small (about 0.4 ms per move at 57 tracks).
+- Scrub calls `ensureLivePortableSession` with a paused session: true, and it is the large one (see above).
+- `insertMarker` read at `timeline-workspace.tsx:644`: about 0.2 ms per move.
