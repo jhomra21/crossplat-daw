@@ -22,6 +22,7 @@ import { fail } from './errors'
 import { audioWarpValidator, clipFadesValidator, midiValidator } from './validators'
 import { recoveryRetention } from './retention'
 import { normalizeClipFades, type ClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { splitRefusals } from '@daw-browser/timeline-core/split-clip';
 import { retempoClip, retempoSeconds } from '@daw-browser/timeline-core/retempo'
 import { projectTempoBpm, restoredTimingAtProjectTempo, secondsAtProjectTempo, tempoToConvertTo } from './tempoBasis'
 import { hashCanonicalJsonSyncV1, hashMidiClipSyncV1 } from '@daw-browser/control'
@@ -1611,7 +1612,7 @@ export const serverSplit = mutation({
             })
 
             if (access.clip.startSec !== adjustedExpected.startSec || access.clip.duration !== adjustedExpected.duration) {
-              fail('validation', 'The clip changed since the split was planned.')
+              fail('validation', splitRefusals.changed)
             }
 
             for (const item of creates) {

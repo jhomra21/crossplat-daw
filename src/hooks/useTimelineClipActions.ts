@@ -20,6 +20,7 @@ import { buildSectionHistoryEntry, createTimelineRangeEdit, type DropClearing } 
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
 import { consolidateRefusals } from '@daw-browser/timeline-core/consolidate-midi'
+import { splitRefusals } from '@daw-browser/timeline-core/split-clip'
 import { trackFreezeClipKey } from '@daw-browser/timeline-core/track-freeze'
 import { calcNonOverlapStart, calcNonOverlapStartGridAligned } from '~/lib/timeline-utils'
 import { buildClipDeleteHistoryEntry, buildTrackDeleteHistoryEntry } from '~/lib/undo/builders'
@@ -154,20 +155,15 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     notify,
   }))
 
-  // A write a frozen track refuses is told to the user; any other failure stays an error.
-  const refuseFrozenEdit = (title: string) => (error: Error): undefined => {
-    const message = frozenRefusalOf(error)
+  // A refused write is told to the user; any other failure stays an error. A server refusal reaches the client inside the
+  // HTTP error text, so it is found by its message. An AggregateError means a refused edit could not be fully taken back.
+  const refuseEdit = (title: string, refusals: Record<string, string> = {}) => (error: Error): undefined => {
+    const message = error instanceof AggregateError
+      ? undefined
+      : Object.values(refusals).find((refusal) => error.message.includes(refusal)) ?? frozenRefusalOf(error)
 
     if (!message) throw error
     notify(title, message)
-  }
-
-  // A server refusal reaches the client inside the HTTP error text, so it is found by its message.
-  const refuseConsolidate = (error: Error): undefined => {
-    const message = Object.values(consolidateRefusals).find((refusal) => error.message.includes(refusal)) ?? frozenRefusalOf(error)
-
-    if (!message) throw error
-    notify('Consolidate refused', message)
   }
 
   const onClipPointerUp = (trackId: Track['id'], clipId: string, event: PointerEvent) => {
@@ -323,7 +319,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
         removeLocalClips,
         audioBufferCache: audioBufferCache.writer,
         canProject: () => projectId() === rid,
-      }).catch(refuseFrozenEdit('Duplicate refused'))
+      }).catch(refuseEdit('Duplicate refused'))
 
       if (!created) return
       const nextSelection = buildCreatedClipSelection(created)
@@ -367,7 +363,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
       audioBufferCache: audioBufferCache.writer,
       grantClipWrites,
       grantScope: { projectId: rid, userId: uid },
-    }).catch(refuseFrozenEdit('Duplicate refused'))
+    }).catch(refuseEdit('Duplicate refused'))
 
     if (!created) return
 
@@ -422,7 +418,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
       audioBufferCache: audioBufferCache.writer,
       bufferOf: (clip) => clip.buffer ?? audioBufferCache.getBuffer(clip.id) ?? null,
       grantClipWrites,
-    }).catch(refuseFrozenEdit('Split refused')).finally(release)
+    }).catch(refuseEdit('Split refused', splitRefusals)).finally(release)
 
     if (!split) return
 
@@ -479,7 +475,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
       removeLocalClips,
       audioBufferCache: audioBufferCache.writer,
       grantClipWrites,
-    }).catch(refuseConsolidate).finally(() => {
+    }).catch(refuseEdit('Consolidate refused', consolidateRefusals)).finally(() => {
       for (const clipId of sourceIds) consolidating.delete(clipId)
     })
 
@@ -505,7 +501,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     applyAutomationEnvelope,
     historyPush,
     trackEdit,
-    refuseFrozenEdit,
+    refuseFrozenEdit: refuseEdit,
     notify,
     deleteSelectedClips,
     duplicateSelectedClips,
