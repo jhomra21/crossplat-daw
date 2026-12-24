@@ -127,7 +127,7 @@ const mountImport = async name => {
         return track
       },
       removeCreatedCloudTrack: async () => {},
-      historyPush: entry => history.push(entry.type),
+      historyPush: entry => history.push(entry.type), trackEdit: (edit) => edit,
       onLocalSaveFailed: (_projectId, message) => notices.push({ surface: 'save-failure', message }),
       notify: (title, message) => setAppMessage({ surface: 'dialog', title, message }),
     })

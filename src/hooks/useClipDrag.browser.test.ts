@@ -78,7 +78,7 @@ window.clipDragResults = async () => {
         projectId, userId: () => '', convexClient: {}, convexApi: {},
         getScrollElement: () => scroll, bpm: () => 120, gridEnabled: () => false,
         gridDenominator: () => 4, pixelsPerSecond: () => 100,
-        audioBufferCache: { writer: {}, getBuffer: () => null }, historyPush: entry => history.push(entry),
+        audioBufferCache: { writer: {}, getBuffer: () => null }, historyPush: entry => history.push(entry), trackEdit: (edit) => edit,
         notify: (title, message) => notifications.push({ title, message }),
         dropClearing: { clear: async () => ({ entries: [], restore: async () => {} }), restore: async () => {}, finish: async () => {} },
       })

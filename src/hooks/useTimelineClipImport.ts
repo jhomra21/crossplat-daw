@@ -25,6 +25,7 @@ import { createSerialQueue } from '~/lib/serial-queue'
 import { isMidiFile, midiImportExtensions } from '~/lib/midi/parse-midi-file'
 import { createMidiFileImport } from './create-import-midi-file'
 import type { ImportFileOutcome, ImportProjectBinding, ImportSummary } from '~/lib/import-summary'
+import { tracked, type TrackEdit } from '~/hooks/useTimelineHistory'
 
 export type InsertSampleInput = SampleDragReference
 
@@ -57,6 +58,7 @@ export type TimelineClipImportOptions = {
   createTimelineTrack: CreateTimelineTrack
   removeCreatedCloudTrack: (track: Track | undefined) => Promise<void>
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  trackEdit: TrackEdit
   grantClipWrite?: (clipId: string, scope?: OptimisticGrantScope | null) => void
   onLocalSaveFailed?: (projectId: string, message: string) => void
   notify: (title: string, message: string) => void
@@ -376,7 +378,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     }
   }
 
-  const importFiles = async (
+  const importFiles = tracked(options.trackEdit, async (
     files: readonly File[],
     signal?: AbortSignal,
     binding?: ImportProjectBinding,
@@ -420,9 +422,9 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     }
 
     return { outcomes }
-  }
+  })
 
-  const handleDrop = async (event: DragEvent) => {
+  const handleDrop = tracked(options.trackEdit, async (event: DragEvent) => {
     event.preventDefault()
     const dt = event.dataTransfer
     const clientX = event.clientX
@@ -600,7 +602,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       && options.mountedProjectGeneration() === binding.mountedProjectGeneration) {
       notify('Audio import failed', failures.join('\n'))
     }
-  }
+  })
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return
@@ -650,7 +652,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
   // Quick double-clicks in the assets list would each read the track before the previous clip was added and stack at the same start.
   const runInsertSample = createSerialQueue()
 
-  const handleInsertSample = (input: InsertSampleInput) => runInsertSample(async () => {
+  const handleInsertSample = (input: InsertSampleInput) => options.trackEdit(runInsertSample(async () => {
     const sample = await resolveDefaultSampleReference(input)
 
     if (!sample) return
@@ -670,7 +672,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       sourceKind: sample.sourceKind,
       autoCreatedTrack: targetTrack.autoCreated ? targetTrack.track : undefined,
     })
-  })
+  }))
 
   return {
     handleDrop,

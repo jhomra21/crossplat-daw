@@ -82,6 +82,7 @@ import { useTimelineMixerController } from "~/hooks/useTimelineMixerController";
 import { useProjectedTimelineModel } from "~/hooks/useProjectedTimelineModel";
 import { useTimelineDragDrop } from "~/hooks/useTimelineDragDrop";
 import {
+  tracked,
   useTimelineHistory,
   type TimelineHistoryActions,
 } from "~/hooks/useTimelineHistory";
@@ -1089,6 +1090,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   });
 
   const audioWarpController = useTimelineAudioWarp({
+    trackEdit,
     projectId,
     userId,
     bpm,
@@ -1101,6 +1103,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   });
 
   const sampleDetail = useTimelineSampleDetailController({
+    trackEdit,
     projectId,
     userId,
     mode: bottomPanel.mode,
@@ -1258,6 +1261,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       userId,
     },
     creation: {
+      trackEdit,
       selection,
       insertLocalTrack: projection.insertLocalTrack,
       removeLocalTrack: projection.removeLocalTrack,
@@ -1344,6 +1348,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     handleInsertSample,
     importFiles,
   } = useTimelineClipImport({
+    trackEdit,
     audioEngine,
     tracks: renderTracks,
     trackLayout,
@@ -1407,6 +1412,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   let dropClearing: DropClearing = { clear: async () => null, restore: async () => {}, finish: async () => {} };
 
   const clipDrag = useClipDrag({
+    trackEdit,
     placementTracks: () => placementTracks(),
     trackLayout,
     resolvedTracks: () => resolvedTracks(),
@@ -1499,7 +1505,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   const toggleFollow = timelineFollow.toggle;
 
-  const commitClipFades = async (
+  const commitClipFades = tracked(trackEdit, async (
     clipId: string,
     fades: ClipFades,
     baseline: ClipFades,
@@ -1544,7 +1550,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       rollback();
       notify("Fade save failed", "Clip fade could not be saved.");
     }
-  };
+  });
 
   const createFadePlan = () => {
     const range = selection.rangeSelection();
@@ -1605,6 +1611,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     hasTimelineClipboard,
     dropClearing: clipDropClearing,
   } = useTimelineClipActions({
+    trackEdit,
     tracks: renderTracks,
     displayTrackIds: () => trackLayoutModel().displayTrackIds,
     insertLocalClip: projection.insertLocalClip,
@@ -1727,6 +1734,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   };
 
   const recordingControls = useTrackRecording({
+    trackEdit,
     audioEngine,
     requiresNativeAudio,
     tracks: renderTracks,
@@ -1778,6 +1786,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   } = recordingControls;
 
   const midiRecording = useMidiTrackRecording({
+    trackEdit,
     audioEngine,
     tracks: renderTracks,
     projectId,

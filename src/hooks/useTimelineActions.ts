@@ -27,6 +27,7 @@ import { publishDurableSharedTimelineOperation } from '~/lib/shared-outbox-publi
 import { buildCommittedSharedUngroupHistoryEntry, readSharedUngroupResult } from '~/lib/undo/shared-ungroup-history'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
+import { tracked, type TrackEdit } from '~/hooks/useTimelineHistory'
 
 type TimelineTrackCreateOptions = {
   kind?: TrackKind
@@ -62,6 +63,7 @@ type UseTimelineActionsOptions = {
     removeCloudTrack: (track: Track) => Promise<void>
     grantTrackWrite: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
     pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+    trackEdit: TrackEdit
     applyNewHistoryEntry: (entry: HistoryEntry) => Promise<boolean>
   }
   canWriteTrack: (trackId: Track['id']) => boolean
@@ -895,9 +897,9 @@ export function useTimelineActions(
     reorderTracks,
     toggleTrackCollapsed,
     setTracksCollapsed,
-    setTrackColor,
-    resetTrackColor,
-    assignTrackColorToClips,
-    resetClipColors,
+    setTrackColor: tracked(options.creation.trackEdit, setTrackColor),
+    resetTrackColor: tracked(options.creation.trackEdit, resetTrackColor),
+    assignTrackColorToClips: tracked(options.creation.trackEdit, assignTrackColorToClips),
+    resetClipColors: tracked(options.creation.trackEdit, resetClipColors),
   }
 }

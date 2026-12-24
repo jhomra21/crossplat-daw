@@ -93,7 +93,7 @@ const mount = async (name, kinds, options = {}) => {
         return created
       },
       removeCreatedCloudTrack: async () => {},
-      historyPush: entry => history.push(entry.type === 'section-edit' ? 'section-edit:' + entry.data.entries.map(child => child.type).join(',') : entry.type),
+      historyPush: entry => history.push(entry.type === 'section-edit' ? 'section-edit:' + entry.data.entries.map(child => child.type).join(',') : entry.type), trackEdit: (edit) => edit,
       onLocalSaveFailed: (_projectId, message) => notices.push({ surface: 'save-failure', message }),
       notify: (title, message) => notices.push({ surface: 'dialog', title, message }),
     })

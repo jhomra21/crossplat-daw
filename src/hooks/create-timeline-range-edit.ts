@@ -32,6 +32,7 @@ import { getTrackHistoryRef } from '~/lib/undo/refs'
 import type { HistoryEntry } from '~/lib/undo/types'
 import { timelineContentEndSec } from '~/lib/timeline-utils'
 import { userFacingError } from '~/lib/user-facing-error'
+import { tracked, type TrackEdit } from '~/hooks/useTimelineHistory'
 
 type RangeEditOptions = {
   project: { id: Accessor<string | undefined>; userId: Accessor<string | undefined> }
@@ -55,6 +56,7 @@ type RangeEditOptions = {
   getWritableSelectedClipIds: (selectedIds: Set<string>) => Set<string>
   applyAutomationEnvelope: (envelope: AutomationEnvelope | undefined, targetKey: string) => void
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  trackEdit: TrackEdit
   refuseFrozenEdit: (title: string) => (error: Error) => undefined
   notify: (title: string, message: string) => void
   refreshLocalTimeline: () => Promise<void>
@@ -169,7 +171,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
   }
 
   // 'replace' clears what lies under the pasted clips. 'insert' opens the time for them on every track instead, and moves the locators.
-  const pasteTimelineSectionAt = async (clipboard: TimelineSectionClipboard | null, destinationStartSec: number, room: 'replace' | 'insert' = 'replace') => {
+  const pasteTimelineSectionAt = tracked(options.trackEdit, async (clipboard: TimelineSectionClipboard | null, destinationStartSec: number, room: 'replace' | 'insert' = 'replace') => {
     const rid = projectId()
 
     if (!clipboard || !rid) return
@@ -305,7 +307,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     const pasted = buildCreatedClipSelection(created)
 
     if (pasted) selection.selectClipGroup(pasted)
-  }
+  })
 
   const duplicateTimelineSelection = async () => {
     const range = selection.rangeSelection()
@@ -470,7 +472,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
   }
 
   // Resolves false when the edit could not be committed.
-  const commitRangeAction = async (range: RangeSelection, action: RangeEdit['action'], failure: { title: string; message: string }) => {
+  const commitRangeAction = tracked(options.trackEdit, async (range: RangeSelection, action: RangeEdit['action'], failure: { title: string; message: string }) => {
     const committed = await commitRangeEdits([{ trackIds: range.trackIds, startSec: range.startSec, endSec: range.endSec, action }], failure)
 
     if (!committed) return false
@@ -480,7 +482,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     await reloadAfterControl()
 
     return true
-  }
+  })
 
   // Cuts the ranges out of the project. Nothing to cut commits nothing.
   const clearRanges = async (ranges: PasteClearRange[], failure: { title: string; message: string }): Promise<RangeCommit | null> => {
@@ -643,7 +645,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
       }
     }
 
-    run().catch((error) => notify('Time edit failed', userFacingError(error, 'The time command could not be completed.'))).finally(() => {
+    options.trackEdit(run()).catch((error) => notify('Time edit failed', userFacingError(error, 'The time command could not be completed.'))).finally(() => {
       timeCommandRunning = false
     })
 

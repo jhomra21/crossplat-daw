@@ -33,6 +33,7 @@ import type { convexApi, convexClient } from '~/lib/convex'
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import type { TimeCommand } from '~/lib/timeline-section-edit'
 import { createInsertMidiClipAction } from './create-insert-midi-clip'
+import { tracked, type TrackEdit } from '~/hooks/useTimelineHistory'
 
 type ConvexClientType = typeof convexClient
 
@@ -67,6 +68,7 @@ type TimelineClipActionsOptions = {
   gridEnabled: Accessor<boolean>
   gridDenominator: Accessor<number>
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  trackEdit: TrackEdit
   automationEnvelopes: Accessor<AutomationEnvelope[]>
   sidechainRoutes: Accessor<ExternalSidechainRoute[]>
   applyAutomationEnvelope: (envelope: AutomationEnvelope | undefined, targetKey: string) => void
@@ -129,6 +131,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     gridEnabled,
     gridDenominator,
     historyPush,
+    trackEdit,
     automationEnvelopes,
     sidechainRoutes,
     applyAutomationEnvelope,
@@ -138,7 +141,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     notify,
   } = options
 
-  const insertMidiClip = createInsertMidiClipAction({
+  const insertMidiClip = tracked(trackEdit, createInsertMidiClipAction({
     project: { id: projectId, userId },
     timeline: { tracks, bpm, timeSignature, selection, canWriteTrack },
     clips: {
@@ -149,7 +152,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     },
     historyPush,
     notify,
-  })
+  }))
 
   // A write a frozen track refuses is told to the user; any other failure stays an error.
   const refuseFrozenEdit = (title: string) => (error: Error): undefined => {
@@ -204,7 +207,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     return deletedTrackIds
   }
 
-  const deleteSelectedClips = async () => {
+  const deleteSelectedClips = tracked(trackEdit, async () => {
     const selectedIds = selectedClipIds()
 
     if (selectedIds.size === 0) return
@@ -260,9 +263,9 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
 
     removeLocalClips(removedIds)
     reconcileSelectionAfterDelete(removedIds)
-  }
+  })
 
-  const duplicateSelectedClips = async () => {
+  const duplicateSelectedClips = tracked(trackEdit, async () => {
     const selectedIds = selectedClipIds()
 
     if (selectedIds.size === 0) return
@@ -385,7 +388,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     if (nextSelection) {
       selection.selectClipGroup(nextSelection)
     }
-  }
+  })
 
   const splitGate = createSplitGate()
 
@@ -400,7 +403,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
 
   const clipSplitPlan = (clipId: string) => splitPlan({ cuts: [selection.insertMarker().sec], clipId })
 
-  const splitClips = async (plan: PlannedClipSplit[]) => {
+  const splitClips = tracked(trackEdit, async (plan: PlannedClipSplit[]) => {
     const rid = projectId()
 
     if (!rid || plan.length === 0) return
@@ -428,7 +431,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     const nextSelection = buildCreatedClipSelection(split.created)
 
     if (nextSelection) selection.selectClipGroup(nextSelection)
-  }
+  })
 
   const splitTimelineSelection = () => splitClips(timelineSplitPlan())
 
@@ -444,7 +447,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     range: selection.rangeSelection(),
   })
 
-  const consolidateTimelineSelection = async () => {
+  const consolidateTimelineSelection = tracked(trackEdit, async () => {
     const rid = projectId()
     const uid = userId()
 
@@ -485,7 +488,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     const nextSelection = buildCreatedClipSelection(consolidated.consolidated)
 
     if (nextSelection) selection.selectClipGroup(nextSelection)
-  }
+  })
 
   const consolidateCommand = () => {
     const { plan, reason } = consolidatePlan()
@@ -501,6 +504,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     getWritableSelectedClipIds,
     applyAutomationEnvelope,
     historyPush,
+    trackEdit,
     refuseFrozenEdit,
     notify,
     deleteSelectedClips,
@@ -539,7 +543,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     return refusal !== undefined
   }
 
-  const performDeleteTrack = async (trackId: Track['id']) => {
+  const performDeleteTrack = tracked(trackEdit, async (trackId: Track['id']) => {
     const rid = projectId()
 
     if (!rid || !canWriteTrack(trackId) || refuseLockedTrackDelete(tracks(), trackId)) return
@@ -642,7 +646,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     }
 
     completeDeletedTrack(historyEntries)
-  }
+  })
 
   const requestDeleteTrack = (trackId: Track['id']) => {
     const snapshot = tracks()

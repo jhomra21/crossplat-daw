@@ -75,6 +75,11 @@ type UseTimelineHistoryOptions = {
 
 export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
 
+// An action that saves before it pushes its history step must hold undo back until it has.
+export const tracked = <Args extends unknown[], Result>(trackEdit: TrackEdit, run: (...args: Args) => Promise<Result>) => (
+  (...args: Args) => trackEdit(run(...args))
+)
+
 type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
   groupHistory: <T>(projectId: string, run: () => Promise<T>) => Promise<T>

@@ -111,7 +111,7 @@ window.recordingScenarios = async () => {
         isActive: () => false, sampleRate: () => 48000,
       } },
       createTrackForRecording: () => window.createRecordingTrack?.() ?? Promise.resolve(null), notify: message => audioNotices.push(message), onLocalSaveFailed: () => {},
-      historyPush: () => { audioHistoryCount += 1 }, audioPreferences: () => ({
+      historyPush: () => { audioHistoryCount += 1 }, trackEdit: (edit) => edit, audioPreferences: () => ({
         inputDeviceId: '', outputDeviceId: '', nativeInputDeviceId: '', nativeOutputDeviceId: '', sampleRate: 48000, latencyMode: 'balanced',
         echoCancellation: false, noiseSuppression: false, autoGainControl: false, nativePlaybackEnabled: false,
       }),
@@ -230,7 +230,7 @@ window.recordingScenarios = async () => {
         isActive: () => false, sampleRate: () => 48000,
       } },
       createTrackForRecording: async () => null, notify: message => setupNotices.push(message), onLocalSaveFailed: () => {},
-      historyPush: () => {}, audioPreferences: () => ({
+      historyPush: () => {}, trackEdit: (edit) => edit, audioPreferences: () => ({
         inputDeviceId: '', outputDeviceId: '', nativeInputDeviceId: '', nativeOutputDeviceId: '', sampleRate: 48000, latencyMode: 'balanced',
         echoCancellation: false, noiseSuppression: false, autoGainControl: false, nativePlaybackEnabled: false,
       }),
@@ -315,7 +315,7 @@ window.recordingScenarios = async () => {
       createTrackForRecording: async () => null,
       notify: () => {},
       onLocalSaveFailed: () => {},
-      historyPush: () => {},
+      historyPush: () => {}, trackEdit: (edit) => edit,
       audioPreferences: () => ({
         inputDeviceId: '', outputDeviceId: '', nativeInputDeviceId: '', nativeOutputDeviceId: '', sampleRate: 48000, latencyMode: 'balanced',
         echoCancellation: false, noiseSuppression: false, autoGainControl: false, nativePlaybackEnabled: true,
@@ -428,7 +428,7 @@ window.recordingScenarios = async () => {
       requestTransportPlay: async () => { midiCalls.push('play'); await window.livePlayback?.handlePlay([instrumentTrack]) },
       pauseTransport: () => { midiCalls.push('stop'); midiPlayhead = 0; void window.livePlayback?.handlePause() },
       notify: message => midiNotices.push(message),
-      historyPush: () => { midiHistoryCount += 1 },
+      historyPush: () => { midiHistoryCount += 1 }, trackEdit: (edit) => edit,
       setActiveRecordingTarget: () => {},
       setProvisionalClipId: clipId => { provisionalClip = clipId },
       isRecording: midiControllerIsRecording,
@@ -679,7 +679,7 @@ window.recordingScenarios = async () => {
       requestTransportPlay: async () => { transportEntered.resolve(); await transportGate.promise },
       pauseTransport: () => {},
       notify: () => {},
-      historyPush: () => {},
+      historyPush: () => {}, trackEdit: (edit) => edit,
       setActiveRecordingTarget: () => {},
       setProvisionalClipId: () => {},
       isRecording: () => false,
@@ -752,7 +752,7 @@ window.recordingScenarios = async () => {
       requestTransportPlay: async () => {},
       pauseTransport: () => { midiCalls.push('unmount-stop') },
       notify: () => {},
-      historyPush: () => {},
+      historyPush: () => {}, trackEdit: (edit) => edit,
       setActiveRecordingTarget: () => {},
       setProvisionalClipId: () => {},
       isRecording: () => false,
@@ -1701,7 +1701,7 @@ window.playScenarios = async () => {
       requestTransportPlay: async () => {},
       pauseTransport: () => {},
       notify: () => {},
-      historyPush: () => {},
+      historyPush: () => {}, trackEdit: (edit) => edit,
       setActiveRecordingTarget: () => {},
       setProvisionalClipId: () => {},
     })
@@ -1978,7 +1978,7 @@ window.lockScenarios = async () => {
         portableRecording: { enabled: () => !native, controller: capture },
         nativeRecording: { enabled: () => native, controller: capture },
         createTrackForRecording: async () => null, notify: () => {}, onLocalSaveFailed: () => {},
-        historyPush: () => {}, targetLock: lock,
+        historyPush: () => {}, trackEdit: (edit) => edit, targetLock: lock,
         audioPreferences: () => ({
           inputDeviceId: '', outputDeviceId: '', nativeInputDeviceId: '', nativeOutputDeviceId: '', sampleRate: 48000, latencyMode: 'balanced',
           echoCancellation: false, noiseSuppression: false, autoGainControl: false, nativePlaybackEnabled: native,
@@ -2127,7 +2127,7 @@ window.lockScenarios = async () => {
         playheadSec: () => 0, bpm: () => 120, loopEnabled: () => false, recordArmTrackId: () => 'track-midi',
         setTrackLock: () => {}, clearTrackLock: () => {}, insertLocalClip: () => {}, removeLocalClips: () => {},
         selection: { selectPrimaryClip: () => {} }, requestTransportPlay: async () => {}, pauseTransport: () => {},
-        notify: () => {}, historyPush: () => {}, setActiveRecordingTarget: () => {}, setProvisionalClipId: () => {},
+        notify: () => {}, historyPush: () => {}, trackEdit: (edit) => edit, setActiveRecordingTarget: () => {}, setProvisionalClipId: () => {},
         isRecording, setIsRecording, recordingTrackId, setRecordingTrackId, targetLock: lock,
       }, {
         inputs: () => [], requestAccess: async () => {}, setInputSelected: () => {},

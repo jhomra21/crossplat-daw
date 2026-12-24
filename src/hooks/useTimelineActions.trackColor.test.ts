@@ -27,6 +27,7 @@ const createdTracks = (projectId: string, defaultTrackColor?: string) => createR
       removeCloudTrack: async () => undefined,
       grantTrackWrite: () => undefined,
       pushHistory: () => undefined,
+      trackEdit: (edit) => edit,
       applyNewHistoryEntry: async () => false,
     },
     canWriteTrack: () => true,

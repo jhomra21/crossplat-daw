@@ -215,6 +215,7 @@ window.midiFixture = {
     createRoot((dispose) => {
       disposeRouting = dispose
       controller = useTimelineSampleDetailController({
+        trackEdit: (edit) => edit,
         projectId: () => project.id,
         userId: () => 'local',
         mode,
