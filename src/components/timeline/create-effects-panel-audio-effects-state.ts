@@ -51,6 +51,7 @@ import { createAudioEffectInstanceId, deleteLocalEffectInstance, reorderLocalAud
 import { createLocalEffectsView, type LocalEffectsViewSource } from "~/components/timeline/create-local-effects-view";
 import type { SharedTimelineOperation } from "~/lib/shared-timeline-operations-api";
 import { publishDurableEffectsOperation } from "~/lib/shared-outbox-publishers";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 import type { DeviceRef, EffectParamsByEffect, EffectParamsCommitOptions, EffectParamsCommitPayload, EffectType } from "~/lib/undo/types";
 import type { AudioEffectChainPresetStep } from "~/lib/audio-effect-chain-presets";
 import { createLocalTimelineRepository } from "~/lib/timeline-repository/local-timeline-repository";
@@ -112,6 +113,7 @@ type EffectsPanelAudioEffectsContext = {
   deleteDevice?: (targetId: Track["id"] | "master", device: DeviceRef) => Promise<boolean>;
   // Told once an insert has saved, so the insert is one undo step.
   onDevicesInserted?: (targetId: Track["id"] | "master", devices: DeviceRef[]) => void;
+  trackEdit?: TrackEdit;
 };
 
 // Shared by the kinds whose panel binding is exactly add/change/reset/toggle over one params type.
@@ -823,6 +825,7 @@ export function createEffectsPanelAudioDevice(
     registerDelivery: (_target, _params, edit, gesture) => !(context.usesLegacyAudioEngine?.() ?? true) && edit ? context.deliverProcessor?.(edit, gesture) : undefined,
     persist: (record) => persistInstanceParams(record.lifetime.projectId, record.lifetime.userId, record.target.targetId, record.target.instanceId, record.target.kind, record.latest),
     admission: effectAdmission,
+    trackEdit: context.trackEdit,
     history: (record) => {
       const { targetId, instanceId, kind } = record.target;
       // The owner history callback is synchronous; completion reports through the existing error boundary.
@@ -1001,7 +1004,7 @@ export function createEffectsPanelAudioDevice(
     void addByKindToTarget(currentTargetId(), "delay");
   };
 
-  const addChainToTarget = async (
+  const insertChain = async (
     targetId: Track["id"] | "master",
     effects: readonly AudioEffectChainPresetStep[],
     index?: number,
@@ -1067,6 +1070,12 @@ export function createEffectsPanelAudioDevice(
 
       return false;
     }
+  };
+
+  const addChainToTarget = (targetId: Track["id"] | "master", effects: readonly AudioEffectChainPresetStep[], index?: number) => {
+    const inserted = insertChain(targetId, effects, index);
+
+    return context.trackEdit?.(inserted) ?? inserted;
   };
 
   const addByKindToTarget = async (targetId: Track["id"] | "master", effect: AudioEffectKind, index?: number) => (

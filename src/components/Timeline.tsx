@@ -903,6 +903,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     playheadSec,
     selectedTrackId: selection.selectedTrackId,
     pushHistory,
+    trackEdit,
     onPersistenceError: (failedProjectId, error) => {
       localProject.setLocalSaveFailure(failedProjectId, error.message);
     },
@@ -2221,7 +2222,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     };
   };
 
-  const applyInstrumentPresetToTarget = async (
+  const insertInstrumentPreset = async (
     actions: TimelineDeviceInsertActions,
     targetId: Track["id"],
     preset: InstrumentPreset,
@@ -2259,6 +2260,9 @@ const Timeline: Component<TimelineProps> = (props) => {
       return chainAdded;
     });
   };
+
+  // A preset pushes its one step once every device in it has saved.
+  const applyInstrumentPresetToTarget = tracked(trackEdit, insertInstrumentPreset);
 
   const handleBrowserDeviceDrop = async (
     payload: BrowserDragPayload,
@@ -2491,7 +2495,8 @@ const Timeline: Component<TimelineProps> = (props) => {
     enableNativePlayback: () => appPreferences.audio.setNativePlaybackEnabled(true),
     samplePreview: { audioEngine, enabled: appPreferences.browser.preview, setEnabled: appPreferences.browser.setPreview },
     handleInsertSample,
-    onDeviceDrop: handleBrowserDeviceDrop,
+    onDeviceDrop: tracked(trackEdit, handleBrowserDeviceDrop),
+    trackEdit,
     captureStructuralPlaybackIntent,
     onExternalPluginInsertionResult: (title, message) => notify(title, message),
     notify,
@@ -2913,6 +2918,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       onEffectParamsCommitted: effectCommit.committed,
       onDeleteDevice: deleteDevice,
       onDevicesInserted: deviceHistory.inserted,
+      trackEdit,
       onDeleteExternalDevice: deviceHistory.removeExternal,
       onStructuralPlaybackChange,
       usesLegacyAudioEngine,
@@ -3007,6 +3013,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       midiKeyboard: { isActive: midiKeyboard.isActive },
       onLocalMidiSaved: handleLocalMidiSaved,
       onNotesEdited: handleMidiNotesEdited,
+      trackEdit,
       onNoteDragStateChange: sampleDetail.setMarkerDragging,
       shell: {
         heightPx: bottomPanel.heightPx(),

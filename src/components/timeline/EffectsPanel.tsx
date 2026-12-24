@@ -40,6 +40,7 @@ import { EffectsPanelAudioEffectCard, createAudioEffectContextMenuControls, crea
 import { EffectsPanelInstrumentSection } from "~/components/timeline/EffectsPanelInstrumentSection";
 import { ChainMeter } from "~/components/effects/device-meters";
 import { createDeviceSignal, DeviceSignalContext, type DeviceRef as ChainDeviceRef, type DeviceTapSource } from "~/components/effects/device-signal";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 type EffectsPanelProps = {
   acceptance?: PlaybackAcceptanceObserver;
@@ -80,6 +81,7 @@ type EffectsPanelProps = {
   onEffectError?: (title: string, message: string) => void;
   onDeleteDevice?: (targetId: Track["id"] | "master", device: DeviceRef) => Promise<boolean>;
   onDevicesInserted?: (targetId: Track["id"] | "master", devices: DeviceRef[]) => void;
+  trackEdit?: TrackEdit;
   // Deletes a VST3 and records the step that restores it with its saved state.
   onDeleteExternalDevice?: (instanceId: string) => Promise<void>;
   onDeviceInsertActionsChange?: (actions: TimelineDeviceInsertActions) => void;
@@ -695,6 +697,7 @@ const EffectsPanel: Component<EffectsPanelProps> = (props) => {
     onEffectError: (title, message) => props.onEffectError?.(title, message),
     deleteDevice: async (targetId, device) => await props.onDeleteDevice?.(targetId, device) ?? false,
     onDevicesInserted: (targetId, devices) => props.onDevicesInserted?.(targetId, devices),
+    trackEdit: (edit) => props.trackEdit?.(edit) ?? edit,
     onDeviceInsertActionsChange: (actions) => props.onDeviceInsertActionsChange?.(actions),
     onExportSnapshotChange: (snapshot) => props.onExportSnapshotChange?.(snapshot),
     spectrumProvider: () => props.spectrumProvider,

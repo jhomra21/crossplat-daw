@@ -12,7 +12,7 @@ import {
 } from '~/lib/optimistic-grant-scope'
 import { loadHistory, saveHistory, type LocalMixPatch } from '~/lib/timeline-storage'
 import { createUndoManager, type UndoManager } from '~/lib/undo/manager'
-import type { HistoryEntry, PersistedHistory } from '~/lib/undo/types'
+import type { HistoryEntry, PersistedHistory, TrackEdit } from '~/lib/undo/types'
 import { execRedo, execUndo } from '~/lib/undo/exec'
 import { undoFailureReason } from '~/lib/undo/failure-reason'
 import { RECORDING_TARGET_LOCKED_BADGE, type RecordingTargetLock } from '~/lib/track-recording-target'
@@ -73,7 +73,7 @@ type UseTimelineHistoryOptions = {
   onExternalDevicesChanged?: () => void
 }
 
-export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
+export type { TrackEdit }
 
 // An action that saves before it pushes its history step must hold undo back until it has.
 export const tracked = <Args extends unknown[], Result>(trackEdit: TrackEdit, run: (...args: Args) => Promise<Result>) => (
@@ -84,7 +84,8 @@ type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
   groupHistory: <T>(projectId: string, run: () => Promise<T>) => Promise<T>
   // Applies an entry that nothing has done yet, as a redo would, and pushes it when it applied. Resolves whether it did.
-  applyNewEntry: (entry: HistoryEntry) => Promise<boolean>
+  // `prepare` runs in this call's place in the history queue, so an Undo pressed meanwhile takes back this entry.
+  applyNewEntry: (prepare: () => Promise<HistoryEntry | undefined>) => Promise<boolean>
   // Registers an edit whose history entry is pushed once it has saved: Undo and Redo wait for it, however it ends.
   trackEdit: TrackEdit
   handleUndo: () => Promise<void>
@@ -340,11 +341,11 @@ export function useTimelineHistory(
 
   onCleanup(unregisterSharedOutboxHistory)
 
-  // `fresh` is a new entry applied now and pushed once it has applied, instead of one taken from the stacks. Resolves whether it applied.
+  // `prepare` builds a new entry that is applied and then pushed, instead of one taken from the stacks. Resolves whether it applied.
   const runHistoryAction = (
     mode: 'undo' | 'redo',
     executor: typeof execUndo | typeof execRedo,
-    fresh?: HistoryEntry,
+    prepare?: () => Promise<HistoryEntry | undefined>,
   ): Promise<boolean> => {
     const scope = readCurrentScope()
 
@@ -356,6 +357,9 @@ export function useTimelineHistory(
     const run = async () => {
       await settlePendingEdits()
       const manager = context.manager
+      const fresh = await prepare?.()
+
+      if (prepare && !fresh) return false
 
       if (!fresh && mode === 'undo' && !manager.canUndo()) return false
 
@@ -604,7 +608,7 @@ export function useTimelineHistory(
 
   const handleRedo = () => runHistoryAction('redo', options.replay?.redo ?? execRedo).then(() => undefined)
 
-  const applyNewEntry = (entry: HistoryEntry) => runHistoryAction('redo', options.replay?.redo ?? execRedo, entry)
+  const applyNewEntry = (prepare: () => Promise<HistoryEntry | undefined>) => runHistoryAction('redo', options.replay?.redo ?? execRedo, prepare)
 
   createEffect(
     () => {

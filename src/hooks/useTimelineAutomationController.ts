@@ -37,6 +37,7 @@ import { sameData } from "~/lib/reuse-equal";
 import { loadLocalAutomationEnvelopes, setLocalAutomationEnvelope, deleteLocalAutomationEnvelope } from "~/lib/local-automation";
 import { publishDurableSharedTimelineOperation } from "~/lib/shared-outbox-publishers";
 import { buildAutomationEnvelopeHistoryEntry } from "~/lib/undo/builders";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 import type { HistoryEntry } from "~/lib/undo/types";
 import { useProjectPersistedState } from "~/hooks/useProjectPersistedState";
 import { listLocalEffects } from "~/lib/local-effects";
@@ -115,6 +116,7 @@ type TimelineAutomationControllerOptions = {
   playheadSec: Accessor<number>;
   selectedTrackId: Accessor<Track["id"] | "">;
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void;
+  trackEdit?: TrackEdit;
   onPersistenceError?: (projectId: string, error: Error) => void;
 };
 
@@ -648,6 +650,7 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
     targetKey: automationTargetKeyAccessor,
     envelopes: automationEnvelopes,
     applyToEngine: applyAutomationRowsToEngine,
+    trackEdit: options.trackEdit,
     persistEnvelope: async (envelope) => {
       const rid = options.projectId();
 

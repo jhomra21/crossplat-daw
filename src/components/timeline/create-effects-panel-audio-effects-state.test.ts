@@ -89,6 +89,7 @@ const createDevice = (
     onEffectParamsCommitted?: EffectsPanelContext["onEffectParamsCommitted"];
     onLocalSaveFailed?: EffectsPanelContext["onLocalSaveFailed"];
     onDevicesInserted?: EffectsPanelContext["onDevicesInserted"];
+    trackEdit?: EffectsPanelContext["trackEdit"];
   } = {},
 ) => {
   const [currentTargetId, setCurrentTargetId] = createSignal(options.targetId ?? "track-1");
@@ -113,6 +114,7 @@ const createDevice = (
       onEffectParamsCommitted: options.onEffectParamsCommitted,
       onLocalSaveFailed: options.onLocalSaveFailed,
       onDevicesInserted: options.onDevicesInserted,
+      trackEdit: options.trackEdit ?? ((edit) => edit),
       persistAudioEffectOrder: options.persistAudioEffectOrder,
       persistSidechainRoute: options.persistSidechainRoute,
     },
@@ -783,6 +785,30 @@ describe("effects panel instance engine synchronization", () => {
       expect(await device.addByKindToTarget("track-1", "compressor")).toBe(false);
       expect(device.orderedEffects()).toEqual([]);
       expect(failures).toEqual(["Mixed effect row is corrupt."]);
+      dispose();
+    });
+  });
+
+  test("holds Undo back until an inserted device has its undo step", async () => {
+    await createRoot(async (dispose) => {
+      const steps: string[] = [];
+      const tracked: Array<Promise<unknown>> = [];
+
+      const { device } = createDevice(new SpyAudioEngine(), {
+        projectId: `project:effects-add-tracked-${crypto.randomUUID()}`,
+        onDevicesInserted: () => { steps.push("pushed"); },
+        trackEdit: (edit) => {
+          tracked.push(edit.then(() => { steps.push("settled"); }));
+
+          return edit;
+        },
+      });
+
+      const added = device.addByKindToTarget("track-1", "compressor");
+      expect(tracked.length).toBeGreaterThan(0);
+      await added;
+      await Promise.all(tracked);
+      expect(steps[0]).toBe("pushed");
       dispose();
     });
   });

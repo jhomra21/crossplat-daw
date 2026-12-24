@@ -231,7 +231,7 @@ const openApp = async () => {
 
 type App = Awaited<ReturnType<typeof openApp>>
 
-const automate = async (app: App, trackId: string, edit: { sec: number; value: number }) => {
+const saveAutomation = async (app: App, trackId: string, edit: { sec: number; value: number }) => {
   const target: AutomationEnvelope["target"] = { kind: "track", trackId }
   const targetKey = automationTargetKey(target, "volume")
   const before = app.envelopes().find((envelope) => envelope.targetKey === targetKey)
@@ -248,6 +248,11 @@ const automate = async (app: App, trackId: string, edit: { sec: number; value: n
   app.historyPush(buildAutomationEnvelopeHistoryEntry({ projectId: app.projectId, before: before ?? null, after, basisTempoBpm: 120 }))
   app.applyAutomationEnvelope(after, targetKey)
 }
+
+// As the app's automation writes do: Undo waits for the save and its history step.
+const automate = (app: App, trackId: string, edit: { sec: number; value: number }) => (
+  app.history.trackEdit(saveAutomation(app, trackId, edit))
+)
 
 const runEdit = async (app: App, edit: Edit) => {
   const { actions, selection } = app

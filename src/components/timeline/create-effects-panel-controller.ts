@@ -21,6 +21,7 @@ import type { AudioEffectChainPreset } from "~/lib/audio-effect-chain-presets";
 import { withInstrumentOverride, type ExportEffectsProjection } from "~/lib/export/export-effect-rows";
 import type { ExportRenderStateSnapshot } from "~/lib/desired-playback-state";
 import type { NativeBuiltInParameterPayload } from "~/lib/processor-edit-semantics";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 export type EffectsPanelExportSnapshot = {
   flushPending: () => Promise<void>
@@ -104,6 +105,7 @@ type EffectsPanelControllerOptions = {
   onEffectError?: (title: string, message: string) => void;
   deleteDevice?: (targetId: Track["id"] | "master", device: DeviceRef) => Promise<boolean>;
   onDevicesInserted?: (targetId: Track["id"] | "master", devices: DeviceRef[]) => void;
+  trackEdit?: TrackEdit;
   onDeviceInsertActionsChange?: (actions: TimelineDeviceInsertActions) => void;
   onExportSnapshotChange?: (snapshot: EffectsPanelExportSnapshot | undefined) => void;
   spectrumProvider?: Accessor<((targetId: string, listener: (frame: SpectrumFrame | null) => void, settings: SpectrumSettings) => () => void) | undefined>;
@@ -186,6 +188,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
   const instrument = createEffectsPanelInstrumentDevice(
     {
       acceptance: options.acceptance,
+      trackEdit: options.trackEdit,
       audioEngine: options.audioEngine,
       projectId: options.projectId,
       userId: options.userId,
@@ -245,6 +248,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       onEffectError: options.onEffectError,
       deleteDevice: options.deleteDevice,
       onDevicesInserted: options.onDevicesInserted,
+      trackEdit: options.trackEdit,
     },
     currentTargetId,
     resolveTrackByTargetId,

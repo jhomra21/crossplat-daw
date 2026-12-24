@@ -10,6 +10,9 @@ import type { FlattenWireClip } from '~/lib/freeze/flatten-track'
 import type { LocalProjectEntityRow } from '~/lib/local-project-db'
 import type { ExternalProcessor } from '@daw-browser/external-plugins'
 
+// Registers an edit whose history step is pushed once it has saved, so Undo and Redo can wait for it.
+export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
+
 export type TrackRef = string
 
 export type ClipRef = string

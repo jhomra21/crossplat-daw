@@ -118,6 +118,7 @@ const createHarness = (input: {
       notify: (message) => { notifications.push(message) },
       onLocalSaveFailed: (projectId, message) => { saveFailures.push({ projectId, message }) },
       historyPush: (entry) => { history.push(entry) },
+      trackEdit: (edit) => edit,
       setActiveRecordingTarget: (trackId) => { activeTargets.push(trackId) },
       setProvisionalClipId: (clipId) => { provisional.push(clipId) },
       isRecording,

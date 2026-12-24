@@ -9,7 +9,6 @@ import type { Track } from '@daw-browser/timeline-core/types'
 import type { HistoryEntry } from '~/lib/undo/types'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
-import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type Options = Omit<
   MidiTrackRecordingControllerOptions,
@@ -19,7 +18,6 @@ type Options = Omit<
   tracks: Accessor<Track[]>
   selection: TimelineSelectionController
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
-  trackEdit: TrackEdit
 }
 
 export const useMidiTrackRecording = (options: Options) => {
@@ -38,6 +36,5 @@ export const useMidiTrackRecording = (options: Options) => {
   // The controller reports cleanup failures itself and mutes notices after disposal.
   onCleanup(() => { controller.stopRecording().catch(() => undefined) })
 
-  // Stopping saves the take, which pushes its history step when it is done.
-  return { ...controller, stopRecording: () => options.trackEdit(controller.stopRecording()) }
+  return controller
 }

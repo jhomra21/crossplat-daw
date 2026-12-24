@@ -61,6 +61,7 @@ import type { AudioEngine, EngineDisposition } from "@daw-browser/audio-engine/a
 import type { SampledInstrumentBuffer } from "@daw-browser/audio-engine/sampled-instrument-region";
 import type { Clip, Track } from "@daw-browser/timeline-core/types";
 import type { AddMidiClipOptions } from "~/lib/timeline-device-insert-actions";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 type RoomEffectRow = FunctionReturnType<typeof convexApi.effects.listByRoom>[number];
 
@@ -75,6 +76,7 @@ export const publishEffects = async (projectId: string, userId: string, operatio
 );
 
 type EffectsPanelContext = {
+  trackEdit?: TrackEdit;
   acceptance?: PlaybackAcceptanceObserver;
   audioEngine: Accessor<AudioEngine>;
   projectId: Accessor<string | undefined>;
@@ -340,6 +342,7 @@ export function createEffectsPanelInstrumentDevice(
   };
 
   const arpState = createPersistedEffectState<ArpRow, ArpeggiatorParams>({
+    trackEdit: context.trackEdit,
     acceptance: context.acceptance,
     audioEngine: context.audioEngine,
     usesLegacyAudioEngine: context.usesLegacyAudioEngine,
@@ -385,6 +388,7 @@ export function createEffectsPanelInstrumentDevice(
   });
 
   const persistedInstrumentState = createPersistedEffectState<InstrumentRow, TrackInstrumentParams>({
+    trackEdit: context.trackEdit,
     acceptance: context.acceptance,
     audioEngine: context.audioEngine,
     usesLegacyAudioEngine: context.usesLegacyAudioEngine,

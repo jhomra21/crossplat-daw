@@ -11,6 +11,7 @@ import {
   type ParameterDrain,
   type ParameterGestureHandle,
 } from '~/components/timeline/parameter-gesture-owner'
+import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type PersistedEffectContext = {
   projectId?: string
@@ -38,6 +39,7 @@ type PersistedEffectStateOptions<TRow, TParams> = {
   allocateEdit?: (targetId: string, from: TParams | undefined, to: TParams) => LiveProcessorEditIdentity | undefined
   registerDelivery?: (targetId: string, params: TParams, edit: LiveProcessorEditIdentity | undefined, gesture: ProcessorDelivery["gesture"], lifetime: GestureLifetime) => DeliveryRegistration | undefined
   history?: (targetId: string, previous: TParams | undefined, next: TParams, edit: LiveProcessorEditIdentity | undefined, context: PersistedEffectContext) => void
+  trackEdit?: TrackEdit
   // The newest release of a target reached its row: playback learns the structural change.
   announce?: (targetId: string, next: TParams, edit: LiveProcessorEditIdentity | undefined) => void | Promise<void>
   // The row the engine held was removed remotely and the engine was cleared: playback learns the structural change.
@@ -129,6 +131,7 @@ export function createPersistedEffectState<TRow, TParams>(
     rowRemoved: (targetId) => options.announceRemoved?.(targetId),
     persist: async (record) => options.persistParams(record.target, record.latest, persistContext(record.lifetime)),
     admission: effectAdmission,
+    trackEdit: options.trackEdit,
     history: (record) => options.history?.(record.target, record.baseline, record.latest, record.edit, persistContext(record.lifetime)),
     announce: (record) => options.announce?.(record.target, record.latest, record.edit),
     allocateEdit: (targetId, from, to) => {

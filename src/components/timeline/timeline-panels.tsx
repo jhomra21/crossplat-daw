@@ -29,6 +29,7 @@ import type { createDrumRackBufferSync } from '~/lib/drum-rack-buffer-sync'
 import type { createSamplerBufferSync, NativeInstrumentRetryIdentity } from '~/lib/sampler-buffer-sync'
 import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import type { NativeVstParameterQueue } from '~/lib/desktop/native-vst-parameter-queue'
+import type { TrackEdit } from "~/hooks/useTimelineHistory"
 
 const SharedChat = lazy(() => import('~/components/SharedChat'))
 const MidiClipEditor = lazy(() => import('~/components/midi/MidiClipEditor'))
@@ -88,6 +89,7 @@ export type TimelinePanelsProps = {
     onEffectError?: (title: string, message: string) => void
     onDeleteDevice?: (targetId: Track['id'] | 'master', device: DeviceRef) => Promise<boolean>
     onDevicesInserted?: (targetId: Track['id'] | 'master', devices: DeviceRef[]) => void
+    trackEdit: TrackEdit
     onDeleteExternalDevice?: (instanceId: string) => Promise<void>
     onDeviceInsertActionsChange?: (actions: TimelineDeviceInsertActions) => void
     onExportSnapshotChange?: (snapshot: EffectsPanelExportSnapshot | undefined) => void
@@ -137,6 +139,7 @@ export type TimelinePanelsProps = {
     onLocalMidiSaved: (clipId: string, midi: Clip['midi']) => void
     onNotesEdited: (clipId: string, from: MidiEditorNote[], to: MidiEditorNote[]) => void
     onNoteDragStateChange: (dragging: boolean) => void
+    trackEdit: TrackEdit
     shell: TimelineBottomPanelShellControls
     onClose: () => void
     onHide: () => void
@@ -247,6 +250,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
         onEffectError={panels().effectsPanel.onEffectError}
         onDeleteDevice={panels().effectsPanel.onDeleteDevice}
         onDevicesInserted={panels().effectsPanel.onDevicesInserted}
+        trackEdit={panels().effectsPanel.trackEdit}
         onDeleteExternalDevice={panels().effectsPanel.onDeleteExternalDevice}
         onDeviceInsertActionsChange={panels().effectsPanel.onDeviceInsertActionsChange}
         onExportSnapshotChange={panels().effectsPanel.onExportSnapshotChange}
@@ -316,6 +320,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
                   midiKeyboard={panels().midiClipPanel.midiKeyboard}
                   onLocalMidiSaved={panels().midiClipPanel.onLocalMidiSaved}
                   onNotesEdited={panels().midiClipPanel.onNotesEdited}
+                  trackEdit={panels().midiClipPanel.trackEdit}
                   onNoteDragStateChange={panels().midiClipPanel.onNoteDragStateChange}
                   trackId={panels().midiClipPanel.trackId}
                 />

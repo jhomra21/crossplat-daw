@@ -64,7 +64,7 @@ type UseTimelineActionsOptions = {
     grantTrackWrite: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
     pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
     trackEdit: TrackEdit
-    applyNewHistoryEntry: (entry: HistoryEntry) => Promise<boolean>
+    applyNewHistoryEntry: (prepare: () => Promise<HistoryEntry | undefined>) => Promise<boolean>
   }
   canWriteTrack: (trackId: Track['id']) => boolean
   // The VST3 plug-ins of these tracks with their current state, by track. Rejects with the reason a copy must not be made.
@@ -462,69 +462,74 @@ export function useTimelineActions(
   // Each copy goes right below its original (a group takes its tracks along), with its own ids, and the copy of the last track given is selected.
   async function duplicateTracks(trackIds: Track['id'][]): Promise<void> {
     const projectId = options.room.projectId()
-    const tracks = options.tracks()
 
     if (!projectId) return
+    let selectedCopy: HistoryEntry | undefined
 
-    // Bottom first, so the copy of one track never moves the place of the next.
-    const blocks = trackIds
-      .flatMap((trackId) => tracks.some((track) => track.id === trackId) ? [{ trackId, tracks: trackDuplicateBlock(tracks, trackId) }] : [])
-      .sort((left, right) => tracks.indexOf(right.tracks[0]) - tracks.indexOf(left.tracks[0]))
+    const applied = await options.creation.applyNewHistoryEntry(async () => {
+      const tracks = options.tracks()
 
-    const block = blocks.flatMap((candidate) => candidate.tracks)
+      // Bottom first, so the copy of one track never moves the place of the next.
+      const blocks = trackIds
+        .flatMap((trackId) => tracks.some((track) => track.id === trackId) ? [{ trackId, tracks: trackDuplicateBlock(tracks, trackId) }] : [])
+        .sort((left, right) => tracks.indexOf(right.tracks[0]) - tracks.indexOf(left.tracks[0]))
 
-    if (block.length === 0) return
+      const block = blocks.flatMap((candidate) => candidate.tracks)
 
-    if (block.some((track) => !options.canWriteTrack(track.id))) return
+      if (block.length === 0) return undefined
 
-    if (block.some((track) => track.freeze)) {
-      options.notify?.('Track not duplicated', 'This track is frozen. Unfreeze it to duplicate it.')
+      if (block.some((track) => !options.canWriteTrack(track.id))) return undefined
 
-      return
-    }
+      if (block.some((track) => track.freeze)) {
+        options.notify?.('Track not duplicated', 'This track is frozen. Unfreeze it to duplicate it.')
 
-    const effects = new Map<Track['id'], Awaited<ReturnType<typeof loadTrackEffectSnapshot>>>()
-    let devices: Awaited<ReturnType<typeof readTrackExternalDevices>> = new Map()
-
-    try {
-      for (const track of block) effects.set(track.id, await loadTrackEffectSnapshot(projectId, track.id))
-    } catch {
-      options.notify?.('Track not duplicated', 'The track could not be read.')
-
-      return
-    }
-
-    // Only local projects hold VST3 devices.
-    if (isLocalId('project', projectId)) {
-      try {
-        devices = await options.readExternalDevices(new Set(block.map((track) => track.id)))
-      } catch (error) {
-        options.notify?.('Track not duplicated', error instanceof Error ? error.message : 'A VST3 plug-in could not be copied.')
-
-        return
+        return undefined
       }
-    }
 
-    const copies = blocks.map((candidate) => ({
-      trackId: candidate.trackId,
-      entries: buildTrackDuplicateEntries({
-        projectId,
-        tracks,
-        block: candidate.tracks,
-        effects,
-        automation: options.automationEnvelopes(),
-        sidechainRoutes: options.sidechainRoutes(),
-        devices,
-      }),
-    }))
+      const effects = new Map<Track['id'], Awaited<ReturnType<typeof loadTrackEffectSnapshot>>>()
+      let devices: Awaited<ReturnType<typeof readTrackExternalDevices>> = new Map()
 
-    const entries = copies.flatMap((copy) => copy.entries.flat())
-    const [first] = entries
-    const entry: HistoryEntry = entries.length === 1 && first ? first : { type: 'section-edit', projectId, data: { entries } }
+      try {
+        for (const track of block) effects.set(track.id, await loadTrackEffectSnapshot(projectId, track.id))
+      } catch {
+        options.notify?.('Track not duplicated', 'The track could not be read.')
 
-    if (!await options.creation.applyNewHistoryEntry(entry)) return
-    // A track block's first entry is its own copy; a group's children follow it.
-    const selectedCopy = copies.find((copy) => copy.trackId === trackIds.at(-1))?.entries[0]?.[0]
+        return undefined
+      }
+
+      // Only local projects hold VST3 devices.
+      if (isLocalId('project', projectId)) {
+        try {
+          devices = await options.readExternalDevices(new Set(block.map((track) => track.id)))
+        } catch (error) {
+          options.notify?.('Track not duplicated', error instanceof Error ? error.message : 'A VST3 plug-in could not be copied.')
+
+          return undefined
+        }
+      }
+
+      const copies = blocks.map((candidate) => ({
+        trackId: candidate.trackId,
+        entries: buildTrackDuplicateEntries({
+          projectId,
+          tracks,
+          block: candidate.tracks,
+          effects,
+          automation: options.automationEnvelopes(),
+          sidechainRoutes: options.sidechainRoutes(),
+          devices,
+        }),
+      }))
+
+      const entries = copies.flatMap((copy) => copy.entries.flat())
+      const [first] = entries
+      // A track block's first entry is its own copy; a group's children follow it.
+      selectedCopy = copies.find((copy) => copy.trackId === trackIds.at(-1))?.entries[0]?.[0]
+
+      return entries.length === 1 && first ? first : { type: 'section-edit', projectId, data: { entries } } satisfies HistoryEntry
+    })
+
+    if (!applied) return
     const selectedCopyId = selectedCopy?.type === 'track-duplicate' ? selectedCopy.data.recreatedTrackId : undefined
 
     if (selectedCopyId) options.creation.selection.selectTrackTarget(selectedCopyId, { clearClipSelection: true })
@@ -887,14 +892,14 @@ export function useTimelineActions(
   }
 
   return {
-    createTimelineTrack,
+    createTimelineTrack: tracked(options.creation.trackEdit, createTimelineTrack),
     handleShare,
     jumpToClip,
-    groupSelectedTracks,
+    groupSelectedTracks: tracked(options.creation.trackEdit, groupSelectedTracks),
     duplicateTracks,
-    ungroupTrack,
+    ungroupTrack: tracked(options.creation.trackEdit, ungroupTrack),
     moveTrackToGroup,
-    reorderTracks,
+    reorderTracks: tracked(options.creation.trackEdit, reorderTracks),
     toggleTrackCollapsed,
     setTracksCollapsed,
     setTrackColor: tracked(options.creation.trackEdit, setTrackColor),

@@ -3,6 +3,7 @@ import type { EngineDisposition } from "@daw-browser/audio-engine/audio-engine";
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery } from "~/lib/live-processor-control";
 import type { PlaybackAcceptanceObserver } from "~/lib/desktop/acceptance-observer";
 import type { EffectAdmission, ParameterSaveResult } from "~/components/timeline/effect-publication-result";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 export class ParameterGestureHolder {}
 
@@ -49,6 +50,8 @@ type ParameterGestureAdapter<Target, Params> = {
   persist: (record: ReleaseRecord<Target, Params>) => Promise<ParameterSaveResult>;
   admission: EffectAdmission;
   history: (record: ReleaseRecord<Target, Params>) => void;
+  // Undo waits for a released value until it has saved and entered history.
+  trackEdit?: TrackEdit;
   retired?: (key: string) => void;
   announce?: (record: ReleaseRecord<Target, Params>) => void | Promise<void>;
   allocateEdit: (target: Target, from: Params | undefined, to: Params) => LiveProcessorEditIdentity | undefined;
@@ -491,7 +494,8 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
 
     queue.push(record);
     patchCell(key, { draft: latest, overlay: undefined });;
-    void enqueue(key, target, () => runRecord(record));
+    const saved = enqueue(key, target, () => runRecord(record));
+    void adapter.trackEdit?.(saved);
   };
 
   const stopJob = (gesture: Live) => {
