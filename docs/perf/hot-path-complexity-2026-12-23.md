@@ -3,7 +3,7 @@
 Diagnosis only. Source: `d1bc213ab` (file paths and lines are from that commit).
 T tracks, C clips, N MIDI notes, E automation lanes, P points per lane, V rendered clips, K moved clips.
 
-**Status: Part 3 (profiles) is measured. Parts 1 and 2 are the earlier code reading; where Part 3 disagrees, Part 3 wins. Cause experiments are not done yet.**
+**Status: Part 3 (profiles) and the cause experiments are measured. Parts 1 and 2 are the earlier code reading; where Part 3 disagrees, Part 3 wins.**
 
 ## Part 1: inventory
 
@@ -152,3 +152,25 @@ Playing and paused-again scrubs look the same (25 to 35 ms at 30 and 57 tracks).
 - Scrub cancels and reapplies all automation: true but small (about 0.4 ms per move at 57 tracks).
 - Scrub calls `ensureLivePortableSession` with a paused session: true, and it is the large one (see above).
 - `insertMarker` read at `timeline-workspace.tsx:644`: about 0.2 ms per move.
+
+## Cause experiments
+
+One change per build, in a scratch copy. Production (minified) builds, no profiler, 3 alternating runs per side, medians [min-max]. 57 tracks unless said. Every run waited until the main thread was quiet after a first click (see below). These are evidence, not proposed fixes.
+
+| Change | Gesture | fps before -> after | Main-thread ms, per gesture | Worst frame ms | p95 frame ms |
+| --- | --- | --- | --- | --- | --- |
+| B. Read `evaluatedValuesByTargetKey` through a getter (`Timeline.tsx:2963`) | paused scrub | 16 [15-18] -> 111 [107-112] | 1378 -> 563 (22.6 -> 4.3 ms/move) | 592 [583-599] -> 75 [75-83] | 342 -> 10 |
+| A. Every reader of `renderTracks` except the lanes sees committed tracks while dragging | drag along, 10 updates | 10 [10-11] -> 39 [39-41] | 1415 -> 968 | 292 -> 142 | 292 -> 67 |
+| A | drag across and back, 5 updates | 53 [53-55] -> 88 | 1416 -> 693 | 217 -> 150 | 75 -> 13 |
+| C. A paused locate no longer seeks the kept session (30 tracks, 256 notes/clip) | paused scrub | 33 [32-33] -> 119 [119-120] | 1551 -> 220 (15.1 -> 1.5 ms/move) | 158 -> 16 | 151 -> 10 |
+| D. Reuse normalized MIDI of unchanged clips | drag along | 10 -> 21 [11-21], not separable from noise | 1415 -> 1885 [1496-1917] | 292 -> 199 [158-268] | |
+| E. Apply the draft on top of resolved tracks, no re-resolve | drag along | 10 -> 8 [8-8] | 1415 -> 1496 [1490-1506] | 292 -> 267 | |
+
+What each shows:
+- **B** proves the largest scrub cost is the eager read, not the automation evaluation. Not checked: that the device panel knobs still follow automation during a scrub with the getter.
+- **A** proves that a third to a half of the drag cost is work that reads a half-finished drag and does not need it. The dragged clip still moved on screen (10 distinct positions during drag along, against 5 before), dropped at bar 3, and a cross-lane drop landed on the target track.
+- **C** proves the paused-session seek is the scrub cost when a session is kept. Pressing Play after the scrub started at the scrubbed position in both builds (3.672 s after 1 s).
+- **D and E** do not help. Making the resolve cheaper is not enough, because every reader of the tracks still reruns. D's runs vary too much to rank.
+- On the base build, a cross-lane drag started right after another drag sometimes moved nothing (a single run alone dropped correctly). Cause not found: harness or app.
+
+**Background render after the first click.** At 57 tracks the main thread stays about 94% busy for about 100 s after the first pointer press (30 samples of 2 s at 93-96%, then quiet 38 s later; 96-98 s in all 15 experiment runs). With no press it stays idle for at least 90 s. Every gesture in that window is slower, including the earlier exploratory fps numbers. The profiles attribute it to the warped-clip stretch render (`audio-stretching.ts`), which runs on the main thread.
