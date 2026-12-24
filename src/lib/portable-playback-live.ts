@@ -309,6 +309,7 @@ const postLiveNoteEvent = (session: PortableSession, handle: PortableLiveNoteHan
       // The epoch of a session the note finds ready: any other epoch after the waits means the note had to wait for one.
       const readyEpoch = playback.active ? playback.epoch : undefined
 
+      // A preparation that cannot stand there reports why and leaves no session, so the note is dropped.
       if (note.transport && !playback.playing) await ensurePrepared(note.transport)
       else if (!playback.active) await playback.pendingStart
       await settledSeeks()

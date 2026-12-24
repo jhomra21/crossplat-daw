@@ -8538,8 +8538,9 @@ const b6f5Cell = (state: B6f5State, kind: B6f5Kind, nativeEnabled: boolean) => r
   live.locate(3)
   live.edit(kind)
   await playback.handlePlay([])
-
-  return live.expectEnd(true, undefined, mark, kind, false)
+  await live.expectEnd(true, undefined, mark, kind, false)
+  // expectEnd takes a running position from what it observes; the first running transport is the locate.
+  expect(world.sessions.flatMap((session) => session.positions).find((position) => position.seq > mark && position.running)?.sec).toBe(3)
 }, nativeEnabled)
 
 test('B6f5 A a mixer, master, automation or instrument edit while playing is adopted by the playing portable session', async () => {

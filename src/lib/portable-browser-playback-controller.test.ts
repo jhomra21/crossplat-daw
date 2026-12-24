@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, spyOn, test } from 'bun:test'
 import { createPreparedStretchArtifactRepository } from '@daw-browser/audio-engine/prepared-stretch-store'
 import { createApplyPortableProcessor, createInstrumentPlaybackChange } from '~/components/timeline/timeline-playback-wiring'
+import { createLiveMidiArpeggiator } from '~/lib/midi/live-midi-arpeggiator'
 import { createProcessorEditRegistry } from '~/components/timeline/create-processor-edit-registry'
 import { overlayHeldInstruments } from '~/components/timeline/mapped-instrument-params'
 import type { AudioEffectRuntimeInstance, EngineDisposition } from '@daw-browser/audio-engine/audio-engine'
@@ -19,6 +20,7 @@ import {
   createDefaultSynthParams,
   createDefaultUtilityParams,
   mergeSynthParams,
+  normalizeArpeggiatorParams,
   automationTargetKey,
   synthAutomationKey,
   type AutomationEnvelope,
@@ -5470,15 +5472,21 @@ test('W-C9-track-R a track added and deleted during a take is adopted and the ta
 })
 
 // Live notes: the portable session plays notes sent as instrument events, whether or not the transport runs.
-const liveNoteFixture = (options: { holdPrepare?: Promise<void>; currentTime?: number; failEvents?: () => boolean; failPrepare?: () => boolean } = {}) => {
+const liveNoteFixture = (options: { holdPrepare?: Promise<void>; currentTime?: number; failEvents?: () => boolean; failPrepare?: () => boolean; compile?: () => ReturnType<typeof compilation> } = {}) => {
   const clock = { time: options.currentTime }
   const faults: string[] = []
   const sent: Array<{ epoch: number; events: readonly { nodeId: string; noteId: number; sequence: number; frame: number; type: string; note: number; value: number }[] }> = []
   const transportEpochs: number[] = []
   const calls: string[] = []
+  // The frame the transport stood at when each batch of note events reached the host.
+  const standing = { frame: 0, atSend: new Array<number>() }
 
   const controller = createPortableBrowserPlaybackController({
-    compileSnapshot: async () => compilation(),
+    compileSnapshot: async (transport) => {
+      const base = (options.compile ?? compilation)()
+
+      return { ...base, snapshot: { ...base.snapshot, transport } }
+    },
     reportFault: (message) => faults.push(message),
     getAudioContext: () => (clock.time === undefined ? context : Object.assign(Object.create(context), { currentTime: clock.time })),
     select: async () => selected,
@@ -5493,11 +5501,13 @@ const liveNoteFixture = (options: { holdPrepare?: Promise<void>; currentTime?: n
         },
         setTransport: async (epoch: number, running: boolean, frame: number) => {
           transportEpochs.push(epoch)
+          standing.frame = frame
           await session.setTransport(epoch, running, frame)
         },
         queueInstrumentEvents: async (epoch: number, events: typeof sent[number]['events']) => {
           if (options.failEvents?.()) throw new Error('queue-instrument-events rejected: internal detail')
           sent.push({ epoch, events })
+          standing.atSend.push(standing.frame)
         },
       }
     } },
@@ -5508,7 +5518,7 @@ const liveNoteFixture = (options: { holdPrepare?: Promise<void>; currentTime?: n
 
   const epoch = () => transportEpochs.at(-1) ?? 0
 
-  return { controller, transport, sent, epoch, calls, flat, clock, faults }
+  return { controller, transport, sent, epoch, calls, flat, clock, faults, standing }
 }
 
 test('live note on and off reach the paused prepared session in order, in its epoch, for its node', async () => {
@@ -5670,6 +5680,74 @@ test('a live note on a paused session left behind by a locate moves it there fir
   } finally { f.controller.dispose() }
 })
 
+// Automation sounds as it stands at the transport, so a note must not be sent until the session stands at its playhead.
+test('a live note pressed while the session still prepares another position sounds at its own', async () => {
+  const hold = Promise.withResolvers<void>()
+  const f = liveNoteFixture({ holdPrepare: hold.promise })
+
+  try {
+    f.controller.prepareLiveNotes(f.transport)
+    f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: { ...f.transport, playheadSec: 0.25 } })
+    hold.resolve()
+    await c9Settled(() => f.flat().length > 0)
+    expect({ notes: f.flat().map(event => event.note), standing: f.standing.atSend }).toEqual({ notes: [60], standing: [12_000] })
+  } finally { f.controller.dispose() }
+})
+
+test('requests competing for a pending preparation are each prepared in turn and settle on the last', async () => {
+  const hold = Promise.withResolvers<void>()
+  const f = liveNoteFixture({ holdPrepare: hold.promise })
+
+  try {
+    const requests = [0, 0.25, 0.5].map((playheadSec) => f.controller.ensurePrepared({ ...f.transport, playheadSec }))
+    hold.resolve()
+    expect(await Promise.all(requests)).toEqual(['started', 'started', 'started'])
+    expect(f.standing.frame).toBe(24_000)
+    expect(f.controller.isPreparing()).toBe(false)
+  } finally { f.controller.dispose() }
+})
+
+// 200 notes on one beat are 400 events, more than any schedule window takes, so no locate to their second compiles.
+const crowdedCompilation = () => {
+  const base = compilation()
+  const notes = Array.from({ length: 200 }, (_, index) => ({ id: `crowd-${index}`, beat: 2, length: 0.1, pitch: 60, velocity: 0.8 }))
+  const crowded: RuntimeTrack = { ...track, clips: track.clips.map((clip) => ({ ...clip, duration: 4, midi: clip.midi && { ...clip.midi, notes } })) }
+
+  return { ...base, snapshot: { ...base.snapshot, tracks: [crowded] } }
+}
+
+test('a live note whose locate the kept session refuses plays on a session prepared there', async () => {
+  let compile = crowdedCompilation
+  const f = liveNoteFixture({ compile: () => compile() })
+
+  try {
+    expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+    // The kept session still holds the crowded project; the current one compiles at the target.
+    compile = compilation
+    const handle = f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: { ...f.transport, playheadSec: 1 } })
+    await c9Settled(() => f.flat().length > 0)
+    expect({ notes: f.flat().map(event => [event.type, event.note]), standing: f.standing.atSend, faults: f.faults })
+      .toEqual({ notes: [['note-on', 60]], standing: [48_000], faults: [] })
+    f.controller.releaseLiveNote(handle ?? expect.unreachable('a prepared session plays the note'))
+    await c9Settled(() => f.flat().length > 1)
+    expect(f.flat().map(event => event.type)).toEqual(['note-on', 'note-off'])
+  } finally { f.controller.dispose() }
+})
+
+test('a live note at a position that cannot be prepared is reported and not sent from the old one', async () => {
+  const f = liveNoteFixture({ compile: crowdedCompilation })
+
+  try {
+    expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+    const handle = f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: { ...f.transport, playheadSec: 1 } })
+    await c9Settled(() => f.faults.length > 0)
+    f.controller.releaseLiveNote(handle ?? expect.unreachable('a prepared session takes the note'))
+    await c9Settled(() => false)
+    expect({ sent: f.flat(), faults: f.faults.length, reason: f.faults[0]?.startsWith('Playback is unavailable: The schedule holds') })
+      .toEqual({ sent: [], faults: 1, reason: true })
+  } finally { f.controller.dispose() }
+})
+
 test('a live note on a playing session never moves its transport', async () => {
   const f = liveNoteFixture()
 
@@ -5680,6 +5758,118 @@ test('a live note on a playing session never moves its transport', async () => {
     await Bun.sleep(0)
     expect(f.flat().map(event => [event.epoch, event.note])).toEqual([[playing, 60]])
   } finally { f.controller.dispose() }
+})
+
+// A paused scrub reaches the controller only as the next note's playhead: nothing is sent for the pointer moves, so a held
+// note sounds on until it is released or the session has to move.
+test('a note held while scrubbing paused is released by its note-off', async () => {
+  const f = liveNoteFixture()
+
+  try {
+    expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+    const prepared = f.epoch()
+    const held = f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: f.transport })
+    await c9Settled(() => f.flat().length > 0)
+    f.controller.releaseLiveNote(held ?? expect.unreachable('a prepared session plays the note'))
+    await c9Settled(() => f.flat().length > 1)
+    expect(f.flat().map(event => [event.epoch, event.type, event.note])).toEqual([[prepared, 'note-on', 60], [prepared, 'note-off', 60]])
+  } finally { f.controller.dispose() }
+})
+
+test('a second note after a scrub moves the session, and the note it released gets no note-off', async () => {
+  const f = liveNoteFixture()
+
+  try {
+    expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+    const prepared = f.epoch()
+    const first = f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: f.transport })
+    await c9Settled(() => f.flat().length > 0)
+    const second = f.controller.startLiveNote({ trackId: 'synth', pitch: 64, velocity: 0.8, transport: { ...f.transport, playheadSec: 0.25 } })
+    await c9Settled(() => f.flat().length > 1)
+    const moved = f.epoch()
+    expect(moved).not.toBe(prepared)
+    f.controller.releaseLiveNote(first ?? expect.unreachable('a prepared session plays the note'))
+    f.controller.releaseLiveNote(second ?? expect.unreachable('a prepared session plays the note'))
+    await c9Settled(() => f.flat().length > 2)
+    await c9Settled(() => false)
+    expect(f.flat().map(event => [event.epoch, event.type, event.note]))
+      .toEqual([[prepared, 'note-on', 60], [moved, 'note-on', 64], [moved, 'note-off', 64]])
+  } finally { f.controller.dispose() }
+})
+
+test('Play after a scrub ends a held note with the move, and Play where it stands keeps it until release', async () => {
+  for (const playheadSec of [0.25, 0]) {
+    const f = liveNoteFixture()
+
+    try {
+      expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+      const prepared = f.epoch()
+      const held = f.controller.startLiveNote({ trackId: 'synth', pitch: 60, velocity: 0.8, transport: f.transport })
+      await c9Settled(() => f.flat().length > 0)
+      expect(await f.controller.start({ ...f.transport, state: 'playing', playheadSec })).toBe('started')
+      f.controller.releaseLiveNote(held ?? expect.unreachable('a prepared session plays the note'))
+      await c9Settled(() => false)
+      expect(f.flat().map(event => [event.epoch, event.type])).toEqual(playheadSec === 0
+        ? [[prepared, 'note-on'], [prepared, 'note-off']]
+        : [[prepared, 'note-on']])
+      expect(f.epoch() === prepared).toBe(playheadSec === 0)
+    } finally { f.controller.dispose() }
+  }
+})
+
+test('an arpeggiator held through a scrub steps from each new position and stops on release', async () => {
+  const f = liveNoteFixture()
+  let now = 0
+  let playheadSec = 0
+  let timer: { callback: () => void; at: number } | undefined
+
+  const arp = createLiveMidiArpeggiator<NonNullable<ReturnType<typeof f.controller.startLiveNote>>>({
+    getConfig: () => ({ trackId: 'synth', bpm: 120,
+      params: normalizeArpeggiatorParams({ enabled: true, pattern: 'up', rate: '1/4', gate: 0.5, distance: 12, steps: 0 }) }),
+    scheduler: { schedule: (callback, delayMs) => { timer = { callback, at: now + delayMs / 1000 }
+
+ return 1 }, clear: () => { timer = undefined } },
+    clock: { now: () => now, leadSec: () => 0.006, songBeat: () => undefined },
+    start: (note) => f.controller.startLiveNote({ trackId: note.trackId, pitch: note.pitch, velocity: note.velocity,
+      transport: { ...f.transport, playheadSec } }),
+    stop: (handle, release) => release?.cancel ? f.controller.cancelLiveNote(handle) : f.controller.releaseLiveNote(handle),
+  })
+
+  const wake = async () => {
+    const due = timer ?? expect.unreachable('a held arpeggio has a next wake')
+    timer = undefined
+    now = due.at
+    due.callback()
+    await c9Settled(() => false)
+  }
+
+  try {
+    expect(await f.controller.ensurePrepared(f.transport)).toBe('started')
+    const source = arp.noteOn(60, 0.8) ?? expect.unreachable('the arpeggiator takes the key')
+
+    for (const sec of [0, 0.25, 0.25, 0.5]) {
+      playheadSec = sec
+
+      const notesOn = () => f.flat().filter(event => event.type === 'note-on').length
+      const before = notesOn()
+
+      while (notesOn() === before) await wake()
+    }
+
+    arp.noteOff(source)
+    await c9Settled(() => false)
+    const events = f.flat()
+    const ons = events.filter(event => event.type === 'note-on')
+    // One move for each new position, none for a step where the session already stands.
+    expect(ons.map((on, index) => on.epoch - (ons[index - 1]?.epoch ?? on.epoch))).toEqual([0, 1, 0, 1])
+    // Every step is ended once, in the epoch that started it.
+    expect(events.filter(event => event.type !== 'note-on').map(event => [event.noteId, event.epoch]))
+      .toEqual(ons.map(on => [on.noteId, on.epoch]))
+    expect(timer).toBeUndefined()
+  } finally {
+    arp.panic()
+    f.controller.dispose()
+  }
 })
 
 test('a locate in flight holds a live note until its epoch is the session epoch', async () => {
