@@ -6,7 +6,7 @@ import type { Track } from '@daw-browser/timeline-core/types'
 import { buildLocalClip } from '~/lib/clip-create'
 import type { Deps } from './exec'
 import { buildHistoryClipCreatePayload, isLocalHistoryProject, syncHistoryClipCreateEntryIds } from './history-persistence'
-import { buildHistoryRefIndex, resolveClipId, resolveTrackId, type HistoryRefIndex } from './refs'
+import { buildHistoryRefIndex, resolveClipId, resolveRecreatedClips, resolveTrackId, type HistoryRefIndex } from './refs'
 import { clampFades, rebasedInFlight } from './tempo-replay'
 import type { ClipTiming, HistoryEntry } from './types'
 
@@ -89,7 +89,8 @@ const stageClipDelete = (entry: Extract<HistoryEntry, { type: 'clip-delete' }>, 
 
   if (context.direction === 'redo') {
     if (recreatedClips.length === 0) return undefined
-    const ids = recreatedClips.map((item) => item.clipId)
+    const current = resolveRecreatedClips(context.index, recreatedClips)
+    const ids = current.map((item) => item.clipId)
     request.deleteClipIds.push(...ids)
 
     return (result) => {
@@ -101,7 +102,7 @@ const stageClipDelete = (entry: Extract<HistoryEntry, { type: 'clip-delete' }>, 
         timings: [],
         settle: () => {
           for (const item of items) {
-            const recreated = recreatedClips.find((candidate) => candidate.clipRef === item.clip.clipRef)
+            const recreated = current.find((candidate) => candidate.clipRef === item.clip.clipRef)
             const recoveryId = recreated && recoveryIdBySourceId.get(recreated.clipId)
 
             if (recoveryId) item.clip.recoveryId = recoveryId

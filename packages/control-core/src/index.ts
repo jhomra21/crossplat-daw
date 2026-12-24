@@ -31,7 +31,7 @@ export {
 
 export { captureRangeRecoveryAutomation, restoredRangeRecoveryPoints } from './range-recovery-automation'
 
-export { rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
+export { rangePieceName, rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
 
 export { classifyFrozenEdit, frozenEditRefusalMessages } from './frozen-edit-guard'
 

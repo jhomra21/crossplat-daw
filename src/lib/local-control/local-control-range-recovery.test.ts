@@ -45,7 +45,7 @@ const setup = async (count: number) => {
 
 const read = (projectId: string) => service.snapshotV2({ projectId })
 
-// Restored clips get new ids.
+// Ids are left out: a clip the edit created is new material, not part of what undo has to match.
 const material = (snapshot: ProjectSnapshotV2) => ({
   clips: snapshot.clips.map(({ id: _id, ...clip }) => clip)
     .sort((left, right) => left.startSec - right.startSec || left.duration - right.duration),
@@ -152,4 +152,58 @@ test('a recovery stored with whole envelopes still restores', async () => {
 
   await restore(project.id, row.id)
   expect((await read(project.id)).automation).toEqual(before.automation)
+})
+
+const rangeDeleteOf = (startSec: number, endSec: number) => ({ kind: 'timeline.range.delete', tracks: [track], startSec, endSec })
+
+test('undo walks back through edits whose clips a later undo restored', async () => {
+  const projectId = await setup(10)
+  const before = await read(projectId)
+  const first = await commit(projectId, rangeDelete)
+  const trimmed = await read(projectId)
+
+  // Removes every clip the first edit trimmed or created.
+  const second = await commit(projectId, rangeDeleteOf(18, 30))
+  await restore(projectId, second.recoveries[0]!.id)
+  expect((await read(projectId)).clips).toEqual(trimmed.clips)
+
+  const single = await commit(projectId, { kind: 'clip.delete', clip: { source: 'persisted', id: 'left' } })
+  await restore(projectId, single.recoveries[0]!.id)
+  expect((await read(projectId)).clips).toEqual(trimmed.clips)
+
+  await restore(projectId, first.recoveries[0]!.id)
+  expect((await read(projectId)).clips).toEqual(before.clips)
+})
+
+for (const action of [rangeDelete, rangeMove]) {
+  test(`redoing ${action.kind} brings back its pieces as the same clips`, async () => {
+    const projectId = await setup(10)
+    const before = await read(projectId)
+    const edited = await commit(projectId, action)
+    const after = await read(projectId)
+
+    await restore(projectId, edited.recoveries[0]!.id)
+    const redone = await commit(projectId, action)
+    expect((await read(projectId)).clips).toEqual(after.clips)
+
+    await restore(projectId, redone.recoveries[0]!.id)
+    expect((await read(projectId)).clips).toEqual(before.clips)
+  })
+}
+
+test('cutting the same material again while the first piece is elsewhere makes a distinct clip', async () => {
+  const project = await createLocalProject(`Range pieces ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+  await repository.createTrack({ id: 'track', kind: 'instrument' })
+  const whole = { trackId: 'track', startSec: 0, duration: 8, name: 'Whole', midi: { wave: 'sine' as const, notes: [] } }
+  const first = await repository.createClip(whole)
+  await commit(project.id, rangeDeleteOf(2, 4))
+  await commit(project.id, { kind: 'timeline.range.move', tracks: [track], startSec: 4, endSec: 8, toStartSec: 20 })
+  await repository.deleteClips([first.id])
+  await repository.createClip(whole)
+  await commit(project.id, rangeDeleteOf(2, 4))
+
+  const { clips } = await read(project.id)
+  expect(clips).toHaveLength(3)
+  expect(new Set(clips.map((clip) => clip.id)).size).toBe(3)
 })

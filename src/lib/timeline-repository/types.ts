@@ -211,6 +211,7 @@ export type TimelineRepository = {
   applyColorBatch: (updates: { tracks: TrackColorBatchUpdate[]; clips: ClipColorBatchUpdate[] }) => Promise<void>
   deleteTrack: (trackId: TimelineTrackId) => Promise<void>
   deleteClip: (clipId: TimelineClipId) => Promise<void>
+  hasClips: (clipIds: TimelineClipId[]) => Promise<boolean>
   deleteClips: (clipIds: TimelineClipId[]) => Promise<void>
   setSidechainRoute: (route: ExternalSidechainRoute) => Promise<void>
   removeSidechainRoute: (targetTrackId: string, effectInstanceId: string) => Promise<void>

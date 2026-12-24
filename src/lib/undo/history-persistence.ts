@@ -768,7 +768,9 @@ export const removeHistoryClipIdsOrThrow = async (
   if (clipIds.length === 0) return new Map<string, string>();
 
   if (isLocalHistoryProject(deps)) {
-    await createLocalTimelineRepository(deps.projectId).deleteClips(clipIds);
+    const repository = createLocalTimelineRepository(deps.projectId);
+    assert(await repository.hasClips(clipIds), message);
+    await repository.deleteClips(clipIds);
 
     return new Map<string, string>();
   }

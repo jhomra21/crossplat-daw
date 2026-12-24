@@ -147,6 +147,7 @@ export function requireSingleProjectId(
 type ClipCreatePatch = {
   projectId: string
   trackId: Id<'tracks'>
+  historyRef?: string
   startSec: number
   duration: number
   name?: string
@@ -664,6 +665,7 @@ const clipDeletionRecoveryPayload = (
     projectId: clip.projectId,
     trackId: String(clip.trackId),
     trackHistoryRef,
+    historyRef: clip.historyRef,
     freezeWindowId,
     startSec: clip.startSec,
     duration: clip.duration,
@@ -1994,6 +1996,8 @@ export const restoreDeletedForUser = async (ctx: MutationCtx, userId: string, re
   const restoredId = await insertOwnedClipRow(ctx, {
     projectId: clip.projectId,
     trackId,
+    // The history and older recoveries name the clip by this once its id changes.
+    historyRef: isJsonString(clip.historyRef) ? clip.historyRef : recovery.sourceClipId,
     startSec: clip.startSec,
     duration: clip.duration,
     ...audioSourceFields,

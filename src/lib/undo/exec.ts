@@ -40,7 +40,7 @@ import { applyMidiMappingEntry } from './midi-mapping-entry'
 import { applyTrackBounceCloudEntry, applyTrackFlattenCloudEntry, applyTrackFlattenEntry } from './track-flatten-entry'
 import { applyTrackFreezeEntry } from './track-freeze-entry'
 import { DEVICE_HISTORY_ENTRIES } from './device-history-entries'
-import { buildHistoryRefIndex, resolveClipId, resolveRemovedTrackId, resolveStoredTrackId, resolveTrackId, resolveTrackRoutingSnapshot } from './refs'
+import { buildHistoryRefIndex, resolveClipId, resolveRecreatedClips, resolveRemovedTrackId, resolveStoredTrackId, resolveTrackId, resolveTrackRoutingSnapshot } from './refs'
 import type { EffectParamsByEffect, EffectType, HistoryEntry, MidiNoteHistoryChange, ReplayOutcome } from './types'
 import type { LiveProcessorEditIdentity } from '~/lib/live-processor-control'
 import {
@@ -695,7 +695,8 @@ async function applyClipDeleteEntry(entry: HistoryEntryOf<'clip-delete'>, deps: 
     return
   }
 
-  const ids = (entry.data.recreatedClips ?? []).map((item) => item.clipId)
+  const recreatedClips = resolveRecreatedClips(buildRefIndex(deps), entry.data.recreatedClips)
+  const ids = recreatedClips.map((item) => item.clipId)
 
   if (ids.length === 0) return
   const deleteOperationId = entry.data.deleteOperationId ?? crypto.randomUUID()
@@ -711,7 +712,7 @@ async function applyClipDeleteEntry(entry: HistoryEntryOf<'clip-delete'>, deps: 
   deps.actions.removeLocalClips(ids)
 
   for (const item of entry.data.items) {
-    const recreated = (entry.data.recreatedClips ?? []).find((entry) => entry.clipRef === item.clip.clipRef)
+    const recreated = recreatedClips.find((entry) => entry.clipRef === item.clip.clipRef)
 
     if (!recreated) continue
     const recoveryId = recoveryIdsByClipId.get(recreated.clipId)

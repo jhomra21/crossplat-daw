@@ -795,6 +795,21 @@ export const createRecovery = async (
   return { id: String(id), kind: input.kind, expiresAt };
 };
 
+// A restore gives a cloud clip a new id, so an older recovery finds it by the history name it kept. The digests still
+// refuse a clip that changed.
+const withCurrentClipIds = async (ctx: RecoveryCtx, projectId: string, data: RangeRecoveryData): Promise<RangeRecoveryData> => {
+  const clips = await ctx.db.query("clips").withIndex("by_room", (q) => q.eq("projectId", projectId)).collect();
+  const ids = new Set(clips.map((clip) => String(clip._id)));
+  const idByName = new Map(clips.flatMap((clip) => clip.historyRef === undefined ? [] : [[clip.historyRef, String(clip._id)] as const]));
+  const currentId = (id: string, name: string) => ids.has(id) ? id : idByName.get(name) ?? idByName.get(id) ?? id;
+
+  return {
+    ...data,
+    updatedClips: data.updatedClips.map((entry) => ({ ...entry, id: currentId(entry.id, entry.before.historyRef ?? entry.id) })),
+    createdClips: data.createdClips.map((entry) => ({ ...entry, id: currentId(entry.id, `range:${entry.expectedAfterDigest}`) })),
+  };
+};
+
 export const loadRecovery = async (
   ctx: RecoveryCtx,
   input: { projectId: string; id: string; actionIndex?: number },
@@ -821,7 +836,9 @@ export const loadRecovery = async (
 
   if (payload.kind !== row.kind || !recoveryKinds.has(payload.kind)) throw new Error("Recovery payload is invalid.");
 
-  return { row, payload };
+  if (payload.kind !== "timeline.range.delete") return { row, payload };
+
+  return { row, payload: { ...payload, data: await withCurrentClipIds(ctx, input.projectId, payload.data) } };
 };
 
 const requireTrack = async (ctx: RecoveryCtx, projectId: string, trackId: string, actionIndex?: number) => {
@@ -1177,7 +1194,7 @@ const restoreTrackBundle = async (
     if (!trackId) throw new ControlDomainError("not-found", "Recovery clip target is unavailable.", input.actionIndex);
     const { freezeWindowId, ...clipRow } = clip.midi === undefined ? clip : { ...clip, midi: normalizeLegacyMidiClip(clip.midi) };
     const source = await authoritativeClipSourceFields(ctx, input.projectId, clip);
-    const id = await insertRestoredClip(ctx, trackId, freezeWindowId, { ...clipRow, ...source, trackId });
+    const id = await insertRestoredClip(ctx, trackId, freezeWindowId, { ...clipRow, ...source, trackId, historyRef: clip.historyRef ?? item.id });
     const ownership = requireCloudRecoveryOwnership(item.ownership, input.actionIndex);
     await ctx.db.insert("ownerships", {
       projectId: ownership.projectId,
@@ -1331,7 +1348,6 @@ const restoredClipFields = async (
   return {
     projectId: clip.projectId,
     trackId,
-    historyRef: clip.historyRef,
     startSec: clip.startSec,
     duration: clip.duration,
     ...source,
@@ -1440,7 +1456,12 @@ const restoreTimelineRange = async (
       throw new ControlDomainError("validation", "Local recovery ownership cannot be restored to cloud.", input.actionIndex);
     }
 
-    const id = await insertRestoredClip(ctx, track._id, deletion.before.freezeWindowId, await restoredClipFields(ctx, input.projectId, deletion.before, track._id));
+
+    const id = await insertRestoredClip(ctx, track._id, deletion.before.freezeWindowId, {
+      ...await restoredClipFields(ctx, input.projectId, deletion.before, track._id),
+      historyRef: deletion.before.historyRef ?? deletion.id,
+    });
+
     await ctx.db.insert("ownerships", {
       projectId: ownership.projectId,
       ownerUserId: ownership.ownerUserId,
@@ -1526,6 +1547,7 @@ export const restoreRecovery = async (
     const id = await insertRestoredClip(ctx, track._id, data.clip.freezeWindowId, {
       projectId: data.clip.projectId,
       trackId: track._id,
+      historyRef: data.clip.historyRef ?? data.clipId,
       startSec: data.clip.startSec,
       duration: data.clip.duration,
       ...source,

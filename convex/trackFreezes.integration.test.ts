@@ -331,8 +331,10 @@ test("delete-restore-keeps-window: undoing a clip delete on a frozen track maps 
   report.push({ mode: "delete-restore-keeps-window", operation: "clips.restoreDeleted on a frozen track", outcome: "accepted" });
 
   const freeze = (await state(world)).freezes.find((row) => row.trackId === audio);
-  const restoredKey = restored.status === "applied" ? restored.clipId : "";
+  const restoredRow = (await state(world)).clips.find((row) => restored.status === "applied" && String(row._id) === restored.clipId);
+  const restoredKey = restoredRow?.historyRef ?? String(restoredRow?._id);
 
+  expect(restoredKey).toBe(String(clips.a1));
   expect(freeze?.clipWindows?.find((entry) => entry.clipKey === restoredKey)?.windowId).toBe("w-a1");
 });
 
@@ -380,7 +382,7 @@ test("control-path: control commits obey the same guards", async () => {
   const a1 = (await state(world)).clips.filter((row) => row.trackId === audio);
 
   expect(a1.length).toBeGreaterThanOrEqual(3);
-  expect(a1.every((row) => freeze?.clipWindows?.some((entry) => entry.clipKey === String(row._id)))).toBe(true);
+  expect(a1.every((row) => freeze?.clipWindows?.some((entry) => entry.clipKey === (row.historyRef ?? String(row._id))))).toBe(true);
 });
 
 test("unfreeze-roles: viewers cannot unfreeze, editors can, and device edits work again afterwards", async () => {

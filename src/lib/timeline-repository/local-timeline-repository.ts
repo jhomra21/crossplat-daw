@@ -782,6 +782,12 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     await flushEntityWriteQueues(projectId)
   }
 
+  const hasClips = async (clipIds: TimelineClipId[]) => {
+    await flushScheduledLocalTimelineWrites(projectId)
+
+    return (await Promise.all(clipIds.map((clipId) => readEntityRow(projectId, CLIP_ROW_KIND, clipId)))).every(Boolean)
+  }
+
   const moveClips = async (moves: MoveClipInput[]): Promise<void> => {
     if (moves.length === 0) return
     const timestamp = now()
@@ -1251,6 +1257,7 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     applyColorBatch: (updates) => trackRepositoryWrite(projectId, () => applyColorBatch(updates)),
     deleteTrack: (trackId) => trackRepositoryWrite(projectId, () => deleteTrack(trackId)),
     deleteClip: (clipId) => trackRepositoryWrite(projectId, () => deleteClip(clipId)),
+    hasClips,
     deleteClips: (clipIds) => trackRepositoryWrite(projectId, () => deleteClips(clipIds)),
     setSidechainRoute: (route) => trackRepositoryWrite(projectId, () => setSidechainRoute(route)),
     removeSidechainRoute: (targetTrackId, effectInstanceId) => trackRepositoryWrite(projectId, () => removeSidechainRoute(targetTrackId, effectInstanceId)),

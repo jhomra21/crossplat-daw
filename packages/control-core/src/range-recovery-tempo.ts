@@ -26,6 +26,15 @@ export const rangeRecoveryAutomationDigest = (automation: ProjectSnapshotV2['aut
   )
 )
 
+// A piece a range edit creates is named after its content, so redoing the edit makes the same clip again.
+export const rangePieceName = (digest: string, isTaken: (name: string) => boolean) => {
+  let name = `range:${digest}`
+
+  for (let copy = 2; isTaken(name); copy += 1) name = `range:${digest}:${copy}`
+
+  return name
+}
+
 // The recovery as the project holds it at `tempoBpm`: restored clips and automation points on the beats they were captured
 // at, and unwarped audio at the length it had. A recovery from before the tempo was recorded comes back as it was.
 export const rangeRecoveryAtTempo = (data: RangeRecoveryData, tempoBpm: number): RangeRecoveryData => {

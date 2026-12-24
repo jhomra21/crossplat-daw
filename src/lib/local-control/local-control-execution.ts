@@ -3,6 +3,7 @@ import {
   findDuplicateRecoveryActionIndexV1,
   parseControlPreviewRequestV1,
   projectSnapshotSchemaV2,
+  timelineRangeRecoveryClipDigestV2,
   type ControlActionV1,
   type RecoveryPayload,
 } from '@daw-browser/control'
@@ -13,6 +14,7 @@ import { assertLocalTrackFreezes, captureLocalTrackFreezeRecovery } from './loca
 import {
   isTimelineRangeEditAction,
   planControlRequestV1,
+  rangePieceName,
   rebaseRecoveryAutomationParameterIdV1,
   type ControlPlannerCapabilities,
   type ControlPlanV1,
@@ -285,6 +287,17 @@ const recoveryClipHistoryRefs = (payload: RecoveryPayload) => {
 
     return clip && isJsonString(clip.historyRef) ? [[entry.id, clip.historyRef] as const] : []
   })
+}
+
+// The planner's placeholder for each clip a recovery brings back, with the id the clip had.
+const recoveredClipIds = (payload: RecoveryPayload, recoveryId: string): Array<[placeholder: string, sourceId: string]> => {
+  if (payload.kind === 'clip.delete') return [[`recovery:clip:${recoveryId}`, payload.data.clipId]]
+
+  const clips = payload.kind === 'timeline.range.delete'
+    ? payload.data.deletedClips
+    : payload.kind === 'track.delete' || payload.kind === 'track.ungroup' ? payload.data.clips : []
+
+  return clips.map((clip) => [`recovery:clip:${recoveryId}:${clip.id}`, clip.id])
 }
 
 const rewriteInstanceIds = (value: JsonValue, instanceIds: ReadonlyMap<string, string>): JsonValue => {
@@ -578,8 +591,13 @@ export const executeLocalControlRequestInTransactionV1 = (
     }
 
     if (isTimelineRangeEditAction(action) && entry.timelineRangeDelete) {
+      const takenIds = new Set([...current.clips.map((clip) => clip.id), ...ids.values()])
+
       for (const creation of entry.timelineRangeDelete.clipCreates) {
-        if (!ids.has(creation.placeholderId)) ids.set(creation.placeholderId, createLocalClipId())
+        if (ids.has(creation.placeholderId)) continue
+        const name = rangePieceName(timelineRangeRecoveryClipDigestV2(creation.after), (piece) => takenIds.has(`clip:${piece}`))
+        takenIds.add(`clip:${name}`)
+        ids.set(creation.placeholderId, `clip:${name}`)
       }
     }
 
@@ -697,6 +715,15 @@ export const executeLocalControlRequestInTransactionV1 = (
 
     for (const track of stepPlan.snapshot.tracks) {
       if (isGenerated(track.id) && !ids.has(track.id)) ids.set(track.id, createLocalTrackId())
+    }
+
+    // Undo and history entries name clips by id, so a restored clip takes its own back. The planner refuses one in use.
+    if (action.kind === 'recovery.restore') {
+      const recovery = recoveryById.get(action.recovery.id)
+
+      for (const [placeholder, sourceId] of recovery ? recoveredClipIds(recovery.payload, action.recovery.id) : []) {
+        ids.set(placeholder, sourceId)
+      }
     }
 
     for (const clip of stepPlan.snapshot.clips) {

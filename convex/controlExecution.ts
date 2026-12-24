@@ -1,5 +1,5 @@
 import type { ControlPlanV1 } from "@daw-browser/control-core";
-import { collectDeletedTrackIdsV1, isTimelineRangeEditAction, projectMidiMappingFromDraft, resolveControlMidiActionV1 } from "@daw-browser/control-core";
+import { collectDeletedTrackIdsV1, isTimelineRangeEditAction, projectMidiMappingFromDraft, rangePieceName, resolveControlMidiActionV1 } from "@daw-browser/control-core";
 import {
   automationValuesVersionStamp,
   createAudioEffectInstanceId,
@@ -547,6 +547,12 @@ export async function executeControlPlanV1(
           })
         }
 
+        const clipNames = new Set((await ctx.db.query("clips").withIndex("by_room", (query: any) => query.eq("projectId", input.projectId)).collect())
+          .map((clip: any) => clip.historyRef))
+
+        // The same digests the recovery checks each piece against, which is how an older restore finds it again.
+        const pieceDigests = new Map<string, string>(deferredRangeRecovery?.createdClips.map((piece: any) => [piece.id, piece.expectedAfterDigest]))
+
         for (const creation of patch.clipCreates) {
           const sourceId = requiredId(ctx, "clips", creation.sourceClipId)
           const source = await ctx.db.get(sourceId)
@@ -556,8 +562,13 @@ export async function executeControlPlanV1(
           const windowId = await frozenWindowForNewClip(ctx, source.trackId, { clipKey: clipFreezeKey(source) })
           const { _id, _creationTime, ...sourceFields } = source
 
+          const digest = pieceDigests.get(creation.placeholderId)
+          const historyRef = digest === undefined ? undefined : rangePieceName(digest, (name) => clipNames.has(name))
+          clipNames.add(historyRef)
+
           const created = await ctx.db.insert("clips", {
             ...sourceFields,
+            historyRef,
             startSec: creation.after.startSec,
             duration: creation.after.duration,
             leftPadSec: creation.after.leftPadSec,
