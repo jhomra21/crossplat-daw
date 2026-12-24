@@ -79,6 +79,7 @@ type LiveMixerRuntimeOptions = {
   getDestination: () => AudioDestinationNode | null
   disposeSynthTrack: (trackId: string) => void
   getMasterFx: () => MasterMixerFx
+  onMonitoringChange?: () => void
   workletBudget: LiveWorkletBudget
   getFaultGeneration: () => number
   transitionScheduler?: GainTransitionScheduler
@@ -128,7 +129,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const chainStates = new Map<string, ChainInstanceState>()
   let currentBpm = DEFAULT_BPM
   let currentTracks: RuntimeTrack[] = []
-  const monitors = new Map<string, number>()
+  // One entry per connected monitor, so a handle that outlived its track or the project can only release itself.
+  const monitors = new Set<{ trackId: string }>()
   let mixedTrackIds = new Set<string>()
   const unfinishedGraphPublications = new Set<string>()
   const appliedStaticGains = new Map<string, { gain: number; outputGain: number; muteGain: number }>()
@@ -468,11 +470,17 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
 
     if (!ctx) trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
 
-    return admissionFor(trackId).admit(
-      normalizeAudioEffectRuntimeInstances(instances),
-      ctx ? (chain) => runTrackFxInstances(trackId, chain, ctx) : undefined,
-      'dropped',
-    )
+    const admission = admissionFor(trackId)
+    const previous = admission.intent() ?? []
+    const requested = normalizeAudioEffectRuntimeInstances(instances)
+    const result = admission.admit(requested, ctx ? (chain) => runTrackFxInstances(trackId, chain, ctx) : undefined, 'dropped')
+    const sampleRate = options.getAudioContext()?.sampleRate
+
+    // A track without nodes has no install to publish after. Parameter edits keep the latency, so a gesture stays cheap.
+    if (!ctx && sampleRate && getEffectChainTiming(previous, sampleRate, currentBpm).latencyFrames !==
+      getEffectChainTiming(requested, sampleRate, currentBpm).latencyFrames) publishGraphLatency()
+
+    return result
   }
 
   // Replaces one instance of the chain last requested, installed or not. Resolves 'not-held' when that chain does not
@@ -533,7 +541,9 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
 
   const disposeTrack = (trackId: string) => {
     releaseTrackNodes(trackId)
-    monitors.delete(trackId)
+
+    for (const monitor of monitors) if (monitor.trackId === trackId) monitors.delete(monitor)
+    options.onMonitoringChange?.()
     chainAdmissions.delete(trackId)
     trackFxInstanceRevisions.delete(trackId)
     options.disposeSynthTrack(trackId)
@@ -542,6 +552,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const clear = () => {
     for (const trackId of new Set([...mixedTrackIds, ...inputs.keys()])) disposeTrack(trackId)
     monitors.clear()
+    options.onMonitoringChange?.()
     mixedTrackIds.clear()
     clearLiveMixerEdges(edgeRuntimes)
 
@@ -594,7 +605,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     publishGraphLatency()
     const channelsById = new Map(graph.channels.map((entry) => [entry.channel.id, entry]))
     // A Set visits what is added while it is iterated, so this follows every route out of the monitored tracks.
-    const routed = new Set<string>(Array.from(monitors.keys()).filter((id) => trackIds.has(id)))
+    const monitoredIds = new Set(Array.from(monitors, (monitor) => monitor.trackId))
+    const routed = new Set<string>([...monitoredIds].filter((id) => trackIds.has(id)))
 
     for (const id of routed) {
       const channel = channelsById.get(id)
@@ -604,7 +616,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       for (const send of channel?.sends ?? []) routed.add(send.targetId)
     }
 
-    for (const id of Array.from(inputs.keys())) if (!routed.has(id) && !monitors.has(id)) releaseTrackNodes(id)
+    for (const id of Array.from(inputs.keys())) if (!routed.has(id) && !monitoredIds.has(id)) releaseTrackNodes(id)
     const channels = graph.channels.filter((entry) => routed.has(entry.channel.id))
     const trackNodes = new Map<string, TrackNodeGroup>()
     const staticGainSync = new Map<string, { gain: boolean; outputGain: boolean; muteGain: boolean; created: boolean }>()
@@ -655,24 +667,19 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     isMonitoring: () => monitors.size > 0,
     ensureTrackInput: (trackId: string) => ensureTrackNodes(trackId).input,
     connectRecordingMonitor: (trackId: string, source: AudioNode) => {
-      monitors.set(trackId, (monitors.get(trackId) ?? 0) + 1)
+      const monitor = { trackId }
+      monitors.add(monitor)
 
       const release = () => {
-        const remaining = (monitors.get(trackId) ?? 0) - 1
-
-        if (remaining > 0) {
-          monitors.set(trackId, remaining)
-
-          return
-        }
-
-        monitors.delete(trackId)
+        if (!monitors.delete(monitor)) return
+        options.onMonitoringChange?.()
         refreshMixerRouting()
       }
 
       let input: GainNode
 
       try {
+        options.onMonitoringChange?.()
         refreshMixerRouting()
         input = ensureTrackNodes(trackId).input
         source.connect(input)
@@ -681,11 +688,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
         throw error
       }
 
-      let connected = true
-
       return () => {
-        if (!connected) return
-        connected = false
         safeDisconnect(source, input)
         release()
       }

@@ -172,11 +172,13 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
   }
 
   return {
-    // The chain asked for before there was a context installs through the same path as any request. installFxInstances
-    // has already reported a failure.
-    applyPending: (ctx: AudioContext, masterGain: GainNode, destination: AudioDestinationNode) => {
-      void admission.replay((instances) => installFxInstances(ctx, masterGain, destination, instances), noInstall)?.catch(() => undefined)
+    // The chain asked for before there was a context installs through the same path as any request. Resolves once it
+    // settled; installFxInstances has already reported a failure.
+    applyPending: (ctx: AudioContext, masterGain: GainNode, destination: AudioDestinationNode): Promise<void> => {
+      const pending = admission.replay((instances) => installFxInstances(ctx, masterGain, destination, instances), noInstall)
       rebuildRouting(ctx, masterGain, destination)
+
+      return Promise.resolve(pending).then(() => undefined, () => undefined)
     },
     // Every chain request, whole or single, goes through the admission: an equal request joins the work still running
     // (failure included) and a different one supersedes it in applyFxInstances. Without a context the request is only

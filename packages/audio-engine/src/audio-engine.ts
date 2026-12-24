@@ -96,6 +96,7 @@ export class AudioEngine {
     }),
     workletBudget: this.workletBudget,
     getFaultGeneration: () => this.faultGeneration,
+    onMonitoringChange: () => this.syncMasterFx(),
     onGraphLatencyChange: (frames) => {
       if (this.graphPdcLatencyFrames === frames) return
       this.graphPdcLatencyFrames = frames
@@ -124,15 +125,7 @@ export class AudioEngine {
   })
   readonly recording = createRecordingRuntime({
     getContext: () => this.audioCtx,
-    connectMonitor: (trackId, source) => {
-      const disconnect = this.mixer.connectRecordingMonitor(trackId, source)
-      this.syncMasterFx()
-
-      return () => {
-        disconnect()
-        this.syncMasterFx()
-      }
-    },
+    connectMonitor: (trackId, source) => this.mixer.connectRecordingMonitor(trackId, source),
     getFaultGeneration: () => this.faultGeneration,
     onFault: (generation, code) => {
       if (this.runtimeFaultCounter.report(generation, { kind: 'recorder', code, context: 'recording-capture' })) {
@@ -430,7 +423,8 @@ export class AudioEngine {
     if (used === this.masterFxLive || !this.audioCtx || !this.masterGain || !this.destination) return
     this.masterFxLive = used
 
-    if (used) this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination)
+    // A mixer refresh while the chain installs reads it as empty, so the latency is published again once it settles.
+    if (used) void this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination).then(() => this.mixer.publishGraphLatency())
     else this.masterFx.release()
   }
 

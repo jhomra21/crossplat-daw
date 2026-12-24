@@ -1,4 +1,5 @@
 import {
+  AUDIO_EFFECT_CONTRACTS,
   automationTargetKey,
   type AutomationEnvelope,
   type AutomationPoint,
@@ -7,6 +8,7 @@ import {
 import { afterEach, expect, test } from 'bun:test'
 import { createFxTestAudio } from '../test-support/fx-runtime-test-audio'
 import { AudioEngine } from './audio-engine'
+import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 
 // The Web Audio graph is built late, when something starts monitoring. Whatever it then holds must equal what a graph
 // that had been there all along would hold.
@@ -48,15 +50,7 @@ const harness = () => {
     engine,
     mixer,
     masterGain,
-    monitor: (trackId: string): (() => void) => {
-      const disconnect = mixer.connectRecordingMonitor(trackId, audio.context.createGain())
-      Reflect.get(engine, 'syncMasterFx').call(engine)
-
-      return () => {
-        disconnect()
-        Reflect.get(engine, 'syncMasterFx').call(engine)
-      }
-    },
+    monitor: (trackId: string): (() => void) => mixer.connectRecordingMonitor(trackId, audio.context.createGain()),
     trackVolume: (trackId: string) => mixer.resolveTrackAutomationBindings(trackId, 'volume')[0]?.param,
     masterChainConnected: () => audio.connections().some((connection) => connection.source === masterGain),
   }
@@ -76,6 +70,12 @@ const lane = (target: AutomationTarget, parameterId: string, points: AutomationP
   points,
   updatedAt: 1,
 })
+
+const limiter = (): AudioEffectRuntimeInstance => {
+  const params = AUDIO_EFFECT_CONTRACTS.limiter.createDefaultParams()
+
+  return { id: 'limiter-1', kind: 'limiter', params: { ...params, state: { ...params.state, enabled: true, lookaheadMs: 6 } } }
+}
 
 test('monitoring and mixer refreshes keep the master volume', () => {
   const { engine, masterGain, monitor } = harness()
@@ -109,4 +109,62 @@ test('each metronome toggle leaves no connection out of the master input', () =>
   expect(masterChainConnected()).toBe(true)
   engine.setMetronomeEnabled(false)
   expect(masterChainConnected()).toBe(false)
+})
+
+test('deleting the last monitored track releases the master chain', () => {
+  const { engine, monitor, masterChainConnected } = harness()
+  engine.updateTrackGains([track('a'), track('b')])
+  engine.setMetronomeEnabled(true)
+  monitor('a')
+  engine.setMetronomeEnabled(false)
+  expect(masterChainConnected()).toBe(true)
+
+  engine.updateTrackGains([track('b')])
+  expect(masterChainConnected()).toBe(false)
+})
+
+test('a stale disconnect handle does not end a newer monitor on the same track id', () => {
+  const { engine, monitor, trackVolume, mixer } = harness()
+  engine.updateTrackGains([track('a')])
+  const stale = monitor('a')
+  engine.updateTrackGains([])
+  engine.updateTrackGains([track('a')])
+  monitor('a')
+  stale()
+
+  expect(trackVolume('a')).toBeDefined()
+
+  const beforeClear = monitor('a')
+  mixer.clear()
+  engine.updateTrackGains([track('a')])
+  monitor('a')
+  beforeClear()
+
+  expect(trackVolume('a')).toBeDefined()
+})
+
+test('graph latency follows chains asked for on tracks without nodes and on a late master chain', async () => {
+  const { engine } = harness()
+  const latency = () => engine.getRuntimeSnapshot().graphPdcLatencyFrames ?? 0
+  engine.updateTrackGains([track('a')])
+  expect(latency()).toBe(0)
+
+  await engine.setTrackFxInstances('a', [limiter()])
+  expect(latency()).toBeGreaterThan(0)
+  await engine.setTrackFxInstances('a', [])
+  expect(latency()).toBe(0)
+
+  await engine.setMasterFxInstances([limiter()])
+  expect(latency()).toBeGreaterThan(0)
+  engine.setMetronomeEnabled(true)
+  await Bun.sleep(0)
+  engine.updateTrackGains([track('a')])
+  const afterRefresh = latency()
+  engine.setMetronomeEnabled(false)
+  engine.setMetronomeEnabled(true)
+  engine.updateTrackGains([track('a')])
+  await Bun.sleep(0)
+
+  expect(afterRefresh).toBeGreaterThan(0)
+  expect(latency()).toBe(afterRefresh)
 })
