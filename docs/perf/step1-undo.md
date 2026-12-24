@@ -44,14 +44,14 @@ Cloud clips still get a new id when restored. They keep their history name (`his
 
 ### Browser (Helium, production builds, local project)
 
-Lid open before and after each run. Screenshots are in `/tmp/s1c-evidence/`, the driver and projects in `~/perf-interactions-results/step1/undo/`.
+Lid open before and after each run. Screenshots are in `/tmp/s1c-evidence/` (copied to `~/perf-interactions-results/step1/undo/screenshots/`), the driver and projects in `~/perf-interactions-results/step1/undo/`.
 
 | Scenario | Base | Branch |
 | --- | --- | --- |
 | Bug 4 | Second Undo says "Undo failed"; track `a` stays cut | Original clips come back |
 | Bug 5 | Second Redo leaves the deleted clip | Clip stays deleted |
 | Bug 6, Undo 0 ms after duplicate | Undo gives the wrong clips | Previous state comes back |
-| Bug 6, 8 and 30 ms | Failed in one run, passed in two | Passed |
+| Bug 6, 8 and 30 ms | Passed in the two final runs (an earlier script with a different drag gesture saw "Undo failed") | Passed |
 | Bug 6, 100 ms | Passed | Passed |
 
 In the last run of each side, what was drawn matched what a reload showed, for every scenario.
