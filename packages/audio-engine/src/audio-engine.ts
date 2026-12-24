@@ -16,7 +16,7 @@ import { createTransportClock } from './transport-clock'
 import { rampAudioParam } from './audio-param-ramp'
 import { createMidiTimestampConverter, type AudioClockResult } from './audio-clock'
 import type { Clip, ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
-import { applyAutomationEnvelopeAtTime, scheduleAutomationEnvelope, type AutomationAudioBinding } from './automation'
+import { applyAutomationEnvelopeAtTime, scheduleAutomationEnvelope } from './automation'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import type { EngineDisposition } from './engine-disposition'
 import { createRecordingRuntime, type StartRecordingCaptureOptions } from './recording/recording-runtime'
@@ -78,11 +78,13 @@ export class AudioEngine {
   private masterFxLive = false
   private faultGeneration = 0
   private automationEnvelopes: AutomationEnvelope[] = []
-  // What automation last did to each lane. Web Audio nodes are built late, and must then hold what live ones would.
+  // What automation last did to each lane, so Web Audio nodes built late hold what live ones would: from `ctxTime` the
+  // lane follows its envelope from `fromSec` to `untilSec`, which are equal for a held value.
   private automationWrites = new Map<string, {
     envelope: AutomationEnvelope
-    write: (bindings: AutomationAudioBinding[]) => void
-    cancelledAt?: number
+    ctxTime: number
+    fromSec: number
+    untilSec: number
   }>()
   private masterVolume = 1
   private sources = createSourceRegistry()
@@ -641,26 +643,28 @@ export class AudioEngine {
       if (!envelope.enabled) continue
       const descriptor = getAutomationParameterDescriptor(envelope.parameterId)
       const fallback = descriptor?.defaultValue ?? 0
-      // Fixed now: a replay after a seek or pause must queue the events where they were queued.
-      const startCtxTime = this.timelineToCtxTime(window.startLimitSec)
-
-      this.writeAutomation(envelope, (bindings) => scheduleAutomationEnvelope(
-        bindings, envelope, window, (timeSec) => startCtxTime + Math.max(0, timeSec - window.startLimitSec), fallback,
-      ))
+      const bindings = this.resolveAutomationBindings(envelope)
+      scheduleAutomationEnvelope(bindings, envelope, window, (timeSec) => this.timelineToCtxTime(timeSec), fallback)
+      this.automationWrites.set(envelope.targetKey, {
+        envelope,
+        ctxTime: this.timelineToCtxTime(window.startLimitSec),
+        fromSec: window.startLimitSec,
+        untilSec: window.endLimitSec,
+      })
     }
   }
 
   applyAutomationAtTimelineSec(timeSec: number) {
     if (!this.audioCtx) return
+    const now = this.audioCtx.currentTime
 
     for (const envelope of this.automationEnvelopes) {
       if (!envelope.enabled) continue
       const descriptor = getAutomationParameterDescriptor(envelope.parameterId)
       const fallback = descriptor?.defaultValue ?? 0
-
-      this.writeAutomation(envelope, (bindings) => applyAutomationEnvelopeAtTime(
-        bindings, envelope, timeSec, this.audioCtx?.currentTime ?? 0, fallback,
-      ))
+      const bindings = this.resolveAutomationBindings(envelope)
+      applyAutomationEnvelopeAtTime(bindings, envelope, timeSec, now, fallback)
+      this.automationWrites.set(envelope.targetKey, { envelope, ctxTime: now, fromSec: timeSec, untilSec: timeSec })
     }
   }
 
@@ -674,7 +678,11 @@ export class AudioEngine {
       for (const binding of bindings) binding.param.cancelScheduledValues(now)
       const written = this.automationWrites.get(envelope.targetKey)
 
-      if (written) written.cancelledAt ??= now
+      if (!written) continue
+
+      // A schedule cancelled before it began never reached the parameter.
+      if (now < written.ctxTime) this.automationWrites.delete(envelope.targetKey)
+      else written.untilSec = Math.min(written.untilSec, written.fromSec + now - written.ctxTime)
     }
   }
 
@@ -698,20 +706,29 @@ export class AudioEngine {
     this.instruments.disposeTrack(id)
   }
 
-  private writeAutomation(envelope: AutomationEnvelope, write: (bindings: AutomationAudioBinding[]) => void) {
-    this.automationWrites.set(envelope.targetKey, { envelope, write })
-    write(this.resolveAutomationBindings(envelope))
-  }
-
+  // Queues only from now on: Web Audio moves an event time in the past to the current time, which would bend the curve.
   private replayAutomation(matches: (envelope: AutomationEnvelope) => boolean) {
-    for (const { envelope, write, cancelledAt } of this.automationWrites.values()) {
+    const now = this.audioCtx?.currentTime ?? 0
+
+    for (const { envelope, ctxTime, fromSec, untilSec } of this.automationWrites.values()) {
       if (!matches(envelope)) continue
+      const fallback = getAutomationParameterDescriptor(envelope.parameterId)?.defaultValue ?? 0
       const bindings = this.resolveAutomationBindings(envelope)
-      write(bindings)
+      const positionSec = Math.min(untilSec, fromSec + Math.max(0, now - ctxTime))
 
-      if (cancelledAt === undefined) continue
+      if (positionSec === untilSec) {
+        applyAutomationEnvelopeAtTime(bindings, envelope, positionSec, now, fallback)
+        continue
+      }
 
-      for (const binding of bindings) binding.param.cancelScheduledValues(cancelledAt)
+      const startCtxTime = Math.max(now, ctxTime)
+      scheduleAutomationEnvelope(
+        bindings,
+        envelope,
+        { playheadSec: positionSec, startLimitSec: positionSec, endLimitSec: untilSec },
+        (timeSec) => startCtxTime + Math.max(0, timeSec - positionSec),
+        fallback,
+      )
     }
   }
 

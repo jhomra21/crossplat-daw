@@ -128,7 +128,7 @@ test('a track monitored during playback gets the schedule that live nodes would 
   audio.context.currentTime = 2
   monitor('a')
 
-  expect(queuedEvents(trackVolume('a'))).toEqual([['set', 1, 0], ['ramp', 0, 4]])
+  expect(queuedEvents(trackVolume('a'))).toEqual([['set', 0.5, 2], ['ramp', 0, 4]])
 })
 
 test('a schedule cancelled before monitoring is replayed only up to the cancel', () => {
@@ -139,9 +139,22 @@ test('a schedule cancelled before monitoring is replayed only up to the cancel',
   engine.scheduleAutomationFromPlayhead(0)
   audio.context.currentTime = 2
   engine.cancelAutomationSchedules()
+  audio.context.currentTime = 3
   monitor('a')
 
-  expect(queuedEvents(trackVolume('a'))).toEqual([['set', 1, 0]])
+  expect(queuedEvents(trackVolume('a'))).toEqual([['set', 0.5, 3]])
+})
+
+test('a value held when the schedules are cancelled stays held for a later monitor', () => {
+  const { audio, engine, monitor, trackVolume } = harness()
+  engine.updateTrackGains([track('a')])
+  engine.setAutomationEnvelopes([lane({ kind: 'track', trackId: 'a' }, 'volume', [point(0, 0.2)])])
+  engine.applyAutomationAtTimelineSec(0)
+  audio.context.currentTime = 1
+  engine.cancelAutomationSchedules()
+  monitor('a')
+
+  expect(trackVolume('a').value).toBe(0.2)
 })
 
 test('an automated track with nothing applied yet starts at its fader value', () => {
