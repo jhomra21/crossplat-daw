@@ -11,6 +11,7 @@ import {
 } from '~/lib/resolve-timeline-tracks'
 import type { Track } from '@daw-browser/timeline-core/types'
 import type { ClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { PENDING_CLIP_ID_PREFIX } from '~/lib/clip-create'
 import type { TimelineSnapshot } from '~/lib/timeline-repository/types'
 
 type PendingClipCreate<TTrackId extends string = Track['id']> = { trackId: TTrackId; clip: Track['clips'][number] }
@@ -34,7 +35,8 @@ type UseTimelineProjectionStateOptions = {
 type UseTimelineProjectionStateReturn = {
   reconcileLocalSnapshot: (snapshot: TimelineSnapshot) => void
   /** Like `reconcileLocalSnapshot`, for a snapshot that replaced stored rows beside the timeline: its clips win over pending creates and committed edits of the same id. */
-  adoptLocalSnapshot: (snapshot: TimelineSnapshot) => void
+  // Call before reading the stored project, and give the returned function what was read.
+  beginLocalAdoption: () => (snapshot: TimelineSnapshot) => void
   /** For a snapshot that replaced the whole stored project (a restored backup): nothing the open timeline held before it applies. */
   replaceLocalSnapshot: (snapshot: TimelineSnapshot) => void
   hasReflectableOverlays: () => boolean
@@ -382,13 +384,20 @@ export function useTimelineProjectionState(
       reconcileLocalSnapshot(snapshot)
       clearOverlays()
     },
-    adoptLocalSnapshot: (snapshot) => {
-      reconcileLocalSnapshot(snapshot)
-      const stored = new Set(snapshot.clips.map((clip) => clip.id))
-      const withoutStored = <Value>(current: Map<string, Value>) => new Map([...current].filter(([clipId]) => !stored.has(clipId)))
+    beginLocalAdoption: () => {
+      const initialPending = pendingClipCreatesById()
 
-      setPendingClipCreatesById(withoutStored)
-      setCommittedClipEditsById(withoutStored)
+      return (snapshot) => {
+        reconcileLocalSnapshot(snapshot)
+        const stored = new Set(snapshot.clips.map((clip) => clip.id))
+
+        // Every clip but an upload placeholder is saved before it is shown, so one that was waiting when the read
+        // began and is not in what was read has been removed since.
+        setPendingClipCreatesById((current) => new Map([...current].filter(([clipId, pending]) => (
+          !stored.has(clipId) && (clipId.startsWith(PENDING_CLIP_ID_PREFIX) || initialPending.get(clipId) !== pending)
+        ))))
+        setCommittedClipEditsById((current) => new Map([...current].filter(([clipId]) => !stored.has(clipId))))
+      }
     },
     hasReflectableOverlays: () => (
       committedClipEditsById().size > 0

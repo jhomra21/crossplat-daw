@@ -15,6 +15,9 @@ import type { RuntimeClip } from '~/lib/timeline-runtime-types'
 import { getDefaultClipColor } from '~/lib/clip-color'
 import { buildClipHistorySnapshot } from '~/lib/clip-history-snapshot'
 
+// The id of a clip shown while its audio uploads, before the project holds it.
+export const PENDING_CLIP_ID_PREFIX = 'pending:'
+
 export { buildClipCreateSnapshot, buildClipHistorySnapshot } from '~/lib/clip-history-snapshot'
 
 type BuildLocalClipInput = {
@@ -144,7 +147,7 @@ export async function createUploadedAudioClip(input: UploadedAudioClipInput): Pr
     color: input.color,
   }
 
-  const pendingClipId = `pending:${crypto.randomUUID()}`
+  const pendingClipId = `${PENDING_CLIP_ID_PREFIX}${crypto.randomUUID()}`
   const canProjectPending = input.canProject?.() !== false
 
   if (canProjectPending) {

@@ -9,6 +9,8 @@ import { createLocalAsset } from "~/lib/local-assets"
 import type { Track } from "@daw-browser/timeline-core/types"
 import { useClipBuffers } from "./useClipBuffers"
 import { useMissingMediaRecovery } from "./useLocalTimelineMediaRecovery"
+import { useTimelineProjectionState } from "./useTimelineProjectionState"
+import { flushChain } from "~/test-support/create-flushed-root"
 import { loadLocalHistory, saveLocalHistory } from "~/lib/local-history"
 import { buildTrackVolumeHistoryEntry } from "~/lib/undo/builders"
 
@@ -582,6 +584,64 @@ test("native hydration finishes without decoding or retaining any clip buffer", 
     expect(clipBuffers.getBuffer(clip.id)).toBeUndefined()
     expect(clipBuffers.getMediaStatus(clip.id)).toBeUndefined()
     expect(recovery.mountedLocalMediaReady()).toBe(true)
+    dispose()
+  })
+})
+
+test("an authoritative reload drops a saved clip the project no longer holds, and keeps one still uploading", async () => {
+  const project = await createLocalProject(`Authoritative reload ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+  const track = (await repository.loadSnapshot()).tracks[0]
+
+  if (!track) throw new Error("Expected default track.")
+  const row = await repository.createClip({ trackId: track.id, startSec: 1, duration: 2, name: "Added", midi: { notes: [], wave: "sine" } })
+
+  await createRoot(async (dispose) => {
+    const projection = useTimelineProjectionState({
+      projectId: () => project.id, serverData: () => undefined,
+      rememberTrackProjection: () => {}, rememberClipHistoryRef: () => {},
+    })
+
+    const recovery = useMissingMediaRecovery({
+      projectId: () => project.id,
+      mountedProjectGeneration: () => 1,
+      remoteTimelineAvailable: () => false,
+      localTimelineReloadVersion: () => 0,
+      userId: () => undefined,
+      renderTracks: () => [],
+      audioEngine: new AudioEngine(),
+      audioBufferCache: { storeBuffer: () => undefined, storeBuffers: () => undefined, removeBuffer: () => undefined },
+      hasClipMedia: () => false,
+      preloadClipBuffer: async () => undefined,
+      removeClip: async () => false,
+      projection,
+      selection: {
+        selectedClip: () => null, setSelectedClip: () => undefined,
+        setSelectedClipIds: () => undefined, selectTrackTarget: () => undefined,
+      },
+    })
+
+    await Promise.resolve()
+    const shown = { name: "Added", color: "#fff", startSec: 1, duration: 2 }
+    projection.insertLocalClip(track.id, { ...shown, id: row.id })
+    flushChain()
+    projection.insertLocalClip(track.id, { ...shown, id: "pending:upload" })
+    flushChain()
+    await repository.deleteClips([row.id])
+    await recovery.reloadLocalTimeline({ authoritative: true })
+    flushChain()
+
+    expect([...projection.pendingClipCreatesById().keys()]).toEqual(["pending:upload"])
+
+    // A clip saved and shown while the reload is reading is not in what it read, and must stay.
+    const adopt = projection.beginLocalAdoption()
+    const stale = await repository.loadSnapshot()
+    const late = await repository.createClip({ trackId: track.id, ...shown, midi: { notes: [], wave: "sine" } })
+    projection.insertLocalClip(track.id, { ...shown, id: late.id })
+    flushChain()
+    adopt(stale)
+    flushChain()
+    expect([...projection.pendingClipCreatesById().keys()]).toEqual(["pending:upload", late.id])
     dispose()
   })
 })
