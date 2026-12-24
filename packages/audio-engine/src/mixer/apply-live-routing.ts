@@ -34,6 +34,8 @@ type EdgeRetirementSource = {
 
 type ApplyLiveMixerGraphOptions = {
   graph: ResolvedMixerGraph
+  // Route delays come from this graph when `graph` holds only the channels that have nodes.
+  timingGraph?: ResolvedMixerGraph
   masterInput: GainNode
   trackNodes: Map<string, LiveTrackNodes>
   edgeRuntimes: Map<string, LiveMixerEdgeRuntime>
@@ -84,7 +86,7 @@ const updateDelay = (delay: DelayNode, seconds: number, currentTime: number) => 
 
 export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
   const plan = createMixerRoutingPlan(options.graph)
-  const timing = resolveMixerTiming(options.graph, options.sampleRate, options.bpm)
+  const timing = resolveMixerTiming(options.timingGraph ?? options.graph, options.sampleRate, options.bpm)
 
   if (initializedMasterInputs.has(options.masterInput)) {
     if (!options.automatedVolumeTargets?.has('master')) {

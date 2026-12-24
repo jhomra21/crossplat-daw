@@ -260,3 +260,28 @@ test('graph latency follows chains asked for on tracks without nodes and on a la
   expect(afterRefresh).toBeGreaterThan(0)
   expect(latency()).toBe(afterRefresh)
 })
+
+// Playback in the portable core is delayed by the latest plug-in path, so the monitor has to be delayed with it.
+test('a monitored track is delayed to match latency on a track outside its route', async () => {
+  const { audio, engine, mixer, monitor } = harness()
+  const outputDelaySec = () => {
+    const output = mixer.getTrackOutput('a')
+    const delay = audio.connections().find((connection) => connection.source === output)?.target
+
+    return delay && 'delayTime' in delay && typeof delay.delayTime === 'object' && delay.delayTime && 'value' in delay.delayTime
+      ? delay.delayTime.value
+      : undefined
+  }
+  engine.updateTrackGains([track('a'), track('b')])
+  await engine.setTrackFxInstances('b', [limiter()])
+  monitor('a')
+  const latencySec = (engine.getRuntimeSnapshot().graphPdcLatencyFrames ?? 0) / audio.context.sampleRate
+
+  expect(latencySec).toBeGreaterThan(0)
+  expect(outputDelaySec()).toBe(latencySec)
+
+  await engine.setTrackFxInstances('b', [])
+  engine.updateTrackGains([track('a'), track('b')])
+
+  expect(outputDelaySec()).toBe(0)
+})

@@ -148,6 +148,16 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     return created
   }
 
+  // Every track's chain, with or without nodes: playback is delayed by the latest plug-in path anywhere in the project,
+  // so the monitor has to be delayed with it.
+  const resolveProjectGraph = () => {
+    const requested = Array.from(chainAdmissions, ([trackId, admission]): [string, MixerTrackFx] => (
+      [trackId, { instances: [...admission.intent() ?? []] }]
+    ))
+
+    return resolveLiveMixerGraph(currentTracks, { ...Object.fromEntries(requested), ...Object.fromEntries(trackFx) }, options.getMasterFx())
+  }
+
   const publishGraphLatency = () => {
     const ctx = options.getAudioContext()
 
@@ -157,11 +167,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       return
     }
 
-    const requested = Array.from(chainAdmissions, ([trackId, admission]): [string, MixerTrackFx] => (
-      [trackId, { instances: [...admission.intent() ?? []] }]
-    ))
-
-    const graph = resolveLiveMixerGraph(currentTracks, { ...Object.fromEntries(requested), ...Object.fromEntries(trackFx) }, options.getMasterFx())
+    const graph = resolveProjectGraph()
     options.onGraphLatencyChange?.(resolveMixerTiming(graph, ctx.sampleRate, currentBpm).graphLatencyFrames)
   }
 
@@ -599,7 +605,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     const masterInput = options.getMasterInput()
 
     if (!ctx || !masterInput) return
-    const graph = resolveLiveMixerGraph(currentTracks, Object.fromEntries(trackFx), options.getMasterFx())
+    const graph = resolveProjectGraph()
     const trackIds = new Set<string>(graph.channels.map((entry) => entry.channel.id))
 
     for (const id of mixedTrackIds) if (!trackIds.has(id)) disposeTrack(id)
@@ -639,6 +645,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
 
     applyLiveMixerGraph({
       graph: { ...graph, channels },
+      timingGraph: graph,
       masterInput,
       trackNodes,
       edgeRuntimes,
