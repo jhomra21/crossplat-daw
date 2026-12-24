@@ -99,6 +99,32 @@ test('a disabled Convex query still reads what is cached under its key, and late
   dispose()
 })
 
+test('a disabled reader with nothing cached sees what another reader later puts under its key', async () => {
+  const client = new QueryClient()
+
+  const { dispose, read } = createFlushedRoot((dispose) => {
+    let read = () => ''
+    mountElement(() => createComponent(QueryClientProvider, {
+      client,
+      get children() {
+        const query = useConvexQuery(convexApi.samples.listByRoom, () => null, () => ['samples', 'shared'])
+        read = () => `${query.status} ${query.data?.length}`
+
+        return undefined
+      },
+    }))
+
+    return { dispose, read: () => read() }
+  })
+
+  expect(read()).toBe('pending undefined')
+  client.setQueryData(['convex', 'samples', 'shared'], ['row'])
+  await Bun.sleep(5)
+  flush()
+  expect(read()).toBe('success 1')
+  dispose()
+})
+
 test('an enabled Convex query with nothing cached fetches and publishes to its readers', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
   const descriptor = Object.getOwnPropertyDescriptor(convexClient, 'query')
@@ -166,4 +192,54 @@ test('a disabled Convex query does not keep closed editors alive', async () => {
 
   // The collector is conservative about the stack, so a handful may linger.
   expect(closed.filter((editor) => editor.deref() !== undefined).length).toBeLessThan(5)
+})
+
+test('the query cache does not keep a closed cloud editor alive', async () => {
+  const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
+  const descriptor = Object.getOwnPropertyDescriptor(convexClient, 'query')
+  Object.defineProperty(convexClient, 'query', { configurable: true, value: async () => ['row'] })
+  let opened = 0
+
+  // A helper so no test-scope variable holds an editor.
+  const openAndClose = async () => {
+    const editor = { projectId: `cloud-${opened += 1}` }
+    const dispose = createFlushedRoot((dispose) => {
+      mountElement(() => createComponent(QueryClientProvider, {
+        client,
+        get children() {
+          useConvexQuery(convexApi.samples.listByRoom, () => ({ projectId: editor.projectId }), () => ['samples', editor.projectId])
+
+          return undefined
+        },
+      }))
+
+      return dispose
+    })
+    await Bun.sleep(1)
+    flush()
+    dispose()
+
+    return new WeakRef(editor)
+  }
+
+  try {
+    const closed: Array<WeakRef<object>> = []
+
+    for (let index = 0; index < 50; index += 1) closed.push(await openAndClose())
+    flush()
+
+    for (let pass = 0; pass < 5; pass += 1) {
+      await Bun.sleep(5)
+      Bun.gc(true)
+    }
+
+    // The cache still holds the queries, so only what their options close over can keep an editor.
+    expect(client.getQueryCache().getAll().length).toBe(50)
+    expect(closed.filter((editor) => editor.deref() !== undefined).length).toBeLessThan(5)
+  } finally {
+    client.clear()
+
+    if (descriptor) Object.defineProperty(convexClient, 'query', descriptor)
+    else Reflect.deleteProperty(convexClient, 'query')
+  }
 })
