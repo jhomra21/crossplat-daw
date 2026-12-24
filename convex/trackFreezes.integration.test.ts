@@ -335,7 +335,8 @@ test("delete-restore-keeps-window: undoing a clip delete on a frozen track maps 
   const restoredKey = restoredRow?.historyRef ?? String(restoredRow?._id);
 
   expect(restoredKey).toBe(String(clips.a1));
-  expect(freeze?.clipWindows?.find((entry) => entry.clipKey === restoredKey)?.windowId).toBe("w-a1");
+  // One entry per key, however often the clip is deleted and restored.
+  expect(freeze?.clipWindows?.filter((entry) => entry.clipKey === restoredKey)).toEqual([{ clipKey: restoredKey, windowId: "w-a1" }]);
 });
 
 test("rendering-lease: a live lease refuses device and clip edits from everyone, mixer edits pass, an expired lease blocks nothing", async () => {
