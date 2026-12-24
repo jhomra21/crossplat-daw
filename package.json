@@ -19,6 +19,7 @@
     "lint": "oxlint --deny-warnings --report-unused-disable-directives .",
     "lint:fix": "oxlint --fix .",
     "typecheck": "bun run check:packages && bun x tsc --noEmit -p tsconfig.json && bun x tsc --noEmit -p api/tsconfig.json && bun tools/typecheck.ts",
+    "test:models": "VITE_CONVEX_URL=https://fixture.convex.cloud tear test tools/tear/playback.tear.ts --conditions browser --runs 600 --seed 1 && VITE_CONVEX_URL=https://fixture.convex.cloud tear test tools/tear/edits.tear.ts --conditions browser --runs 300 --seed 1",
     "test": "bun --conditions=browser test",
     "ci": "bun tools/ci/run-local.ts",
     "test:anti-slop": "set -- tools/oxlint/anti-slop/rules/*.rule-test.ts; test \"$#\" -eq 15 || { echo \"Expected 15 anti-slop suites, found $#\" >&2; exit 1; }; for file do node --experimental-strip-types \"$file\" || exit; done",
@@ -46,6 +47,7 @@
   },
   "license": "MIT",
   "devDependencies": {
+    "@anomaly/tear": "0.4.0",
     "@cloudflare/vite-plugin": "1.40.0",
     "@oxlint/plugins": "1.78.0",
     "@solidjs/vite-plugin": "3.0.1",
