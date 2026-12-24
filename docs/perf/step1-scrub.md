@@ -1,6 +1,6 @@
 # Step 1: scrubbing costs what is visible
 
-Status: implemented and non-browser checks pass; **not measured**, browser proof incomplete. Do not merge until the items under "Not done" are done.
+Status: **not ready to merge**. Implemented and non-browser checks pass (see below); **not measured**, browser proof incomplete. Do not merge until the items under "Not done" are done.
 
 ## What changed
 
@@ -12,6 +12,28 @@ Eager reads left in place:
 - `transportProps` reads no playhead or automation value. `playhead-churn.browser.test.ts` counted no rebuild during playback.
 - The `viewport` spread in `Timeline.tsx` depends on scroll and zoom, not on the playhead (from reading the code, not measured).
 - The per-lane `automation` object in `timeline-workspace.tsx` reads no playhead or evaluated value.
+
+## Behaviour changes
+
+- **A held note now sounds on while you scrub paused.** Before, each paused locate changed the transport epoch, which released every instrument voice, so scrubbing cut a held note. Decided: a note the user still holds keeps sounding until released, so no reset was added. It sounds with the automation of the position where it started. Nothing in `docs/ableton-ui-reference/` or the other docs states what Ableton does here.
+- The held note still ends when the session has to move: a second note pressed after the scrub (or the next arpeggiator step) moves it to the new position, and so does Play from another position. The released note gets no later note-off. The user's key is still down at that point, so this is a limit of "keeps sounding until released".
+- A held arpeggiator moves the session on the first step after the playhead changes, so during a long scrub it compiles at up to the step rate, not once per pointer move.
+- A live note waits until the session stands at its own playhead, also behind a preparation for another position. If the kept session refuses the locate, a fresh one is prepared there. If that fails too, the note is dropped and the preparation reports why (once per distinct message).
+
+## Per pointer move: project-wide automation (analysis only, not changed, not measured)
+
+The schedule compile is gone, but a paused locate still does work for every automation envelope in the project, visible or not. E is the number of envelopes, P the points in one envelope.
+
+| What runs | Where | Cost per move |
+| --- | --- | --- |
+| Cancel scheduled values for every envelope | `useTimelinePlayback.ts` `setPlayhead` → `AudioEngine.cancelAutomationSchedules` | E binding lookups |
+| Apply every enabled envelope at the playhead | `AudioEngine.applyAutomationAtTimelineSec` → `applyAutomationEnvelopeAtTime` (`automation.ts`) | E binding lookups, plus a normalize (copy and sort) of each envelope's points, O(P log P) |
+| Evaluate every enabled, not overridden envelope for the UI | `evaluatedValuesByTargetKey` memo (`useTimelineAutomationController.ts`) → `evaluatedAutomationValuesByTargetKey` | A second normalize of each envelope's points, O(P log P) |
+| Compare the new value map with the old one and notify readers | same memo (`sameData`), `mappedValuesShown`; sidebar rows, master row, effects panel | O(E), plus the visible readers when any one value changed |
+
+So it grows as about 2 × E × P log P. Tracks matter through the envelopes they carry (and the visible rows that read values). An envelope with no audio binding, such as a synth parameter, is normalized too. The evaluation memo also runs on each playhead publication during playback. The cost of a binding lookup depends on the track's effect chain and is small next to the sort only if P is large; this is from reading the code.
+
+Smallest root-cause fix to propose: stop normalizing on every evaluation (`automation-parameters.ts` in `evaluatedAutomationValuesByTargetKey`, and `automation.ts` in `applyAutomationEnvelopeAtTime`). `valueAtAutomationTime` already states that points are normalized where they are persisted and edited. That leaves O(E log P) with no allocation per point. Before doing it, check that every way envelopes reach the client (local load, Convex rows, import) yields normalized points; if one does not, normalize once there. Skipping envelopes that are not visible would be a bigger change, because the engine also needs the hidden ones, so decide that after measuring.
 
 ## Proven (no browser needed)
 
