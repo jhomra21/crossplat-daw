@@ -30,6 +30,8 @@ export type LaunchInput = {
   // Scales gesture lengths; 1 is the real check, less is a pilot.
   readonly scale: number
   readonly warmup: boolean
+  // Blocks of repeated use in a memory run; memory is read after each.
+  readonly memoryBlocks?: number
   readonly fixture?: Fixture
   readonly screenshots: boolean
 }
@@ -143,15 +145,31 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
   if (!(await evaluate(reattached, "document.querySelector(\"button[aria-label='Pause']\")!==null"))) throw new Error("Playback ended before the memory window closed.")
   const context: Context = { cdp: reattached, rewindPlayingDrags: input.fixture?.rewindPlayingDrags, budgetMs: session.screen.budgetMs, scale: Math.min(input.scale, 0.5), trace: false, shot: async () => undefined }
 
-  for (let cycle = 0; cycle < repeatCycles; cycle += 1) await runPass(context)
-  await pause(reattached)
-  const afterHeapMb = await forcedHeapMb(reattached)
+  const useThenRead = async (cdp: Context["cdp"]) => {
+    for (let cycle = 0; cycle < repeatCycles; cycle += 1) await runPass({ ...context, cdp })
+    await pause(cdp)
+    const heapMb = await forcedHeapMb(cdp)
 
-  session.detach()
-  await Bun.sleep(afterSettleMs)
-  const after = await tree()
+    session.detach()
+    await Bun.sleep(afterSettleMs)
+
+    return { heapMb, ...await tree() }
+  }
+
+  const after = await useThenRead(reattached)
+  const afterHeapMb = after.heapMb
+  const growth: Record<string, number> = {}
 
   detail.afterRepeat = after.processes
+
+  // Further blocks of the same use in the same session tell retained memory apart from memory that keeps growing.
+  for (let block = 2; block <= (input.memoryBlocks ?? 1); block += 1) {
+    const next = await useThenRead(await session.attach())
+
+    detail[`afterBlock${block}`] = next.processes
+    growth[`memory.afterBlock${block}Mb`] = next.totalMb
+    growth[`memory.heapAfterBlock${block}Mb`] = next.heapMb
+  }
 
   return {
     detail: { ...detail, cpuByType: cpu.byType },
@@ -164,6 +182,7 @@ const memoryRun = async (session: Session, input: LaunchInput) => {
       "memory.heapAfterRepeatMb": afterHeapMb,
       "memory.heapGrowthMb": afterHeapMb - idleHeapMb,
       "cpu.playingPercent": cpu.total,
+      ...growth,
     },
   }
 }

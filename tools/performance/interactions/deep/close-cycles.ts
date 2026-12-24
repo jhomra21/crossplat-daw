@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
 // Does memory left after closing a project grow with each use? One browser session on the user-case project: open, play, stop, close,
 // many times. After each close: the process tree footprint, the memory-infra allocators per process, the JS heap after a forced
-// GC, and the audio, worker and canvas objects still alive. At the end a simulated critical memory pressure shows what a purge gives back.
-// Usage: bun tools/performance/interactions/deep/close-cycles.ts --dist <client build directory> --out <absolute directory> [--cycles 8]
+// GC, and the audio, worker and canvas objects still alive. At the end holders are released one at a time (the DevTools console entries, then
+// the --release expression, for a build that exposes what it releases) and a simulated critical memory pressure shows what a purge gives back.
+// Usage: bun tools/performance/interactions/deep/close-cycles.ts --dist <client build directory> --out <absolute directory> [--cycles 8] [--release <expression>]
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
@@ -22,6 +23,7 @@ import { compareClasses, loadHeap, summarizeHeap } from "./heap-analysis"
 
 const dist = argumentValue("--dist", "")
 const out = argumentValue("--out", "")
+const release = argumentValue("--release", "")
 const cycles = z.coerce.number().int().positive().parse(argumentValue("--cycles", "8"))
 
 if (dist === "" || !path.isAbsolute(out)) throw new Error("--dist <dir> and an absolute --out <directory> are required.")
@@ -150,6 +152,14 @@ const run = async (session: Session) => {
       await pause(cdp)
       await close()
       await record(`closed-${cycle}`, cycle === 1 || cycle === cycles)
+    }
+
+    await session.cdp().send("Runtime.discardConsoleEntries")
+    await record("no-console", false)
+
+    if (release !== "") {
+      await evaluate(session.cdp(), release)
+      await record("released", true)
     }
 
     await session.cdp().send("Memory.simulatePressureNotification", { level: "critical" })

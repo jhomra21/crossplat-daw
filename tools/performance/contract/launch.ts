@@ -56,8 +56,11 @@ export const launch = async (input: { executable: string; args: readonly string[
   }
 
   const attachPage = async (urlPrefix: string) => {
+    // Counted from this call: a long session detaches and attaches again minutes after the launch.
+    const attachStartedAt = performance.now()
+
     for (;;) {
-      if (performance.now() - startedAt > 180_000) throw new StepTimeout(`No page target for ${urlPrefix}`)
+      if (performance.now() - attachStartedAt > 180_000) throw new StepTimeout(`No page target for ${urlPrefix}`)
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(5000) }).catch(() => undefined)
       const targets = response ? targetListSchema.parse(await response.json()) : []
       const page = targets.find((target) => target.type === "page" && target.url.startsWith(urlPrefix))

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Frame times during the DAW's real interactions, plus memory and CPU, in a production build.
 // Usage: bun tools/performance/interactions/run.ts --dist <client build directory> --out <absolute directory>
-//   [--runs 3] [--memory-runs <runs>] [--trace-runs 1] [--passes 2] [--expect-hz 120] [--pilot] [--quiet]
+//   [--runs 3] [--memory-runs <runs>] [--memory-blocks 1] [--trace-runs 1] [--passes 2] [--expect-hz 120] [--pilot] [--quiet]
 // Each run is a fresh Helium process with a private profile. Writes <out>/<kind>-<n>/result.json (kind: frames, memory, trace).
 // frames: in-page frame recorder, no tracing. trace: the compositor's presented/dropped frame report. memory: process tree memory and CPU.
 import { mkdir, writeFile } from "node:fs/promises"
@@ -49,7 +49,7 @@ const runWithRetry = async (kind: LaunchKind, index: number) => {
   for (let attempt = 1; ; attempt += 1) {
     const result = await runLaunch({
       dist, kind, browser, outDirectory, label: kind, expectHz: expectHz === "" ? undefined : Number(expectHz),
-      passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, fixture, warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
+      passes: count.parse(argumentValue("--passes", pilot || kind === "trace" ? "1" : "2")), scale: pilot ? 0.4 : 1, fixture, memoryBlocks: count.parse(argumentValue("--memory-blocks", "1")), warmup: !pilot, screenshots: pilot || Bun.argv.includes("--screenshots"),
     })
 
     if (result.foreignCpuPercent <= foreignCpuLimitPercent || attempt === maximumAttempts) {
