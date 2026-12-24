@@ -1,8 +1,7 @@
 import type {
   MasterStereoLevelsListener,
-  TrackMeterFrameListener,
   TrackStereoLevelsListener,
-} from './metering-runtime'
+} from './metering-types'
 
 export type RuntimeFaultKind = 'compressor' | 'owned-processor' | 'track-meter' | 'recorder'
 
@@ -33,7 +32,6 @@ type OwnedResource =
   | { dispose: () => void }
   | TrackStereoLevelsListener
   | MasterStereoLevelsListener
-  | TrackMeterFrameListener
   | ((...args: never[]) => void)
   | { connectionType: 'fake' }
   | { terminal: string; kind: string }

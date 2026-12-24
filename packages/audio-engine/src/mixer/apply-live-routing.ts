@@ -46,7 +46,6 @@ type ApplyLiveMixerGraphOptions = {
   currentTime: number
   sampleRate: number
   bpm?: number
-  reconnectTrackMeters: (trackId: string, output: GainNode) => void
 }
 
 const cancelEdgeRetirement = (edge: LiveMixerEdgeRuntime) => {
@@ -223,8 +222,6 @@ export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
         })
       }
     }
-
-    options.reconnectTrackMeters(channelId, nodes.output)
   }
 
   for (const [edgeId, edge] of Array.from(options.edgeRuntimes.entries())) {

@@ -43,7 +43,7 @@ import {
   LANE_HEIGHT,
   TIMELINE_HEADER_HEIGHT,
 } from "~/lib/timeline-utils";
-import type { AudioEngine } from "@daw-browser/audio-engine/audio-engine";
+import type { MasterStereoLevelsListener, TrackStereoLevelsListener } from "@daw-browser/audio-engine/audio-engine";
 import type { TimelineSelectionController } from "~/lib/timeline-selection";
 import type {
   TimeSignature,
@@ -202,8 +202,8 @@ type Props = {
   sidebar: {
     currentUserId: string;
     master: MasterSidebarModel;
-    subscribeTrackLevels: AudioEngine["subscribeTrackStereoLevels"];
-    subscribeMasterLevels: AudioEngine["subscribeMasterStereoLevels"];
+    subscribeTrackLevels: (listener: TrackStereoLevelsListener) => () => void;
+    subscribeMasterLevels: (listener: MasterStereoLevelsListener) => () => void;
     browserVst3Tracks: Accessor<BrowserVst3Tracks>;
     freeze: TimelineFreezeCommands;
     canWriteTrackRouting: (trackId: Track["id"]) => boolean;

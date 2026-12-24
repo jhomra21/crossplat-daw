@@ -666,7 +666,7 @@ describe('master effect chain delivery', () => {
       const audio = createFxTestAudio()
       cleanups.push(audio.restore)
       const engine = new AudioEngine()
-      Object.assign(engine, { audioCtx: audio.context, masterGain: audio.masterInput, destination: audio.context.destination })
+      Object.assign(engine, { audioCtx: audio.context, masterGain: audio.masterInput, destination: audio.context.destination, masterFxLive: true })
       await engine.setMasterFxInstances([compressorInstance(-24), eqInstance(0)])
       const whole = engine.setMasterFxInstances([compressorInstance(-10), eqInstance(6)])
       const single = engine.setMasterFxInstance(compressorInstance(-10))

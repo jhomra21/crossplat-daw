@@ -6,7 +6,7 @@ import { createAudioStretchCache, isStretchQualityWarning, type AudioStretchRend
 import { arpeggiatorParamsEqual, getAutomationParameterDescriptor, normalizeMasterVolume, parseSynthAutomationKey, type ArpParams, type AudioPcmSourceDescriptor, type AutomationEnvelope, type SynthParamsInput, type TrackInstrumentParams } from '@daw-browser/shared'
 import { createLiveMixerRuntime } from './live-mixer-runtime'
 import { createMasterFxRuntime } from './master-fx-runtime'
-import { createMeteringRuntime, type MasterStereoLevelsListener, type SpectrumFrame, type TrackMeterFrame, type TrackMeterFrameBatch, type TrackStereoLevels, type TrackStereoLevelsBatch, type TrackStereoLevelsListener } from './metering-runtime'
+import type { MasterStereoLevelsListener, SpectrumFrame, TrackStereoLevels, TrackStereoLevelsBatch, TrackStereoLevelsListener } from './metering-types'
 import { createMetronomeRuntime } from './metronome-runtime'
 import { createSourceRegistry, stopAndDisconnectSource } from './source-registry'
 import { createInstrumentRuntime, type SetTrackInstrumentInput } from './instrument-runtime'
@@ -39,7 +39,7 @@ export { isStretchQualityWarning }
 
 export { decodeEncodedAudioData } from './audio-runtime'
 
-export type { AudioEffectRuntimeInstance, AudioRuntimeOptions, EngineDisposition, AudioStretchRenderState, MasterStereoLevelsListener, SpectrumFrame, TrackMeterFrame, TrackMeterFrameBatch, TrackStereoLevels, TrackStereoLevelsBatch }
+export type { AudioEffectRuntimeInstance, AudioRuntimeOptions, EngineDisposition, AudioStretchRenderState, MasterStereoLevelsListener, TrackStereoLevelsListener, SpectrumFrame, TrackStereoLevels, TrackStereoLevelsBatch }
 
 export type { RecordingEpoch, RecordingMonitorMode, RecordingRuntimeStatus, StartRecordingCaptureOptions } from './recording/recording-runtime'
 
@@ -74,8 +74,9 @@ export class AudioEngine {
   private masterGain: GainNode | null = null
   private destination: AudioDestinationNode | null = null
   private graphPdcLatencyFrames: number | null = null
+  private metronomeEnabled = false
+  private masterFxLive = false
   private faultGeneration = 0
-  private tracksSnapshot: RuntimeTrack[] = []
   private automationEnvelopes: AutomationEnvelope[] = []
   private masterVolume = 1
   private sources = createSourceRegistry()
@@ -86,13 +87,11 @@ export class AudioEngine {
     getAudioContext: () => this.audioCtx,
     getMasterInput: () => this.masterGain,
     getDestination: () => this.destination,
-    reconnectTrackMeters: (trackId, output, isCurrentOutput) => {
-      if (!this.audioCtx) return
-      this.metering.reconnectTrackMeters(this.audioCtx, trackId, output, isCurrentOutput)
-    },
-    disposeTrackMeters: (trackId) => this.metering.disposeTrack(trackId),
     disposeSynthTrack: (trackId) => this.disposeSynthTrack(trackId),
-    getMasterFx: () => this.masterFx.getMixerFx(),
+    // Without a live master chain the graph latency still comes from the chain last asked for.
+    getMasterFx: () => this.masterFxLive
+      ? this.masterFx.getMixerFx()
+      : { masterFxInstances: [...this.masterFx.retainedInstances()] },
     workletBudget: this.workletBudget,
     getFaultGeneration: () => this.faultGeneration,
     onGraphLatencyChange: (frames) => {
@@ -117,23 +116,21 @@ export class AudioEngine {
   private metronome = createMetronomeRuntime(this.clock)
   private runtimeFaultCounter = createRuntimeFaultCounter()
   private inferredApplicationStallCount = 0
-  readonly metering = createMeteringRuntime({
-    getFaultGeneration: () => this.faultGeneration,
-    onWorkletFault: (generation, trackId) => {
-      if (this.runtimeFaultCounter.report(generation, {
-        kind: 'track-meter',
-        code: 'processor-error',
-        context: trackId,
-      })) this.publishRuntimeSnapshot()
-    },
-  })
   private stretchCache = createAudioStretchCache({
     createBuffer: (channels, frames, sampleRate) => new AudioBuffer({ numberOfChannels: channels, length: frames, sampleRate }),
     persist: true,
   })
   readonly recording = createRecordingRuntime({
     getContext: () => this.audioCtx,
-    connectMonitor: (trackId, source) => this.mixer.connectRecordingMonitor(trackId, source),
+    connectMonitor: (trackId, source) => {
+      const disconnect = this.mixer.connectRecordingMonitor(trackId, source)
+      this.syncMasterFx()
+
+      return () => {
+        disconnect()
+        this.syncMasterFx()
+      }
+    },
     getFaultGeneration: () => this.faultGeneration,
     onFault: (generation, code) => {
       if (this.runtimeFaultCounter.report(generation, { kind: 'recorder', code, context: 'recording-capture' })) {
@@ -258,14 +255,6 @@ export class AudioEngine {
 
   subscribeStretchRenderState(listener: () => void) {
     return this.stretchCache.subscribe(listener)
-  }
-
-  subscribeTrackStereoLevels(listener: TrackStereoLevelsListener) {
-    return this.metering.subscribeTrackStereoLevels(listener)
-  }
-
-  subscribeMasterStereoLevels(listener: MasterStereoLevelsListener) {
-    return this.metering.subscribeMasterStereoLevels(listener)
   }
 
   startRecordingCapture(options: StartRecordingCaptureOptions) {
@@ -431,7 +420,19 @@ export class AudioEngine {
     return this.instruments.getTrackInstrumentKind(trackId)
   }
 
-  ensureAudio(opts?: { applyCachedTrackGains?: boolean }) {
+  // Only the metronome and the recording monitor play into the master input, so the master chain exists only while one
+  // of them does. Playback runs its own master chain in the portable or native core.
+  private syncMasterFx() {
+    const used = this.metronomeEnabled || this.mixer.isMonitoring()
+
+    if (used === this.masterFxLive || !this.audioCtx || !this.masterGain || !this.destination) return
+    this.masterFxLive = used
+
+    if (used) this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination)
+    else this.masterFx.release()
+  }
+
+  ensureAudio() {
     if (!this.audioCtx) {
       this.midiTimestampConverter.reset()
       this.runtime = createAudioRuntime(this.runtimeOptions)
@@ -442,12 +443,8 @@ export class AudioEngine {
       this.masterGain = this.runtime.masterGain
       this.masterGain.gain.value = this.masterVolume
       this.destination = this.runtime.destination
-      this.metering.reconnectMasterMeter(this.audioCtx, this.masterGain, () => this.masterGain === this.runtime?.masterGain)
-      this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination)
-
-      if (opts?.applyCachedTrackGains !== false) {
-        this.updateTrackGains(this.tracksSnapshot)
-      }
+      this.syncMasterFx()
+      this.mixer.publishGraphLatency()
 
       this.publishRuntimeSnapshot()
     }
@@ -515,15 +512,12 @@ export class AudioEngine {
   }
 
   setMetronomeEnabled(enabled: boolean) {
-    if (!enabled) {
-      if (this.audioCtx && this.masterGain) this.metronome.setEnabled(false, this.audioCtx, this.masterGain)
+    this.metronomeEnabled = enabled
 
-      return
-    }
+    if (enabled) this.ensureAudio()
+    this.syncMasterFx()
 
-    this.ensureAudio()
-
-    if (this.audioCtx && this.masterGain) this.metronome.setEnabled(true, this.audioCtx, this.masterGain)
+    if (this.audioCtx && this.masterGain) this.metronome.setEnabled(enabled, this.audioCtx, this.masterGain)
   }
 
   onTransportStart(playheadSec: number) {
@@ -565,7 +559,7 @@ export class AudioEngine {
 
   private async applyMasterFxInstances(instances: AudioEffectRuntimeInstance[]): Promise<EngineDisposition> {
     const { disposition, inPlace } = await this.masterFx.setFxInstances(
-      this.audioCtx,
+      this.masterFxLive ? this.audioCtx : null,
       this.masterGain,
       this.destination,
       instances,
@@ -607,7 +601,6 @@ export class AudioEngine {
   }
 
   updateTrackGains(tracks: RuntimeTrack[]) {
-    this.tracksSnapshot = tracks
     this.mixer.updateTrackGains(tracks)
   }
 
@@ -799,13 +792,13 @@ export class AudioEngine {
     this.stopAllSources()
     this.metronome.close()
     this.mixer.clear()
-    this.metering.close()
     this.instruments.clear()
     this.stretchCache.dispose()
     this.arpeggiatorListeners.clear()
     this.automationEnvelopes = []
     this.midiTimestampConverter.reset()
     this.masterFx.close()
+    this.masterFxLive = false
     this.audioCtx?.removeEventListener('statechange', this.runtimeStateChangeListener)
     closeAudioRuntime(this.runtime)
     this.masterGain = null

@@ -1331,13 +1331,13 @@ test("after the engine did not install a value, an equal request to the previous
     getAudioContext: () => audio.context,
     getMasterInput: () => audio.masterInput,
     getDestination: () => null,
-    reconnectTrackMeters: () => {},
-    disposeTrackMeters: () => {},
     disposeSynthTrack: () => {},
     getMasterFx: () => ({}),
     getFaultGeneration: () => 0,
     workletBudget: createCountingBudget().budget,
   });
+
+  runtime.ensureTrackInput("track-1");
 
   try {
     await createRoot(async (dispose) => {

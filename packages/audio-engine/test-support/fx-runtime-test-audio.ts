@@ -264,6 +264,15 @@ export const createFxTestAudio = () => {
   }
 }
 
+// Track effects are built only for a monitored track, so every track a test mixes is monitored first.
+export const monitorMixedTracks = (runtime: ReturnType<typeof createLiveMixerRuntime>, context: AudioContext) => ({
+  ...runtime,
+  updateTrackGains: (tracks: Parameters<typeof runtime.updateTrackGains>[0]) => {
+    for (const { id } of tracks) if (!runtime.getTrackOutput(id)) runtime.connectRecordingMonitor(id, context.createGain())
+    runtime.updateTrackGains(tracks)
+  },
+})
+
 export const createFxTransitionHarness = (
   owner: 'track' | 'master',
   onGraphLatencyChange: () => void = () => {},
@@ -278,8 +287,6 @@ export const createFxTransitionHarness = (
     getAudioContext: () => hasContext ? audio.context : null,
     getMasterInput: () => audio.masterInput,
     getDestination: () => null,
-    reconnectTrackMeters: () => {},
-    disposeTrackMeters: () => {},
     disposeSynthTrack: () => {},
     getMasterFx: () => ({}),
     getFaultGeneration: () => 0,
@@ -294,12 +301,14 @@ export const createFxTransitionHarness = (
     transitionScheduler: timers.scheduler,
   })
 
-  if (owner === 'track') track.updateTrackGains([{ id: 't', name: 't', volume: 1, clips: [] }])
+  const mixer = monitorMixedTracks(track, audio.context)
+
+  if (owner === 'track') mixer.updateTrackGains([{ id: 't', name: 't', volume: 1, clips: [] }])
 
   return {
     timers,
     audio,
-    track,
+    track: mixer,
     master,
     setContext: (value: boolean) => { hasContext = value },
     set: async (instances: AudioEffectRuntimeInstance[]) => owner === 'track'

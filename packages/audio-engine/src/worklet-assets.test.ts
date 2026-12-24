@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { computeCompressorStaticCurveDb, normalizeCompressorParams } from '@daw-browser/shared'
 import { createRecorderSabRingBuffers, createRecorderSabRingConsumer } from './recording/sab-ring-buffer'
 import { evaluateAsset } from '../test-support/worklet-evaluate'
-import { compressorWorklet, gateWorklet, limiterWorklet, modulationWorklet, recorderWorklet, spectralWorklet, trackMeterWorklet, utilityWorklet } from './worklet-manifest'
+import { compressorWorklet, gateWorklet, limiterWorklet, modulationWorklet, recorderWorklet, spectralWorklet, utilityWorklet } from './worklet-manifest'
 
 const publicRoot = new URL('../../../public/', import.meta.url)
 
@@ -173,33 +173,6 @@ describe('checked-in worklet assets', () => {
         )
       }
     }
-  })
-
-  test('registers and emits bounded levels from the exact meter asset', async () => {
-    const evaluated = await evaluateAsset(trackMeterWorklet.modulePath)
-    const Processor = evaluated.registered.get(trackMeterWorklet.processorName)
-    expect(Processor).toBeFunction()
-
-    if (!Processor) throw new Error('Meter processor was not registered.')
-    const processor = new Processor()
-    const onmessage = processor.port.onmessage
-
-    if (!onmessage) throw new Error('Meter processor did not bind its message handler.')
-    onmessage({ data: { active: true } })
-    const left = new Float32Array(2048).fill(0.25)
-    const right = new Float32Array(2048).fill(-0.25)
-    left[0] = 1
-    expect(processor.process([[left, right]])).toBe(true)
-    expect(processor.port.messages).toHaveLength(2)
-    expect(processor.port.messages[1]).toMatchObject({
-      type: 'meter-frame',
-      frameCount: 2048,
-      correlation: expect.any(Number),
-      channels: [
-        { samplePeak: 1, clipping: true, truePeak: null },
-        { samplePeak: 0.25, clipping: false, truePeak: null },
-      ],
-    })
   })
 
   test('registers and flushes transformed PCM from the exact recorder asset', async () => {

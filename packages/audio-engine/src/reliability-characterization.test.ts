@@ -67,9 +67,7 @@ describe('reliability characterization report', () => {
     expect(report.lifecycle['worker-termination']).toBe('production-test')
     expect(report.ownership.resources).toEqual([
       'recording-runtime',
-      'metering-runtime',
       'live-mixer-track-nodes',
-      'master-meter-node',
       'offline-export-context',
     ])
     expect(report.ownership.productionGlobalMonkeypatch).toBe(false)
@@ -138,7 +136,6 @@ describe('reliability characterization report', () => {
       'daw-utility-processor-v1.js',
       'daw-gate-processor-v1.js',
       'daw-limiter-processor-v1.js',
-      'track-meter-processor-v2.js',
     ]
 
     for (const fileName of worklets) {

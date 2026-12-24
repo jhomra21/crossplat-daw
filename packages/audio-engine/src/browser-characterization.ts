@@ -40,7 +40,6 @@ import {
   type SampleRateConversionCandidate,
   type SampleRateConversionResult,
 } from './sample-rate-characterization'
-import { resolveWorkletModuleUrl, trackMeterWorklet } from './worklet-manifest'
 import {
   createReliabilityCharacterizationReport,
   type ReliabilityCharacterizationReport,
@@ -81,7 +80,6 @@ export type BrowserCharacterizationReport = {
   eq: BrowserCharacterizationCase
   compressorRegistration: BrowserCharacterizationCase
   compressorProcessing: BrowserCharacterizationCase
-  trackMeterRegistration: BrowserCharacterizationCase
   utilityWorklet: Readonly<Record<string, BrowserCharacterizationCase>>
   gateWorklet: Readonly<Record<string, BrowserCharacterizationCase>>
   modulationWorklet: Readonly<Record<string, BrowserCharacterizationCase>>
@@ -600,17 +598,6 @@ export async function runBrowserCharacterization(): Promise<BrowserCharacterizat
     }
   })
 
-  const trackMeterRegistration = await capture(async () => {
-    if (!('audioWorklet' in OfflineAudioContext.prototype)) {
-      return { status: 'unsupported', message: 'OfflineAudioContext AudioWorklet registration is unavailable.' }
-    }
-
-    const context = new OfflineAudioContext(2, 128, 48_000)
-    await context.audioWorklet.addModule(resolveWorkletModuleUrl(trackMeterWorklet.modulePath))
-
-    return { status: 'pass' }
-  })
-
   const characterizeStaticWorklet = async (kind: 'utility' | 'gate', sampleRate: number) => capture(async () => {
     if (!('audioWorklet' in OfflineAudioContext.prototype)) {
       return { status: 'unsupported', message: 'OfflineAudioContext AudioWorklet registration is unavailable.' }
@@ -727,7 +714,6 @@ export async function runBrowserCharacterization(): Promise<BrowserCharacterizat
     eq,
     compressorRegistration,
     compressorProcessing,
-    trackMeterRegistration,
     utilityWorklet,
     gateWorklet,
     modulationWorklet,

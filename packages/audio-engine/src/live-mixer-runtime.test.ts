@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { AUDIO_EFFECT_CONTRACTS } from '@daw-browser/shared'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import { createLiveWorkletBudget } from './effects/live-worklet-budget'
-import { captureFxTransitions, compressorInstance, createCountingBudget, createFxTestAudio, createFxTransitionHarness, eqInstance, heldEqGain, partialWriteCases, reverbInstance, staticGateInstance, syncedDelayInstance } from '../test-support/fx-runtime-test-audio'
+import { captureFxTransitions, compressorInstance, createCountingBudget, createFxTestAudio, createFxTransitionHarness, eqInstance, heldEqGain, partialWriteCases, reverbInstance, staticGateInstance, syncedDelayInstance, monitorMixedTracks } from '../test-support/fx-runtime-test-audio'
 import { createLiveMixerRuntime, findExternalSidechainTarget, sidechainRouteIdentity } from './live-mixer-runtime'
 
 const createTestAudio = () => {
@@ -91,15 +91,13 @@ const createRuntime = () => {
     getAudioContext: () => audio.context,
     getMasterInput: () => audio.masterInput,
     getDestination: () => null,
-    reconnectTrackMeters: () => {},
-    disposeTrackMeters: () => {},
     disposeSynthTrack: () => {},
     getMasterFx: () => ({}),
     getFaultGeneration: () => 0,
     workletBudget: createLiveWorkletBudget(),
   })
 
-  return { runtime, audio }
+  return { runtime: monitorMixedTracks(runtime, audio.context), audio }
 }
 
 const track = (id: string, volume: number, options?: { muted?: boolean; soloed?: boolean; clips?: Array<{ id: string }> }) => ({
@@ -365,8 +363,6 @@ describe('live mixer sidechain identity', () => {
       getAudioContext: () => null,
       getMasterInput: () => null,
       getDestination: () => null,
-      reconnectTrackMeters: () => {},
-      disposeTrackMeters: () => {},
       disposeSynthTrack: () => {},
       getMasterFx: () => ({}),
       getFaultGeneration: () => 0,
@@ -423,6 +419,7 @@ describe('live mixer sidechain identity', () => {
 
   test('retries static gain initialization after a failed graph application', () => {
     const { runtime, audio } = createRuntime()
+    runtime.connectRecordingMonitor('track-a', audio.context.createGain())
     audio.failNextParameterWrite()
 
     expect(() => runtime.updateTrackGains([track('track-a', 0.6)])).toThrow('Audio parameter update failed.')
@@ -455,14 +452,14 @@ describe('track effect chain delivery', () => {
       getAudioContext: () => hasContext() ? audio.context : null,
       getMasterInput: () => audio.masterInput,
       getDestination: () => null,
-      reconnectTrackMeters: () => {},
-      disposeTrackMeters: () => {},
       disposeSynthTrack: () => {},
       getMasterFx: () => ({}),
       getFaultGeneration: () => 0,
       workletBudget,
       transitionScheduler: timers.scheduler,
     })
+
+    if (hasContext()) runtime.ensureTrackInput('track-1')
 
     return { audio, runtime, budget: counting.budget, begins: counting.begins, refuseCommits: counting.refuseCommits, timers }
   }
@@ -633,6 +630,7 @@ describe('track effect chain delivery', () => {
     const { runtime, begins } = createChainRuntime()
     expect(await runtime.setTrackFxInstances('track-1', [compressorInstance(-18)])).toBe('applied')
     runtime.disposeTrack('track-1')
+    runtime.ensureTrackInput('track-1')
 
     expect(await runtime.setTrackFxInstances('track-1', [compressorInstance(-18)])).toBe('applied')
     expect(begins()).toBe(2)
@@ -864,8 +862,6 @@ describe('track effect chain delivery', () => {
         getAudioContext: () => audio.context,
         getMasterInput: () => audio.masterInput,
         getDestination: () => null,
-        reconnectTrackMeters: () => {},
-        disposeTrackMeters: () => {},
         disposeSynthTrack: () => {},
         getMasterFx: () => ({}),
         getFaultGeneration: () => 0,
@@ -879,6 +875,7 @@ describe('track effect chain delivery', () => {
       })
 
       try {
+        runtime.connectRecordingMonitor('track-latency', audio.context.createGain())
         runtime.updateTrackGains([{ id: 'track-latency', name: 'track-latency', volume: 1, clips: [] }])
         await runtime.setTrackFxInstances('track-latency', [staticGateInstance(-40, 4, 'gate'), eqInstance(0, 'eq')])
         timers.run()
@@ -983,8 +980,6 @@ describe('track effect chain delivery', () => {
         getAudioContext: () => audio.context,
         getMasterInput: () => audio.masterInput,
         getDestination: () => null,
-        reconnectTrackMeters: () => {},
-        disposeTrackMeters: () => {},
         disposeSynthTrack: () => {},
         getMasterFx: () => ({}),
         getFaultGeneration: () => 0,
@@ -996,6 +991,7 @@ describe('track effect chain delivery', () => {
       const healthy = syncedDelayInstance('healthy')
 
       try {
+        runtime.ensureTrackInput('track-1')
         await runtime.setTrackFxInstances('track-1', [failed, healthy])
         const publicationsBeforeTempo = latencies.length
         audio.failNextTempoPost()
@@ -1026,9 +1022,10 @@ describe('track effect chain delivery', () => {
       const { audio, runtime } = createChainRuntime(() => hasContext)
       expect(await runtime.setTrackFxInstances('track-1', [compressorInstance(-24), eqInstance(6)])).toBe('dropped')
       hasContext = true
+      runtime.ensureTrackInput('track-1')
 
       expect(await runtime.replaceTrackFxInstance('track-1', compressorInstance(-10))).toBe('applied')
-      expect(audio.compressorThreshold()).toBe(-10)
+      expect(audio.compressorThreshold(audio.compressorNodeCount() - 1)).toBe(-10)
       expect(heldEqGain(audio)).toBe(6)
     })
   })

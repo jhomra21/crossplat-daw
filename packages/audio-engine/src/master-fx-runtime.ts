@@ -147,6 +147,24 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
 
   const noInstall: MasterFxOutcome = { disposition: 'dropped', inPlace: false }
 
+  // Frees the chain's nodes; the chain last asked for waits for the next applyPending.
+  const release = () => {
+    releaseRoutingGain()
+    releaseRoutingGain = () => undefined
+    routingTransitionOwner?.dispose()
+    routingTransitionOwner = null
+    disconnectAudioNodes([routingGain])
+    routingGain = null
+    masterFxInstances = []
+    masterChainInstances = []
+    graphPublicationPending = false
+    fxInstanceRevision += 1
+    admission.park()
+    instanceState.closeAll()
+    instanceState.drainRetired()
+    options.workletBudget.releaseOwner('master')
+  }
+
   return {
     // The chain asked for before there was a context installs through the same path as any request. installFxInstances
     // has already reported a failure.
@@ -201,21 +219,10 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       return instanceState.automationBindings(parameterId, effectInstanceId)
     },
     rebuildRouting,
+    release,
     close: () => {
-      releaseRoutingGain()
-      releaseRoutingGain = () => undefined
-      routingTransitionOwner?.dispose()
-      routingTransitionOwner = null
-      disconnectAudioNodes([routingGain])
-      routingGain = null
-      masterFxInstances = []
-      masterChainInstances = []
-      graphPublicationPending = false
-      fxInstanceRevision += 1
+      release()
       admission.reset()
-      instanceState.closeAll()
-      instanceState.drainRetired()
-      options.workletBudget.releaseOwner('master')
     },
   }
 }

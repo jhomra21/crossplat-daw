@@ -77,8 +77,6 @@ type LiveMixerRuntimeOptions = {
   getAudioContext: () => AudioContext | null
   getMasterInput: () => GainNode | null
   getDestination: () => AudioDestinationNode | null
-  reconnectTrackMeters: (trackId: string, output: GainNode, isCurrentOutput: () => boolean) => void
-  disposeTrackMeters: (trackId: string) => void
   disposeSynthTrack: (trackId: string) => void
   getMasterFx: () => MasterMixerFx
   workletBudget: LiveWorkletBudget
@@ -92,6 +90,9 @@ type LiveMixerRuntimeOptions = {
 // A request that joins work is 'joined' only when that work installed; any other outcome is the joined request's too.
 const joinedDisposition = (underlying: EngineDisposition): EngineDisposition => underlying === 'applied' ? 'joined' : underlying
 
+// Playback and metering run in the portable or native core, so the Web Audio track graph only carries the recording
+// monitor. It exists for the monitored tracks and what they route into, only while monitoring; effect chains asked for
+// meanwhile are kept and installed when a track's nodes are built.
 export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const inputs = new Map<string, GainNode>()
   const postFxOutputs = new Map<string, GainNode>()
@@ -127,6 +128,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const chainStates = new Map<string, ChainInstanceState>()
   let currentBpm = DEFAULT_BPM
   let currentTracks: RuntimeTrack[] = []
+  const monitors = new Map<string, number>()
+  let mixedTrackIds = new Set<string>()
   const unfinishedGraphPublications = new Set<string>()
   const appliedStaticGains = new Map<string, { gain: number; outputGain: number; muteGain: number }>()
   let automatedVolumeTargets = new Set<string>()
@@ -151,7 +154,11 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       return
     }
 
-    const graph = resolveLiveMixerGraph(currentTracks, Object.fromEntries(trackFx), options.getMasterFx())
+    const requested = Array.from(chainAdmissions, ([trackId, admission]): [string, MixerTrackFx] => (
+      [trackId, { instances: [...admission.intent() ?? []] }]
+    ))
+
+    const graph = resolveLiveMixerGraph(currentTracks, { ...Object.fromEntries(requested), ...Object.fromEntries(trackFx) }, options.getMasterFx())
     options.onGraphLatencyChange?.(resolveMixerTiming(graph, ctx.sampleRate, currentBpm).graphLatencyFrames)
   }
 
@@ -454,10 +461,10 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   ).disposition
 
   // Every chain request, whole or single, goes through the track's admission: an equal request joins the work still
-  // running (failure included) and a different one supersedes it in applyTrackFxInstances. Without a context the request
+  // running (failure included) and a different one supersedes it in applyTrackFxInstances. Without nodes the request
   // is only kept, and the revision moves so the work of the chain it replaces cannot commit over it.
   const setTrackFxInstances = (trackId: string, instances: AudioEffectRuntimeInstance[]): Promise<EngineDisposition> => {
-    const ctx = options.getAudioContext()
+    const ctx = inputs.has(trackId) ? options.getAudioContext() : null
 
     if (!ctx) trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
 
@@ -478,7 +485,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     return setTrackFxInstances(trackId, requested.map((entry) => entry.id === instance.id ? instance : entry))
   }
 
-  const disposeTrack = (trackId: string) => {
+  const releaseTrackNodes = (trackId: string) => {
     routingTransitionOwners.get(trackId)?.dispose()
     routingTransitionOwners.delete(trackId)
     const gain = gains.get(trackId)
@@ -508,8 +515,9 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     trackFxInstances.delete(trackId)
     trackChainInstances.delete(trackId)
     unfinishedGraphPublications.delete(trackId)
-    chainAdmissions.delete(trackId)
-    trackFxInstanceRevisions.delete(trackId)
+    // The chain last asked for waits for the next nodes; work still installing it must not commit onto these.
+    chainAdmissions.get(trackId)?.park()
+    trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
     trackFx.delete(trackId)
     options.workletBudget.releaseOwner(`track:${trackId}`)
     const chainState = chainStates.get(trackId)
@@ -521,15 +529,20 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
 
     for (const release of trackNodeReleases.get(trackId) ?? []) release()
     trackNodeReleases.delete(trackId)
+  }
 
+  const disposeTrack = (trackId: string) => {
+    releaseTrackNodes(trackId)
+    monitors.delete(trackId)
+    chainAdmissions.delete(trackId)
+    trackFxInstanceRevisions.delete(trackId)
     options.disposeSynthTrack(trackId)
-    options.disposeTrackMeters(trackId)
   }
 
   const clear = () => {
-    for (const trackId of Array.from(gains.keys())) disposeTrack(trackId)
-
-    for (const trackId of Array.from(inputs.keys())) disposeTrack(trackId)
+    for (const trackId of new Set([...mixedTrackIds, ...inputs.keys()])) disposeTrack(trackId)
+    monitors.clear()
+    mixedTrackIds.clear()
     clearLiveMixerEdges(edgeRuntimes)
 
     for (const edge of sidechainEdges.values()) disconnectEdgeNodes(edge)
@@ -574,11 +587,29 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
 
     if (!ctx || !masterInput) return
     const graph = resolveLiveMixerGraph(currentTracks, Object.fromEntries(trackFx), options.getMasterFx())
+    const trackIds = new Set<string>(graph.channels.map((entry) => entry.channel.id))
+
+    for (const id of mixedTrackIds) if (!trackIds.has(id)) disposeTrack(id)
+    mixedTrackIds = trackIds
     publishGraphLatency()
+    const channelsById = new Map(graph.channels.map((entry) => [entry.channel.id, entry]))
+    // A Set visits what is added while it is iterated, so this follows every route out of the monitored tracks.
+    const routed = new Set<string>(Array.from(monitors.keys()).filter((id) => trackIds.has(id)))
+
+    for (const id of routed) {
+      const channel = channelsById.get(id)
+
+      if (channel?.outputTargetId) routed.add(channel.outputTargetId)
+
+      for (const send of channel?.sends ?? []) routed.add(send.targetId)
+    }
+
+    for (const id of Array.from(inputs.keys())) if (!routed.has(id) && !monitors.has(id)) releaseTrackNodes(id)
+    const channels = graph.channels.filter((entry) => routed.has(entry.channel.id))
     const trackNodes = new Map<string, TrackNodeGroup>()
     const staticGainSync = new Map<string, { gain: boolean; outputGain: boolean; muteGain: boolean; created: boolean }>()
 
-    for (const resolvedTrack of graph.channels) {
+    for (const resolvedTrack of channels) {
       const trackId = resolvedTrack.channel.id
       const prior = appliedStaticGains.get(trackId)
       const created = !prior || !gains.has(trackId) || !outputs.has(trackId)
@@ -591,12 +622,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       trackNodes.set(trackId, ensureTrackNodes(trackId))
     }
 
-    const activeMeterTrackIds = new Set<string>(
-      graph.channels.filter((entry) => entry.outputGain > 0 || entry.sends.length > 0).map((entry) => entry.channel.id),
-    )
-
     applyLiveMixerGraph({
-      graph,
+      graph: { ...graph, channels },
       masterInput,
       trackNodes,
       edgeRuntimes,
@@ -609,18 +636,9 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       currentTime: ctx.currentTime,
       sampleRate: ctx.sampleRate,
       bpm: currentBpm,
-      reconnectTrackMeters: (trackId, gain) => {
-        if (!activeMeterTrackIds.has(trackId)) {
-          options.disposeTrackMeters(trackId)
-
-          return
-        }
-
-        options.reconnectTrackMeters(trackId, gain, () => outputs.get(trackId) === gain)
-      },
     })
 
-    for (const resolvedTrack of graph.channels) {
+    for (const resolvedTrack of channels) {
       appliedStaticGains.set(resolvedTrack.channel.id, {
         gain: Number.isFinite(resolvedTrack.channel.volume) ? resolvedTrack.channel.volume : 0,
         outputGain: resolvedTrack.outputGain,
@@ -629,21 +647,47 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       dirtyStaticGainTargets.delete(resolvedTrack.channel.id)
     }
 
-    const activeTrackIds = new Set<string>(graph.channels.map((entry) => entry.channel.id))
-
-    for (const id of Array.from(gains.keys())) if (!activeTrackIds.has(id)) disposeTrack(id)
     applyAuxiliaryRoutes()
   }
 
   return {
     publishGraphLatency,
+    isMonitoring: () => monitors.size > 0,
     ensureTrackInput: (trackId: string) => ensureTrackNodes(trackId).input,
     connectRecordingMonitor: (trackId: string, source: AudioNode) => {
-      const input = ensureTrackNodes(trackId).input
-      source.connect(input)
+      monitors.set(trackId, (monitors.get(trackId) ?? 0) + 1)
+
+      const release = () => {
+        const remaining = (monitors.get(trackId) ?? 0) - 1
+
+        if (remaining > 0) {
+          monitors.set(trackId, remaining)
+
+          return
+        }
+
+        monitors.delete(trackId)
+        refreshMixerRouting()
+      }
+
+      let input: GainNode
+
+      try {
+        refreshMixerRouting()
+        input = ensureTrackNodes(trackId).input
+        source.connect(input)
+      } catch (error) {
+        release()
+        throw error
+      }
+
+      let connected = true
 
       return () => {
+        if (!connected) return
+        connected = false
         safeDisconnect(source, input)
+        release()
       }
     },
     getTrackOutput: (trackId: string) => outputs.get(trackId),
@@ -704,6 +748,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       publishGraphLatency()
     },
     resolveTrackAutomationBindings: (trackId: string, parameterId: string, effectInstanceId?: string): AutomationAudioBinding[] => {
+      if (!inputs.has(trackId)) return []
       const trackNodes = ensureTrackNodes(trackId)
 
       if (parameterId === 'volume') return [{ param: trackNodes.gain.gain, valueToAudioValue: (value) => value }]

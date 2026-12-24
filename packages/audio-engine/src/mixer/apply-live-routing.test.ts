@@ -116,7 +116,6 @@ const createRoutingFixture = () => {
     createRetirementSource: clock.createSource,
     currentTime,
     sampleRate: 48_000,
-    reconnectTrackMeters: () => {},
   })
 
   return { apply, clock, edgeRuntimes, graph, withoutSend }
@@ -221,7 +220,6 @@ describe('live mixer edge runtime', () => {
       createRetirementSource: createFakeAudioClock().createSource,
       currentTime: 0,
       sampleRate: 48_000,
-      reconnectTrackMeters: () => {},
     })
 
     expect(edgeRuntimes.get(JSON.stringify(['dry', 'pre-fx', 'send', 'pre-fx']))?.source).toBe(dry.input)
