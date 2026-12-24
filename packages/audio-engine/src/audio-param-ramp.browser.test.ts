@@ -269,7 +269,7 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
         ];
         const tone = context.createConstantSource();
         tone.offset.value = 1;
-        tone.connect(runtime.ensureTrackInput('source'));
+        runtime.connectRecordingMonitor('source', tone);
         tone.start();
         const renderedPromise = context.startRendering();
         const firstSendFade = context.suspend(0.3);
@@ -324,6 +324,7 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
         const countAfterStripRemoval = acquired.size;
         runtime.clear();
         runtime.updateTrackGains(tracks());
+        runtime.connectRecordingMonitor('source', tone);
         const countAfterProjectRecreate = acquired.size;
         runtime.clear();
         return {

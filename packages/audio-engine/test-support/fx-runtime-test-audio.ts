@@ -277,6 +277,14 @@ export const createFxTestAudio = () => {
   }
 }
 
+// Track nodes exist only for a monitored track. Returns the node the monitored signal enters them through.
+export const monitorTrack = (runtime: ReturnType<typeof createLiveMixerRuntime>, context: AudioContext, trackId: string) => {
+  const source = context.createGain()
+  runtime.connectRecordingMonitor(trackId, source)
+
+  return source
+}
+
 // Track effects are built only for a monitored track, so every track a test mixes is monitored first.
 export const monitorMixedTracks = (runtime: ReturnType<typeof createLiveMixerRuntime>, context: AudioContext) => ({
   ...runtime,

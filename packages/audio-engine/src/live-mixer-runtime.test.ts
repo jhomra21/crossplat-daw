@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { AUDIO_EFFECT_CONTRACTS } from '@daw-browser/shared'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import { createLiveWorkletBudget } from './effects/live-worklet-budget'
-import { captureFxTransitions, compressorInstance, createCountingBudget, createFxTestAudio, createFxTransitionHarness, eqInstance, heldEqGain, partialWriteCases, reverbInstance, staticGateInstance, syncedDelayInstance, monitorMixedTracks } from '../test-support/fx-runtime-test-audio'
+import { captureFxTransitions, compressorInstance, createCountingBudget, createFxTestAudio, createFxTransitionHarness, eqInstance, heldEqGain, partialWriteCases, reverbInstance, staticGateInstance, syncedDelayInstance, monitorMixedTracks, monitorTrack } from '../test-support/fx-runtime-test-audio'
 import { createLiveMixerRuntime, findExternalSidechainTarget, sidechainRouteIdentity } from './live-mixer-runtime'
 
 const createTestAudio = () => {
@@ -225,7 +225,7 @@ describe('live mixer publication recovery transitions', () => {
     try {
       await f.set([staticGateInstance(-40, 4, 'g'), eqInstance(0, 'e')])
       f.timers.run()
-      f.track.ensureTrackInput('source')
+      monitorTrack(f.track, f.audio.context, 'source')
       f.track.setExternalSidechainRoutes([{ sourceTrackId: 'source', targetTrackId: 't', effectInstanceId: 'h' }])
       const createDelay = f.audio.context.createDelay
       let fail = true
@@ -459,7 +459,7 @@ describe('track effect chain delivery', () => {
       transitionScheduler: timers.scheduler,
     })
 
-    if (hasContext()) runtime.ensureTrackInput('track-1')
+    if (hasContext()) monitorTrack(runtime, audio.context, 'track-1')
 
     return { audio, runtime, budget: counting.budget, begins: counting.begins, refuseCommits: counting.refuseCommits, timers }
   }
@@ -524,7 +524,7 @@ describe('track effect chain delivery', () => {
 
   test('an equal chain skips during the recorded routing reconnect window', async () => {
     const { audio, runtime, timers } = createChainRuntime()
-    runtime.ensureTrackInput('track-1')
+    monitorTrack(runtime, audio.context, 'track-1')
     await runtime.setTrackFxInstances('track-1', [staticGateInstance(-40, 4, 'gate')])
     timers.run()
     const rampsBefore = audio.gainRampCount()
@@ -538,7 +538,7 @@ describe('track effect chain delivery', () => {
 
   test('in-place edits during reconnect do not restart the fade or drain retirement', async () => {
     const { audio, runtime, timers } = createChainRuntime()
-    runtime.ensureTrackInput('track-1')
+    monitorTrack(runtime, audio.context, 'track-1')
     await runtime.setTrackFxInstances('track-1', [staticGateInstance(-40, 4, 'gate'), eqInstance(0, 'eq')])
     timers.run()
     const rampsBeforeReconnect = audio.gainRampCount()
@@ -564,7 +564,7 @@ describe('track effect chain delivery', () => {
 
   test('retries a track reconnect after its callback throws', async () => {
     const { audio, runtime, timers } = createChainRuntime()
-    runtime.ensureTrackInput('track-1')
+    monitorTrack(runtime, audio.context, 'track-1')
     await runtime.setTrackFxInstances('track-1', [staticGateInstance(-40, 4, 'gate'), eqInstance(0, 'eq')])
     timers.run()
     const input = audio.connections().find((connection) => connection.target === audio.workletNode(0))?.source
@@ -627,10 +627,10 @@ describe('track effect chain delivery', () => {
   })
 
   test('applies an equal chain again after the track was removed and re-added', async () => {
-    const { runtime, begins } = createChainRuntime()
+    const { audio, runtime, begins } = createChainRuntime()
     expect(await runtime.setTrackFxInstances('track-1', [compressorInstance(-18)])).toBe('applied')
     runtime.disposeTrack('track-1')
-    runtime.ensureTrackInput('track-1')
+    monitorTrack(runtime, audio.context, 'track-1')
 
     expect(await runtime.setTrackFxInstances('track-1', [compressorInstance(-18)])).toBe('applied')
     expect(begins()).toBe(2)
@@ -794,7 +794,7 @@ describe('track effect chain delivery', () => {
 
     test('a retired gate fault cannot disturb a pending track edit and retirement closes it once', async () => {
       const { audio, runtime, timers } = createChainRuntime()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
       const gate = staticGateInstance(-40, 4, 'gate')
       const delay = syncedDelayInstance('delay')
 
@@ -814,7 +814,7 @@ describe('track effect chain delivery', () => {
 
     test('a failed deferred EQ write still retires a removed track gate', async () => {
       const { audio, runtime, timers } = createChainRuntime()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
       const gate = staticGateInstance(-40, 4, 'gate')
       await runtime.setTrackFxInstances('track-1', [gate, eqInstance(0, 'eq')])
       timers.run()
@@ -832,7 +832,7 @@ describe('track effect chain delivery', () => {
 
     test('rebuilds routing before retiring a removed gate after a deferred EQ failure', async () => {
       const { audio, runtime, timers } = createChainRuntime()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
       await runtime.setTrackFxInstances('track-1', [staticGateInstance(-40, 4, 'gate'), eqInstance(0, 'eq')])
       timers.run()
       const oldGate = audio.workletNode(0)
@@ -901,7 +901,7 @@ describe('track effect chain delivery', () => {
 
     test('a retired track gate fault preserves its pending re-add intent', async () => {
       const { audio, runtime } = createChainRuntime()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
       const delay = syncedDelayInstance('delay')
       const gate = staticGateInstance(-20, 8, 'gate')
 
@@ -991,7 +991,7 @@ describe('track effect chain delivery', () => {
       const healthy = syncedDelayInstance('healthy')
 
       try {
-        runtime.ensureTrackInput('track-1')
+        monitorTrack(runtime, audio.context, 'track-1')
         await runtime.setTrackFxInstances('track-1', [failed, healthy])
         const publicationsBeforeTempo = latencies.length
         audio.failNextTempoPost()
@@ -1022,7 +1022,7 @@ describe('track effect chain delivery', () => {
       const { audio, runtime } = createChainRuntime(() => hasContext)
       expect(await runtime.setTrackFxInstances('track-1', [compressorInstance(-24), eqInstance(6)])).toBe('dropped')
       hasContext = true
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
 
       expect(await runtime.replaceTrackFxInstance('track-1', compressorInstance(-10))).toBe('applied')
       expect(audio.compressorThreshold(audio.compressorNodeCount() - 1)).toBe(-10)
@@ -1056,7 +1056,7 @@ describe('track effect chain delivery', () => {
       const chain = [compressorInstance(-18)]
       const initial = runtime.setTrackFxInstances('track-1', chain)
       grantContext()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
       expect(await initial).toBe('dropped')
 
       expect(['joined', 'skipped']).toContain(await runtime.setTrackFxInstances('track-1', chain))
@@ -1069,7 +1069,7 @@ describe('track effect chain delivery', () => {
       const chain = [compressorInstance(-18)]
       await runtime.setTrackFxInstances('track-1', chain)
       grantContext()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
 
       expect(await runtime.setTrackFxInstances('track-1', chain)).toBe('joined')
       expect(begins()).toBe(1)
@@ -1082,7 +1082,7 @@ describe('track effect chain delivery', () => {
       await runtime.setTrackFxInstances('track-1', chain)
       grantContext()
       audio.failNextModuleLoad()
-      runtime.ensureTrackInput('track-1')
+      monitorTrack(runtime, audio.context, 'track-1')
 
       expect((await Promise.allSettled([runtime.setTrackFxInstances('track-1', chain)]))[0]?.status).toBe('rejected')
       expect(begins()).toBe(1)

@@ -670,7 +670,6 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   return {
     publishGraphLatency,
     isMonitoring: () => monitors.size > 0,
-    ensureTrackInput: (trackId: string) => ensureTrackNodes(trackId).input,
     connectRecordingMonitor: (trackId: string, source: AudioNode) => {
       const monitor = { trackId }
       monitors.add(monitor)
