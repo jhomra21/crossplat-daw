@@ -1,6 +1,7 @@
 import {
   AUDIO_EFFECT_CONTRACTS,
   automationTargetKey,
+  createDefaultReverbParams,
   type AutomationEnvelope,
   type AutomationPoint,
   type AutomationTarget,
@@ -71,6 +72,8 @@ const lane = (target: AutomationTarget, parameterId: string, points: AutomationP
   updatedAt: 1,
 })
 
+const reverb: AudioEffectRuntimeInstance = { id: 'reverb-1', kind: 'reverb', params: createDefaultReverbParams() }
+
 const limiter = (): AudioEffectRuntimeInstance => {
   const params = AUDIO_EFFECT_CONTRACTS.limiter.createDefaultParams()
 
@@ -101,6 +104,80 @@ test('master volume automation is not overwritten, and the fader value returns w
   expect(masterGain.gain.value).toBe(0.1)
   engine.setAutomationEnvelopes([])
   expect(masterGain.gain.value).toBe(0.5)
+})
+
+test('a track monitored after a paused seek holds the automated volume', () => {
+  const { engine, monitor, trackVolume } = harness()
+  engine.updateTrackGains([track('a')])
+  engine.setAutomationEnvelopes([lane({ kind: 'track', trackId: 'a' }, 'volume', [point(0, 1), point(4, 0)])])
+  engine.onTransportSeek(4)
+  engine.applyAutomationAtTimelineSec(4)
+  monitor('a')
+
+  expect(trackVolume('a').value).toBe(0)
+})
+
+test('a track monitored during playback gets the schedule that live nodes would hold', () => {
+  const { audio, engine, monitor, trackVolume } = harness()
+  engine.updateTrackGains([track('a')])
+  engine.onTransportStart(0)
+  engine.setAutomationEnvelopes([lane({ kind: 'track', trackId: 'a' }, 'volume', [point(0, 1), point(4, 0)])])
+  engine.scheduleAutomationFromPlayhead(0)
+  audio.context.currentTime = 2
+  monitor('a')
+
+  expect(trackVolume('a').events()).toEqual([['set', 1, 0], ['ramp', 0, 4]])
+})
+
+test('a schedule cancelled before monitoring is replayed only up to the cancel', () => {
+  const { audio, engine, monitor, trackVolume } = harness()
+  engine.updateTrackGains([track('a')])
+  engine.onTransportStart(0)
+  engine.setAutomationEnvelopes([lane({ kind: 'track', trackId: 'a' }, 'volume', [point(0, 1), point(4, 0)])])
+  engine.scheduleAutomationFromPlayhead(0)
+  audio.context.currentTime = 2
+  engine.cancelAutomationSchedules()
+  monitor('a')
+
+  expect(trackVolume('a').events()).toEqual([['set', 1, 0]])
+})
+
+test('an automated track with nothing applied yet starts at its fader value', () => {
+  const { engine, monitor, trackVolume } = harness()
+  engine.updateTrackGains([track('a')])
+  engine.setAutomationEnvelopes([lane({ kind: 'track', trackId: 'a' }, 'volume', [point(0, 0.2)])])
+  monitor('a')
+
+  expect(trackVolume('a').value).toBe(0.8)
+})
+
+test('a lane removed before monitoring is not replayed', () => {
+  const { engine, monitor, trackVolume } = harness()
+  engine.updateTrackGains([track('a')])
+  engine.setAutomationEnvelopes([lane({ kind: 'track', trackId: 'a' }, 'volume', [point(0, 0.2)])])
+  engine.applyAutomationAtTimelineSec(0)
+  engine.setAutomationEnvelopes([])
+  monitor('a')
+
+  expect(trackVolume('a').value).toBe(0.8)
+})
+
+test('effects that install after monitoring starts receive the automated value, on tracks and on the master', async () => {
+  const { audio, engine, monitor } = harness()
+  engine.updateTrackGains([track('a')])
+  await engine.setTrackFxInstances('a', [reverb])
+  await engine.setMasterFxInstances([limiter()])
+  engine.setAutomationEnvelopes([
+    lane({ kind: 'track', trackId: 'a', effectInstanceId: 'reverb-1' }, 'reverb.wet', [point(0, 0.7)]),
+    lane({ kind: 'master', effectInstanceId: 'limiter-1' }, 'limiter.ceiling', [point(0, -6)]),
+  ])
+  engine.applyAutomationAtTimelineSec(0)
+  monitor('a')
+  await Bun.sleep(0)
+
+  expect(audio.reverbParameter('reverb.wet')?.value).toBe(0.7)
+  const ceilings = Array.from({ length: audio.compressorNodeCount() }, (_, index) => audio.workletNode(index)?.parameters.get('limiter.ceiling')?.value)
+  expect(ceilings).toContain(-6)
 })
 
 test('each metronome toggle leaves no connection out of the master input', () => {

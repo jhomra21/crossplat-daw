@@ -126,6 +126,7 @@ const createBiquad = () => Object.assign(createNode(), {
 
 const WORKLET_PARAMETER_IDS = [
   'gate.thresholdDb', 'gate.ratio',
+  'limiter.gainDb', 'limiter.ceiling', 'limiter.release', 'limiter.link',
   ...['timeMs', 'timeRightMs', 'offsetLeftPercent', 'offsetRightPercent', 'feedback', 'dryWet', 'filterHz', 'filterWidth'].map((id) => `delay.${id}`),
   ...['driveDb', 'outputDb', 'dryWet', 'colorFrequencyHz', 'colorWidth', 'colorLowDb', 'colorHighDb', 'bassThresholdDb', 'warpDepth', 'warpPeriod'].map((id) => `saturator.${id}`),
   ...['wet', 'decaySec', 'preDelayMs', 'reflections', 'reflectionModAmountMs', 'reflectionModRateHz', 'reflectionShape', 'diffuse', 'size', 'diffusion', 'lowCutHz', 'highCutHz', 'lowShelfHz', 'highShelfHz', 'lowShelfDb', 'highShelfDb', 'chorusAmountMs', 'chorusRateHz', 'stereoWidth'].map((id) => `reverb.${id}`),

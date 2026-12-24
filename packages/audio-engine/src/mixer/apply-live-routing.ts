@@ -123,10 +123,9 @@ export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
       setAudioParamValue(nodes.gain.gain, channelGain)
       setAudioParamValue(nodes.output.gain, channel.outputGain)
     } else if (staticGainSync?.gain) {
-      if (!options.automatedVolumeTargets?.has(channelId)) {
-        if (staticGainSync.created) setAudioParamValue(nodes.gain.gain, channelGain)
-        else rampAudioParam(nodes.gain.gain, channelGain, options.currentTime)
-      }
+      // New nodes start at the fader even under automation, which then writes over it.
+      if (staticGainSync.created) setAudioParamValue(nodes.gain.gain, channelGain)
+      else if (!options.automatedVolumeTargets?.has(channelId)) rampAudioParam(nodes.gain.gain, channelGain, options.currentTime)
     }
 
     if (options.staticGainSync && staticGainSync?.outputGain) {

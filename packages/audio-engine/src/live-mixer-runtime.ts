@@ -80,6 +80,7 @@ type LiveMixerRuntimeOptions = {
   disposeSynthTrack: (trackId: string) => void
   getMasterFx: () => MasterMixerFx
   onMonitoringChange?: () => void
+  onTrackNodesBuilt?: (trackId: string) => void
   workletBudget: LiveWorkletBudget
   getFaultGeneration: () => number
   transitionScheduler?: GainTransitionScheduler
@@ -422,6 +423,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     }
 
     if (inPlace) return { settled: true, inPlace }
+    options.onTrackNodesBuilt?.(trackId)
     applyAuxiliaryRoutes()
 
     if (instances.some((instance) => instance.kind === 'spectral')) refreshMixerRouting()
@@ -659,6 +661,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       dirtyStaticGainTargets.delete(resolvedTrack.channel.id)
     }
 
+    // After the static gains, which would overwrite what it restores.
+    for (const [trackId, sync] of staticGainSync) if (sync.created) options.onTrackNodesBuilt?.(trackId)
     applyAuxiliaryRoutes()
   }
 

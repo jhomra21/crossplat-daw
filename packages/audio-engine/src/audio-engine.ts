@@ -16,7 +16,7 @@ import { createTransportClock } from './transport-clock'
 import { rampAudioParam } from './audio-param-ramp'
 import { createMidiTimestampConverter, type AudioClockResult } from './audio-clock'
 import type { Clip, ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
-import { applyAutomationEnvelopeAtTime, scheduleAutomationEnvelope } from './automation'
+import { applyAutomationEnvelopeAtTime, scheduleAutomationEnvelope, type AutomationAudioBinding } from './automation'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import type { EngineDisposition } from './engine-disposition'
 import { createRecordingRuntime, type StartRecordingCaptureOptions } from './recording/recording-runtime'
@@ -78,6 +78,12 @@ export class AudioEngine {
   private masterFxLive = false
   private faultGeneration = 0
   private automationEnvelopes: AutomationEnvelope[] = []
+  // What automation last did to each lane. Web Audio nodes are built late, and must then hold what live ones would.
+  private automationWrites = new Map<string, {
+    envelope: AutomationEnvelope
+    write: (bindings: AutomationAudioBinding[]) => void
+    cancelledAt?: number
+  }>()
   private masterVolume = 1
   private sources = createSourceRegistry()
   private workletBudget = createLiveWorkletBudget()
@@ -97,6 +103,9 @@ export class AudioEngine {
     workletBudget: this.workletBudget,
     getFaultGeneration: () => this.faultGeneration,
     onMonitoringChange: () => this.syncMasterFx(),
+    onTrackNodesBuilt: (trackId) => this.replayAutomation((envelope) => (
+      envelope.target.kind === 'track' && envelope.target.trackId === trackId
+    )),
     onGraphLatencyChange: (frames) => {
       if (this.graphPdcLatencyFrames === frames) return
       this.graphPdcLatencyFrames = frames
@@ -424,8 +433,13 @@ export class AudioEngine {
     this.masterFxLive = used
 
     // A mixer refresh while the chain installs reads it as empty, so the latency is published again once it settles.
-    if (used) void this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination).then(() => this.mixer.publishGraphLatency())
-    else this.masterFx.release()
+    if (used) {
+      void this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination).then(() => {
+        this.mixer.publishGraphLatency()
+        // The master gain outlives the chain, so only the chain's own lanes are replayed.
+        this.replayAutomation((envelope) => envelope.target.kind === 'master' && envelope.parameterId !== 'volume')
+      })
+    } else this.masterFx.release()
   }
 
   ensureAudio() {
@@ -602,6 +616,9 @@ export class AudioEngine {
 
   setAutomationEnvelopes(envelopes: AutomationEnvelope[]) {
     this.automationEnvelopes = envelopes
+    const enabled = new Set(envelopes.flatMap((envelope) => envelope.enabled ? [envelope.targetKey] : []))
+
+    for (const targetKey of this.automationWrites.keys()) if (!enabled.has(targetKey)) this.automationWrites.delete(targetKey)
     this.mixer.setAutomatedVolumeTargets(envelopes)
   }
 
@@ -624,21 +641,26 @@ export class AudioEngine {
       if (!envelope.enabled) continue
       const descriptor = getAutomationParameterDescriptor(envelope.parameterId)
       const fallback = descriptor?.defaultValue ?? 0
-      const bindings = this.resolveAutomationBindings(envelope)
-      scheduleAutomationEnvelope(bindings, envelope, window, (timeSec) => this.timelineToCtxTime(timeSec), fallback)
+      // Fixed now: a replay after a seek or pause must queue the events where they were queued.
+      const startCtxTime = this.timelineToCtxTime(window.startLimitSec)
+
+      this.writeAutomation(envelope, (bindings) => scheduleAutomationEnvelope(
+        bindings, envelope, window, (timeSec) => startCtxTime + Math.max(0, timeSec - window.startLimitSec), fallback,
+      ))
     }
   }
 
   applyAutomationAtTimelineSec(timeSec: number) {
     if (!this.audioCtx) return
-    const now = this.audioCtx.currentTime
 
     for (const envelope of this.automationEnvelopes) {
       if (!envelope.enabled) continue
       const descriptor = getAutomationParameterDescriptor(envelope.parameterId)
       const fallback = descriptor?.defaultValue ?? 0
-      const bindings = this.resolveAutomationBindings(envelope)
-      applyAutomationEnvelopeAtTime(bindings, envelope, timeSec, now, fallback)
+
+      this.writeAutomation(envelope, (bindings) => applyAutomationEnvelopeAtTime(
+        bindings, envelope, timeSec, this.audioCtx?.currentTime ?? 0, fallback,
+      ))
     }
   }
 
@@ -650,8 +672,10 @@ export class AudioEngine {
       const bindings = this.resolveAutomationBindings(envelope)
 
       for (const binding of bindings) binding.param.cancelScheduledValues(now)
-    }
+      const written = this.automationWrites.get(envelope.targetKey)
 
+      if (written) written.cancelledAt ??= now
+    }
   }
 
   restoreAutomationTargets(targetKeys: ReadonlySet<string>, envelopes: readonly AutomationEnvelope[]) {
@@ -672,6 +696,23 @@ export class AudioEngine {
 
   private disposeSynthTrack(id: string) {
     this.instruments.disposeTrack(id)
+  }
+
+  private writeAutomation(envelope: AutomationEnvelope, write: (bindings: AutomationAudioBinding[]) => void) {
+    this.automationWrites.set(envelope.targetKey, { envelope, write })
+    write(this.resolveAutomationBindings(envelope))
+  }
+
+  private replayAutomation(matches: (envelope: AutomationEnvelope) => boolean) {
+    for (const { envelope, write, cancelledAt } of this.automationWrites.values()) {
+      if (!matches(envelope)) continue
+      const bindings = this.resolveAutomationBindings(envelope)
+      write(bindings)
+
+      if (cancelledAt === undefined) continue
+
+      for (const binding of bindings) binding.param.cancelScheduledValues(cancelledAt)
+    }
   }
 
   private resolveAutomationBindings(envelope: AutomationEnvelope) {
@@ -792,6 +833,7 @@ export class AudioEngine {
     this.stretchCache.dispose()
     this.arpeggiatorListeners.clear()
     this.automationEnvelopes = []
+    this.automationWrites.clear()
     this.midiTimestampConverter.reset()
     this.masterFx.close()
     this.masterFxLive = false
