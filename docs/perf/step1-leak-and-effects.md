@@ -47,7 +47,9 @@ Behaviour change: the monitor path no longer adds delay to match plug-in latency
 ## Checks
 
 - Non-browser tests under `packages/audio-engine/src`, `src/hooks`, `src/components/timeline`, `src/lib`:
-  5027 passed; 87 unique failing names, each also failing on the base (base run: 92).
+  5027 passed; 87 unique failing names, none timeouts, each also failing on the base (base run: 92). That base run
+  overlapped a system sleep (4212 s, 10 timeouts). 79 of the failures are in `portable-wasm-host.test.ts`, which failed
+  the same way on the base when run on its own; the other 8 were compared only against the slept run.
 - `bun run lint`: 0 warnings, 0 errors. `bun run typecheck`: no new errors (96 known).
 - New tests failed before their fixes: `closed-project-release.integration.test.ts`,
   `live-mixer-monitor-graph.test.ts`.
