@@ -38,11 +38,11 @@ export function createTimelineDeviceHistory(input: {
     const projectId = input.projectId();
 
     if (!projectId) return;
+    const tracks = input.tracks();
 
     try {
       // A plug-in whose live state cannot be read is deleted with the state last saved.
       await input.captureState?.(instanceId).catch(() => undefined);
-      const tracks = input.tracks();
       const before = await captureExternalDevice(projectId, instanceId);
 
       if (!before) return;
