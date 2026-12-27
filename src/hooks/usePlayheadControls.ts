@@ -1,6 +1,6 @@
 import { type Accessor, onCleanup } from 'solid-js'
 
-import type { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
+import type { TimelinePlaybackAudioEngine } from './timeline-playback-types'
 import type { UnplayableItem } from '@daw-browser/audio-engine/portable-clip-projector'
 import type { PreparedStretchArtifactRepository } from '@daw-browser/audio-engine/prepared-stretch-store'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
@@ -14,7 +14,7 @@ import type { NativePlaybackFault } from '~/lib/desktop/native-playback-controll
 import type { PlaybackAcceptanceObserver } from '~/lib/desktop/acceptance-observer'
 
 type Options = {
-  audioEngine: AudioEngine
+  audioEngine: TimelinePlaybackAudioEngine
   tracks: Accessor<RuntimeTrack[]>
   bpm?: Accessor<number>
   resolveAudioSource?: AudioPcmSourceResolver
@@ -90,6 +90,7 @@ export function usePlayheadControls({ audioEngine, tracks, bpm, resolveAudioSour
     window.removeEventListener('pointermove', onScrubMove)
     window.removeEventListener('pointerup', onScrubEnd)
     window.removeEventListener('pointercancel', onScrubEnd)
+    playback.endScrub()
   }
 
   const onScrubMove = (event: PointerEvent) => {
@@ -109,6 +110,7 @@ export function usePlayheadControls({ audioEngine, tracks, bpm, resolveAudioSour
   const startScrub = (clientX: number, options?: { listen?: boolean }) => {
     if (!scrollEl) return
     const rect = scrollEl.getBoundingClientRect()
+    playback.beginScrub()
     locator.scrub(Math.max(0, (visibleStartSec?.() ?? 0) + (clientX - rect.left) / pixelsPerSecond()))
     scrubbing = true
 
