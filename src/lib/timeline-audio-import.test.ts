@@ -24,7 +24,7 @@ class TestAudioBuffer implements AudioBuffer {
   }
 }
 
-const createAssetStorage = () => {
+const createAssetStorage = (afterClose = () => undefined) => {
   const files = new Map<string, File>()
 
   const assets = {
@@ -45,6 +45,7 @@ const createAssetStorage = () => {
             }
 
             files.set(name, new File([bytes], name))
+            afterClose()
           },
           abort: async () => undefined,
         }
@@ -61,6 +62,63 @@ const createAssetStorage = () => {
 
   return { files, root }
 }
+
+test('removes an auto-created track when the project changes during a local file save', async () => {
+  const storage = Object.getOwnPropertyDescriptor(navigator, 'storage')
+  let current = true
+  const { root } = createAssetStorage(() => { current = false })
+  Object.defineProperty(navigator, 'storage', {
+    configurable: true,
+    value: { getDirectory: async () => root },
+  })
+
+  try {
+    const project = await createLocalProject(`Canceled import ${crypto.randomUUID()}`)
+    const row = await createLocalTimelineRepository(project.id).createTrack({ kind: 'audio' })
+    const track = { ...row, clips: [] }
+    const removedTracks: string[] = []
+    const transaction = createAudioImportTransaction({
+      project: {
+        projectId: () => project.id,
+        userId: () => undefined,
+        bpm: () => 120,
+        tracks: () => [track],
+        isActiveProjectTrack: () => current,
+      },
+      clips: {
+        buffers: {
+          writer: { storeBuffer: () => undefined, storeBuffers: () => undefined, removeBuffer: () => undefined },
+          getBuffer: () => undefined,
+          hasMedia: () => false,
+          getMediaStatus: () => undefined,
+          preload: async () => undefined,
+        },
+        insertLocalClip: () => undefined,
+        selectClip: () => undefined,
+        pushTrackClipCreateHistory: () => undefined,
+      },
+      cloud: { uploadToR2: async () => null },
+      rollback: {
+        removeLocalTrack: async (_projectId, removed) => { if (removed) removedTracks.push(removed.id) },
+        removeCloudTrack: async () => undefined,
+      },
+    })
+
+    await expect(transaction.createUploadedFileClip({
+      file: new File(['audio'], 'cancelled.wav', { type: 'audio/wav' }),
+      source: { durationSec: 1, sampleRate: 44_100, channelCount: 1 },
+      track,
+      autoCreatedTrack: track,
+      startSec: 0,
+      isCurrentProject: () => current,
+    })).rejects.toMatchObject({ name: 'AbortError' })
+
+    expect(removedTracks).toEqual([track.id])
+  } finally {
+    if (storage) Object.defineProperty(navigator, 'storage', storage)
+    else Reflect.deleteProperty(navigator, 'storage')
+  }
+})
 
 test('host audio import persists bytes and the canonical local asset identity', async () => {
   const storage = Object.getOwnPropertyDescriptor(navigator, 'storage')

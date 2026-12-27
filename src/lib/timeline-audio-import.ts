@@ -278,9 +278,15 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
           await deleteLocalAsset(projectId, asset.id).catch(() => null)
         }
 
-        if (input.signal?.aborted) throw input.signal.reason ?? new DOMException('The audio import was canceled.', 'AbortError')
+        if (input.signal?.aborted) {
+          await context.rollback.removeLocalTrack(projectId, input.autoCreatedTrack)
+          throw input.signal.reason ?? new DOMException('The audio import was canceled.', 'AbortError')
+        }
 
-        if (input.isCurrentProject?.() === false) throw new DOMException('The audio import was canceled.', 'AbortError')
+        if (input.isCurrentProject?.() === false) {
+          await context.rollback.removeLocalTrack(projectId, input.autoCreatedTrack)
+          throw new DOMException('The audio import was canceled.', 'AbortError')
+        }
 
         const message = error instanceof LocalAssetWriteError
           ? error.message
