@@ -52,6 +52,7 @@ If edit A is slow, edit B is fast and both start before Undo, history holds them
 - When Undo is pressed several times and another edit is saved before the queued presses run, a queued press takes back that newer edit. This also happens on the base; step 3 makes this short window smaller and should order edits.
 - A sign-out or account change during a cloud save drops its undo step or puts it in the new account's history. This also happens on the base.
 - An old recovery without piece names that contains two identical pieces refuses to restore if the second one's id changed.
+- Dropping an instrument on a track now waits for the instrument to save before it adds the clip, as presets already do. No automated test covers this order, and it was not tried in a browser.
 
 ## Cloud projects
 
