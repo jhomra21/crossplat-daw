@@ -77,6 +77,7 @@ test('removes an auto-created track when the project changes during a local file
     const row = await createLocalTimelineRepository(project.id).createTrack({ kind: 'audio' })
     const track = { ...row, clips: [] }
     const removedTracks: string[] = []
+
     const transaction = createAudioImportTransaction({
       project: {
         projectId: () => project.id,

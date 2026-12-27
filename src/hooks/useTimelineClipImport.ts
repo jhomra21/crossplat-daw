@@ -625,6 +625,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
         && binding
         && (projectId() !== binding.projectId || options.mountedProjectGeneration() !== binding.mountedProjectGeneration)) {
         notify('Audio import canceled', 'The file was not imported because another project was opened.')
+
         return
       }
 

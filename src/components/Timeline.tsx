@@ -2400,6 +2400,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         return;
 
       await actions.flushInstrumentWrites();
+
       if (!(await actions.addMidiClipToTarget(target.trackId))) return;
       openEffectsForTarget(target.trackId, { preserveClipSelection: true });
 
@@ -2419,6 +2420,7 @@ const Timeline: Component<TimelineProps> = (props) => {
             return false;
 
           await actions.flushInstrumentWrites();
+
           return actions.addMidiClipToTarget(track.id);
         },
         removeLocalTrack: projection.removeLocalTrack,
