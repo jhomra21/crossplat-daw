@@ -1,0 +1,314 @@
+// A save can finish after another project opened. Its undo step belongs to the project it changed, and nothing of the
+// project on screen may leak into it.
+//
+// How it could fail, and the test that catches each
+// - the step is dropped, or lands in the project on screen                     -> goes to the history of its own project
+// - the other project's Undo button lights up                                  -> goes to the history of its own project
+// - a cloud step is stamped with the other project's tempo                     -> is not stamped with the tempo of the project on screen
+// - it joins a preset step being grouped for the project on screen             -> does not join another project's group
+// - a writer names the project or reads the tracks only after its save         -> automation, range drop, device delete, send, preset
+import 'fake-indexeddb/auto'
+import { afterEach, expect, test } from 'bun:test'
+import { createRoot, createSignal, flush } from 'solid-js'
+import { automationTargetKey, type AutomationEnvelope } from '@daw-browser/shared'
+import { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
+import type { Track } from '@daw-browser/timeline-core/types'
+
+import createTimelineDeviceDelete from '~/components/timeline/create-timeline-device-delete'
+import { createTimelineDeviceHistory } from '~/components/timeline/create-timeline-device-history'
+import { createTimelineRangeEdit } from '~/hooks/create-timeline-range-edit'
+import { useTimelineAutomationController } from '~/hooks/useTimelineAutomationController'
+import { useTimelineHistory } from '~/hooks/useTimelineHistory'
+import { useTimelineMixerController } from '~/hooks/useTimelineMixerController'
+import { useTimelineSelectionState } from '~/hooks/useTimelineSelectionState'
+import { convexApi, convexClient } from '~/lib/convex'
+import { createLocalProject } from '~/lib/local-project-db'
+import { installHermeticWindow } from '~/lib/test/hermetic-browser-environment'
+import { createProjectControlClient } from '~/lib/project-control-client'
+import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
+import type { HistoryEntry } from '~/lib/undo/types'
+import { unusedHistoryActions } from '~/test-support/unused-history-actions'
+
+const noop = () => undefined
+let teardown: Array<() => void> = []
+
+afterEach(() => {
+  for (const dispose of teardown.reverse()) dispose()
+  teardown = []
+})
+
+const historyAt = (first: string, bpm = () => 120) => {
+  const [projectId, setProjectId] = createSignal(first)
+  const undone: HistoryEntry[] = []
+
+  const history = createRoot((dispose) => {
+    teardown.push(dispose)
+
+    return useTimelineHistory({
+      projectId,
+      userId: () => 'user-1',
+      bpm,
+      getTracks: () => [],
+      convexClient,
+      convexApi,
+      grantTrackWrite: noop,
+      grantClipWrite: noop,
+      persistLocalMix: noop,
+      replay: {
+        undo: async (entry) => {
+          undone.push(entry)
+
+          return { applied: true, skipped: [] }
+        },
+        redo: async () => ({ applied: true, skipped: [] }),
+      },
+      getActions: () => unusedHistoryActions,
+    })
+  })
+
+  const open = (next: string) => {
+    setProjectId(next)
+    flush()
+  }
+
+  const undo = async () => {
+    await history.handleUndo()
+    flush()
+  }
+
+  flush()
+
+  return { projectId, open, undo, undone, history }
+}
+
+const step = (projectId: string): HistoryEntry => ({ type: 'clips-move', projectId, data: { moves: [] } })
+
+test('a late step goes to the history of its own project', async () => {
+  const [first, second] = [(await createLocalProject('Late first')).id, (await createLocalProject('Late second')).id]
+  const world = historyAt(first)
+  let finish = () => {}
+  const save = new Promise<void>((resolve) => { finish = resolve }).then(() => world.history.pushHistory(step(first)))
+  void world.history.trackEdit(save)
+
+  world.open(second)
+  finish()
+  await save
+  flush()
+
+  expect(world.history.canUndo()).toBe(false)
+  await world.undo()
+  expect(world.undone).toEqual([])
+
+  world.open(first)
+  expect(world.history.canUndo()).toBe(true)
+  await world.undo()
+  expect(world.undone.map((entry) => entry.projectId)).toEqual([first])
+})
+
+test('a late cloud step is not stamped with the tempo of the project on screen', async () => {
+  const [first, second] = [`cloud-${crypto.randomUUID()}`, `cloud-${crypto.randomUUID()}`]
+  const world = historyAt(first, () => 90)
+  world.open(second)
+  world.history.pushHistory(step(first))
+  world.history.pushHistory({ ...step(first), basisTempoBpm: 100 })
+  world.open(first)
+  await world.undo()
+  await world.undo()
+
+  expect(world.undone.map((entry) => entry.basisTempoBpm)).toEqual([100, undefined])
+})
+
+test("a late step does not join another project's group", async () => {
+  const [first, second] = [(await createLocalProject('Group first')).id, (await createLocalProject('Group second')).id]
+  const world = historyAt(first)
+  world.open(second)
+
+  await world.history.groupHistory(second, async () => {
+    world.history.pushHistory(step(first))
+    world.history.pushHistory(step(second))
+  })
+
+  flush()
+  await world.undo()
+  world.open(first)
+  await world.undo()
+  expect(world.undone.map((entry) => [entry.type, entry.projectId])).toEqual([['clips-move', second], ['clips-move', first]])
+})
+
+test('automation saved after a switch names the project it was saved in', async () => {
+  const previousLocalStorage = globalThis.localStorage
+  Reflect.set(globalThis, 'localStorage', { getItem: () => null, setItem: noop })
+  teardown.push(() => { Reflect.set(globalThis, 'localStorage', previousLocalStorage) })
+  const [first, second] = [(await createLocalProject('Automation first')).id, (await createLocalProject('Automation second')).id]
+  const pushed: HistoryEntry[] = []
+  const [projectId, setProjectId] = createSignal(first)
+  let finish = () => {}
+  const saved = new Promise<void>((resolve) => { finish = resolve })
+
+  const controller = createRoot((dispose) => {
+    teardown.push(dispose)
+
+    return useTimelineAutomationController({
+      projectId,
+      userId: () => 'local',
+      tracks: () => [],
+      masterVolume: () => 1,
+      masterReady: () => false,
+      remoteRows: () => [],
+      remoteEffects: () => undefined,
+      audioEngine: new AudioEngine(),
+      isPlaying: () => false,
+      playheadSec: () => 0,
+      selectedTrackId: () => '',
+      pushHistory: (entry) => { pushed.push(entry) },
+      trackEdit: (edit) => {
+        void edit.then(finish, finish)
+
+        return edit
+      },
+    })
+  })
+
+  flush()
+  const target: AutomationEnvelope['target'] = { kind: 'master' }
+  const targetKey = automationTargetKey(target, 'volume')
+
+  controller.workspace().envelopes.commit({ id: targetKey, projectId: first, target, targetKey, parameterId: 'volume', enabled: true, points: [], updatedAt: 1 })
+  setProjectId(second)
+  flush()
+  await saved
+
+  expect(pushed.map((entry) => entry.projectId)).toEqual([first])
+})
+
+test('a drop that replaced clips keeps its step in the project it cut', async () => {
+  const [first, second] = [`local-first-${crypto.randomUUID()}`, `local-second-${crypto.randomUUID()}`]
+  const pushed: HistoryEntry[] = []
+
+  const rangeEdit = createRoot((dispose) => {
+    teardown.push(dispose)
+
+    return createTimelineRangeEdit({
+      project: { id: () => second, userId: () => 'local' },
+      timeline: {
+        tracks: () => [],
+        displayTrackIds: () => [],
+        canWriteTrack: () => true,
+        bpm: () => 120,
+        playheadSec: () => 0,
+        automationEnvelopes: () => [],
+        selection: useTimelineSelectionState({ projectId: () => second, tracks: () => [] }),
+      },
+      clips: { insertLocalClip: noop, removeLocalClips: noop, audioBufferCache: { storeBuffer: noop, storeAsset: noop } },
+      control: { convexClient, convexApi },
+      getWritableSelectedClipIds: (ids) => ids,
+      applyAutomationEnvelope: noop,
+      historyPush: (entry) => { pushed.push(entry) },
+      trackEdit: (edit) => edit,
+      refuseFrozenEdit: () => () => undefined,
+      notify: noop,
+      refreshLocalTimeline: async () => {},
+      deleteSelectedClips: async () => {},
+      duplicateSelectedClips: async () => {},
+      requestDeleteTrack: noop,
+    })
+  })
+
+  await rangeEdit.dropClearing.finish({
+    entries: [{ type: 'control-range-delete', projectId: first, data: { recoveryId: 'recovery', trackRefs: [], startSec: 0, endSec: 1 } }],
+    restore: async () => {},
+  }, [step(first)], 120)
+
+  expect(pushed.map((entry) => entry.projectId)).toEqual([first])
+})
+
+test('a device delete that saves after a switch still names its track', async () => {
+  const project = await createLocalProject(`Device late ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+  const row = await repository.createTrack({ index: 0, kind: 'audio' })
+  const control = createProjectControlClient({ projectId: project.id, convexClient, convexApi })
+
+  await control.commitV1({
+    version: 'v1', projectId: project.id, expectedRevision: (await control.snapshotV2()).project.revision, idempotencyKey: crypto.randomUUID(),
+    actions: [{ kind: 'effect.upsert', clientRef: 'gate', target: { kind: 'track', track: { source: 'persisted', id: row.id } }, effectKind: 'gate' }],
+  })
+
+  const instanceId = (await control.snapshotV2()).processors.find((processor) => processor.processor.kind === 'gate')?.instanceId
+
+  if (!instanceId) throw new Error('Expected the effect.')
+  const pushed: HistoryEntry[] = []
+  let tracks: Track[] = [{ id: row.id, historyRef: 'history-ref', name: 'A', volume: 1, clips: [], channelRole: 'track' }]
+
+  const remove = createTimelineDeviceDelete({
+    projectId: () => project.id,
+    userId: () => 'local',
+    tracks: () => tracks,
+    convexClient,
+    convexApi,
+    pushHistory: (entry) => { pushed.push(entry) },
+    trackEdit: (edit) => edit,
+    notify: noop,
+  })
+
+  const removed = remove(row.id, { kind: 'effect', effectKind: 'gate', instanceId })
+  tracks = []
+  expect(await removed).toBe(true)
+  expect(pushed.map((entry) => entry.type === 'device-delete' && entry.data.trackRef)).toEqual(['history-ref'])
+})
+
+test('a preset whose devices save after a switch records them on the track they were added to', () => {
+  const pushed: HistoryEntry[] = []
+  const track: Track = { id: 'track-1', historyRef: 'history-ref', name: 'Keys', volume: 1, clips: [], channelRole: 'track' }
+
+  const devices = createTimelineDeviceHistory({
+    projectId: () => 'second', tracks: () => [], pushHistory: (entry) => { pushed.push(entry) }, trackEdit: (edit) => edit, notify: noop,
+  })
+
+  devices.inserted(track.id, [{ kind: 'instrument' }], { projectId: 'first', tracks: [track] })
+
+  expect(pushed.map((entry) => [entry.projectId, entry.type === 'device-insert' && entry.data.trackRef])).toEqual([['first', 'history-ref']])
+})
+
+test('a send that saves after a switch still names its return track', async () => {
+  teardown.push(installHermeticWindow({ clearTimeout, setTimeout }))
+  const project = await createLocalProject(`Send late ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+
+  const tracks: Track[] = [
+    { id: 'track:source', historyRef: 'source-ref', name: 'Source', volume: 0.8, clips: [], channelRole: 'track', sends: [] },
+    { id: 'track:return', historyRef: 'return-ref', name: 'A', volume: 0.8, clips: [], channelRole: 'return' },
+  ]
+
+  for (const [index, track] of tracks.entries()) await repository.createTrack({ id: track.id, index, channelRole: track.channelRole })
+  const [projectId, setProjectId] = createSignal(project.id)
+  const pushed: HistoryEntry[] = []
+  let arrived = () => {}
+  const entry = new Promise<void>((resolve) => { arrived = resolve })
+
+  const controller = createRoot((dispose) => {
+    teardown.push(dispose)
+
+    return useTimelineMixerController({
+      projectId,
+      userId: () => '',
+      syncMix: () => false,
+      tracks: () => projectId() === project.id ? tracks : [],
+      localMix: { byTrackId: () => ({}), apply: noop, persist: noop },
+      optimisticTrackIds: () => new Set<string>(),
+      canWriteTrack: () => true,
+      pushHistory: (value) => {
+        pushed.push(value)
+        arrived()
+      },
+      serverTrackState: () => null,
+    })
+  })
+
+  flush()
+  controller.updateTrackSendAmount('track:source', 'track:return', 0.5)
+  setProjectId(`local-elsewhere-${crypto.randomUUID()}`)
+  flush()
+  await entry
+
+  expect(pushed.map((value) => value.type === 'track-routing' && value.data.to.sends)).toEqual([[{ targetTrackRef: 'return-ref', amount: 0.5 }]])
+})

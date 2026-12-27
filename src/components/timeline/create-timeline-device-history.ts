@@ -19,11 +19,12 @@ export function createTimelineDeviceHistory(input: {
   // Saves the plug-in's live state into the project first, so the step restores what the user hears.
   captureState?: (instanceId: string) => Promise<void>;
 }) {
-  const inserted = (targetId: Track["id"] | "master", devices: DeviceRef[]) => {
-    const projectId = input.projectId();
+  // A caller that saved devices first passes the project and tracks it added them to; another project may be open now.
+  const inserted = (targetId: Track["id"] | "master", devices: DeviceRef[], added = { projectId: input.projectId(), tracks: input.tracks() }) => {
+    const { projectId, tracks } = added;
 
     if (!projectId || devices.length === 0) return;
-    input.pushHistory(buildDeviceInsertHistoryEntry({ projectId, tracks: input.tracks(), targetId, devices }));
+    input.pushHistory(buildDeviceInsertHistoryEntry({ projectId, tracks, targetId, devices }));
   };
 
   const externalInserted = (processor: ExternalProcessor) => {
@@ -41,11 +42,12 @@ export function createTimelineDeviceHistory(input: {
     try {
       // A plug-in whose live state cannot be read is deleted with the state last saved.
       await input.captureState?.(instanceId).catch(() => undefined);
+      const tracks = input.tracks();
       const before = await captureExternalDevice(projectId, instanceId);
 
       if (!before) return;
       await deleteLocalExternalProcessor(projectId, instanceId);
-      const entry = buildExternalDeviceHistoryEntry({ projectId, tracks: input.tracks(), before, after: null });
+      const entry = buildExternalDeviceHistoryEntry({ projectId, tracks, before, after: null });
 
       if (entry) input.pushHistory(entry);
     } catch (error) {

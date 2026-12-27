@@ -651,6 +651,7 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
     envelopes: automationEnvelopes,
     applyToEngine: applyAutomationRowsToEngine,
     trackEdit: options.trackEdit,
+    createPersistContext: () => ({ projectId: options.projectId() }),
     persistEnvelope: async (envelope) => {
       const rid = options.projectId();
 
@@ -716,8 +717,7 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
       });
       setAutomationEnvelopes(replaceAutomationEnvelope(currentEnvelopes, targetKey, undefined));
     },
-    onEnvelopeCommitted: (previous, next) => {
-      const rid = options.projectId();
+    onEnvelopeCommitted: (previous, next, { projectId: rid }) => {
 
       if (!rid) return;
       options.pushHistory(buildAutomationEnvelopeHistoryEntry({

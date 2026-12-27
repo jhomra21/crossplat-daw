@@ -144,10 +144,12 @@ export function useTimelineHistory(
     setCanRedo(manager?.canRedo() ?? false)
   }
 
-  const readCurrentScope = () => readOptimisticGrantScope({
-    projectId: options.projectId(),
-    userId: isLocalId('project', options.projectId()) ? 'local' : options.userId(),
+  const readScope = (projectId: string) => readOptimisticGrantScope({
+    projectId,
+    userId: isLocalId('project', projectId) ? 'local' : options.userId(),
   })
+
+  const readCurrentScope = () => readScope(options.projectId())
 
   const readCurrentScopeKey = () => {
     const scope = readCurrentScope()
@@ -268,35 +270,39 @@ export function useTimelineHistory(
     callback()
   }
 
-  let groupedEntries: HistoryEntry[] | undefined
+  let group: { projectId: string; entries: HistoryEntry[] } | undefined
 
   const pushHistory = (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => {
-    if (groupedEntries) {
+    if (group?.projectId === entry.projectId) {
       // A section cannot hold a section.
-      groupedEntries.push(...(entry.type === 'section-edit' ? entry.data.entries : [entry]))
+      group.entries.push(...(entry.type === 'section-edit' ? entry.data.entries : [entry]))
 
       return
     }
 
-    const scope = readCurrentScope()
+    // A save can finish after another project opened; its step still belongs to the project the entry names.
+    const scope = readScope(entry.projectId)
 
-    if (!scope || scope.projectId !== entry.projectId) return
-    // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest. A local project needs no stamp.
-    const basisTempoBpm = isLocalId('project', scope.projectId) ? undefined : entry.basisTempoBpm ?? options.bpm?.()
+    if (!scope) return
+    // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest, and it is
+    // the open project's, so it says nothing about another one. A local project needs no stamp.
+    const basisTempoBpm = isLocalId('project', scope.projectId)
+      ? undefined
+      : entry.basisTempoBpm ?? (scope.projectId === options.projectId() ? options.bpm?.() : undefined)
     getScopeContext(scope).manager.push(basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }, mergeKey, mergeWindowMs)
     flushPendingSharedOutboxHistoryUpdates()
   }
 
   // One user action that writes through several devices is one undo step: every entry pushed while `run` is pending joins a single section.
   const groupHistory = async <T>(projectId: string, run: () => Promise<T>): Promise<T> => {
-    if (groupedEntries) return run()
+    if (group) return run()
     const entries: HistoryEntry[] = []
-    groupedEntries = entries
+    group = { projectId, entries }
 
     try {
       return await run()
     } finally {
-      groupedEntries = undefined
+      group = undefined
       const [only] = entries
 
       if (only) pushHistory(entries.length === 1 ? only : { type: 'section-edit', projectId, data: { entries } })

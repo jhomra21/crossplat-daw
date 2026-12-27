@@ -504,7 +504,8 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
       await cleared.restore()
     } catch (error) {
       notify(title, userFacingError(error, 'The clips that were cleared could not be restored. Undo brings them back.'))
-      const rid = projectId()
+      // The project that was cut: another one may be open by now.
+      const rid = cleared.entries[0]?.projectId
       const entry = rid ? buildSectionHistoryEntry(rid, cleared.entries) : null
 
       if (entry) historyPush(entry)
@@ -532,7 +533,7 @@ export const createTimelineRangeEdit = (options: RangeEditOptions) => {
     ),
     restore: (cleared) => restoreClearedRanges(cleared, 'Move refused'),
     finish: async (cleared, landed, basisTempoBpm) => {
-      const rid = projectId()
+      const rid = cleared.entries[0]?.projectId
       const entry = rid && landed.length > 0 ? buildSectionHistoryEntry(rid, [...cleared.entries, ...landed], basisTempoBpm) : null
 
       if (entry) historyPush(entry)

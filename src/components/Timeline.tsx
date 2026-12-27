@@ -2237,8 +2237,10 @@ const Timeline: Component<TimelineProps> = (props) => {
     )
       return false;
 
+    const addedTo = { projectId: projectId(), tracks: renderTracks() };
+
     // A preset is one undo step. A device it adds is recorded as an insert; one it replaces records its own params change.
-    return groupHistory(projectId(), async () => {
+    return groupHistory(addedTo.projectId, async () => {
       const added: DeviceRef[] = actions.hasInstrumentForTarget(targetId) ? [] : [{ kind: "instrument" }];
 
       if (!actions.setInstrumentForTarget(targetId, preset.instrument))
@@ -2255,7 +2257,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
       await actions.flushInstrumentWrites();
       const chainAdded = !audioEffectChain || await actions.addAudioEffectChainToTarget(targetId, audioEffectChain);
-      deviceHistory.inserted(targetId, added);
+      deviceHistory.inserted(targetId, added, addedTo);
 
       return chainAdded;
     });
