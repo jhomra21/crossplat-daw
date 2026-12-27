@@ -374,3 +374,51 @@ test('a save still pending in another project does not hold Undo', async () => {
   await pending
   await undo
 })
+
+// A save the test finishes by hand. Its step reaches history when it finishes, as a real edit's does.
+const heldEdit = (world: World, entry: HistoryEntry) => {
+  let finish = () => {}
+  const saved = new Promise<void>((resolve) => { finish = resolve }).then(() => world.history.pushHistory(entry))
+  void world.history.trackEdit(saved)
+
+  return { finish, saved }
+}
+
+const settleAll = () => new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+
+for (const first of ['A', 'B']) {
+  test(`Undo takes back the edit pending when it was pressed, not one started later (${first} finishes first)`, async () => {
+    const world = await setup(`Later ${first}`)
+    const a = heldEdit(world, { type: 'clips-move', projectId: world.projectId, data: { moves: [] } })
+    const undo = world.history.handleUndo()
+    const b = heldEdit(world, { type: 'automation-envelope-change', projectId: world.projectId, data: { before: null, after: null } })
+    const [early, late] = first === 'A' ? [a, b] : [b, a]
+
+    early.finish()
+    await settleAll()
+    late.finish()
+    await Promise.all([undo, a.saved, b.saved])
+
+    expect(world.undone.map((entry) => entry.type)).toEqual(['clips-move'])
+    await world.history.handleUndo()
+    expect(world.undone.map((entry) => entry.type)).toEqual(['clips-move', 'automation-envelope-change'])
+  })
+}
+
+test('Undo waits for a save that a pending edit starts and awaits', async () => {
+  const world = await setup('Follow-up')
+  let finish = () => {}
+  let finishFollowUp = () => {}
+
+  const followUp = () => world.history.trackEdit(new Promise<void>((resolve) => { finishFollowUp = resolve }).then(() => {
+    world.history.pushHistory({ type: 'clips-move', projectId: world.projectId, data: { moves: [] } })
+  }))
+
+  void world.history.trackEdit(new Promise<void>((resolve) => { finish = resolve }).then(followUp))
+  const undo = world.history.handleUndo()
+  finish()
+  await settleAll()
+  finishFollowUp()
+  await undo
+  expect(world.undone.map((entry) => entry.type)).toEqual(['clips-move'])
+})

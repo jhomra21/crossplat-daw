@@ -324,10 +324,6 @@ export function useTimelineHistory(
     return edit
   }
 
-  const settlePendingEdits = async (pendingEdits: ReadonlySet<Promise<unknown>>) => {
-    while (pendingEdits.size > 0) await Promise.allSettled(pendingEdits)
-  }
-
   const unregisterSharedOutboxHistory = registerSharedOutboxHistoryHandler((update) => {
     if (update.kind === 'entry') {
       if (update.entry.projectId !== options.projectId()) return false
@@ -364,9 +360,12 @@ export function useTimelineHistory(
     const context = getScopeContext(scope)
     const scopeKey = buildOptimisticGrantScopeKey(scope)
     options.acceptance?.ui(mode === 'undo' ? 'ui-undo' : 'ui-redo', () => scopeKey)
+    // Only the edits under way at the press: one started afterwards is not what the user asked to take back. A save that
+    // an edit starts while finishing is covered because that edit awaits it.
+    const pressedDuring = [...context.pendingEdits]
 
     const run = async () => {
-      await settlePendingEdits(context.pendingEdits)
+      await Promise.allSettled(pressedDuring)
       const manager = context.manager
       const fresh = await prepare?.()
 
