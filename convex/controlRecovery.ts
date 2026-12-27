@@ -798,6 +798,14 @@ export const createRecovery = async (
 // A restore gives a cloud clip a new id, so an older recovery finds it by the history name it kept. The digests still
 // refuse a clip that changed.
 const withCurrentClipIds = async (ctx: RecoveryCtx, projectId: string, data: RangeRecoveryData): Promise<RangeRecoveryData> => {
+  const stored = await Promise.all([...data.updatedClips, ...data.createdClips].map(async (entry) => {
+    const id = ctx.db.normalizeId("clips", entry.id);
+
+    return id ? await ctx.db.get(id) : null;
+  }));
+
+  if (stored.every((clip) => clip?.projectId === projectId)) return data;
+
   const clips = await ctx.db.query("clips").withIndex("by_room", (q) => q.eq("projectId", projectId)).collect();
   const ids = new Set(clips.map((clip) => String(clip._id)));
   const idByName = new Map(clips.flatMap((clip) => clip.historyRef === undefined ? [] : [[clip.historyRef, String(clip._id)] as const]));

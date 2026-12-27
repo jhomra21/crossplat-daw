@@ -441,3 +441,49 @@ test("undo still refuses to overwrite a restored clip that somebody changed", as
   await expect(restoreRecovery(t, first)).rejects.toThrow(/drifted/i);
   expect(await materialOf(t)).toEqual(changed);
 });
+
+// Where each read of every clip in the project came from, for the calls made while `run` is pending.
+const projectClipReads = async (run: () => Promise<unknown>) => {
+  const convex = Reflect.get(globalThis, "Convex");
+  const callers: string[] = [];
+  Reflect.set(globalThis, "Convex", {
+    get asyncSyscall() { return convex.asyncSyscall; },
+    get jsSyscall() { return convex.jsSyscall; },
+    get syscall() {
+      const call = convex.syscall;
+
+      return (op: string, args: string) => {
+        if (op === "1.0/queryStream" && JSON.parse(args).query.source.indexName === "clips.by_room") {
+          callers.push(new Error().stack ?? "");
+        }
+
+        return call(op, args);
+      };
+    },
+  });
+
+  try {
+    await run();
+  } finally {
+    Reflect.set(globalThis, "Convex", convex);
+  }
+
+  return callers;
+};
+
+test("reads every clip for piece names and moved ids only when an edit or restore needs them", async () => {
+  const { t, audio } = await twoClips();
+  let committed: Awaited<ReturnType<typeof commitApproved>> | undefined;
+  // Removes one whole clip, so there is no piece to name.
+  const deleting = await projectClipReads(async () => { committed = await commitApproved(t, deleteAction(audio, 10, 14)); });
+
+  expect(deleting.length).toBeGreaterThan(0);
+  expect(deleting.filter((stack) => /at collect .*\n\s+at executeControlPlanV1 /.test(stack))).toEqual([]);
+
+  const split = await commitApproved(t, deleteAction(audio, 2, 4));
+  const restoring = await projectClipReads(() => restoreRecovery(t, split));
+
+  expect(restoring.length).toBeGreaterThan(0);
+  expect(restoring.filter((stack) => stack.includes("withCurrentClipIds"))).toEqual([]);
+  expect(committed?.recoveries).toHaveLength(1);
+});

@@ -547,8 +547,10 @@ export async function executeControlPlanV1(
           })
         }
 
-        const clipNames = new Set((await ctx.db.query("clips").withIndex("by_room", (query: any) => query.eq("projectId", input.projectId)).collect())
-          .map((clip: any) => clip.historyRef))
+        const projectClips = patch.clipCreates.length === 0
+          ? []
+          : await ctx.db.query("clips").withIndex("by_room", (query: any) => query.eq("projectId", input.projectId)).collect()
+        const clipNames = new Set(projectClips.map((clip: any) => clip.historyRef))
 
         // The same digests the recovery checks each piece against, which is how an older restore finds it again.
         const pieceDigests = new Map<string, string>(deferredRangeRecovery?.createdClips.map((piece: any) => [piece.id, piece.expectedAfterDigest]))

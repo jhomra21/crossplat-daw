@@ -590,7 +590,7 @@ export const executeLocalControlRequestInTransactionV1 = (
       throw new Error(`Local control action parity disagrees for action ${actionIndex}.`)
     }
 
-    if (isTimelineRangeEditAction(action) && entry.timelineRangeDelete) {
+    if (isTimelineRangeEditAction(action) && entry.timelineRangeDelete && entry.timelineRangeDelete.clipCreates.length > 0) {
       const takenIds = new Set([...current.clips.map((clip) => clip.id), ...ids.values()])
 
       for (const creation of entry.timelineRangeDelete.clipCreates) {
