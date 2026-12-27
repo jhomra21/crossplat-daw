@@ -1,6 +1,6 @@
 # Step 1: Undo fixes
 
-Branch `fix-undo-identity`, base `fc8302aa5`. Measured on the Mac on 2026-12-24. Not measured on Windows.
+Branch `fix-undo-identity`, base `fc8302aa5`. Measured on the Mac on 2026-12-24 and 2026-12-27. Not measured on Windows.
 
 ## Causes and fixes
 
@@ -25,9 +25,30 @@ Clip delete, duplicate, split, consolidate, insert MIDI; track delete; range pas
 
 Track duplicate runs inside the history queue. Track collapse and move to group push no history step.
 
-A failed save releases the hold. A save that never settles (for example an offline cloud mutation) still holds Undo within its own project.
+A failed save releases the hold.
 
-Not verified: a save flushed during a project switch may register with the new project; later history updates from the shared outbox do not go through `trackEdit`.
+## Review fixes
+
+| Problem | Fix |
+| --- | --- |
+| Undo also waited for, and then took back, edits started after it was pressed | It waits only for the saves pending at the press (`useTimelineHistory.ts`, `runHistoryAction`) |
+| A save finishing after a project switch lost its Undo step | The step goes to the history of the project the entry names (`pushHistory`); callers that read the open project or its tracks after the save now capture them first |
+| Insert sample and Add audio could land in the project opened meanwhile | They bind the project when called and stop if it is no longer open (`useTimelineClipImport.ts`) |
+| Splitting a clip another client had deleted said "Actor cannot split this clip." | `clips.split` answers with the `gone` refusal (`convex/clips.ts`) |
+| Cloud range edits and restores read every clip even when nothing needed it | Clips are read only to name new pieces, or when a stored id no longer exists (`convex/controlExecution.ts`, `convex/controlRecovery.ts`) |
+| A range piece named `range:<digest>:2` was not found after it came back under a new id | The recovery stores the name (`createdClips[].name`, optional) |
+
+If edit A is slow, edit B is fast and both start before Undo, history holds them in the order they finished (B, then A), so the first Undo takes back A.
+
+## Known limits
+
+- An offline cloud save holds Undo in its project until it settles.
+- An effect edit or cloud split already queued in the outbox gets its Undo step only when the server applies it.
+- A local split checks the clip before its writes, not in one transaction (step 3 of the plan).
+- While a preset save is pending, every entry pushed in that project joins its group.
+- From reading the code, not reproduced: an effect parameter edit that saves after a project switch still gets no step (`create-timeline-effect-commit.ts` returns early).
+- From reading the code, not reproduced: an edit that pushes its step at once and saves later (MIDI note, cloud volume or pan), made after Undo was pressed and while Undo is still waiting, is on top of the stack, so that Undo takes it back.
+- A recovery with `createdClips[].name` is rejected by the strict schema of an older build.
 
 ## Cloud projects
 
@@ -42,39 +63,65 @@ Cloud clips still get a new id when restored. They keep their history name (`his
 
 ## Evidence
 
+Final code, 2026-12-27.
+
 ### Browser (Helium, production builds, local project)
 
-Lid open before and after each run. Screenshots are in `/tmp/s1c-evidence/` (copied to `~/perf-interactions-results/step1/undo/screenshots/`), the driver and projects in `~/perf-interactions-results/step1/undo/`.
+Lid open, AC power, no sleep during any run. Screenshots, logs, the driver (`s1o-undo.ts`), both builds and every timing JSON are in `~/perf-interactions-results/step1/s1o/`.
 
 | Scenario | Base | Branch |
 | --- | --- | --- |
 | Bug 4 | Second Undo says "Undo failed"; track `a` stays cut | Original clips come back |
-| Bug 5 | Second Redo leaves the deleted clip | Clip stays deleted |
-| Bug 6, Undo 0 ms after duplicate | Undo gives the wrong clips | Previous state comes back |
-| Bug 6, 8 and 30 ms | Passed in the two final runs (an earlier script with a different drag gesture saw "Undo failed") | Passed |
-| Bug 6, 100 ms | Passed | Passed |
+| Bug 5 | Second Undo and Redo leave an extra clip | Matches each earlier state |
+| Bug 6, Undo 0 ms after duplicate | Wrong clips | Previous state comes back |
+| Bug 6, 8, 30 and 100 ms | Passed | Passed |
+| Five edits, five quick Undo, five quick Redo | Passed | Passed |
 
-In the last run of each side, what was drawn matched what a reload showed, for every scenario.
+On both sides, what was drawn matched what a reload showed, in every scenario.
 
-### Tests (before and after the last fix)
+### Tests
 
-- Edit model (Tear) before the reload fix: 4,448 runs, 41,992 steps, seeds 401, 917 and 2718 (max 16 steps), no counterexample.
-- Suites on the final code, browser tests excluded: 7,279 pass, 0 fail, 7 skip. Base: 7,160 pass, 87 fail, 7 skip. All 87 are `packages/audio-engine` tests that lack a wasm build on the base copy. No base test name is missing; 32 are new.
+- Tear edit model, seeds 401, 917 and 2718, 8 minutes each: 1,802, 1,796 and 1,776 runs, no counterexample.
+- The five replay tokens pass.
+- `bun run test:models` passes (600 playback, 300 edit runs).
+- Suites, browser tests excluded: 7,299 pass, 0 fail, 7 skip. Base: 7,160 pass, 87 fail, 7 skip (`packages/audio-engine` tests with no wasm build on the base copy). No base test name is missing; 52 are new.
 - `bun run lint`: `Found 0 warnings and 0 errors.`
 - `bun run typecheck`: `no new errors (96 known in tsc-baseline.txt)`.
 
 ## Numbers
 
-**None.** The timing run did not finish. The lid closed during it at 13:10 and the Mac slept, so it was discarded.
+Milliseconds from the key press (pointer release for a move) to the first DOM change ("screen") and to the last committed IndexedDB write ("saved"). Median of the per-run medians, with their min and max. Each run measures five cycles after one warm-up cycle. 6 tracks: 6 runs per side, three base first and three branch first. 30 tracks: 3 runs per side, base first. A move is already drawn during the drag, so it has no "screen" time.
 
-Still to do, so this branch is not ready to merge:
+### Slower than base
 
-- Undo, Redo and edit timings at 6 and 30 tracks, base against branch, at least 3 alternating runs each.
-- The browser check of five quick Undo and Redo presses (part of the timing run).
-- Memory after repeated use.
-- `bun run test:models` after the last changes.
+At 6 tracks only. The difference shows in 5 of the 6 pairs; at 30 tracks it does not (move) or is within one outlier run (delete).
 
-The timing mode is `bun tools/performance/s1i-undo.ts time <dist> t6.dawproject 6 <out.json>` from a `perf-interactions` checkout. It has never completed a run, so treat it as untested.
+| 6 tracks | Base | Branch |
+| --- | --- | --- |
+| Clip move, Redo, screen | 117.5 (109-129) | 127.2 (108-135) |
+| Clip move, Redo, saved | 148.9 (139-160) | 162.2 (142-172) |
+| Clip delete, Redo, screen | 21.6 (20-40) | 26.3 (22-44) |
+| Clip delete, Redo, saved | 23.9 (22-43) | 29.4 (24-46) |
+
+Clip delete Undo saved is also higher by median (29.0 to 34.2), but the pairs go both ways. The cause is not profiled.
+
+### All timings
+
+| Screen / saved | 6 tracks base | 6 tracks branch | 30 tracks base | 30 tracks branch |
+| --- | --- | --- | --- | --- |
+| Clip move, edit | n/a / 160 (158-168) | n/a / 157 (149-161) | n/a / 600 (579-633) | n/a / 574 (535-574) |
+| Clip move, Undo | 22 (20-47) / 147 (136-162) | 24 (23-42) / 144 (136-154) | 57 (53-58) / 523 (518-524) | 53 (52-76) / 511 (504-514) |
+| Clip move, Redo | 118 (109-129) / 149 (139-160) | 127 (108-135) / 162 (142-172) | 455 (442-460) / 556 (541-558) | 441 (435-442) / 541 (530-547) |
+| Clip delete, edit | 27 (25-51) / 29 (27-54) | 29 (25-45) / 32 (27-48) | 60 (57-61) / 65 (63-67) | 64 (61-80) / 70 (66-85) |
+| Clip delete, Undo | 22 (18-41) / 29 (26-50) | 23 (19-37) / 34 (26-48) | 47 (47-49) / 64 (63-65) | 50 (47-67) / 68 (64-83) |
+| Clip delete, Redo | 22 (20-40) / 24 (22-43) | 26 (22-44) / 29 (24-46) | 57 (55-57) / 62 (60-63) | 57 (54-83) / 62 (60-87) |
+| Range delete, edit | 131 (123-153) / 142 (134-164) | 129 (118-142) / 142 (130-152) | 479 (468-480) / 517 (507-518) | 466 (456-474) / 506 (492-515) |
+| Range delete, Undo | 147 (144-162) / 161 (157-174) | 130 (126-146) / 143 (139-158) | 467 (464-481) / 512 (506-522) | 441 (437-443) / 482 (475-484) |
+| Range delete, Redo | 151 (142-168) / 163 (153-179) | 138 (135-152) / 150 (147-163) | 492 (487-507) / 534 (528-549) | 476 (468-517) / 515 (510-556) |
+
+Heap after a forced collection, MB: 6 tracks 30.0 to 31.8 over 50 Undo/Redo pairs on base and 30.1 to 31.9 on the branch; 30 tracks 46.1 to 47.9 and 46.2 to 48.0. JavaScript in the build: 5,850,649 bytes on base, 5,855,013 on the branch (+4.4 kB; gzip +3.0 kB).
+
+Not measured: CPU, load time, playback frame times during these edits, cloud projects, Windows.
 
 ## Certification records
 
