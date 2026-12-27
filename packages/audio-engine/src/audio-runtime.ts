@@ -12,6 +12,7 @@ export type AudioRuntimeOptions = {
 }
 
 const CANONICAL_DECODE_SAMPLE_RATE = 44_100
+const CLOSE_TAIL_SEC = 0.05
 
 export function createAudioRuntime(options: AudioRuntimeOptions): AudioRuntime {
   let ctx: AudioContext
@@ -61,7 +62,17 @@ export function getOutputLatencySec(runtime: AudioRuntime | null) {
 
 export function closeAudioRuntime(runtime: AudioRuntime | null) {
   if (!runtime) return
-  disconnectAudioNodes([runtime.masterGain])
+  const { ctx, masterGain, destination } = runtime
+  disconnectAudioNodes([masterGain])
+  const close = () => { void ctx.close().catch(() => {}) }
 
-  try { runtime.ctx.close() } catch {}
+  if (ctx.state !== 'running') return close()
+  // A released effect processor ends only when it next renders, and until then it keeps its node and this context
+  // alive. So a running context renders a moment of silence and closes when that ends.
+  const tail = ctx.createConstantSource()
+  tail.offset.value = 0
+  tail.connect(destination)
+  tail.onended = close
+  tail.start()
+  tail.stop(ctx.currentTime + CLOSE_TAIL_SEC)
 }

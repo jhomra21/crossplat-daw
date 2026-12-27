@@ -343,7 +343,11 @@ class DawUtilityProcessor extends AudioWorkletProcessor {
   onMessage(message) {
     if (!isUtilityMessage(message)) return this.fault('malformed-message')
 
-    if (message.type === 'dispose') return this.port.close()
+    if (message.type === 'release' || message.type === 'dispose') {
+      this.released = true
+
+      return this.port.close()
+    }
 
     if (message.type === 'reset') return this.reset()
 
@@ -379,6 +383,9 @@ class DawUtilityProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs, parameters) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     const input = inputs[0]
     const output = outputs[0]
 

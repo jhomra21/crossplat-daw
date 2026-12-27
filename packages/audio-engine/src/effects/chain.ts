@@ -337,6 +337,8 @@ export function disconnectCompressorChain(chain: CompressorNodeChain) {
   chain.workletNode.onprocessorerror = null
   disconnectAudioNodes([chain.input, chain.output, chain.dryGain, chain.processedGain, chain.workletNode])
 
+  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
+
   try { chain.workletNode.port.close() } catch {}
 }
 

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
-import { decodeAudioData } from './audio-runtime'
+import { createFxTestAudio } from '../test-support/fx-runtime-test-audio'
+import { closeAudioRuntime, createAudioRuntime, decodeAudioData } from './audio-runtime'
 
 const originalOfflineAudioContext = globalThis.OfflineAudioContext
 
@@ -98,4 +99,35 @@ test('uses canonical 44.1 kHz when no persisted target exists', async () => {
   const decoded = await decodeAudioData(null, createFloatStereoWav(48_000, 5_857))
   expect(decoded.sampleRate).toBe(44_100)
   expect(decoded.length).toBe(5_381)
+})
+
+const closingRuntime = (state: AudioContextState) => {
+  const audio = createFxTestAudio()
+  const calls: string[] = []
+  const tail = { offset: { value: 1 }, onended: (): void => {}, connect: () => {}, start: () => {}, stop: () => { calls.push('tail') } }
+  Object.assign(audio.context, { state, createConstantSource: () => tail, close: async () => { calls.push('close') } })
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext')
+  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: class { constructor() { return audio.context } } })
+  const runtime = createAudioRuntime({ latencyHint: 'interactive' })
+  audio.restore()
+
+  if (original) Object.defineProperty(globalThis, 'AudioContext', original)
+  else Reflect.deleteProperty(globalThis, 'AudioContext')
+
+  return { runtime, calls, tail }
+}
+
+// Released effect processors only end while the context still renders; otherwise they keep the closed context alive.
+test('a running context renders a short tail before it closes', () => {
+  const { runtime, calls, tail } = closingRuntime('running')
+  closeAudioRuntime(runtime)
+  expect(calls).toEqual(['tail'])
+  tail.onended()
+  expect(calls).toEqual(['tail', 'close'])
+})
+
+test('a context that is not rendering closes at once', () => {
+  const { runtime, calls } = closingRuntime('suspended')
+  closeAudioRuntime(runtime)
+  expect(calls).toEqual(['close'])
 })

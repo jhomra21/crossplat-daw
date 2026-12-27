@@ -312,7 +312,11 @@ class DawGateProcessor extends AudioWorkletProcessor {
   onMessage(message) {
     if (!isGateMessage(message)) return this.fault('malformed-message')
 
-    if (message.type === 'dispose') return this.port.close()
+    if (message.type === 'release' || message.type === 'dispose') {
+      this.released = true
+
+      return this.port.close()
+    }
 
     if (message.type === 'reset') {
       this.kernel.reset()
@@ -334,6 +338,9 @@ class DawGateProcessor extends AudioWorkletProcessor {
   }
   fault(code) { if (this.faults++ < 4) this.port.postMessage({ type: 'fault', version: 1, code }) }
   process(inputs, outputs, parameters) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     const audio = inputs[0] || []
     const external = inputs[1] || []
     const output = outputs[0] || []

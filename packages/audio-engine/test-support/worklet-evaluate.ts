@@ -45,6 +45,7 @@ export const evaluateAsset = async (modulePath: string) => {
     port = {
       onmessage: null,
       messages: Array<WorkletMessage>(),
+      close: () => undefined,
       postMessage: (message: WorkletMessage) => {
         this.port.messages.push(message)
       },

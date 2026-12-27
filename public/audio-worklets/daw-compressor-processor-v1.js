@@ -341,6 +341,13 @@ class CompressorProcessor extends AudioWorkletProcessor {
 
       if (!isObject(data)) return
 
+      if (data.type === 'release') {
+        this.released = true
+        this.port.close()
+
+        return
+      }
+
       if (data.type === 'params' && isObject(data.params)) this.configure(data.params)
     }
 
@@ -373,6 +380,9 @@ class CompressorProcessor extends AudioWorkletProcessor {
     }
   }
   process(inputs, outputs) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     const input = inputs[0]
     const external = inputs[1] || []
     const output = outputs[0]

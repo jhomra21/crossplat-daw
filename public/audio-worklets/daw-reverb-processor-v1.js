@@ -771,7 +771,10 @@ class DawReverbProcessor extends AudioWorkletProcessor {
         return
       }
 
-      if (message.type === 'release') this.port.close()
+      if (message.type === 'release') {
+        this.released = true
+        this.port.close()
+      }
     }
   }
 
@@ -802,6 +805,9 @@ class DawReverbProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs, parameters) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     const input = inputs[0] ?? []
     const output = outputs[0] ?? []
     const outputLeft = output[0]
