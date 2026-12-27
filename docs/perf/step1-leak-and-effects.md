@@ -1,10 +1,10 @@
 # Step 1: closed projects and the unused Web Audio effect set
 
-Date: 2026-12-23. Base: `fc8302aa5`.
+Date: 2026-12-24. Base: `fc8302aa5`.
 
-**Status: not ready to merge.** The code and unit/integration tests are done. The before/after production measurements,
-the 10-round close acceptance, and the browser proof of sound, monitoring, live notes, previews and meters were not run:
-the laptop lid was closed when they were due, and browser runs are not valid then.
+**Status: not ready to merge.** Code, non-browser suites and browser tests are checked. The repeated before/after
+production measurements, the recorded-output comparison and the 10-round close acceptance were **not run**: the lid
+closed before the first measurement run could start.
 
 ## Part 1: closed projects stayed in memory
 
@@ -42,46 +42,103 @@ Now:
 - The Web Audio metering runtime and `track-meter-processor-v2` are deleted (nothing subscribed). The `track-meter`
   fault kind stays because the desktop diagnostics protocol requires it.
 
-Behaviour change: the monitor path no longer adds delay to match plug-in latency on tracks outside its route.
+### Late nodes and automation
+
+The [Web Audio spec](https://webaudio.github.io/web-audio-api/#AudioParam) clamps an event time or cancel time that is
+earlier than `currentTime` to `currentTime`. Replaying the original automation events on a late node therefore
+restarted the curve: rendered in Helium, a track monitored 2 s into a fade read 0.80 where an always-monitored one read
+0.50, and a cancelled or held lane fell back to the fader. The engine now keeps what each lane does as data and queues
+it from the current time. `audio-engine-late-monitor.browser.test.ts` renders both cases and requires equal samples.
+
+Delay compensation is resolved from every track's chain again, so a monitored track is delayed to match plug-in latency
+outside its route, as on the base.
+
+### Is the monitored-only graph worth its state?
+
+It adds, over the base: the set of active monitors, "keep built nodes until monitoring ends", parked chain requests,
+two engine flags for the master chain, and one automation record per lane. In the one pilot run below it removed 28 of
+29 worklet nodes, halved render capacity and removed the underruns at the first drag.
+
+A simpler design, not implemented: build the whole Web Audio graph on the first monitor or metronome use and keep it
+until the project closes. That drops the release, park and keep-until-monitoring-ends logic. It still needs the
+automation replay, and a project that has monitored once pays the full cost again. The larger simplification is to
+monitor through the portable core and delete this second graph.
+
+### Not verified, could be user-visible
+
+On the base, effects were already installed when monitoring started. Now their worklets install when the monitor
+connects, so by code reading (`ensureTrackNodes` connects input straight to post-FX until the chain installs) the first
+moments of monitoring can pass **without the track's effects**, and the first metronome clicks without the master chain.
+The length of that window was not measured. Measure it before merging.
 
 ## Checks
 
-- Non-browser tests under `packages/audio-engine/src`, `src/hooks`, `src/components/timeline`, `src/lib`:
-  5027 passed; 87 unique failing names, none timeouts, each also failing on the base (base run: 92). That base run
-  overlapped a system sleep (4212 s, 10 timeouts). 79 of the failures are in `portable-wasm-host.test.ts`, which failed
-  the same way on the base when run on its own; the other 8 were compared only against the slept run.
-- `bun run lint`: 0 warnings, 0 errors. `bun run typecheck`: no new errors (96 known).
-- New tests failed before their fixes: `closed-project-release.integration.test.ts`,
-  `live-mixer-monitor-graph.test.ts`.
-- Existing mixer tests now attach a monitor before mixing tracks, because track effects need one.
+- Non-browser tests, run per directory as `tools/ci/run-local.ts` does, base against branch: `packages/audio-engine/src`
+  954 pass / 969 pass, `src/hooks` 922 / 929 (2 skip), `src/components/timeline` 184 / 184 (3 skip), `src/lib`
+  3066 / 3066 (1 skip). 0 failures on both sides. (All four directories in one process fail hundreds of tests on the
+  base with "Attempted to assign to readonly property", so do not run them that way.)
+- Each review fix was undone in turn and at least one test failed for each of the 16.
+- Browser tests (Helium, lid open, one run each): 15 of 16 affected files pass on the branch, including
+  `audio-param-ramp`. `recording-lifecycle.browser.test.ts` fails on base and branch alike ("Inspected target navigated
+  or closed"), so that monitoring path has no browser coverage here.
+- `bun run lint` and `bun run typecheck`: see the branch's final report.
 
-## Browser observations (exploratory, one run each, lid open)
+## Before and after: one pilot run only
 
-Base, 6-track stress project (worklets created on the page):
+**Exploratory: one run per side, not medians, no spread.** 6-track project (`ladder-006` from branch `perf-stress`),
+production builds, Helium, lid open. The branch build is at `acc8c9c3b`.
 
-| Stage | AudioContexts | AudioWorkletNodes |
+| Measure | Base | Branch |
 | --- | --- | --- |
-| Open | 0 | none |
-| After Play | 1 | meter 1, utility 1, compressor 1, limiter 1, portable core 1 |
-| After first clip drag | 1 | meter 8, portable core 9, Web Audio device processors 18 |
+| Render capacity before the first edit (median) | 0.25 | 0.24 |
+| Render capacity after the first clip drag (median / max) | 0.48 / 0.53 | 0.23 / 0.26 |
+| Underruns from the first drag to 12 s after | 5 (26.7 ms) | 0 |
+| 60 s playback: render capacity (median / max) | 0.49 / 0.57 | 0.23 / 0.28 |
+| 60 s playback: underruns | 0 | 0 |
+| AudioWorklet nodes created | 29 (8 of them meters, 1 portable core) | 1 (portable core) |
 
-The same probe was not run on the candidate.
+Branch only, so no comparison: open 999 MB, playing 1054 MB, after use 693 MB, JS heap 35.4 then 42.7 MB, playing CPU
+67% of a core. The base pilot ran before the probe recorded memory.
 
-Open/close cycles on an early Part 1 build (before the cached-data change in `useConvexQuery`, without Part 2; the base
-was not run with this harness):
-
-- 4 cycles: DOM nodes 4065 then 4070, listeners 401, 1 canvas after every close; JS heap 30.9, 33.2, 34.5, 34.8,
-  36.2 MB.
-- 3 cycles: JS heap 30.9, 33.2, 22.7, 23.0 MB.
-- AudioWorkletNodes grew 21, 49, 77, 105. Part 2 should remove most of these (inference, not measured).
-
-Raw data: `/Users/juan/perf-interactions-results/step1/leak/`.
+Raw data: `~/perf-interactions-results/step1/leak/s1h/` (`pilot/`, `browser-tests/`, `suites/`, `tools/`).
+To resume the measurements: `sh tools/measure.sh ladder-006`, then `ladder-030`. It needs the scratch harness in
+`/tmp/s1h/harness` (branch `perf-stress` tools, extended edit checks off, plus `tools/s1h-audio.ts`) and the two builds
+in `/tmp/s1h/dist-base` and `/tmp/s1h/dist-branch`.
 
 ## Not done
 
-- Before/after medians on production builds: memory, render capacity and dropouts, playing CPU, frame times.
-- 10 open/close rounds with DOM nodes, canvases, detached nodes, AudioContexts and worklets; reopen with saved view
-  state and samples.
-- Recorded-output comparison of playback; heard or captured monitoring, live notes, previews; moving meters.
-- Browser tests (`*.browser.test.ts`), including the changed `audio-param-ramp.browser.test.ts`.
-- `tools/certification/expectations.json` still lists the deleted metering tests.
+- Three or more alternating before/after runs at 6 and 30 tracks: render load, dropouts, playing CPU, frame times for
+  scrub and drag, first sound after Play, memory when open, playing and after use.
+- Recorded or captured output, base against branch: playback with effects, sends, group and sidechain; recording monitor
+  with effects and automation; metronome through master volume and chain; live notes; sample preview; meters; spectrum.
+- 10 open/close rounds per side (heap, DOM nodes, canvases, detached nodes, AudioContexts, AudioWorkletNodes), reopen
+  with saved view and samples, and close/reopen of a cloud-style editor.
+- The cause of the earlier growth (portable core nodes up to 9 after one drag on the base; 105 worklet nodes after 4
+  cycles on an early Part 1 build). The branch pilot created one portable core node through a drag and 60 s of
+  playback; open/close cycles were not run on it.
+
+## Certification records that will change (not edited here)
+
+`tools/certification/expectations.json`, gates `f-engine` (`gates[41]`) and `last-engine` (`gates[55]`), `judge.files`:
+
+| Entry under `packages/audio-engine/src/` | Now | Becomes |
+| --- | --- | --- |
+| `metering-runtime.test.ts` (lines 2317, 3286) | 8 pass | remove |
+| `worklet-assets.test.ts` (lines 2497, 3466) | 13 pass | 12 pass |
+| `audio-engine-monitor.test.ts` | absent | add, 14 pass |
+| `live-mixer-monitor-graph.test.ts` | absent | add, 10 pass |
+
+`judge.files` goes from 103 to 104 in both gates (one removed, two added).
+
+Other records that name changed files:
+
+- `expectations.json` `manifest.entries`: the hash for `src/components/timeline/create-persisted-effect-state.test.ts`
+  (line 50 area) and other entries for changed or deleted sources, including `metering-runtime.ts` (line 306 is a
+  recorded worktree-status line).
+- `tools/certification/manifest-7a.json`: `create-persisted-effect-state.test.ts` (line 34) and `useTimelinePlayback.ts`
+  (line 4).
+- A test removal record is needed for the 8 `metering-runtime.test.ts` tests and the meter asset test in
+  `worklet-assets.test.ts`, as `tools/certification/removals/` does for earlier removals.
+- `src/hooks/closed-project-release.integration.test.ts` and the two browser tests are not in those two gates.
+
+The certification run itself was not executed, so this list comes from reading the records, not from a gate result.
