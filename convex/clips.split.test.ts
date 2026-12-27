@@ -144,3 +144,15 @@ test("says the clip is gone when another client deleted it first", async () => {
 
   await expect(world.t.withIdentity({ subject: owner }).mutation(api.clips.serverSplit, splitArgs(world))).rejects.toThrow(splitRefusals.gone);
 });
+
+test("says the clip is gone when it belongs to another project", async () => {
+  const world = await seed();
+  const requestedProjectId = "project-2";
+
+  await world.t.withIdentity({ subject: owner }).mutation(api.projects.createOwnedRoom, { projectId: requestedProjectId });
+
+  await expect(world.t.withIdentity({ subject: owner }).mutation(api.clips.serverSplit, {
+    ...splitArgs(world),
+    projectId: requestedProjectId,
+  })).rejects.toThrow(splitRefusals.gone);
+});

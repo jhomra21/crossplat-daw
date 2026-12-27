@@ -49,6 +49,9 @@ If edit A is slow, edit B is fast and both start before Undo, history holds them
 - From reading the code, not reproduced: an effect parameter edit that saves after a project switch still gets no step (`create-timeline-effect-commit.ts` returns early).
 - From reading the code, not reproduced: an edit that pushes its step at once and saves later (MIDI note, cloud volume or pan), made after Undo was pressed and while Undo is still waiting, is on top of the stack, so that Undo takes it back.
 - A recovery with `createdClips[].name` is rejected by the strict schema of an older build.
+- When Undo is pressed several times and another edit is saved before the queued presses run, a queued press takes back that newer edit. This also happens on the base; step 3 makes this short window smaller and should order edits.
+- A sign-out or account change during a cloud save drops its undo step or puts it in the new account's history. This also happens on the base.
+- An old recovery without piece names that contains two identical pieces refuses to restore if the second one's id changed.
 
 ## Cloud projects
 

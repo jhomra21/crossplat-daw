@@ -1598,11 +1598,13 @@ export const serverSplit = mutation({
 
             if (!clipId) fail('not-found', `Clip split target was not found: ${timing.clipId}.`)
 
-            if (!await ctx.db.get(clipId)) fail('not-found', splitRefusals.gone)
+            const access = await getClipOwnership(ctx, clipId)
 
-            const access = await getClipWriteAccess(ctx, clipId, userId)
+            if (!access || access.clip.projectId !== projectId) fail('not-found', splitRefusals.gone)
 
-            if (!access || access.clip.projectId !== projectId) fail('forbidden', 'Actor cannot split this clip.')
+            if (access.owner.ownerUserId !== userId && !canWriteProject(await getProjectRole(ctx, access.clip.projectId, userId))) {
+              fail('forbidden', 'Actor cannot split this clip.')
+            }
 
             if (await isTrackLockedByOther(ctx, access.clip.trackId, userId)) fail('forbidden', 'Actor cannot split clips on a locked track.')
 
