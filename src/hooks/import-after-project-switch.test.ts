@@ -88,7 +88,7 @@ const setup = async (seedTracks = 0, openId?: string) => {
       historyPush: (entry) => { pushed.push(entry) },
       trackEdit: (edit) => edit,
       onLocalSaveFailed: noop,
-      notify: (title) => { notices.push(title) },
+      notify: (title, message) => { notices.push(`${title}: ${message}`) },
     })
 
     return { importer, selection }
@@ -163,7 +163,7 @@ test('a file picked after a switch is not imported into the other project', asyn
   }))
   await world.importer.handleAddAudio()
 
-  expect(world.notices).toEqual([])
+  expect(world.notices).toEqual(['Audio import canceled: The file was not imported because another project was opened.'])
   expect(await world.trackCount(world.second)).toBe(world.untouched.second)
   expect((await world.stored(world.second)).clips).toEqual([])
 })

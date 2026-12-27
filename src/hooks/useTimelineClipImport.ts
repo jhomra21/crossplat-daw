@@ -428,6 +428,8 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     return { outcomes }
   })
 
+  let fileInputBinding: ImportProjectBinding | undefined
+
   const handleDrop = tracked(options.trackEdit, async (event: DragEvent) => {
     event.preventDefault()
     const dt = event.dataTransfer
@@ -613,12 +615,27 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     const file = Array.from(files)[0]
 
     if (!file) return
-    await importFiles([file])
+    const binding = fileInputBinding
+    fileInputBinding = undefined
+
+    try {
+      await importFiles([file], undefined, binding)
+    } catch (error) {
+      if (isAbortError(error)
+        && binding
+        && (projectId() !== binding.projectId || options.mountedProjectGeneration() !== binding.mountedProjectGeneration)) {
+        notify('Audio import canceled', 'The file was not imported because another project was opened.')
+        return
+      }
+
+      throw error
+    }
   }
 
   const handleAddAudio = async () => {
     // The project the command was given in: another one may be open once a file is picked and read.
     const binding = { projectId: projectId() ?? '', mountedProjectGeneration: options.mountedProjectGeneration() }
+    fileInputBinding = undefined
 
     if (window.showOpenFilePicker) {
       let fileHandle: FileSystemFileHandle | undefined
@@ -633,7 +650,12 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
         })
       } catch (error) {
         if (isAbortError(error)) return
-        getFileInput()?.click()
+        const fileInput = getFileInput()
+
+        if (fileInput) {
+          fileInputBinding = binding
+          fileInput.click()
+        }
 
         return
       }
@@ -644,7 +666,10 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
         const file = await fileHandle.getFile()
         await importFiles([file], undefined, binding)
       } catch (error) {
-        if (!isAbortError(error)) {
+        if (isAbortError(error)
+          && (projectId() !== binding.projectId || options.mountedProjectGeneration() !== binding.mountedProjectGeneration)) {
+          notify('Audio import canceled', 'The file was not imported because another project was opened.')
+        } else if (!isAbortError(error)) {
           const message = error instanceof Error ? error.message : 'Audio file could not be read.'
           notify('Audio import failed', message)
         }
@@ -653,7 +678,11 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       return
     }
 
-    getFileInput()?.click()
+    const fileInput = getFileInput()
+
+    if (!fileInput) return
+    fileInputBinding = binding
+    fileInput.click()
   }
 
   // Quick double-clicks in the assets list would each read the track before the previous clip was added and stack at the same start.
