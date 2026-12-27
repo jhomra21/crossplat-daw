@@ -284,11 +284,13 @@ export function useTimelineHistory(
     const scope = readScope(entry.projectId)
 
     if (!scope) return
+
     // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest, and it is
     // the open project's, so it says nothing about another one. A local project needs no stamp.
     const basisTempoBpm = isLocalId('project', scope.projectId)
       ? undefined
       : entry.basisTempoBpm ?? (scope.projectId === options.projectId() ? options.bpm?.() : undefined)
+
     getScopeContext(scope).manager.push(basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }, mergeKey, mergeWindowMs)
     flushPendingSharedOutboxHistoryUpdates()
   }

@@ -2264,7 +2264,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   };
 
   // A preset pushes its one step once every device in it has saved.
-  const applyInstrumentPresetToTarget = tracked(trackEdit, insertInstrumentPreset);
+  const applyInstrumentPresetToTarget = (...args: Parameters<typeof insertInstrumentPreset>) => trackEdit(insertInstrumentPreset(...args));
 
   const handleBrowserDeviceDrop = async (
     payload: BrowserDragPayload,

@@ -1597,7 +1597,9 @@ export const serverSplit = mutation({
             const clipId = ctx.db.normalizeId('clips', timing.clipId)
 
             if (!clipId) fail('not-found', `Clip split target was not found: ${timing.clipId}.`)
+
             if (!await ctx.db.get(clipId)) fail('not-found', splitRefusals.gone)
+
             const access = await getClipWriteAccess(ctx, clipId, userId)
 
             if (!access || access.clip.projectId !== projectId) fail('forbidden', 'Actor cannot split this clip.')

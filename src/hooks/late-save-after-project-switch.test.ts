@@ -199,7 +199,7 @@ test('a drop that replaced clips keeps its step in the project it cut', async ()
         automationEnvelopes: () => [],
         selection: useTimelineSelectionState({ projectId: () => second, tracks: () => [] }),
       },
-      clips: { insertLocalClip: noop, removeLocalClips: noop, audioBufferCache: { storeBuffer: noop, storeAsset: noop } },
+      clips: { insertLocalClip: noop, removeLocalClips: noop, audioBufferCache: { storeBuffer: noop, storeBuffers: noop, removeBuffer: noop } },
       control: { convexClient, convexApi },
       getWritableSelectedClipIds: (ids) => ids,
       applyAutomationEnvelope: noop,

@@ -443,10 +443,15 @@ test("undo still refuses to overwrite a restored clip that somebody changed", as
 });
 
 // Where each read of every clip in the project came from, for the calls made while `run` is pending.
-const projectClipReads = async (run: () => Promise<unknown>) => {
-  const convex = Reflect.get(globalThis, "Convex");
+declare global {
+  // The syscall table convex-test installs.
+  var Convex: { syscall: (op: string, args: string) => string; asyncSyscall: (op: string, args: string) => Promise<string>; jsSyscall: () => void };
+}
+
+const projectClipReads = async <Result>(run: () => Promise<Result>) => {
+  const convex = globalThis.Convex;
   const callers: string[] = [];
-  Reflect.set(globalThis, "Convex", {
+  globalThis.Convex = {
     get asyncSyscall() { return convex.asyncSyscall; },
     get jsSyscall() { return convex.jsSyscall; },
     get syscall() {
@@ -460,12 +465,12 @@ const projectClipReads = async (run: () => Promise<unknown>) => {
         return call(op, args);
       };
     },
-  });
+  };
 
   try {
     await run();
   } finally {
-    Reflect.set(globalThis, "Convex", convex);
+    globalThis.Convex = convex;
   }
 
   return callers;
