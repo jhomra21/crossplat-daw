@@ -88,6 +88,11 @@ const exercise = async (browser: Browser, ui: Session, kind: 'local' | 'cloud') 
 
   check('renders-name', await ui.read(z.boolean(), `document.querySelector('[data-locator-id="locator-chorus"]').textContent.includes('Chorus')`))
 
+  // Bar numbers are the ruler's own labels: inside its box (the overview covers the 24 px above it) and clear of each other.
+  const numbers = await ui.read(z.array(rect), `[...document.querySelectorAll('[data-timeline-ruler] > div > div.text-2xs')].map((label) => { const r = label.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height } })`)
+  check('bar-numbers-inside-ruler', numbers.length > 0 && numbers.every((number) => number.y >= ruler.y && number.y + number.height <= ruler.y + ruler.height && number.x >= ruler.x))
+  check('bar-numbers-do-not-overlap', numbers.every((number, index) => index === 0 || numbers[index - 1].x + numbers[index - 1].width <= number.x))
+
   await ui.click(await ui.markerPoint('locator-chorus'))
   check('click-locates', await ui.playhead() === 6)
   check('click-is-no-edit', (await ui.history()).length === 0)

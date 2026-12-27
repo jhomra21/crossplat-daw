@@ -34,6 +34,8 @@ type TimelineRulerProps = {
 }
 
 const formatTimeInterval = (seconds: number) => {
+  if (seconds === 0) return '0s'
+
   if (seconds < 0.001) return `${Math.round(seconds * 1_000_000)}µs`
 
   if (seconds < 1) return `${Math.round(seconds * 1_000)}ms`
@@ -483,7 +485,7 @@ const TimelineRuler: Component<TimelineRulerProps> = (props) => {
           return (
             <div class="absolute bottom-0" style={{ left: `${positionPx()}px` }}>
               <div class="w-0.5 bg-timeline-grid-major" style={{ height: `${RULER_HEIGHT}px` }} />
-              <div class="absolute -top-5 text-2xs font-medium text-foreground/70 dark:text-muted-foreground select-none">
+              <div class="pointer-events-none absolute top-0.5 left-1 text-2xs font-medium text-foreground/70 dark:text-muted-foreground select-none">
                 {label()}
               </div>
             </div>
