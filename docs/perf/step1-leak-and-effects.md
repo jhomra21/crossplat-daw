@@ -71,6 +71,57 @@ connects, so by code reading (`ensureTrackNodes` connects input straight to post
 moments of monitoring can pass **without the track's effects**, and the first metronome clicks without the master chain.
 The length of that window was not measured. Measure it before merging.
 
+## Measured on 2026-12-27
+
+Production builds with a fixture Convex URL, Helium, lid open, AC power, no sleep, 1-minute load under the harness limit
+when each run started, other processes under 100% of a core during it. `base` is `fc8302aa5`.
+
+### A leak found while measuring, fixed in `9dc1f5906`
+
+Chromium keeps an `AudioWorkletNode`, its processor and its context until `process()` returns `false`
+(`AudioWorkletNode::HasPendingActivity`, `audio_worklet_handler.cc`). Only the spectral processor ever did. A released
+chain therefore kept rendering.
+
+| One open 6-track project, metronome on and off 6 times while playing | Base | Branch `acc8c9c3b` | Branch with the fix |
+| --- | --- | --- | --- |
+| AudioWorkletNodes alive after each toggle | 29 every time | 1, 4, 7, 10, 13, 16, 19 | 1 every time |
+
+So the branch as it stood was **worse than the base** here: each toggle left three running processors. With the metronome
+on in each open/close round it also left three nodes and one closed context per round. The retaining path was
+`Pending activities -> AudioWorkletNode -> AudioContext`. Now every processor ends on `release` (or `dispose`), the
+compressor teardown sends it, and a running context renders 50 ms of silence before it closes so the processors can run.
+With the metronome on, 10 rounds end with 0 contexts and 0 worklet nodes. The base keeps them.
+
+### 1. Ten open/close rounds, 6 tracks
+
+Each round opens, plays 3 s, drags a clip and back, and closes. Medians of 3 alternating runs per side (min-max). Read
+after a forced GC. The branch is the build with the fix.
+
+| After close | JS heap MB | DOM nodes | Canvases | Detached nodes | AudioContexts | AudioWorkletNodes |
+| --- | --- | --- | --- | --- | --- | --- |
+| Base, round 1 | 41.1 | 5891 (5891-5923) | 3 | 1546 (1514-1558) | 2 | 57 (56-57) |
+| Base, round 5 | 56.9 (56.8-56.9) | 9823 (9823-9855) | 11 | 4608 (4568-4615) | 6 | 170 (170-172) |
+| Base, round 10 | 75.4 (75.3-75.4) | 14738 (14738-14770) | 21 | 8454 (8375-8469) | 11 | 312 (311-314) |
+| Branch, round 1 | 34.8 | 4288 (4288-4320) | 1 | 341 (295-358) | 0 | 0 |
+| Branch, round 5 | 37.4 | 4288 (4288-4320) | 1 | 341 (295-358) | 0 | 0 |
+| Branch, round 10 | 39.7 | 4288 (4288-4320) | 1 | 341 (295-358) | 0 | 0 |
+
+Per round, base against branch: heap 3.80 against 0.54 MB, DOM nodes 983 against 0, detached nodes 766 against 0,
+worklet nodes 28 against 0.
+
+The branch's remaining heap growth: snapshots after round 1 and round 10 differ by 5.0 MB, of which about 4.8 MB is V8
+compiled code (`InstructionStream`, `TrustedByteArray`, `FeedbackVector`, `Code`). The rest is mainly the browser's
+performance timeline entries. No app object class grows. Whether the code growth levels off past 10 rounds was not
+measured.
+
+Reopening after round 10, on both sides: zoom (232.36 px per bar), loop on and the shown automation lane were restored.
+While playing, 8 meters were seen, the 3 tracks the sound check could verify all made sound and none was silent. Track 3
+reaches the clipping level on base and branch alike (peak 0.85 overall), so the sound check now reports it instead of
+failing on it. Only a local project was closed and reopened.
+
+Raw data: `~/perf-interactions-results/step1/leak/s1l/cycles/` (`rounds-*`, `toggles-*`, `metronome-*`), tools in
+`s1l/tools/`.
+
 ## Checks
 
 - Non-browser tests, run per directory as `tools/ci/run-local.ts` does, base against branch: `packages/audio-engine/src`
