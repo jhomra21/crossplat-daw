@@ -487,3 +487,26 @@ test("reads every clip for piece names and moved ids only when an edit or restor
   expect(restoring.filter((stack) => stack.includes("withCurrentClipIds"))).toEqual([]);
   expect(committed?.recoveries).toHaveLength(1);
 });
+
+test("finds a range piece that was named as a second copy after it comes back under a new id", async () => {
+  const { t, audio } = await twoClips();
+  const pieceAt = async (startSec: number) => (await clipsOf(t)).find((clip) => clip.startSec === startSec)!;
+
+  const first = await commitApproved(t, deleteAction(audio, 2, 4));
+  const takenName = (await pieceAt(4)).historyRef!;
+  await restoreRecovery(t, first);
+  await t.run(async (ctx) => {
+    const clipId = await ctx.db.insert("clips", { projectId, trackId: audio, name: "Holder", startSec: 30, duration: 1, historyRef: takenName, bufferOffsetSec: 0, midiOffsetBeats: 0 });
+    await ctx.db.insert("ownerships", { projectId, ownerUserId: owner, clipId });
+  });
+  const before = await materialOf(t);
+
+  const second = await commitApproved(t, deleteAction(audio, 2, 4));
+  const piece = await pieceAt(4);
+  expect(piece.historyRef).toBe(`${takenName}:2`);
+  const removed = await t.withIdentity({ subject: owner }).mutation(api.clips.removeMany, { projectId, clipIds: [piece._id], operationId: "remove-piece" });
+  await t.withIdentity({ subject: owner }).mutation(api.clips.restoreDeleted, { recoveryId: removed.recoveries![0]!.recoveryId });
+
+  await restoreRecovery(t, second);
+  expect(await materialOf(t)).toEqual(before);
+});

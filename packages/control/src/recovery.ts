@@ -499,6 +499,8 @@ const recoveryRangeDataSchemaV2 = z.object({
   }).strict()).max(controlLimitsV1.maxRecoveryEntities),
   createdClips: z.array(z.object({
     id: stableIdSchema,
+    // The history name the piece was given. Absent from older recoveries, whose pieces are named for their digest.
+    name: stableIdSchema.optional(),
     expectedAfterDigest: requestDigestSchema,
     expectedOwnershipDigest: requestDigestSchema,
   }).strict()).max(controlLimitsV1.maxRecoveryEntities),

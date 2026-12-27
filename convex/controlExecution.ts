@@ -161,6 +161,7 @@ export async function executeControlPlanV1(
 
     let result: ExecutedActionChange = { changed: false }
     let deferredRangeRecovery: any
+    const pieceNames = new Map<string, string>()
 
     if (isRecoverableAction(action)) {
       const payload = await captureRecoveryPayload(ctx, {
@@ -568,6 +569,8 @@ export async function executeControlPlanV1(
           const historyRef = digest === undefined ? undefined : rangePieceName(digest, (name) => clipNames.has(name))
           clipNames.add(historyRef)
 
+          if (historyRef !== undefined) pieceNames.set(creation.placeholderId, historyRef)
+
           const created = await ctx.db.insert("clips", {
             ...sourceFields,
             historyRef,
@@ -872,7 +875,7 @@ export async function executeControlPlanV1(
 
             if (!id) throw new Error("Range fragment ID is unavailable.")
 
-            return { ...creation, id: String(id) }
+            return { ...creation, id: String(id), name: pieceNames.get(creation.id) }
           }),
         },
       })

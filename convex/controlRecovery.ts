@@ -814,7 +814,7 @@ const withCurrentClipIds = async (ctx: RecoveryCtx, projectId: string, data: Ran
   return {
     ...data,
     updatedClips: data.updatedClips.map((entry) => ({ ...entry, id: currentId(entry.id, entry.before.historyRef ?? entry.id) })),
-    createdClips: data.createdClips.map((entry) => ({ ...entry, id: currentId(entry.id, `range:${entry.expectedAfterDigest}`) })),
+    createdClips: data.createdClips.map((entry) => ({ ...entry, id: currentId(entry.id, entry.name ?? `range:${entry.expectedAfterDigest}`) })),
   };
 };
 
