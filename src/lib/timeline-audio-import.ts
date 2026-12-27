@@ -44,7 +44,13 @@ type ImportClipContext = {
   removeLocalClips?: (clipIds: Iterable<string>) => void
   selectClip: (trackId: TrackId, clipId: string) => void
   historyPush?: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
-  pushTrackClipCreateHistory: (track: Track, clipId: string, clip: ClipCreateSnapshot) => void
+  pushTrackClipCreateHistory: (input: {
+    projectId: string
+    tracks: Track[]
+    track: Track
+    clipId: string
+    clip: ClipCreateSnapshot
+  }) => void
   grantClipWrite?: (clipId: string, scope?: OptimisticGrantScope | null) => void
   onClipCreated?: (clip: Clip<AudioBuffer>) => void
 }
@@ -130,18 +136,23 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
 
   const projectCreatedClip = (input: {
     projectId: string
+    // The project's tracks when the clip was started: another project may be open once it is saved.
+    tracks: Track[]
     clipId: string
     clip: ClipCreateSnapshot
     source: AudioSourceClipInput
     sampleUrl?: string
   }) => {
-    if (!context.project.isActiveProjectTrack(input.projectId, input.source.trackId)) return
-    context.clips.insertLocalClip(input.source.trackId, buildLocalClip({ id: input.clipId, clip: input.clip }))
-    preloadProjectedClip(input.projectId, input.source.trackId, input.clipId, input.sampleUrl)
-    context.clips.selectClip(input.source.trackId, input.clipId)
+    if (context.project.isActiveProjectTrack(input.projectId, input.source.trackId)) {
+      context.clips.insertLocalClip(input.source.trackId, buildLocalClip({ id: input.clipId, clip: input.clip }))
+      preloadProjectedClip(input.projectId, input.source.trackId, input.clipId, input.sampleUrl)
+      context.clips.selectClip(input.source.trackId, input.clipId)
+    }
 
     if (input.source.autoCreatedTrack) {
-      context.clips.pushTrackClipCreateHistory(input.source.autoCreatedTrack, input.clipId, input.clip)
+      context.clips.pushTrackClipCreateHistory({
+        projectId: input.projectId, tracks: input.tracks, track: input.source.autoCreatedTrack, clipId: input.clipId, clip: input.clip,
+      })
 
       return
     }
@@ -150,7 +161,7 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
       historyPush: context.clips.historyPush,
       projectId: input.projectId,
       trackId: input.source.trackId,
-      trackRef: trackRefFor(input.source.trackId),
+      trackRef: getTrackHistoryRef(input.tracks.find((entry) => entry.id === input.source.trackId)),
       clipId: input.clipId,
       clip: input.clip,
     })
@@ -166,7 +177,8 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
       ? undefined
       : input.url
 
-    const targetTrack = context.project.tracks().find((track) => track.id === input.trackId)
+    const tracks = context.project.tracks()
+    const targetTrack = tracks.find((track) => track.id === input.trackId)
 
     const clipSnapshot: ClipCreateSnapshot = {
       startSec: input.startSec,
@@ -196,7 +208,7 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
           sampleUrl,
         })
 
-        projectCreatedClip({ projectId, clipId: row.id, clip: clipSnapshot, source: input, sampleUrl })
+        projectCreatedClip({ projectId, tracks, clipId: row.id, clip: clipSnapshot, source: input, sampleUrl })
 
         return row.id
       } catch (error) {
@@ -228,7 +240,7 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
 
     context.clips.grantClipWrite?.(createdClipId, grantScope)
 
-    if (projectId) projectCreatedClip({ projectId, clipId: createdClipId, clip: clipSnapshot, source: input, sampleUrl })
+    if (projectId) projectCreatedClip({ projectId, tracks, clipId: createdClipId, clip: clipSnapshot, source: input, sampleUrl })
 
     return createdClipId
   }
@@ -308,7 +320,9 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
         assertCurrentProject()
 
         if (input.autoCreatedTrack && context.project.isActiveProjectTrack(projectId, input.track.id)) {
-          context.clips.pushTrackClipCreateHistory(input.autoCreatedTrack, created.clipId, created.clip)
+          context.clips.pushTrackClipCreateHistory({
+            projectId, tracks: context.project.tracks(), track: input.autoCreatedTrack, clipId: created.clipId, clip: created.clip,
+          })
         }
 
         // A metadata-only import is projected without audio: request its decode, as a projected URL import does.
@@ -376,7 +390,9 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
       })
 
       if (input.autoCreatedTrack && context.project.isActiveProjectTrack(projectId, input.track.id)) {
-        context.clips.pushTrackClipCreateHistory(input.autoCreatedTrack, created.clipId, created.clip)
+        context.clips.pushTrackClipCreateHistory({
+            projectId, tracks: context.project.tracks(), track: input.autoCreatedTrack, clipId: created.clipId, clip: created.clip,
+          })
       }
     } catch (error) {
       if (input.signal?.aborted) {

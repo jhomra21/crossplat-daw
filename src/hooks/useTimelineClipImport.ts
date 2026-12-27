@@ -144,22 +144,26 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     if (projectId() === rid) removeLocalTrack(track.id)
   }
 
-  const pushLocalTrackClipCreateHistory = (track: Track, clipId: string, clip: ClipCreateSnapshot) => {
-    const historyPush = options.historyPush
-    const rid = projectId()
-
-    if (!rid) return
-    historyPush(buildTrackClipCreateHistoryEntry({ projectId: rid, track, tracks: tracks(), clipId, clip }))
+  const pushLocalTrackClipCreateHistory = (input: {
+    projectId: string
+    tracks: Track[]
+    track: Track
+    clipId: string
+    clip: ClipCreateSnapshot
+  }) => {
+    options.historyPush(buildTrackClipCreateHistoryEntry(input))
   }
 
-  const ensureTargetAudioTrack = async (trackId?: Track['id'], message?: string): Promise<TargetAudioTrack | null> => {
+  const ensureTargetAudioTrack = async (
+    trackId?: Track['id'],
+    message?: string,
+    selectedId = selection.selectedTrackId(),
+  ): Promise<TargetAudioTrack | null> => {
     if (trackId) {
       const track = requireAudioTrack(tracks().find((track) => track.id === trackId), message)
 
       return track ? { track, autoCreated: false } : null
     }
-
-    const selectedId = selection.selectedTrackId()
 
     if (selectedId) {
       const track = tracks().find((item) => item.id === selectedId)
@@ -613,6 +617,9 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
   }
 
   const handleAddAudio = async () => {
+    // The project the command was given in: another one may be open once a file is picked and read.
+    const binding = { projectId: projectId() ?? '', mountedProjectGeneration: options.mountedProjectGeneration() }
+
     if (window.showOpenFilePicker) {
       let fileHandle: FileSystemFileHandle | undefined
 
@@ -635,7 +642,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
       try {
         const file = await fileHandle.getFile()
-        await importFiles([file])
+        await importFiles([file], undefined, binding)
       } catch (error) {
         if (!isAbortError(error)) {
           const message = error instanceof Error ? error.message : 'Audio file could not be read.'
@@ -652,27 +659,43 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
   // Quick double-clicks in the assets list would each read the track before the previous clip was added and stack at the same start.
   const runInsertSample = createSerialQueue()
 
-  const handleInsertSample = (input: InsertSampleInput) => options.trackEdit(runInsertSample(async () => {
-    const sample = await resolveDefaultSampleReference(input)
+  const handleInsertSample = (input: InsertSampleInput) => {
+    const binding = { projectId: projectId() ?? '', mountedProjectGeneration: options.mountedProjectGeneration() }
 
-    if (!sample) return
-    const targetTrack = await ensureTargetAudioTrack(undefined, '[Import] Cannot insert audio into this track')
+    const isOpen = () => projectId() === binding.projectId
+      && options.mountedProjectGeneration() === binding.mountedProjectGeneration
 
-    if (!targetTrack) return
-    const startSec = resolveClipStartSec(targetTrack.track, playheadSec(), sample.duration)
+    return options.trackEdit(runInsertSample(async () => {
+      if (!isOpen()) return
+      // Read before the sample is awaited, but after the insert queued ahead: that one may have selected a new track.
+      const selectedId = selection.selectedTrackId()
+      const playhead = playheadSec()
+      const sample = await resolveDefaultSampleReference(input)
 
-    await audioImportTransaction.createAudioSourceClip({
-      trackId: targetTrack.track.id,
-      startSec,
-      duration: sample.duration,
-      source: sample.source,
-      url: sample.url,
-      name: sample.name,
-      assetKey: sample.assetKey,
-      sourceKind: sample.sourceKind,
-      autoCreatedTrack: targetTrack.autoCreated ? targetTrack.track : undefined,
-    })
-  }))
+      if (!sample || !isOpen()) return
+      const targetTrack = await ensureTargetAudioTrack(undefined, '[Import] Cannot insert audio into this track', selectedId)
+
+      if (!targetTrack) return
+
+      if (!isOpen()) {
+        if (targetTrack.autoCreated) await removeCreatedTrack(binding.projectId, targetTrack.track)
+
+        return
+      }
+
+      await audioImportTransaction.createAudioSourceClip({
+        trackId: targetTrack.track.id,
+        startSec: resolveClipStartSec(targetTrack.track, playhead, sample.duration),
+        duration: sample.duration,
+        source: sample.source,
+        url: sample.url,
+        name: sample.name,
+        assetKey: sample.assetKey,
+        sourceKind: sample.sourceKind,
+        autoCreatedTrack: targetTrack.autoCreated ? targetTrack.track : undefined,
+      })
+    }))
+  }
 
   return {
     handleDrop,

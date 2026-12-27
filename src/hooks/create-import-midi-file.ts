@@ -135,6 +135,8 @@ export const createMidiFileImport = (context: MidiFileImportContext) => async (
 
   try {
     const basisTempoBpm = options.bpm()
+    // With the created tracks in it, and read before the clips are saved: another project may be open afterwards.
+    const tracksWithTargets = options.tracks()
 
     const result = userId && !local
       ? await createProjectedClips({
@@ -172,7 +174,7 @@ export const createMidiFileImport = (context: MidiFileImportContext) => async (
 
     const entry = buildMidiFileImportHistoryEntry({
       projectId,
-      tracks: options.tracks(),
+      tracks: tracksWithTargets,
       newTrackIds: new Set(created.map((track) => track.id)),
       items: result,
       basisTempoBpm: userId && !local ? basisTempoBpm : undefined,
