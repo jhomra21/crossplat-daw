@@ -186,7 +186,11 @@ extern "C" daw_audio_core_result daw_audio_core_write_paged_asset_page(
         }
       }
     }
-    if (duplicate) return DAW_AUDIO_CORE_OK;
+    if (duplicate) {
+      // Its writer needs it as much as a new page: the next writes must evict an older one.
+      existing->access_sequence = ++core->paged_access_sequence;
+      return DAW_AUDIO_CORE_OK;
+    }
     if (existing->pin_count.load(std::memory_order_acquire) != 0) return DAW_AUDIO_CORE_ASSET_IN_USE;
   }
   const uint32_t selected = existing == nullptr

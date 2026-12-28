@@ -2984,3 +2984,26 @@ test('a refused source table names the check that refused it and leaves the sour
   })
   expect(matchesRamp(renderBlocks(host, 2), (frame) => rampLevel(frame, 1))).toBe(true)
 })
+
+// A refresh writes a run of missing pages from one decoder, and the run can hold pages that are resident already. Such a page
+// is needed as much as a new one: the pages the same refresh writes next must evict an older page, not this one.
+test('a page written again while it is resident is the last to be evicted', async () => {
+  const { host, messages } = await playRamp(['track'], true, [])
+  const pageFrames = 16_384
+  const slots = 128
+  const plane = new Float32Array(pageFrames)
+  host.handleMessage({ version: 2, type: 'register-paged-asset', requestId: 100, generation: 0, asset: { version: 1, assetId: 'long-file', frameCount: (slots + 1) * pageFrames, sampleRateHz: 48_000, channelCount: 1 } })
+  const write = (pageIndex: number) => host.handleMessage({ version: 2, type: 'write-asset-page', requestId: 200 + pageIndex, generation: 0, assetId: 'long-file', pageIndex, validFrames: pageFrames, planes: [plane] })
+
+  for (let page = 0; page < slots; page += 1) write(page)
+  write(0)
+  write(slots)
+
+  const holds = (page: number) => {
+    host.handleMessage({ version: 2, type: 'prepare-asset-range', requestId: 500 + page, generation: 0, assetId: 'long-file', sourceOffsetFrame: page * pageFrames, sourceFrameCount: pageFrames, interpolationGuardFrames: 0 })
+
+    return messages.flatMap((message) => message.type === 'asset-range-prepared' && message.requestId === 500 + page ? [message.result] : [])
+  }
+
+  expect({ writtenAgain: holds(0), oldest: holds(1), newest: holds(slots) }).toEqual({ writtenAgain: ['prepared'], oldest: ['missing-page'], newest: ['prepared'] })
+})
