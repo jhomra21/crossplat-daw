@@ -355,3 +355,11 @@ test("output meters are requested from the worklet with the first listener and r
   session.dispose()
   expect(() => session.onOutputMeters(() => undefined)).toThrow()
 })
+
+test("a refused source table rejects with the worklet's reason", async () => {
+  const fixture = createSession(true, (message) => message.type === "replace-sources"
+    ? { version: portableWasmProtocolVersion, type: "sources-replaced", requestId: message.requestId, revision: message.revision, epoch: message.epoch, result: "rejected", reason: "missing-preparation" }
+    : responseFor(message))
+
+  await expect(fixture.session.replaceSources(1, 1, [], [])).rejects.toThrow("Portable playback sources-replaced was rejected (missing-preparation).")
+})

@@ -1,4 +1,4 @@
-import { portableWasmProtocolVersion, type PortableWasmStatusMessage } from '../portable-wasm-protocol'
+import { portableWasmProtocolVersion, portableWasmSourceRejections, type PortableWasmStatusMessage } from '../portable-wasm-protocol'
 
 export type PortableWireValue =
   | null
@@ -210,16 +210,19 @@ export const readPortableRequestStatus = (value: PortableWireValue): PortableReq
 
   if (value.type === 'sources-replaced'
     && isPositiveInteger(value.revision)
-    && isPositiveInteger(value.epoch)
-    && (value.result === 'replaced' || value.result === 'rejected')) {
-    return {
+    && isPositiveInteger(value.epoch)) {
+    const reply = {
       version: portableWasmProtocolVersion,
       type: value.type,
       requestId: value.requestId,
       revision: value.revision,
       epoch: value.epoch,
-      result: value.result,
     }
+
+    if (value.result === 'replaced') return { ...reply, result: value.result }
+    const reason = portableWasmSourceRejections.find((candidate) => candidate === value.reason)
+
+    if (value.result === 'rejected' && reason) return { ...reply, result: value.result, reason }
   }
 
   if (value.type === 'sources-reset'

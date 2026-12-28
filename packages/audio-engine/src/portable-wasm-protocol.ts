@@ -133,6 +133,14 @@ export type PortableWasmControlMessage =
   | { version: typeof portableWasmProtocolVersion; type: 'diagnostics' }
   | { version: typeof portableWasmProtocolVersion; type: 'dispose' }
 
+// Why the worklet refused a source table. Codes only: they go to the log, and must carry nothing of the project.
+export const portableWasmSourceRejections = [
+  'not-ready', 'stale-revision', 'stale-epoch', 'too-many-sources', 'invalid-source', 'missing-asset', 'missing-preparation',
+  'out-of-memory', 'engine-capacity', 'engine-refused',
+] as const
+
+export type PortableWasmSourceRejection = typeof portableWasmSourceRejections[number]
+
 export type PortableWasmStatusMessage =
   | {
     version: typeof portableWasmProtocolVersion
@@ -169,7 +177,8 @@ export type PortableWasmStatusMessage =
   | { version: typeof portableWasmProtocolVersion; type: 'output-meters'; bytes: Uint8Array }
   | { version: typeof portableWasmProtocolVersion; type: 'schedule-installed'; requestId: number; revision: number; epoch: number; result: 'installed' | 'rejected' }
   | { version: typeof portableWasmProtocolVersion; type: 'sources-scheduled'; requestId: number; revision: number; epoch: number; result: 'scheduled' | 'rejected' }
-  | { version: typeof portableWasmProtocolVersion; type: 'sources-replaced'; requestId: number; revision: number; epoch: number; result: 'replaced' | 'rejected' }
+  | { version: typeof portableWasmProtocolVersion; type: 'sources-replaced'; requestId: number; revision: number; epoch: number; result: 'replaced' }
+  | { version: typeof portableWasmProtocolVersion; type: 'sources-replaced'; requestId: number; revision: number; epoch: number; result: 'rejected'; reason: PortableWasmSourceRejection }
   | { version: typeof portableWasmProtocolVersion; type: 'sources-reset'; requestId: number; revision: number; epoch: number; result: 'reset' | 'rejected' }
   | { version: typeof portableWasmProtocolVersion; type: 'processor-events-applied'; requestId: number; revision: number; epoch: number; sequence: number; result: 'applied' | 'rejected' }
   | { version: typeof portableWasmProtocolVersion; type: 'instrument-events-applied'; requestId: number; revision: number; epoch: number; sequence: number; result: 'applied' | 'rejected' }

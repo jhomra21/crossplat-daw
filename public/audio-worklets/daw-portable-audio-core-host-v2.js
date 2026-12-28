@@ -596,7 +596,7 @@ export class DawPortableAudioCoreHost {
         ? this.encodeSources(message.sources, new Set(this.preparedSnapshot.nodes.filter((node) => node.kind === 'source').map((node) => node.id)))
         : undefined
 
-      if (!prepared || refused || sources === null || (message.sources !== undefined && message.requireContinuity !== true) || (framed && (message.requireContinuity !== true || !stagedForRevision || !Number.isSafeInteger(publicationFrame) || publicationFrame < 0))) {
+      if (!prepared || refused || isString(sources) || (message.sources !== undefined && message.requireContinuity !== true) || (framed && (message.requireContinuity !== true || !stagedForRevision || !Number.isSafeInteger(publicationFrame) || publicationFrame < 0))) {
         if (this.graphCancel) this.graphCancel(message.revision)
         this.postMessage({ version: PROTOCOL_VERSION, type: 'graph-published', requestId: message.requestId, revision: message.revision, result: 'rejected' })
         this.postMessage({ version: PROTOCOL_VERSION, type: 'graph-continuity', revision: message.revision, result: refused ? 'fallback' : 'rejected' })
@@ -1794,7 +1794,7 @@ export class DawPortableAudioCoreHost {
 
     // The core takes a source table only for the graph it has published, so it follows the publish. The graph cannot be
     // taken back by now, so a table the core refuses leaves the session inconsistent and is a fault.
-    if (sources && !this.applySources(sources, revision, this.transportEpoch)) this.fault('core-error')
+    if (sources && this.applySources(sources, revision, this.transportEpoch) !== null) this.fault('core-error')
 
     if (staged && staged.schedule.revision === revision) this.commitSchedule(staged, true, seam)
     this.postMessage({ version: PROTOCOL_VERSION, type: 'graph-continuity', revision, result: continuityResult })
@@ -2479,33 +2479,33 @@ export class DawPortableAudioCoreHost {
     return this.preparedSourcesResult(message, 'scheduled')
   }
 
-  sourcesReplacedResult(message, result) {
+  replaceSources(message) {
+    const encoded = !this.ready ? 'not-ready' : message.revision !== this.revision ? 'stale-revision' : this.encodeSources(message)
+    const reason = isString(encoded) ? encoded : this.applySources(encoded, message.revision, message.epoch)
     this.postMessage({
       version: PROTOCOL_VERSION,
       type: 'sources-replaced',
       requestId: message.requestId,
       revision: message.revision,
       epoch: message.epoch,
-      result,
+      ...(reason === null ? { result: 'replaced' } : { result: 'rejected', reason }),
     })
   }
 
-  replaceSources(message) {
-    const bytes = this.ready && message.revision === this.revision ? this.encodeSources(message) : null
-    const applied = bytes !== null && this.applySources(bytes, message.revision, message.epoch)
-    this.sourcesReplacedResult(message, applied ? 'replaced' : 'rejected')
-  }
-
-  // The core's byte table for a set of sources, or null when the set is invalid for the transport epoch or the assets and
-  // preparations registered now. `nodeIds` names the source nodes of a graph that is not published yet, which a table
-  // held for its publication must target.
+  // The core's byte table for a set of sources, or the reason (portableWasmSourceRejections) the set is invalid for the
+  // transport epoch or the assets and preparations registered now. `nodeIds` names the source nodes of a graph that is not
+  // published yet, which a table held for its publication must target.
   encodeSources(message, nodeIds) {
     const all = [
       ...(Array.isArray(message.ordinary) ? message.ordinary.map((event) => ({ kind: 0, event })) : []),
       ...(Array.isArray(message.prepared) ? message.prepared.map((event) => ({ kind: 1, event })) : []),
     ].sort((left, right) => left.event.sequence - right.event.sequence)
 
-    if (!this.sourceReplace || message.epoch !== this.transportEpoch || all.length > 256) return null
+    if (!this.sourceReplace) return 'not-ready'
+
+    if (message.epoch !== this.transportEpoch) return 'stale-epoch'
+
+    if (all.length > 256) return 'too-many-sources'
     const handles = []
     let previousSequence = 0
 
@@ -2516,8 +2516,6 @@ export class DawPortableAudioCoreHost {
       if (!event || event.version !== 1 || event.epoch !== message.epoch
         || !Number.isSafeInteger(event.sequence) || event.sequence <= previousSequence
         || !isString(event.sourceNodeId) || event.sourceNodeId.length === 0 || nodeIds && !nodeIds.has(event.sourceNodeId)
-        || entry.kind === 0 && (!isString(event.assetId) || !this.assets.has(event.assetId))
-        || entry.kind === 1 && !preparation
         || !Number.isSafeInteger(event.startFrame) || !Number.isSafeInteger(event.stopFrame) || event.stopFrame <= event.startFrame
         || !Number.isSafeInteger(event.sourceOffsetFrame) || event.sourceOffsetFrame < 0
         || !Number.isSafeInteger(event.sourceFrameCount) || event.sourceFrameCount < 1 || !isPlaybackRate(event.playbackRate) || !Number.isFinite(event.gain)
@@ -2528,8 +2526,12 @@ export class DawPortableAudioCoreHost {
         || event.fadeInCurvePosition !== undefined && (!Number.isFinite(event.fadeInCurvePosition) || event.fadeInCurvePosition < 0 || event.fadeInCurvePosition > 1)
         || event.fadeOutCurve !== undefined && (!Number.isFinite(event.fadeOutCurve) || event.fadeOutCurve < -1 || event.fadeOutCurve > 1)
         || event.fadeOutCurvePosition !== undefined && (!Number.isFinite(event.fadeOutCurvePosition) || event.fadeOutCurvePosition < 0 || event.fadeOutCurvePosition > 1)) {
-        return null
+        return 'invalid-source'
       }
+
+      if (entry.kind === 0 && (!isString(event.assetId) || !this.assets.has(event.assetId))) return 'missing-asset'
+
+      if (entry.kind === 1 && !preparation) return 'missing-preparation'
 
       const asset = entry.kind === 0 ? this.assets.get(event.assetId) : null
       handles.push({ entry, handle: entry.kind === 0 ? asset.handle.value : preparation.handle })
@@ -2569,16 +2571,17 @@ export class DawPortableAudioCoreHost {
     return new Uint8Array(bytes)
   }
 
-  // Swaps the core's source table for an encoded one. The core validates it against the graph published now.
+  // Swaps the core's source table for an encoded one, and answers null or the reason it could not. The core validates it
+  // against the graph published now.
   applySources(bytes, revision, epoch) {
     const allocation = this.malloc(bytes.byteLength)
 
-    if (!allocation) return false
+    if (!allocation) return 'out-of-memory'
     new Uint8Array(this.memory.buffer, allocation, bytes.byteLength).set(bytes)
     const result = this.sourceReplace(revision, epoch, allocation, bytes.byteLength)
     this.free(allocation)
 
-    return result === CORE_OK
+    return result === CORE_OK ? null : result === CORE_CAPACITY ? 'engine-capacity' : 'engine-refused'
   }
 
   releaseAssetPreparation(message) {
