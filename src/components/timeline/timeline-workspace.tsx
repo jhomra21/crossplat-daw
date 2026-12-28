@@ -17,6 +17,7 @@ import type { LocatorRulerModel } from "./create-timeline-locators";
 import type { TimelineRenameModel } from "./create-timeline-rename";
 import ArrangementOverview from "~/components/timeline/ArrangementOverview";
 import TrackLane from "~/components/timeline/TrackLane";
+import type { TimeCommands } from "~/lib/timeline-section-edit";
 import { createFrozenTrackStatus } from "~/components/timeline/create-frozen-track-status";
 import type { TimelineFreezeCommands } from "~/hooks/create-timeline-freeze-commands";
 import type { ClipContextMenuActions } from "~/components/timeline/ClipComponent";
@@ -172,6 +173,8 @@ type Props = {
   onCommitClipFades: (clipId: string, fades: ClipFades, baseline: ClipFades) => void;
   onAddMidiClipToTrack?: (trackId: Track["id"], startSec: number) => void;
   onDeleteTrack: (trackId: Track["id"]) => void;
+  onDuplicateTrack?: (trackId: Track["id"]) => void;
+  timeCommands: TimeCommands;
   clipContextMenu: ClipContextMenuActions;
   ensureClipBuffer: (clipId: string, sampleUrl?: string) => Promise<void>;
   resolveAudioSource: AudioPcmSourceResolver;
@@ -234,6 +237,7 @@ type Props = {
     onSidebarPointerDown: (event: PointerEvent) => void;
     onToggleRecordArm: (trackId: Track["id"]) => void;
     onDeleteTrack: (trackId: Track["id"]) => void;
+    onDuplicateTrack?: (trackId: Track["id"]) => void;
     onToggleTrackCollapsed: (trackId: Track["id"]) => void;
     onSetTracksCollapsed: (
       updates: Array<{ trackId: Track["id"]; collapsed: boolean }>,
@@ -455,6 +459,8 @@ export default function TimelineWorkspace(props: Props) {
             onCommitClipFades={props.onCommitClipFades}
             onAddMidiClip={props.onAddMidiClipToTrack}
             onDeleteTrack={props.onDeleteTrack}
+            onDuplicateTrack={props.onDuplicateTrack}
+            timeCommands={props.timeCommands}
             recordingTargetLock={props.recording.recordingTargetLock}
             clipContextMenu={props.clipContextMenu}
             onRetryMedia={(clipId) => {
@@ -845,6 +851,7 @@ export default function TimelineWorkspace(props: Props) {
           onSidebarPointerDown: props.sidebar.onSidebarPointerDown,
           onToggleRecordArm: props.sidebar.onToggleRecordArm,
           onDeleteTrack: props.sidebar.onDeleteTrack,
+          onDuplicateTrack: props.sidebar.onDuplicateTrack,
           onToggleTrackCollapsed: props.sidebar.onToggleTrackCollapsed,
           onSetTracksCollapsed: props.sidebar.onSetTracksCollapsed,
           onGroupTracks: props.sidebar.onGroupTracks,

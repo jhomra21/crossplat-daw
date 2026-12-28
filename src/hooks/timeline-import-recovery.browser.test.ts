@@ -260,6 +260,18 @@ window.importResults = async () => {
     }
   }
 
+  for (const file of [
+    new File([bytes('note.txt')], 'note.txt', { type: 'text/plain' }),
+    new File([bytes('not audio')], 'notaudio.wav', { type: 'audio/wav' }),
+  ]) {
+    const view = await mountImport('plain-message:' + file.name)
+    const settlement = await view.run('drop-on-track', file)
+    await record('plain-message:' + file.name, view, settlement, after => failureLeavesNoResidue(after, 'dialog')
+      && after.notices[0].message.startsWith(file.name + ': ')
+      && after.notices[0].message.includes("isn't an audio file")
+      && !after.notices[0].message.includes('internal error'))
+    view.dispose()
+  }
   {
     const view = await mountImport('selected-instrument-track')
     const [instrumentTrack] = (await view.repositoryFor(view.projectId).loadSnapshot()).tracks

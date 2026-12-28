@@ -20,9 +20,21 @@ export type MidiConsolidatePlan = { plan: PlannedMidiConsolidation[]; reason?: s
 
 const refuse = (reason: string): MidiConsolidatePlan => ({ plan: [], reason })
 
-const overlapsRange = (clip: RuntimeClip, range: TimelineRangeSelection) => (
+const overlapsRange = (clip: RuntimeClip, range: Pick<TimelineRangeSelection, 'startSec' | 'endSec'>) => (
   clip.startSec < range.endSec && clip.startSec + clip.duration > range.startSec
 )
+
+// A clip that only touches the merged clip is not under it.
+const COVER_EPSILON_SEC = 1e-6
+
+// The merged clip covers its whole span: the time range, else from the first merged clip to the end of the last.
+// A clip of the track that is not merged must not lie in it, or the two would overlap.
+const coversOtherClip = (track: RuntimeTrack, merged: readonly RuntimeClip[], range: TimelineRangeSelection | null) => {
+  const span = range ?? { startSec: Math.min(...merged.map((clip) => clip.startSec)), endSec: Math.max(...merged.map((clip) => clip.startSec + clip.duration)) }
+  const mergedIds = new Set(merged.map((clip) => clip.id))
+
+  return track.clips.some((clip) => !mergedIds.has(clip.id) && overlapsRange(clip, { startSec: span.startSec + COVER_EPSILON_SEC, endSec: span.endSec - COVER_EPSILON_SEC }))
+}
 
 const eventCount = (midi: NonNullable<RuntimeClip['midi']>) => (
   midi.notes.length + (midi.cc?.length ?? 0) + (midi.pitchBends?.length ?? 0) + (midi.channelPressure?.length ?? 0) + (midi.polyPressure?.length ?? 0)
@@ -53,6 +65,8 @@ export const planMidiConsolidate = (input: {
   if (mergeable.some(({ track }) => track.freeze)) return refuse(consolidateRefusals.frozen)
 
   const sourcesOf = ({ clips }: { clips: RuntimeClip[] }) => clips.flatMap((clip) => clip.midi ? [{ ...clip, midi: clip.midi }] : [])
+
+  if (mergeable.some(({ track, clips }) => coversOtherClip(track, clips, range))) return refuse(consolidateRefusals.between)
 
   for (const entry of mergeable) {
     const reason = consolidateRefusal({ bpm: input.bpm, range: range ?? undefined, clips: sourcesOf(entry) })

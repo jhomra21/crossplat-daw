@@ -8,40 +8,83 @@ import type {
   FunctionReference,
   FunctionArgs,
 } from "convex/server";
-import { isDesktopRenderer } from "~/lib/runtime";
 import { withSettledData } from "~/lib/settled-query";
 
 const convexUrl = z.string().min(1).parse(import.meta.env.VITE_CONVEX_URL);
-const convex = new ConvexClient(convexUrl);
 let convexAuthConfigured = false;
+
+// A failed sign-in would otherwise leave the client unauthenticated until a reload: the next cloud request signs in again (query() goes through onUpdate()).
+class RecoveringConvexClient extends ConvexClient {
+  override onUpdate: ConvexClient['onUpdate'] = (query, args, callback, onError) => {
+    signInAgain();
+
+    return super.onUpdate(query, args, callback, onError);
+  };
+
+  override mutation: ConvexClient['mutation'] = (mutation, args, options) => {
+    signInAgain();
+
+    return super.mutation(mutation, args, options);
+  };
+
+  override action: ConvexClient['action'] = (action, args) => {
+    signInAgain();
+
+    return super.action(action, args);
+  };
+}
+
+const convex = new RecoveringConvexClient(convexUrl);
 const convexAccessTokenSchema = z.object({ token: z.string() });
 
-const fetchConvexAccessToken = async () => {
+// Why no token was issued, in words a dialog can show.
+const readConvexAccessToken = async (): Promise<{ token: string } | { problem: string }> => {
   let response: Response;
 
   try {
     response = await fetch('/api/convex-auth/token', { credentials: 'include' });
   } catch {
-    if (isDesktopRenderer()) return null;
-    throw new Error('Failed to fetch Convex auth token');
+    return { problem: 'Could not reach the server to sign in to the cloud. Check your connection and try again.' };
   }
 
-  if (response.status === 401) return null;
+  if (response.status === 401) return { problem: 'Your session has expired. Sign in again to use the cloud.' };
 
-  if (!response.ok) {
-    if (isDesktopRenderer()) return null;
-    throw new Error('Failed to fetch Convex auth token');
-  }
+  if (!response.ok) return { problem: 'Cloud sign-in is not available right now: the server could not issue a cloud token.' };
 
   const body = convexAccessTokenSchema.safeParse(await response.json());
 
-  return body.success ? body.data.token : null;
+  return body.success ? { token: body.data.token } : { problem: 'Cloud sign-in is not available right now: the server answered without a cloud token.' };
 };
+
+// A fetcher that throws leaves the client's socket paused for good, so every mutation queues and never settles. Null reports a failed sign-in instead.
+const fetchConvexAccessToken = async () => {
+  const result = await readConvexAccessToken();
+
+  return 'token' in result ? result.token : null;
+};
+
+let convexAuthFailed = false;
+
+const signInToConvex = () => convex.setAuth(fetchConvexAccessToken, (authenticated) => { convexAuthFailed = !authenticated; });
 
 const configureConvexAuth = () => {
   if (convexAuthConfigured) return;
   convexAuthConfigured = true;
-  convex.setAuth(fetchConvexAccessToken);
+  signInToConvex();
+};
+
+const signInAgain = () => {
+  if (!convexAuthFailed) return;
+  convexAuthFailed = false;
+  signInToConvex();
+};
+
+/** Throws the reason a cloud action cannot run when no Convex token can be issued, instead of letting it queue behind the unauthenticated client. */
+export const requireConvexSignIn = async () => {
+  const result = await readConvexAccessToken();
+
+  if ('problem' in result) throw new Error(result.problem);
+  signInAgain();
 };
 
 type BrowserWindow = Window & {
@@ -59,6 +102,7 @@ const hasBrowserWindowCapabilities = (
 
 if (hasBrowserWindowCapabilities(globalThis.window)) {
   configureConvexAuth();
+  globalThis.window.addEventListener('online', signInAgain);
 }
 
 // Type-safe Convex query hook using TanStack Query with real-time subscriptions
@@ -140,6 +184,5 @@ export function useConvexQuery<
   return withSettledData(tanstackQuery);
 }
 
-// Direct access to Convex client for advanced use cases
 export const convexClient = convex;
 export const convexApi = api;

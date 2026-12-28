@@ -147,6 +147,19 @@ describe('shared timeline operations', () => {
     })
   })
 
+  test('a crossfade length survives parsing and is absent from a plain fade', () => {
+    const parse = (fades: Record<string, number>) => {
+      const operation = parseSharedTimelineOperation({ kind: 'clips.setFades', payload: { clipId: 'clip-1', fades } })
+
+      return operation?.kind === 'clips.setFades' ? operation.payload.fades : undefined
+    }
+
+    const fades = { fadeInSec: 0.02, fadeOutSec: 0, fadeInCurve: 0.3, fadeOutCurve: 0 }
+
+    expect(parse({ ...fades, crossfadeBeforeSec: 0.04 })?.crossfadeBeforeSec).toBe(0.04)
+    expect(parse(fades)).not.toHaveProperty('crossfadeBeforeSec')
+  })
+
   test('parses strict durable MIDI and device-removal operations', () => {
     const midi = parseSharedTimelineOperation({
       kind: 'clips.setMidi',

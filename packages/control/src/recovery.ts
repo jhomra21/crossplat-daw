@@ -49,6 +49,7 @@ const recoveryFadesSchemaV1 = z.object({
   fadeOutCurve: finiteNumberSchema,
   fadeInCurvePosition: finiteNumberSchema.optional(),
   fadeOutCurvePosition: finiteNumberSchema.optional(),
+  crossfadeBeforeSec: secondsSchema.optional(),
 }).strict()
 
 const recoveryAudioWarpSchemaV1 = z.object({

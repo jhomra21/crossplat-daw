@@ -352,16 +352,18 @@ const readPortableWasmPages = async function* (input: {
       throw new Error("Portable ordinary source page metadata or coverage is invalid.")
     }
 
-    const planes = accumulatedPlanes ?? Array.from(
-      { length: descriptor.channelCount },
-      () => new Float32Array(pageFrames),
-    )
-
-    accumulatedPlanes = planes
     let pageOffset = 0
 
     while (pageOffset < page.frameCount) {
       signal?.throwIfAborted()
+
+      // Allocated per output page: the consumer transfers a yielded page's buffers, so a source page that spans two output pages must not keep writing into the first.
+      const planes = accumulatedPlanes ?? Array.from(
+        { length: descriptor.channelCount },
+        () => new Float32Array(pageFrames),
+      )
+
+      accumulatedPlanes = planes
       const copyFrames = Math.min(page.frameCount - pageOffset, pageFrames - accumulatedFrames)
 
       for (let channel = 0; channel < descriptor.channelCount; channel += 1) {

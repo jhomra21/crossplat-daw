@@ -13,6 +13,7 @@ export type SetTrackInstrumentInput =
 export function createInstrumentRuntime() {
   const activeKinds = new Map<string, TrackInstrumentParams['kind']>()
   const arpeggiators = new Map<string, ArpParams>()
+  const switchedOff = new Set<string>()
 
   const declare = (trackId: string, kind: TrackInstrumentParams['kind']): EngineDisposition => {
     activeKinds.set(trackId, kind)
@@ -24,7 +25,14 @@ export function createInstrumentRuntime() {
     setTrackInstrument: (trackId: string, input: SetTrackInstrumentInput): EngineDisposition => declare(trackId, input.instrument.kind),
     clearTrackInstrument: (trackId: string) => {
       activeKinds.delete(trackId)
+      switchedOff.delete(trackId)
     },
+    // The device activator: live notes of a switched-off instrument are not started.
+    setTrackInstrumentEnabled: (trackId: string, enabled: boolean) => {
+      if (enabled) switchedOff.delete(trackId)
+      else switchedOff.add(trackId)
+    },
+    isTrackInstrumentEnabled: (trackId: string) => !switchedOff.has(trackId),
     setTrackSynth: (trackId: string, _params: SynthParamsInput, _instanceId?: string): EngineDisposition => declare(trackId, 'synth'),
     setTrackDrumRack: (trackId: string, _params: Extract<TrackInstrumentParams, { kind: 'drum-rack' }>['params'], _buffers?: DrumRackResolvedBuffers): EngineDisposition => declare(trackId, 'drum-rack'),
     clearTrackDrumRack: (trackId: string) => {
@@ -43,10 +51,12 @@ export function createInstrumentRuntime() {
     getTrackInstrumentKind: (trackId: string) => activeKinds.get(trackId),
     disposeTrack: (trackId: string) => {
       activeKinds.delete(trackId)
+      switchedOff.delete(trackId)
       arpeggiators.delete(trackId)
     },
     clear: () => {
       activeKinds.clear()
+      switchedOff.clear()
       arpeggiators.clear()
     },
   }

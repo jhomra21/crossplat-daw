@@ -212,6 +212,9 @@ export function useTimelineMidiOverlay(
   // time and song position; the backend places it at the context frame (portable) or the transport frame (native).
   const liveNoteBackend = {
     start: (note: { trackId: string; pitch: number; velocity: number; when?: number; at?: number; songBeat?: number }): LiveBackendHandle | undefined => {
+      // A deactivated instrument plays nothing, whoever asks: the keyboard, a controller, the preview piano or an arpeggiator step.
+      if (!options.audioEngine.instruments.isTrackInstrumentEnabled(note.trackId)) return undefined
+
       if (usesNativeLiveMidi(options.nativeLiveMidi)) {
         const handle = options.nativeLiveMidi.start({ trackId: note.trackId, pitch: note.pitch, velocity: note.velocity, songSec: songSecOfBeat(note.songBeat) })
 

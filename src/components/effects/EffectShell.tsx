@@ -97,7 +97,7 @@ export default function EffectShell(props: EffectShellProps) {
         'effect-shell flex h-full self-stretch flex-col overflow-hidden border border-border bg-app-surface text-foreground',
         props.class,
       )}
-      data-device-collapsed={collapsed()}
+      data-device-collapsed={collapsed() ? 'true' : 'false'}
       onPointerDown={(event) => props.onPointerDown?.(event)}
     >
       <div

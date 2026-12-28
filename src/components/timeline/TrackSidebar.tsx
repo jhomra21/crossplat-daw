@@ -130,6 +130,7 @@ export type TrackSidebarProps = {
     onPanChange: (trackId: Track["id"], pan: number) => void;
     onPanCancel: (trackId: Track["id"], pan: number) => void;
     onDeleteTrack: (trackId: Track["id"]) => void;
+    onDuplicateTrack?: (trackId: Track["id"]) => void;
     rename: TimelineRenameModel;
   };
   automation: TimelineWorkspaceAutomationModel;

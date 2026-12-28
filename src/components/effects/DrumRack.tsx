@@ -40,6 +40,8 @@ type DrumRackProps = {
   canWrite: boolean;
   onAssignSampleToPad: (padId: string, sample: DrumRackSampleAssignment) => void;
   onReset: () => void;
+  enabled?: boolean;
+  onToggleEnabled?: (enabled: boolean) => void;
   onUpdatePad: (padId: string, updates: Partial<DrumRackPadParams>) => void;
   onUpdateInterpolation: (interpolation: DrumRackParams["interpolation"]) => void;
   onRetry: () => void;
@@ -180,6 +182,8 @@ const DrumRack: Component<DrumRackProps> = (props) => {
     <EffectShell
       title="Drum Rack"
       typeLabel="Instrument"
+      enabled={props.enabled ?? true}
+      onToggleEnabled={props.onToggleEnabled}
       onReset={props.onReset}
       disabled={!props.canWrite}
       class="w-160 min-w-160"

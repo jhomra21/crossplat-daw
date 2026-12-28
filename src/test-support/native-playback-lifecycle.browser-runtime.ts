@@ -584,6 +584,7 @@ const host = {
     },
     onRecordingStatus: () => () => undefined,
     onRecordingFailure: () => () => undefined,
+    onVstInstanceEvent: () => () => undefined,
   },
 } satisfies NonNullable<Parameters<typeof createNativePlaybackController>[0]['bridge']>
 

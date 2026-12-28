@@ -220,6 +220,27 @@ export function getPeakChunkRecord(
   }
 }
 
+// A local asset's peaks are keyed by `${projectId}:${assetKey}`, so one key range per store holds every peak of a project.
+export async function deleteProjectPeaks(projectId: string): Promise<void> {
+  const db = await getDb()
+
+  if (!db) return
+  await new Promise<void>((resolve, reject) => {
+    try {
+      const tx = db.transaction([META_STORE, CHUNK_STORE], 'readwrite')
+      const prefix = `${projectId}:`
+      const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`)
+      tx.objectStore(META_STORE).delete(range)
+      tx.objectStore(CHUNK_STORE).delete(range)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to delete project waveforms.'))
+      tx.onabort = () => reject(tx.error ?? new Error('Project waveform deletion aborted.'))
+    } catch {
+      reject(new Error('Failed to delete project waveforms.'))
+    }
+  })
+}
+
 export async function deletePeakGenerationChunks(assetKey: string, generationId: string): Promise<void> {
   const db = await getDb()
 

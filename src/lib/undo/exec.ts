@@ -805,6 +805,7 @@ const HISTORY_ENTRIES: HistoryEntryDefinitions = {
   'track-create': { apply: applyTrackCreateEntry },
   'track-clip-create': { apply: (entry, deps, direction) => applyTrackClipCreateEntry(entry, deps, direction, { refIndex: buildRefIndex(deps) }) },
   'track-delete': { apply: (entry, deps, direction) => applyTrackDeleteEntry(entry, deps, direction, { refIndex: buildRefIndex(deps) }) },
+  'track-duplicate': { apply: (entry, deps, direction) => applyTrackDeleteEntry({ ...entry, type: 'track-delete' }, deps, direction === 'undo' ? 'redo' : 'undo', { refIndex: buildRefIndex(deps) }) },
   'track-volume': { apply: applyTrackVolumeEntry },
   'track-pan': { apply: applyTrackPanEntry },
   'track-mute': { apply: applyTrackBooleanEntry },

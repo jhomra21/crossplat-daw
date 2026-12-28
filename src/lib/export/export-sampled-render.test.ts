@@ -335,3 +335,30 @@ test('a 128-pad drum rack exported through the portable export entry plays the p
     expect(Math.abs(frequencyAfter(render.left, found[index] ?? 0) - padHz(pitch))).toBeLessThan(padHz(pitch) * 0.01)
   })
 }, 120_000)
+
+// Ableton plays nothing through a deactivated device: a switched-off Sampler and Drum Rack render silence and sound once switched on.
+test('a switched-off Sampler and Drum Rack export silence and sound again when switched on', async () => {
+  const samplerBuffers = new Map([[zone.id, { buffer: rootBuffer, sourceStartFrame: 0 }]])
+  const drumRackBuffers = new Map([['pad-36', { buffer: kickBuffer, sourceStartFrame: 0 }], ['pad-38', { buffer: snareBuffer, sourceStartFrame: 0 }]])
+  const samplerOn = { kind: 'sampler', instanceId: 'sampler:1', params: samplerParams([zone]) } as const
+  const drumsOn = { kind: 'drum-rack', instanceId: 'drums:1', params: drumParams(true) } as const
+  const sampler = (instrument: typeof samplerOn | (typeof samplerOn & { enabled: false })) => ({ instrument, samplerBuffers } as const)
+  const drums = (instrument: typeof drumsOn | (typeof drumsOn & { enabled: false })) => ({ instrument, drumRackBuffers } as const)
+  const samplerTrack = noteTrack('sampler', [{ beat: 0, pitch: 60 }])
+  const drumTrack = noteTrack('drum-rack', [{ beat: 0, pitch: 36 }])
+
+  // One render at a time: the export Worker takes a single active render.
+  const peaks: number[] = []
+
+  for (const render of [
+    () => renderWithBrowserEnvironment(samplerTrack, sampler({ ...samplerOn, enabled: false })),
+    () => renderWithBrowserEnvironment(samplerTrack, sampler(samplerOn)),
+    () => renderWithBrowserEnvironment(drumTrack, drums({ ...drumsOn, enabled: false })),
+    () => renderWithBrowserEnvironment(drumTrack, drums(drumsOn)),
+  ]) peaks.push(peakOf((await render())?.left ?? new Float32Array()))
+
+  expect(peaks[0]).toBe(0)
+  expect(peaks[1]).toBeGreaterThan(0.05)
+  expect(peaks[2]).toBe(0)
+  expect(peaks[3]).toBeGreaterThan(0.05)
+}, 120_000)

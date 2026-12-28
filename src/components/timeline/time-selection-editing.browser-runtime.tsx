@@ -326,16 +326,18 @@ const main = async () => {
     key('x')
     await sleep(800)
     const frozenAfter = await rows(frozenTrack.id)
-    // The paste lands where the audio track already has a clip and replaces it, so it is told by a clip that was not there before.
-    const audioIds = new Set((await rows(audioTrack.id)).map((clip) => clip.id))
-    key('v')
-    const pasted = await settle(async () => (await rows(audioTrack.id)).some((clip) => !audioIds.has(clip.id)))
     const notice = dialogText()
-    data.frozen = { frozenBefore: frozenBefore.length, frozenAfter: frozenAfter.length, notice, pasted }
     // The refusal dialog is modal; closing it leaves the keys to the timeline again.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     document.querySelector('[role="dialog"], [role="alertdialog"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     await sleep(500)
+
+    // A paste lands on the selected track, so the audio range is selected again; it replaces the clip there, which is told by a clip that was not there before.
+    if (!await selectRange(audioTrack.id, audioTrack.id, 2.4, 3)) return false
+    const audioIds = new Set((await rows(audioTrack.id)).map((clip) => clip.id))
+    key('v')
+    const pasted = await settle(async () => (await rows(audioTrack.id)).some((clip) => !audioIds.has(clip.id)))
+    data.frozen = { frozenBefore: frozenBefore.length, frozenAfter: frozenAfter.length, notice, pasted }
 
     return JSON.stringify(frozenAfter.map((clip) => [clip.id, clip.startSec, clip.duration])) === JSON.stringify(frozenBefore.map((clip) => [clip.id, clip.startSec, clip.duration]))
       && notice.includes('frozen') && pasted

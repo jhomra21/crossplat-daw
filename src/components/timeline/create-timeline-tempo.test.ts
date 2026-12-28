@@ -85,6 +85,7 @@ const setup = async (overrides: Overrides = {}) => {
   const tempo = createRoot(() => createTimelineTempo({
     projectId: openProjectId,
     clampBpm,
+    bpm: () => view.project?.tempoBpm ?? 120,
     control: () => control,
     canChangeCloudTempo: () => overrides.canChangeCloudTempo ?? true,
     cloudMoveActive: () => overrides.cloudMoveActive ?? false,

@@ -85,11 +85,22 @@ export const EffectsPanelInstrumentSection: Component<EffectsPanelInstrumentSect
           onDelete={props.onDeleteInstrument}
           menuItems={() => [
             { kind: "label", label: "Drum Rack" },
+            {
+              kind: "item",
+              label: props.instrument.state.activeInstrument()?.enabled === false ? "Enable device" : "Disable device",
+              disabled: !props.instrument.canWrite,
+              onSelect: () => props.instrument.state.toggleInstrument(props.instrument.state.activeInstrument()?.enabled === false),
+            },
             { kind: "item", label: "Reset device", disabled: !props.instrument.canWrite, onSelect: props.instrument.state.drumRack.reset },
           ]}
         >
           <ParameterGestureProvider owner={props.instrument.state.gestureOwner}>
             <DrumRack
+              enabled={props.instrument.state.activeInstrument()?.enabled !== false}
+              onToggleEnabled={(enabled) => {
+                if (!props.instrument.canWrite) return;
+                props.instrument.state.toggleInstrument(enabled);
+              }}
               params={params()}
               targetId={props.targetId}
               projectId={props.projectId}
@@ -118,11 +129,22 @@ export const EffectsPanelInstrumentSection: Component<EffectsPanelInstrumentSect
           onDelete={props.onDeleteInstrument}
           menuItems={() => [
             { kind: "label", label: "Sampler" },
+            {
+              kind: "item",
+              label: props.instrument.state.activeInstrument()?.enabled === false ? "Enable device" : "Disable device",
+              disabled: !props.instrument.canWrite,
+              onSelect: () => props.instrument.state.toggleInstrument(props.instrument.state.activeInstrument()?.enabled === false),
+            },
             { kind: "item", label: "Reset device", disabled: !props.instrument.canWrite, onSelect: props.instrument.state.sampler.reset },
           ]}
         >
           <ParameterGestureProvider owner={props.instrument.state.gestureOwner}>
             <Sampler
+              enabled={props.instrument.state.activeInstrument()?.enabled !== false}
+              onToggleEnabled={(enabled) => {
+                if (!props.instrument.canWrite) return;
+                props.instrument.state.toggleInstrument(enabled);
+              }}
               onAutomationParameterTouch={(laneId) => props.onSelectInstrumentAutomationParameter?.(instrumentAutomationKey(props.targetId, props.instrument.state.activeInstrument()?.instanceId ?? "", laneId))}
               params={props.instrumentDisplay?.kind === "sampler" ? props.instrumentDisplay.params : params()}
               status={props.instrument.state.sampler.status()}
@@ -150,11 +172,22 @@ export const EffectsPanelInstrumentSection: Component<EffectsPanelInstrumentSect
           onDelete={props.onDeleteInstrument}
           menuItems={() => [
             { kind: "label", label: "Granular" },
+            {
+              kind: "item",
+              label: props.instrument.state.activeInstrument()?.enabled === false ? "Enable device" : "Disable device",
+              disabled: !props.instrument.canWrite,
+              onSelect: () => props.instrument.state.toggleInstrument(props.instrument.state.activeInstrument()?.enabled === false),
+            },
             { kind: "item", label: "Reset device", disabled: !props.instrument.canWrite, onSelect: props.instrument.state.granular.reset },
           ]}
         >
           <ParameterGestureProvider owner={props.instrument.state.gestureOwner}>
             <Granular
+              enabled={props.instrument.state.activeInstrument()?.enabled !== false}
+              onToggleEnabled={(enabled) => {
+                if (!props.instrument.canWrite) return;
+                props.instrument.state.toggleInstrument(enabled);
+              }}
               onAutomationParameterTouch={(laneId) => props.onSelectInstrumentAutomationParameter?.(granularAutomationKey(props.targetId, props.instrument.state.activeInstrument()?.instanceId ?? "", laneId))}
               params={props.instrumentDisplay?.kind === "granular" ? props.instrumentDisplay.params : params()}
               status={props.instrument.state.granular.status()}
@@ -177,11 +210,22 @@ export const EffectsPanelInstrumentSection: Component<EffectsPanelInstrumentSect
           onDelete={props.onDeleteInstrument}
           menuItems={() => [
             { kind: "label", label: "Synth" },
+            {
+              kind: "item",
+              label: props.instrument.state.activeInstrument()?.enabled === false ? "Enable device" : "Disable device",
+              disabled: !props.instrument.canWrite,
+              onSelect: () => props.instrument.state.toggleInstrument(props.instrument.state.activeInstrument()?.enabled === false),
+            },
             { kind: "item", label: "Reset device", disabled: !props.instrument.canWrite, onSelect: props.instrument.state.synth.reset },
           ]}
         >
           <ParameterGestureProvider owner={props.instrument.state.gestureOwner}>
             <Synth
+              enabled={props.instrument.state.activeInstrument()?.enabled !== false}
+              onToggleEnabled={(enabled) => {
+                if (!props.instrument.canWrite) return;
+                props.instrument.state.toggleInstrument(enabled);
+              }}
               instanceId={props.instrument.state.synth.instanceId()}
               params={props.synthAutomationDisplayParams ?? params()}
               onChange={(updates) => {

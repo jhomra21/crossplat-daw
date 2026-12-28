@@ -21,9 +21,12 @@ export function DashboardSection(props: { title: string; description?: string; c
   );
 }
 
-export function DashboardRow(props: { label: JSX.Element; controlId?: string; value?: JSX.Element; action?: JSX.Element }) {
+export function DashboardRow(props: { label: JSX.Element; controlId?: string; value?: JSX.Element; action?: JSX.Element; selected?: boolean }) {
   return (
-    <div class="flex min-h-12 items-center gap-4 border-b border-border px-4 py-3 last:border-b-0">
+    <div
+      class={`flex min-h-12 items-center gap-4 border-b border-border px-4 py-3 last:border-b-0 ${props.selected ? "bg-accent/40" : ""}`}
+      data-selected={props.selected === true}
+    >
       <div class="min-w-0 flex-1">
         {props.controlId
           ? <label for={props.controlId} class="text-sm text-foreground">{props.label}</label>

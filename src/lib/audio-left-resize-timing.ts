@@ -140,6 +140,8 @@ const getSourceOffsetBeforeTimelineTrim = (input: {
 
   if (!map) return Math.max(0, currentOffset - input.timelineRestoreSec)
   const targetTimelineSec = map.sourceToTimelineSec(currentOffset) - input.timelineRestoreSec
+
+  if (targetTimelineSec <= map.sourceToTimelineSec(0)) return 0
   let low = 0
   let high = currentOffset
 
@@ -153,20 +155,52 @@ const getSourceOffsetBeforeTimelineTrim = (input: {
   return Math.max(0, Math.min(input.bufferDurationSec, high))
 }
 
-const mapRestoredTimelineSec = (input: {
-  fromOffsetSec: number
-  toOffsetSec: number
-  map: AudioClipTimeMap | null
-}) => {
-  const map = input.map
+type AudioLeftResizeBaseline = Pick<Clip, 'startSec' | 'duration' | 'leftPadSec' | 'bufferOffsetSec' | 'sourceDurationSec' | 'audioWarp'>
 
-  if (!map) return Math.max(0, input.fromOffsetSec - input.toOffsetSec)
+// The earliest start a left drag may reach: where source offset 0 plays, never right of the clip's own start. The stored left pad stays as it is, so a drag restores trimmed audio but never grows the pad.
+export function getAudioLeftResizeMinStartSec(input: {
+  baselineClip: AudioLeftResizeBaseline
+  bufferDurationSec: number
+  projectBpm: number
+}) {
+  const clip = input.baselineClip
 
-  return Math.max(0, map.sourceToTimelineSec(input.fromOffsetSec) - map.sourceToTimelineSec(input.toOffsetSec))
+  const map = getResizeAudioClipTimeMap({
+    clip,
+    bufferDurationSec: input.bufferDurationSec,
+    projectBpm: input.projectBpm,
+  })
+
+  const sourceStartSec = map
+    ? map.sourceToTimelineSec(0) - Math.max(0, clip.leftPadSec ?? 0)
+    : clip.startSec - Math.max(0, clip.bufferOffsetSec ?? 0)
+
+  return Math.min(clip.startSec, sourceStartSec)
+}
+
+// The furthest end a right drag may reach: where the source ends on the timeline, never left of the clip's own end. A clip already past its source keeps its length.
+export function getAudioRightResizeMaxEndSec(input: {
+  baselineClip: AudioLeftResizeBaseline
+  bufferDurationSec: number
+  projectBpm: number
+}) {
+  const clip = input.baselineClip
+
+  const map = getResizeAudioClipTimeMap({
+    clip,
+    bufferDurationSec: input.bufferDurationSec,
+    projectBpm: input.projectBpm,
+  })
+
+  const sourceEndSec = map
+    ? map.sourceToTimelineSec(input.bufferDurationSec)
+    : clip.startSec + Math.max(0, clip.leftPadSec ?? 0) + input.bufferDurationSec - Math.max(0, clip.bufferOffsetSec ?? 0)
+
+  return Math.max(clip.startSec + clip.duration, sourceEndSec)
 }
 
 export function calculateAudioLeftResizeTiming(input: {
-  baselineClip: Pick<Clip, 'startSec' | 'duration' | 'leftPadSec' | 'bufferOffsetSec' | 'sourceDurationSec' | 'audioWarp'>
+  baselineClip: AudioLeftResizeBaseline
   fixedRightSec: number
   newStartSec: number
   bufferDurationSec: number
@@ -204,15 +238,7 @@ export function calculateAudioLeftResizeTiming(input: {
       map,
     })
 
-    const restoredTimelineSec = mapRestoredTimelineSec({
-      fromOffsetSec: nextBufOffset,
-      toOffsetSec: restoredOffset,
-      map,
-    })
-
     nextBufOffset = restoredOffset
-    const leftover = supply - restoredTimelineSec
-    nextLeftPad = Math.max(0, nextLeftPad + Math.max(0, leftover))
   }
 
   return {

@@ -91,8 +91,8 @@ export function useSampleDetailWaveformOverview(options: SampleDetailWaveformOve
                 sourceEndSec: layout.sourceEndSec,
                 startPx: layout.padPx,
                 endPx: layout.padPx + layout.drawCols,
-                canvasStartSec: layout.canvasStartSec ?? current.clip.startSec,
-                canvasEndSec: layout.canvasEndSec ?? current.clip.startSec + current.clip.duration,
+                canvasStartSec: layout.audioStartSec,
+                canvasEndSec: layout.audioEndSec,
               }]
               : [])
 

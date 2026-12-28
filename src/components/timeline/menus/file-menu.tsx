@@ -44,7 +44,15 @@ export const FileMenu: Component<{ toolbar: TransportControlsProps }> = (props) 
           class={nativeMenuItemClass}
           onSelect={() => runUserCommand("import-audio", toolbar())}
         >
-          Import Audio Files...
+          Import Audio or MIDI Files...
+        </MenubarItem>
+        <MenubarItem
+          class={nativeMenuItemClass}
+          disabled={!canExportArchive()}
+          title={canExportArchive() ? undefined : "Cloud projects cannot be copied yet"}
+          onSelect={() => runUserCommand("save-copy", toolbar())}
+        >
+          Save a Copy...
         </MenubarItem>
         <MenubarItem
           class={nativeMenuItemClass}

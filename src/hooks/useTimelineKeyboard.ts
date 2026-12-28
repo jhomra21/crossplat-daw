@@ -2,23 +2,29 @@ import { onSettled, onCleanup, type Accessor } from "solid-js";
 
 import {
   isArrangementKeyboardTarget,
+  isLocalDeleteKeyboardTarget,
   isLocalSpaceKeyboardTarget,
   isLocalTimelineKeyboardTarget,
   keyboardTargetOwner,
 } from "~/lib/keyboard-event-target";
 import type { ShortcutChord, ShortcutResolutionContext } from "~/lib/extensions";
 import { isMacDesktop } from "~/lib/runtime";
+import type { TimeCommand } from "~/lib/timeline-section-edit";
 
 // On desktop macOS the Edit menu owns Cmd+L, Cmd+Z, Cmd+Shift+Z, Cmd+X, Cmd+D, Cmd+E and Cmd+J as key equivalents.
 type KeyboardHandlers = {
   enabled: Accessor<boolean>;
+  midiKeyboardEnabled?: Accessor<boolean>;
   onSpace: () => void;
   // Shift+Space: play from where playback last stopped rather than from the insert marker.
   onContinuePlayback: () => void;
   onDelete: () => void;
   onDuplicate: () => void;
+  // The time commands ripple every track. Resolves false when the command does not apply, leaving the key to its default.
+  onTimeCommand?: (command: TimeCommand) => boolean;
   onSplit: () => void;
   onConsolidate: () => void;
+  onCreateFade: () => void;
   onSelectAllClips: () => void;
   // Cut returns false when there is nothing to cut, leaving the key to its default.
   onCut: () => boolean;
@@ -48,6 +54,10 @@ type KeyboardHandlers = {
   onUndo: () => void;
   onRedo: () => void;
   onRename?: () => boolean;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomToSelection?: () => void;
+  onZoomPrevious?: () => void;
 };
 
 type TimelineKeyboardEvent = Pick<
@@ -55,6 +65,7 @@ type TimelineKeyboardEvent = Pick<
   | "altKey"
   | "code"
   | "ctrlKey"
+  | "defaultPrevented"
   | "key"
   | "metaKey"
   | "preventDefault"
@@ -92,8 +103,57 @@ const consume = (e: TimelineKeyboardEvent) => {
   e.stopPropagation();
 };
 
+// Cut, Copy, Paste and Duplicate Time are the plain commands' keys with Shift, and Delete Time is Shift with Delete, so these come before them.
+const timeShortcut = (command: TimeCommand, matches: TimelineShortcut["matches"]): TimelineShortcut => ({
+  id: `${command}-time`,
+  matches,
+  run: ({ e, path, handlers }) => {
+    if (path.some(isLocalTimelineKeyboardTarget)) return;
+
+    if (handlers.onTimeCommand?.(command)) consume(e);
+  },
+});
+
+const modShift = (e: TimelineKeyboardEvent, letter: string) => mod(e) && e.shiftKey && !e.altKey && keyIs(e, letter);
+
 // The first matching shortcut owns the event, whether or not it acts on it. Order is part of the contract.
 const timelineShortcuts: readonly TimelineShortcut[] = [
+  {
+    id: "zoom-to-selection",
+    matches: (e) => keyIs(e, "z") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomToSelection) return;
+      consume(e);
+      handlers.onZoomToSelection();
+    },
+  },
+  {
+    id: "zoom-previous",
+    matches: (e) => keyIs(e, "x") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomPrevious) return;
+      consume(e);
+      handlers.onZoomPrevious();
+    },
+  },
+  {
+    id: "zoom-in",
+    matches: (e) => (e.key === "+" || e.key === "=") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomIn) return;
+      consume(e);
+      handlers.onZoomIn();
+    },
+  },
+  {
+    id: "zoom-out",
+    matches: (e) => (e.key === "-" || e.key === "_") && !mod(e) && !e.altKey,
+    run: ({ e, handlers }) => {
+      if (!handlers.onZoomOut) return;
+      consume(e);
+      handlers.onZoomOut();
+    },
+  },
   {
     id: "freeze-track",
     // Option changes the character on macOS, so the physical key identifies it.
@@ -227,6 +287,12 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
       handlers.onAddGroupTrack();
     },
   },
+  timeShortcut("insert-silence", (e) => mod(e) && !e.altKey && !e.shiftKey && keyIs(e, "i")),
+  timeShortcut("delete", (e) => mod(e) && e.shiftKey && !e.altKey && (e.key === "Delete" || e.key === "Backspace")),
+  timeShortcut("cut", (e) => modShift(e, "x")),
+  timeShortcut("copy", (e) => modShift(e, "c")),
+  timeShortcut("paste", (e) => modShift(e, "v")),
+  timeShortcut("duplicate", (e) => modShift(e, "d")),
   {
     id: "duplicate",
     matches: (e) => mod(e) && keyIs(e, "d"),
@@ -258,6 +324,18 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
       if (menuOwnsCommandKey) return;
       consume(e);
       handlers.onConsolidate();
+    },
+  },
+  {
+    id: "create-fade",
+    // Option+F types a different character on macOS, so the physical key is matched.
+    matches: (e) => mod(e) && e.altKey && !e.shiftKey && e.code === "KeyF",
+    run: ({ e, path, handlers, menuOwnsCommandKey }) => {
+      if (path.some(isLocalTimelineKeyboardTarget)) return;
+
+      if (menuOwnsCommandKey) return;
+      consume(e);
+      handlers.onCreateFade();
     },
   },
   {
@@ -360,7 +438,7 @@ const timelineShortcuts: readonly TimelineShortcut[] = [
     id: "delete",
     matches: (e) => e.key === "Delete" || e.key === "Backspace",
     run: ({ e, path, handlers }) => {
-      if (path.some(isLocalTimelineKeyboardTarget)) return;
+      if (path.some(isLocalTimelineKeyboardTarget) || path.some(isLocalDeleteKeyboardTarget)) return;
       consume(e);
       handlers.onDelete();
     },
@@ -371,6 +449,13 @@ export const createTimelineKeyboardHandler = (handlers: KeyboardHandlers) => (
   e: TimelineKeyboardEvent,
 ) => {
   if (!handlers.enabled()) return;
+
+  if (e.defaultPrevented) return;
+
+  if (
+    handlers.midiKeyboardEnabled?.()
+    && (e.code === "KeyZ" || e.code === "KeyX")
+  ) return;
 
   // The composed path includes editable nodes inside open shadow roots and
   // actual portal ancestry even though this listener runs in window capture.

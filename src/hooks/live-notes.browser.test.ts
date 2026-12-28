@@ -61,6 +61,6 @@ test('live notes sound and release through the real hooks, portable controller a
     '',
   ].join('\n'))
 
-  expect(Object.keys(results)).toHaveLength(41)
+  expect(Object.keys(results)).toHaveLength(43)
   expect(Object.entries(results).filter(([, passed]) => !passed)).toEqual([])
 }, 240_000)

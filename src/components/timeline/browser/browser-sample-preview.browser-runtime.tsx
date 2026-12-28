@@ -112,6 +112,7 @@ const Fixture = () => {
     onDuplicate: noop,
     onSplit: noop,
     onConsolidate: noop,
+    onCreateFade: noop,
     onSelectAllClips: noop,
     onCut: () => false,
     onCopy: () => false,

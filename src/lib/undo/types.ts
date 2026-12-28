@@ -238,6 +238,7 @@ export type TrackBounceCloudHistoryEntry = {
 export type DeviceRef =
   | { kind: 'effect'; effectKind: AudioEffectKind; instanceId: string }
   | { kind: 'instrument' }
+  | { kind: 'arpeggiator' }
 
 // One delete of an effect or an instrument. The delete went through project control and captured a recovery: undo restores that
 // recovery (the device with its position, params, automation and sidechain routes), and redo deletes the device again, which captures the next one.
@@ -263,6 +264,19 @@ export type ExternalDeviceHistoryEntry = {
   type: 'external-device-change'
   projectId: string
   data: { trackRef?: TrackRef; instanceId: string; before: ExternalDeviceSnapshot | null; after: ExternalDeviceSnapshot | null }
+}
+
+// A whole track as a history entry keeps it: what a deleted track needs to come back, and what a copied track needs to be made.
+export type TrackSnapshotHistoryData = {
+  track: TrackSnapshot
+  clips: HistoryClipSnapshot[]
+  effects?: TrackEffectSnapshot
+  automation?: TrackAutomationSnapshot
+  inboundRouting?: InboundTrackRoutingSnapshot[]
+  sidechainRoutes?: SidechainRouteHistorySnapshot[]
+  freeze?: TrackFreeze
+  recreatedTrackId?: string
+  recreatedClips?: Array<{ clipRef: ClipRef; clipId: string }>
 }
 
 type HistoryEntryBody =
@@ -398,21 +412,9 @@ type HistoryEntryBody =
         }
       }
     }
-  | {
-    type: 'track-delete'
-      projectId: string
-      data: {
-        track: TrackSnapshot
-        clips: HistoryClipSnapshot[]
-        effects?: TrackEffectSnapshot
-        automation?: TrackAutomationSnapshot
-        inboundRouting?: InboundTrackRoutingSnapshot[]
-        sidechainRoutes?: SidechainRouteHistorySnapshot[]
-        freeze?: TrackFreeze
-        recreatedTrackId?: string
-        recreatedClips?: Array<{ clipRef: ClipRef; clipId: string }>
-      }
-    }
+  | { type: 'track-delete'; projectId: string; data: TrackSnapshotHistoryData }
+  // A copy of a track. It holds the snapshot of the copy and replays a track-delete the other way round: redo creates the track, undo removes it.
+  | { type: 'track-duplicate'; projectId: string; data: TrackSnapshotHistoryData }
   | {
       type: 'track-volume'
       projectId: string

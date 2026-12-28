@@ -81,9 +81,9 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
     currentPositionSec: () => {
       const context = input.getAudioContext()
 
-      return context
+      return playback.pendingSeekSec ?? (context
         ? arrangementFrame(playback) / context.sampleRate
-        : undefined
+        : undefined)
     },
   }
 }
