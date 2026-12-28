@@ -168,6 +168,7 @@ import {
 import { useAppPreferences } from "~/context/app-preferences";
 import { deriveSelectedExportTrackIds } from "~/lib/export/export-settings";
 import { createTimelineClipWriteAdapter } from "~/lib/timeline-clip-write-adapter";
+import type { InsertedTrackDevices } from "~/lib/timeline-repository/types";
 import { applyCreatedTrackInsertion } from "~/lib/timeline-track-creation-rollback";
 import { createAttachedHostController, registerAttachedHostController } from "~/lib/desktop/attached-host-controller";
 import { createNativeVstParameterQueue } from "~/lib/desktop/native-vst-parameter-queue";
@@ -1217,12 +1218,13 @@ const Timeline: Component<TimelineProps> = (props) => {
         : null,
   });
 
-  const removeCreatedCloudTrack = (track: Track | undefined) =>
+  const removeCreatedCloudTrack = (track: Track | undefined, devices?: InsertedTrackDevices) =>
     removeAutoCreatedCloudTrack({
       convexClient,
       convexApi,
       userId: userId(),
       track,
+      devices,
       removeLocalTrack: projection.removeLocalTrack,
     });
 
@@ -2241,7 +2243,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
     // A preset is one undo step. A device it adds is recorded as an insert; one it replaces records its own params change.
     return groupHistory(addedTo.projectId, async () => {
-      const added: DeviceRef[] = actions.hasInstrumentForTarget(targetId) ? [] : [{ kind: "instrument" }];
+      const added: DeviceRef[] = actions.instrumentIdForTarget(targetId) ? [] : [{ kind: "instrument" }];
 
       if (!actions.setInstrumentForTarget(targetId, preset.instrument))
         return false;
@@ -2303,10 +2305,13 @@ const Timeline: Component<TimelineProps> = (props) => {
       const track = await createTimelineTrack();
 
       if (!track) return;
+      const devices: InsertedTrackDevices = {};
 
       const applied = await applyCreatedTrackInsertion({
         projectId: insertionProjectId,
         track,
+        isCurrentProject: () => projectId() === insertionProjectId,
+        devices,
         apply: () => actions.addAudioEffectToTarget(track.id, payload.effect),
         removeLocalTrack: projection.removeLocalTrack,
         removeCloudTrack: removeCreatedCloudTrack,
@@ -2352,10 +2357,13 @@ const Timeline: Component<TimelineProps> = (props) => {
       const track = await createTimelineTrack();
 
       if (!track) return;
+      const devices: InsertedTrackDevices = {};
 
       const applied = await applyCreatedTrackInsertion({
         projectId: insertionProjectId,
         track,
+        isCurrentProject: () => projectId() === insertionProjectId,
+        devices,
         apply: () => actions.addAudioEffectChainToTarget(track.id, payload.chain),
         removeLocalTrack: projection.removeLocalTrack,
         removeCloudTrack: removeCreatedCloudTrack,
@@ -2378,11 +2386,18 @@ const Timeline: Component<TimelineProps> = (props) => {
       const track = await createTimelineTrack({ kind: "instrument" });
 
       if (!track) return;
+      const devices: InsertedTrackDevices = {};
 
       const applied = await applyCreatedTrackInsertion({
         projectId: insertionProjectId,
         track,
-        apply: () => actions.addArpeggiatorToTarget(track.id),
+        isCurrentProject: () => projectId() === insertionProjectId,
+        devices,
+        apply: () => {
+          devices.arpeggiator = true;
+
+          return actions.addArpeggiatorToTarget(track.id);
+        },
         removeLocalTrack: projection.removeLocalTrack,
         removeCloudTrack: removeCreatedCloudTrack,
       });
@@ -2411,14 +2426,18 @@ const Timeline: Component<TimelineProps> = (props) => {
       const track = await createTimelineTrack({ kind: "instrument" });
 
       if (!track) return;
+      const devices: InsertedTrackDevices = {};
 
       const applied = await applyCreatedTrackInsertion({
         projectId: insertionProjectId,
         track,
+        isCurrentProject: () => projectId() === insertionProjectId,
+        devices,
         apply: async () => {
           if (!actions.switchInstrumentForTarget(track.id, payload.instrument))
             return false;
 
+          devices.instrumentInstanceId = actions.instrumentIdForTarget(track.id);
           await actions.flushInstrumentWrites();
 
           return actions.addMidiClipToTarget(track.id);
@@ -2449,11 +2468,19 @@ const Timeline: Component<TimelineProps> = (props) => {
       const track = await createTimelineTrack({ kind: "instrument" });
 
       if (!track) return;
+      const devices: InsertedTrackDevices = {};
 
       const applied = await applyCreatedTrackInsertion({
         projectId: insertionProjectId,
         track,
-        apply: () => applyInstrumentPresetToTarget(actions, track.id, payload.preset),
+        isCurrentProject: () => projectId() === insertionProjectId,
+        devices,
+        apply: () => {
+          devices.instrumentInstanceId = payload.preset.instrument.instanceId;
+          devices.arpeggiator = true;
+
+          return applyInstrumentPresetToTarget(actions, track.id, payload.preset);
+        },
         removeLocalTrack: projection.removeLocalTrack,
         removeCloudTrack: removeCreatedCloudTrack,
       });

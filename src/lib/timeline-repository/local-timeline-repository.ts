@@ -17,6 +17,7 @@ import type {
   CreateClipInput,
   RestoreHistoryClipInput,
   CreateTrackInput,
+  InsertedTrackDevices,
   UpdateTrackInput,
   UpdateClipInput,
   TimelineClipRow,
@@ -120,6 +121,17 @@ const isEffectForTrack = (value: LocalProjectStoredValue, trackId: TimelineTrack
 // The mixed-order rewrite after a track goes puts back every row it is given, so the track's own rows must not be among them.
 const effectRowsKept = (rows: readonly LocalProjectEntityRow[], trackId: TimelineTrackId) => (
   rows.filter((row) => !isEffectForTrack(row.value, trackId))
+)
+
+const isInsertedDevice = (value: LocalProjectStoredValue, inserted: InsertedTrackDevices) => (
+  isLocalProjectStoredObject(value) && (
+    value.effect === 'arp'
+      ? inserted.arpeggiator === true
+      : value.effect === 'instrument'
+        && inserted.instrumentInstanceId !== undefined
+        && isLocalProjectStoredObject(value.params)
+        && value.params.instanceId === inserted.instrumentInstanceId
+  )
 )
 
 const isSidechainRoute = (value: LocalProjectStoredValue): value is ExternalSidechainRoute => {
@@ -687,21 +699,46 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     return track
   }
 
-  const deleteTrack = async (trackId: TimelineTrackId): Promise<void> => {
+  // With `unlessUsed`, only a track nobody has put anything on goes: the check and the delete share one transaction, and the devices
+  // named there never count as use. They are deleted either way. Resolves whether the track is gone.
+  const deleteTrack = async (trackId: TimelineTrackId, unlessUsed?: InsertedTrackDevices): Promise<boolean> => {
     await flushScheduledLocalTimelineWrites(projectId)
     const db = await openLocalProjectDb(projectId)
     const tx = db.transaction(['entities', 'externalPluginArtifacts'], 'readwrite')
     const entities = tx.objectStore('entities')
 
     try {
-      const [trackRows, clipRows, effectRows, externalPluginRows, automationRows, sidechainRows] = await Promise.all([
+      const [trackRows, clipRows, effectRows, externalPluginRows, automationRows, sidechainRows, freezeRow] = await Promise.all([
         entities.index('by-kind').getAll(TRACK_ROW_KIND),
         entities.index('by-kind').getAll(CLIP_ROW_KIND),
         entities.index('by-kind').getAll(EFFECT_ROW_KIND),
         entities.index('by-kind').getAll(externalPluginEntityKind),
         entities.index('by-kind').getAll(AUTOMATION_ROW_KIND),
         entities.index('by-kind').getAll(SIDECHAIN_ROW_KIND),
+        entities.get([TRACK_FREEZE_ROW_KIND, trackId]),
       ])
+
+      if (unlessUsed) {
+        const inserted = effectRows.filter((row) => isEffectForTrack(row.value, trackId) && isInsertedDevice(row.value, unlessUsed))
+        const insertedIds = new Set(inserted.map((row) => row.id))
+
+        const used = freezeRow !== undefined
+          || clipRows.some((row) => isClipRow(row.value) && row.value.trackId === trackId)
+          || effectRows.some((row) => isEffectForTrack(row.value, trackId) && !insertedIds.has(row.id))
+          || externalPluginRows.some((row) => isEffectForTrack(row.value, trackId))
+          || automationRows.some((row) => isAutomationEnvelopeForTrack(row.value, trackId))
+          || sidechainRows.some((row) => isSidechainRoute(row.value) && (row.value.sourceTrackId === trackId || row.value.targetTrackId === trackId))
+
+        if (used) {
+          // The devices of a frozen track are locked.
+          if (!freezeRow) await Promise.all(inserted.map((row) => entities.delete([row.kind, row.id])))
+          await tx.done
+
+          if (!freezeRow && inserted.length > 0) markChanged()
+
+          return false
+        }
+      }
 
       const trackRow = trackRows.find((row) => row.id === trackId && isTrackRow(row.value))
       const deletedIndex = trackRow && isTrackRow(trackRow.value) ? trackRow.value.index : null
@@ -763,6 +800,8 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
       })
       await tx.done
       markChanged()
+
+      return true
     } catch (error) {
       abortLocalTimelineTransaction(tx)
       throw error
@@ -1255,7 +1294,8 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     ungroupTrack: (groupId) => trackRepositoryWrite(projectId, () => ungroupTrack(groupId)),
     restoreUngroup: (input) => trackRepositoryWrite(projectId, () => restoreUngroup(input)),
     applyColorBatch: (updates) => trackRepositoryWrite(projectId, () => applyColorBatch(updates)),
-    deleteTrack: (trackId) => trackRepositoryWrite(projectId, () => deleteTrack(trackId)),
+    deleteTrack: (trackId) => trackRepositoryWrite(projectId, async () => { await deleteTrack(trackId) }),
+    deleteUnusedTrack: (trackId, inserted = {}) => trackRepositoryWrite(projectId, () => deleteTrack(trackId, inserted)),
     deleteClip: (clipId) => trackRepositoryWrite(projectId, () => deleteClip(clipId)),
     hasClips,
     deleteClips: (clipIds) => trackRepositoryWrite(projectId, () => deleteClips(clipIds)),

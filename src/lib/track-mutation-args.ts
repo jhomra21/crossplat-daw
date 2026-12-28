@@ -2,6 +2,7 @@ import type { FunctionArgs } from 'convex/server'
 
 import { toCloudTrackId } from '~/lib/cloud-id-args'
 import type { convexApi } from '~/lib/convex'
+import type { InsertedTrackDevices } from '~/lib/timeline-repository/types'
 import type { TrackChannelRole, TrackId, TrackKind } from '@daw-browser/timeline-core/types'
 
 export function buildTrackCreateMutationInput(input: {
@@ -24,9 +25,11 @@ export function buildTrackCreateMutationInput(input: {
 
 export function buildTrackDeleteMutationInput(input: {
   trackId: TrackId
+  unlessUsed?: InsertedTrackDevices
 }): FunctionArgs<typeof convexApi.tracks.remove> {
   return {
     trackId: toCloudTrackId(input.trackId),
+    ...(input.unlessUsed && { unlessUsed: input.unlessUsed }),
   }
 }
 

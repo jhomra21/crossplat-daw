@@ -4,18 +4,20 @@ import 'fake-indexeddb/auto'
 import { afterEach, expect, test } from 'bun:test'
 import { createRoot, createSignal, flush } from 'solid-js'
 import { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
-import type { Track } from '@daw-browser/timeline-core/types'
+import type { Clip, Track } from '@daw-browser/timeline-core/types'
 
 import { type InsertSampleInput, useTimelineClipImport } from '~/hooks/useTimelineClipImport'
 import { useTimelineSelectionState } from '~/hooks/useTimelineSelectionState'
 import { createLocalProject } from '~/lib/local-project-db'
 import { installHermeticWindow } from '~/lib/test/hermetic-browser-environment'
+import { installFakeOpfs, listFakeOpfsFiles } from '~/test-support/fake-opfs'
 import { createAudioImportTransaction } from '~/lib/timeline-audio-import'
 import type { HistoryEntry } from '~/lib/undo/types'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
 
 const noop = () => undefined
+const baseClip: Clip = { id: '', name: 'Mine', startSec: 4, duration: 1, color: 'clip-audio' }
 let teardown: Array<() => void> = []
 
 afterEach(() => {
@@ -43,7 +45,9 @@ const setup = async (seedTracks = 0, openId?: string) => {
   const pushed: HistoryEntry[] = []
   const [tracks, setTracks] = createSignal(seeded)
   const notices: string[] = []
-  let beforeTrack = async () => {}
+  let beforeTrack = async (_trackId: string) => {}
+  let clipShown = () => {}
+  let shownOnNewTrack: Clip[] = []
 
   const world = createRoot((dispose) => {
     teardown.push(dispose)
@@ -54,7 +58,7 @@ const setup = async (seedTracks = 0, openId?: string) => {
       tracks,
       trackLayout: () => [],
       removeLocalTrack: (id) => { setTracks((current) => current.filter((track) => track.id !== id)) },
-      insertLocalClip: noop,
+      insertLocalClip: () => { clipShown() },
       removeLocalClips: noop,
       selection,
       playheadSec: () => 0,
@@ -78,8 +82,8 @@ const setup = async (seedTracks = 0, openId?: string) => {
       pixelsPerSecond: () => 100,
       createTimelineTrack: async () => {
         const row = await createLocalTimelineRepository(projectId()).createTrack({ kind: 'audio' })
-        await beforeTrack()
-        const track = toLocalTimelineTrack(row)
+        await beforeTrack(row.id)
+        const track = { ...toLocalTimelineTrack(row), clips: shownOnNewTrack }
         setTracks((current) => [...current, track])
 
         return track
@@ -109,8 +113,10 @@ const setup = async (seedTracks = 0, openId?: string) => {
   }
 
   return {
-    ...world, first: first.id, second: second.id, pushed, stored, trackCount, untouched, openSecond, notices, seeded,
-    holdNewTrack: (held: () => Promise<void>) => { beforeTrack = held },
+    ...world, first: first.id, second: second.id, pushed, tracks, stored, trackCount, untouched, openSecond, notices, seeded,
+    holdNewTrack: (held: (trackId: string) => Promise<void>) => { beforeTrack = held },
+    showOnNewTrack: (clip: Clip) => { shownOnNewTrack = [clip] },
+    whenClipShown: (shown: () => void) => { clipShown = shown },
   }
 }
 
@@ -227,4 +233,149 @@ test('a MIDI import answered after a switch records the tracks it was imported o
   await world.importer.importFiles([midiFile()])
 
   expect(world.pushed.map((entry) => [entry.projectId, entry.type])).toEqual([[cloud, 'track-clip-create']])
+})
+
+// One mono 16-bit frame pair at 48 kHz.
+const audioFile = () => {
+  const bytes = new Uint8Array(48)
+  const view = new DataView(bytes.buffer)
+  const ascii = (offset: number, value: string) => { bytes.set(new TextEncoder().encode(value), offset) }
+
+  ascii(0, 'RIFF')
+  view.setUint32(4, 40, true)
+  ascii(8, 'WAVEfmt ')
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, 48_000, true)
+  view.setUint32(28, 96_000, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  ascii(36, 'data')
+  view.setUint32(40, 4, true)
+
+  return new File([bytes], 'take.wav', { type: 'audio/wav' })
+}
+
+// A clip of the user's on a track of their own, that they drag onto the track an import has just made.
+const seedClip = async (world: Awaited<ReturnType<typeof setup>>) => {
+  const repository = createLocalTimelineRepository(world.first)
+  const clip = await repository.createClip({ trackId: world.seeded[0]?.id ?? '', name: 'Mine', startSec: 0, duration: 1 })
+
+  return { id: clip.id, dragTo: (trackId: string) => repository.moveClips([{ clipId: clip.id, trackId, startSec: 4 }]) }
+}
+
+const importInto = (abortDuringSave: () => void) => {
+  const opfs = installFakeOpfs({
+    failWrites: () => {
+      abortDuringSave()
+
+      return undefined
+    },
+  })
+
+  teardown.push(opfs.restore)
+
+  return opfs
+}
+
+test('a canceled import keeps the track it made when the user has moved a clip onto it', async () => {
+  const world = await setup(1)
+  const clip = await seedClip(world)
+  let created = ''
+  world.holdNewTrack(async (trackId) => {
+    created = trackId
+    await clip.dragTo(trackId)
+  })
+  const controller = new AbortController()
+  importInto(() => controller.abort())
+  const { outcomes } = await world.importer.importFiles([audioFile()], controller.signal)
+
+  expect(outcomes.map((outcome) => outcome.status)).toEqual(['canceled'])
+  const { clips, tracks } = await world.stored(world.first)
+  expect(clips.map((row) => [row.id, row.trackId])).toEqual([[clip.id, created]])
+  expect(tracks.some((track) => track.id === created)).toBe(true)
+  expect(world.tracks().some((track) => track.id === created)).toBe(true)
+})
+
+test('a project switch while the track is made keeps it when the user has moved a clip onto it', async () => {
+  const world = await setup(1)
+  const clip = await seedClip(world)
+  world.holdNewTrack(async (trackId) => {
+    await clip.dragTo(trackId)
+    world.openSecond()
+  })
+  await world.importer.handleInsertSample(sample)
+
+  expect((await world.stored(world.first)).clips.map((row) => row.id)).toEqual([clip.id])
+  expect(await world.trackCount(world.first)).toBe(world.untouched.first + 1)
+})
+
+test('a canceled import removes the track it made when nothing else is on it', async () => {
+  const world = await setup()
+  const controller = new AbortController()
+  const opfs = importInto(() => controller.abort())
+  await world.importer.importFiles([audioFile()], controller.signal)
+
+  expect(await world.trackCount(world.first)).toBe(world.untouched.first)
+  expect(listFakeOpfsFiles(opfs.root)).toEqual([])
+})
+
+test('an import canceled once its clip is saved takes back the clip and the track', async () => {
+  const world = await setup()
+  const controller = new AbortController()
+  world.whenClipShown(() => controller.abort())
+  importInto(noop)
+  await world.importer.importFiles([audioFile()], controller.signal)
+
+  expect((await world.stored(world.first)).clips).toEqual([])
+  expect(await world.trackCount(world.first)).toBe(world.untouched.first)
+  expect(world.pushed).toEqual([])
+})
+
+test('an import canceled once its clip is saved on an existing track leaves no clip and no undo step', async () => {
+  const world = await setup(1)
+  world.selection.setSelectedTrackId(world.seeded[0]?.id ?? '')
+  flush()
+  const controller = new AbortController()
+  world.whenClipShown(() => controller.abort())
+  importInto(noop)
+  await world.importer.importFiles([audioFile()], controller.signal)
+
+  expect((await world.stored(world.first)).clips).toEqual([])
+  expect(world.pushed).toEqual([])
+})
+
+// The user's clip is on the new track before the import finishes: undoing the import must not take it along.
+const dragOntoNewTrack = async () => {
+  const world = await setup(1)
+  const clip = await seedClip(world)
+  world.holdNewTrack(async (trackId) => {
+    await clip.dragTo(trackId)
+    world.showOnNewTrack({ ...baseClip, id: clip.id })
+  })
+
+  return world
+}
+
+test('a sample import on a new track the user already uses undoes only its own clip', async () => {
+  const world = await dragOntoNewTrack()
+  await world.importer.handleInsertSample(sample)
+
+  expect(world.pushed.map((entry) => entry.type)).toEqual(['clip-create'])
+})
+
+test('a MIDI import on a new track the user already uses undoes only its own clip', async () => {
+  const world = await dragOntoNewTrack()
+  await world.importer.importFiles([midiFile()])
+
+  expect(world.pushed.map((entry) => entry.type)).toEqual(['clip-create'])
+})
+
+test('an import on a new track is one step with that track', async () => {
+  const world = await setup()
+  await world.importer.handleInsertSample(sample)
+  await world.importer.importFiles([midiFile()])
+
+  expect(world.pushed.map((entry) => entry.type)).toEqual(['track-clip-create', 'track-clip-create'])
 })

@@ -24,6 +24,7 @@ import { automationPointValidator, literalUnion, sendTapValidator, type SendTap 
 import { runSharedOperationOnce } from "./sharedOperationResults";
 import { editProject, editProjectIf, withProjectEdit, type ProjectEdit } from "./projectRows";
 import { effectiveControlMixerBoolean } from "./controlEffectiveValues";
+import { canonicalJson } from "@daw-browser/control";
 import {
   deriveTrackDeletionAfterStatesV1,
   deriveTrackUngroupAfterStatesV1,
@@ -2229,10 +2230,53 @@ export const serverUnlock = mutation({
   },
 });
 
+const isUntouchedDefaultInstrument = (effect: Doc<"effects">) => (
+  effect.type === "instrument"
+  && effect.params?.kind === "synth"
+  && canonicalJson(effect.params.params) === canonicalJson(createDefaultSynthParams())
+);
+
+// Whether anything is on a just-created track besides the synth every instrument track starts with and the devices the caller inserted.
+const isCreatedTrackUsed = async (
+  ctx: MutationCtx,
+  trackId: Id<"tracks">,
+  inserted: { instrumentInstanceId?: string; arpeggiator?: boolean },
+) => {
+  const [track, clip, freeze, source, target, effects] = await Promise.all([
+    ctx.db.get(trackId),
+    ctx.db.query("clips").withIndex("by_track", (q) => q.eq("trackId", trackId)).first(),
+    ctx.db.query("trackFreezes").withIndex("by_track", (q) => q.eq("trackId", trackId)).first(),
+    ctx.db.query("sidechainRoutes").withIndex("by_source", (q) => q.eq("sourceTrackId", trackId)).first(),
+    ctx.db.query("sidechainRoutes").withIndex("by_target", (q) => q.eq("targetTrackId", trackId)).first(),
+    ctx.db.query("effects").withIndex("by_track", (q) => q.eq("trackId", trackId)).collect(),
+  ]);
+
+  if (!track) return false;
+
+  const [envelope, projectTracks] = await Promise.all([
+    ctx.db.query("automationEnvelopes").withIndex("by_project_track", (q) => q.eq("projectId", track.projectId).eq("trackId", trackId)).first(),
+    listProjectTracksWithMixerChannels(ctx, track.projectId),
+  ]);
+
+  return Boolean(clip || freeze || source || target || envelope)
+    || effects.some((effect) => !(
+      isUntouchedDefaultInstrument(effect)
+      || effect.type === "instrument" && effect.instanceId !== undefined && effect.instanceId === inserted.instrumentInstanceId
+      || effect.type === "arpeggiator" && inserted.arpeggiator === true
+    ))
+    || projectTracks.some((other) => other._id !== trackId && (
+      other.groupId === trackId || other.outputTargetId === trackId || other.sends?.some((send) => send.targetId === trackId)
+    ));
+};
+
 export const remove = mutation({
-  args: { trackId: v.id("tracks") },
+  args: {
+    trackId: v.id("tracks"),
+    // Set by a rollback of a track it created: the track stays when something other than these devices is on it.
+    unlessUsed: v.optional(v.object({ instrumentInstanceId: v.optional(v.string()), arpeggiator: v.optional(v.boolean()) })),
+  },
   returns: trackDeleteResult,
-  handler: async (ctx, { trackId }) => {
+  handler: async (ctx, { trackId, unlessUsed }) => {
     const userId = await requireAuthenticatedUserId(ctx);
     const rootPreflight = await getTrackDeletePreflight(ctx, trackId, userId);
 
@@ -2245,6 +2289,10 @@ export const remove = mutation({
         status: "conflict" as const,
         reason: rootPreflight.reason,
       };
+    }
+
+    if (unlessUsed && await isCreatedTrackUsed(ctx, trackId, unlessUsed)) {
+      return { status: "conflict" as const, reason: "not-empty" as const };
     }
 
     const projectTracks = await ctx.db

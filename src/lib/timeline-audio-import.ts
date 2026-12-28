@@ -12,6 +12,7 @@ import {
   publishSharedTimelineOperation,
 } from '~/lib/shared-timeline-operations-api'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
+import type { InsertedTrackDevices } from '~/lib/timeline-repository/types'
 import { buildTrackDeleteMutationInput } from '~/lib/track-mutation-args'
 import { getTrackHistoryRef } from '~/lib/undo/refs'
 import type { HistoryEntry } from '~/lib/undo/types'
@@ -306,7 +307,6 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
         created = await createLocalAudioClip({
           projectId,
           trackId: input.track.id,
-          trackRef: trackRefFor(input.track.id),
           startSec: input.startSec,
           fileName: input.file.name,
           decoded: input.decoded,
@@ -316,8 +316,7 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
           sourceKind: 'upload',
           insertLocalClip: context.clips.insertLocalClip,
           selectClip: context.clips.selectClip,
-          historyPush: context.clips.historyPush,
-          skipHistory: Boolean(input.autoCreatedTrack),
+          skipHistory: true,
           audioBufferCache: context.clips.buffers.writer,
           color: trackColorForClip(input.track.color) ?? getDefaultClipColor({ sourceKind: 'upload' }),
           canProject: () => context.project.isActiveProjectTrack(projectId, input.track.id),
@@ -325,16 +324,27 @@ export function createAudioImportTransaction(context: AudioImportTransactionCont
         })
         assertCurrentProject()
 
-        if (input.autoCreatedTrack && context.project.isActiveProjectTrack(projectId, input.track.id)) {
-          context.clips.pushTrackClipCreateHistory({
-            projectId, tracks: context.project.tracks(), track: input.autoCreatedTrack, clipId: created.clipId, clip: created.clip,
-          })
+        if (context.project.isActiveProjectTrack(projectId, input.track.id)) {
+          if (input.autoCreatedTrack) {
+            context.clips.pushTrackClipCreateHistory({
+              projectId, tracks: context.project.tracks(), track: input.autoCreatedTrack, clipId: created.clipId, clip: created.clip,
+            })
+          } else {
+            pushClipCreateHistory({
+              historyPush: context.clips.historyPush,
+              projectId,
+              trackId: input.track.id,
+              trackRef: trackRefFor(input.track.id),
+              clipId: created.clipId,
+              clip: created.clip,
+            })
+          }
         }
 
         // A metadata-only import is projected without audio: request its decode, as a projected URL import does.
         if (!input.decoded) preloadProjectedClip(projectId, input.track.id, created.clipId)
       } catch (error) {
-        if (created && input.isCurrentProject?.() === false) {
+        if (created) {
           await createLocalTimelineRepository(projectId).deleteClip(created.clipId).catch(() => undefined)
           context.clips.removeLocalClips?.([created.clipId])
         }
@@ -435,6 +445,7 @@ export async function removeAutoCreatedCloudTrack(input: {
   convexApi: ConvexApiType
   userId: string | undefined
   track: Track | undefined
+  devices?: InsertedTrackDevices
   removeLocalTrack: (trackId: TrackId) => void
 }) {
   if (!input.track || !input.userId) return
@@ -442,7 +453,7 @@ export async function removeAutoCreatedCloudTrack(input: {
   try {
     const result = await input.convexClient.mutation(
       input.convexApi.tracks.remove,
-      buildTrackDeleteMutationInput({ trackId: input.track.id }),
+      buildTrackDeleteMutationInput({ trackId: input.track.id, unlessUsed: input.devices ?? {} }),
     )
 
     if (result?.status === 'deleted') input.removeLocalTrack(input.track.id)

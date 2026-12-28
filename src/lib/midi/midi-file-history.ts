@@ -17,11 +17,13 @@ export const buildMidiFileImportHistoryEntry = (input: {
   basisTempoBpm?: number
 }): HistoryEntry => {
   const entered = new Set<Track['id']>()
+  const importedClipIds = new Set(input.items.map((item) => item.clipId))
 
   const entries = input.items.map((item): HistoryEntry => {
     const track = input.tracks.find((entry) => entry.id === item.trackId)
 
-    if (track && input.newTrackIds.has(item.trackId) && !entered.has(item.trackId)) {
+    // Undoing a created track would take along a clip the user has already put on it, so then only the imported clips are undone.
+    if (track && input.newTrackIds.has(item.trackId) && !entered.has(item.trackId) && track.clips.every((clip) => importedClipIds.has(clip.id))) {
       entered.add(item.trackId)
 
       return buildTrackClipCreateHistoryEntry({ projectId: input.projectId, track, tracks: input.tracks, clipId: item.clipId, clip: item.clip })

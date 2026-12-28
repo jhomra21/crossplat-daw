@@ -196,6 +196,9 @@ export type RestoreUngroupInput = {
 
 export type ProjectTempoChange = { fromBpm: number; toBpm: number }
 
+// The devices an unfinished insertion put on the track it created: what it may take back.
+export type InsertedTrackDevices = { instrumentInstanceId?: string; arpeggiator?: boolean }
+
 export type TimelineRepository = {
   loadSnapshot: () => Promise<TimelineSnapshot>
   loadSidechainRoutes: () => Promise<ExternalSidechainRoute[]>
@@ -210,6 +213,8 @@ export type TimelineRepository = {
   restoreUngroup: (input: RestoreUngroupInput) => Promise<void>
   applyColorBatch: (updates: { tracks: TrackColorBatchUpdate[]; clips: ClipColorBatchUpdate[] }) => Promise<void>
   deleteTrack: (trackId: TimelineTrackId) => Promise<void>
+  // Deletes a just-created track unless something other than the inserted devices is on it. Resolves whether it is gone.
+  deleteUnusedTrack: (trackId: TimelineTrackId, inserted?: InsertedTrackDevices) => Promise<boolean>
   deleteClip: (clipId: TimelineClipId) => Promise<void>
   hasClips: (clipIds: TimelineClipId[]) => Promise<boolean>
   deleteClips: (clipIds: TimelineClipId[]) => Promise<void>

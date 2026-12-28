@@ -14,7 +14,9 @@ import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-t
 import { createAudioImportTransaction } from '~/lib/timeline-audio-import'
 import { audioImportExtensions, readAudioFileMetadata } from '~/lib/media/audio-file-metadata'
 import { resolveDefaultSampleReference } from '~/lib/default-sample-cache'
+import { buildClipCreateHistoryEntry } from '~/lib/clip-create'
 import { buildTrackClipCreateHistoryEntry } from '~/lib/undo/builders'
+import { getTrackHistoryRef } from '~/lib/undo/refs'
 import { isAbortError } from '~/lib/dom-errors'
 import type { HistoryEntry } from '~/lib/undo/types'
 import type { Clip, TimeSignature, Track, TrackChannelRole, TrackKind } from '@daw-browser/timeline-core/types'
@@ -139,9 +141,9 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
   const removeAutoCreatedLocalTrack = async (rid: string, track: Track | undefined) => {
     if (!track || !isLocalId('project', rid)) return
-    await createLocalTimelineRepository(rid).deleteTrack(track.id)
+    const removed = await createLocalTimelineRepository(rid).deleteUnusedTrack(track.id)
 
-    if (projectId() === rid) removeLocalTrack(track.id)
+    if (removed && projectId() === rid) removeLocalTrack(track.id)
   }
 
   const pushLocalTrackClipCreateHistory = (input: {
@@ -151,7 +153,13 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     clipId: string
     clip: ClipCreateSnapshot
   }) => {
-    options.historyPush(buildTrackClipCreateHistoryEntry(input))
+    const current = input.tracks.find((track) => track.id === input.track.id)
+    // Undoing the track would take along what the user has already put on it.
+    const usedByUser = current?.clips.some((clip) => clip.id !== input.clipId)
+
+    options.historyPush(usedByUser
+      ? buildClipCreateHistoryEntry({ projectId: input.projectId, trackId: input.track.id, trackRef: getTrackHistoryRef(current), clipId: input.clipId, clip: input.clip })
+      : buildTrackClipCreateHistoryEntry(input))
   }
 
   const ensureTargetAudioTrack = async (
@@ -510,6 +518,12 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     const failures: string[] = []
     const reportFailure = (message: string) => failures.push(message)
 
+    // A failed import has removed the track it created, or kept it for what the user put on it: then it is the user's track from here on.
+    const releaseCreatedTrack = () => {
+      if (uncommittedCreatedTrack && !isActiveProjectTrack(binding.projectId, uncommittedCreatedTrack.id)) targetTrackId = undefined
+      uncommittedCreatedTrack = undefined
+    }
+
     for (const file of files) {
       if (projectId() !== binding.projectId
         || options.mountedProjectGeneration() !== binding.mountedProjectGeneration) break
@@ -587,15 +601,11 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
             ? quantizeSecToGrid(placementEnd, bpm(), gridDenominator(), 'ceil')
             : placementEnd
           uncommittedCreatedTrack = undefined
-        } else if (uncommittedCreatedTrack && !isActiveProjectTrack(binding.projectId, uncommittedCreatedTrack.id)) {
-          targetTrackId = undefined
-          uncommittedCreatedTrack = undefined
+        } else {
+          releaseCreatedTrack()
         }
       } catch (error) {
-        if (uncommittedCreatedTrack && !isActiveProjectTrack(binding.projectId, uncommittedCreatedTrack.id)) {
-          targetTrackId = undefined
-          uncommittedCreatedTrack = undefined
-        }
+        releaseCreatedTrack()
 
         if (isAbortError(error)) break
         const message = error instanceof Error ? error.message : 'Audio could not be imported. Please retry the import.'

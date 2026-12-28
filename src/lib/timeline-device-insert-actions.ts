@@ -16,7 +16,7 @@ export type TimelineDeviceInsertActions = {
   canAddArpeggiatorToTarget: (targetId: Track["id"]) => boolean;
   setArpeggiatorForTarget: (targetId: Track["id"], params: ArpeggiatorParams) => boolean;
   hasArpeggiatorForTarget: (targetId: Track["id"]) => boolean;
-  hasInstrumentForTarget: (targetId: Track["id"]) => boolean;
+  instrumentIdForTarget: (targetId: Track["id"]) => string | undefined;
   // Resolves once the instrument and arpeggiator writes of this action have saved and recorded their history.
   flushInstrumentWrites: () => Promise<void>;
   addAudioEffectToTarget: (targetId: Track["id"] | "master", effect: AudioEffectKind, index?: number) => Promise<boolean>;
