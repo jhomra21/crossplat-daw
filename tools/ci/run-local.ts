@@ -23,7 +23,8 @@ const steps: { id: string, name: string, command: string[] }[] = [
   { id: "wasm", name: "wasm build", command: ["sh", "native/audio-core/scripts/build-wasm.sh"] },
   // The static entry graph budget; the first-open JS budget is a browser test (tools/performance/first-open-js.browser.test.ts).
   { id: "bundle", name: "bundle budget", command: ["sh", "-c", "bun run build && bun run perf:bundle"] },
-  ...["packages", "src/lib", "src/hooks", "src/components", "apps/desktop", "convex", "api"].map((directory) => ({ id: "test", name: `test ${directory}`, command: testDirectory(directory) })),
+  // apps/desktop has its own id because it needs macOS, unlike the other directories.
+  ...["packages", "src/lib", "src/hooks", "src/components", "apps/desktop", "convex", "api"].map((directory) => ({ id: directory === "apps/desktop" ? "test-desktop" : "test", name: `test ${directory}`, command: testDirectory(directory) })),
   { id: "native", name: "native core", command: ["sh", "native/audio-core/scripts/test-native.sh"] },
 ]
 

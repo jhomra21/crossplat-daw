@@ -58,9 +58,9 @@ jobs:
       # The wasm tests in packages/audio-engine read native/build/audio-core-wasm.
       - run: bun run ci wasm test
 
-  native:
-    name: native core
-    # macOS: the core does not compile on Linux (GCC fails -Werror, clang misses includes).
+  macos:
+    name: native core, desktop tests
+    # macOS: the core does not compile on Linux (GCC fails -Werror, clang misses includes), and apps/desktop tests use macOS tools.
     runs-on: macos-latest
     timeout-minutes: 30
     env:
@@ -74,4 +74,4 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
       - run: bun install --frozen-lockfile
-      - run: bun run ci native
+      - run: bun run ci test-desktop native
