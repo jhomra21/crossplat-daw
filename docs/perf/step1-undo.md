@@ -117,7 +117,39 @@ On both sides, what was drawn matched what a reload showed, in every scenario.
 - After a reload, the page says "Playback stopped: the audio engine ran into a problem." The console shows a playback start that timed out. It happens on `f16ae3253` and on the build before the first drop fixes too. The cause was not looked into.
 - Suites `src/components`, `src/hooks`, `src/lib`, `convex`: 4,674 pass, 0 fail, 6 skip. Lint, typecheck and `test:models` pass as above.
 - `midi-file-import.browser.test.ts` and `timeline-import-recovery.browser.test.ts` were updated for the new file input call, but all 4 of their tests fail before reaching it (`window.midiImportResults is not a function` and the like). They fail with the same errors on `de060f487`, before these fixes.
-- Speed and memory were not measured again; the numbers below are from before these fixes.
+- Speed and memory, 6 tracks, production builds of `f16ae3253` and `8cb325baf`: 3 runs per side in the order AB, BA, AB. Milliseconds, median of the per-run medians with their min and max. No run left a wrong state.
+
+| Action | Measure | `f16ae3253` | `8cb325baf` |
+| --- | --- | --- | --- |
+| Move a clip, edit | saved | 149.0 (148.2-151.4) | 148.9 (148.7-151.4) |
+| Move a clip, edit | worst frame | 42.2 (42.1-43.0) | 42.7 (42.4-42.8) |
+| Move a clip, undo | screen | 40.1 (38.7-43.9) | 36.8 (35.5-37.6) |
+| Move a clip, undo | saved | 152.2 (151.8-154.0) | 148.4 (148.0-148.4) |
+| Move a clip, undo | worst frame | 37.7 (37.6-38.7) | 38.0 (37.8-38.0) |
+| Move a clip, redo | screen | 135.4 (134.2-136.2) | 128.6 (124.0-129.5) |
+| Move a clip, redo | saved | 164.7 (163.7-166.2) | 159.1 (154.0-160.3) |
+| Move a clip, redo | worst frame | 37.1 (36.7-37.5) | 37.3 (37.1-37.3) |
+| Delete a clip, edit | screen | 40.6 (38.9-46.1) | 43.1 (42.2-45.8) |
+| Delete a clip, edit | saved | 43.5 (41.7-49.2) | 46.0 (44.9-48.7) |
+| Delete a clip, edit | worst frame | 23.9 (23.1-26.3) | 24.6 (24.5-25.7) |
+| Delete a clip, undo | screen | 39.8 (37.1-41.4) | 36.9 (34.1-38.4) |
+| Delete a clip, undo | saved | 48.4 (45.5-52.0) | 45.6 (42.2-47.3) |
+| Delete a clip, undo | worst frame | 32.3 (27.9-32.8) | 28.8 (27.8-31.3) |
+| Delete a clip, redo | screen | 41.8 (39.0-44.4) | 40.5 (40.5-43.0) |
+| Delete a clip, redo | saved | 44.0 (41.6-46.7) | 42.4 (42.4-45.3) |
+| Delete a clip, redo | worst frame | 24.4 (22.2-24.4) | 25.2 (24.1-25.7) |
+| Delete a range, edit | screen | 138.4 (127.9-147.1) | 145.0 (138.8-147.4) |
+| Delete a range, edit | saved | 149.1 (137.9-158.0) | 155.9 (149.4-158.2) |
+| Delete a range, edit | worst frame | 42.5 (42.1-42.7) | 42.6 (42.4-42.7) |
+| Delete a range, undo | screen | 143.8 (135.5-146.5) | 140.6 (133.8-144.0) |
+| Delete a range, undo | saved | 156.3 (147.5-158.2) | 152.1 (145.8-156.1) |
+| Delete a range, undo | worst frame | 62.3 (61.6-62.4) | 62.5 (62.5-62.7) |
+| Delete a range, redo | screen | 148.4 (137.1-150.0) | 147.5 (145.7-150.5) |
+| Delete a range, redo | saved | 159.4 (148.7-160.8) | 158.7 (156.9-161.5) |
+| Delete a range, redo | worst frame | 49.0 (49.0-49.5) | 49.1 (49.0-49.6) |
+| Heap after 50 Undo/Redo pairs, MB | | 31.9 (31.9-31.9) | 31.9 (31.9-31.9) |
+
+  No slowdown beyond the noise: where a median is higher on `8cb325baf`, the runs overlap, except the worst frame of undoing a range delete, which is 0.2 ms higher. Undo and Redo of a clip move were 3 to 7 ms faster in every run; nothing in the change explains that, so it is not claimed as an improvement. One range delete had a 72 ms long task on `8cb325baf`; both builds had one like it, of 69 ms, in Redo of a clip move. 30 tracks were not measured again. Raw data: `time-*.json` in the folder above. The numbers below are from before the drop and import fixes.
 
 ## Numbers
 
