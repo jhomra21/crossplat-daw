@@ -66,7 +66,7 @@ If edit A is slow, edit B is fast and both start before Undo, history holds them
 - In a cloud project, a drop whose effect or instrument is only queued gets its step once the server has all of it; Undo pressed before that takes back the edit below. If the timeline is closed first, there is no step.
 - In a cloud project, a clip that is only queued (a MIDI clip, an inserted sample or an uploaded file) has no undo step, and redo of a drop on a new track does not bring it back. A track created for a queued import has no step either.
 - The cloud paths of drops are tested with a queued effect only, against a stub server.
-- A track made by a clip drag that was cancelled, or by a command whose project closed meanwhile, stays without an undo step if the user has changed it.
+- A track the user has changed stays without an undo step if the clip drag that made it was cancelled, or if its project closed while the track was being created.
 - From reading the code, not tried: an older server rejects the `unlessUsed` argument, so an unused created track then stays.
 
 ## Cloud projects
@@ -113,9 +113,9 @@ On both sides, what was drawn matched what a reload showed, in every scenario.
 - `create-timeline-device-drop.queued.test.ts`: 4 tests with the real outbox and history. Not run on the older code, whose drop has another interface.
 - `import-after-project-switch.test.ts`: audio, MIDI and sample imports with an effect or a clip of the user's on the new track, undone to the start and redone to the end against the stored rows. These 6 and the canceled import that keeps its track fail on `f16ae3253`.
 - `timeline-track-creation-rollback.test.ts` and `convex/tracks.createdTrackRollback.test.ts`: every change that must keep a created track, on both backends.
-- Browser, production build, local project: dropping a Sampler on an instrument track and on empty space, and "Add MIDI clip" from the lane menu. Undo, reload, Redo, reload: the clips, tracks and device names matched each time. On the build before these fixes, one Undo of the drop removed the instrument track itself, which an earlier step had added. Double-clicking an empty lane does not add a clip in this app, so the menu was used. Driver, build and screenshots: `~/perf-interactions-results/step1/s1q/`.
-- After a reload, the page sometimes said "Playback stopped: the audio engine ran into a problem." The console showed a playback start that timed out, on the build before these fixes too. The cause was not looked into.
-- Suites `src/components`, `src/hooks`, `src/lib`, `convex`: 4,626 pass, 0 fail, 6 skip. Lint, typecheck and `test:models` pass as above.
+- Browser, production build of `8cb325baf`, local project: adding an instrument track, dropping a Sampler on an instrument track and on empty space, and "Add MIDI clip" from the lane menu. Undo, reload, Redo, reload: tracks and their order, clips and device names matched in all 20 checks. On `f16ae3253`, Redo after a reload put the added track at the top. Driver, builds and screenshots: `~/perf-interactions-results/step1/s1q/`.
+- After a reload, the page says "Playback stopped: the audio engine ran into a problem." The console shows a playback start that timed out. It happens on `f16ae3253` and on the build before the first drop fixes too. The cause was not looked into.
+- Suites `src/components`, `src/hooks`, `src/lib`, `convex`: 4,674 pass, 0 fail, 6 skip. Lint, typecheck and `test:models` pass as above.
 - `midi-file-import.browser.test.ts` and `timeline-import-recovery.browser.test.ts` were updated for the new file input call, but all 4 of their tests fail before reaching it (`window.midiImportResults is not a function` and the like). They fail with the same errors on `de060f487`, before these fixes.
 - Speed and memory were not measured again; the numbers below are from before these fixes.
 
