@@ -40,8 +40,8 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     env:
-      # tools/jobs.ts would pick 1 worker on the 3-core runner.
-      DAW_JOBS: 3
+      # No test workers: with 3 on this 3-core, 7 GB runner src/lib gained nothing and a test hit its 15 s limit.
+      DAW_JOBS: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,11 +59,13 @@ jobs:
 
   native:
     name: native core
-    # macOS: GCC on Linux rejects the core under -Werror.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      DAW_JOBS: 3
+      # GCC, the Linux default, rejects the core under -Werror.
+      CC: clang
+      CXX: clang++
+      DAW_JOBS: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
