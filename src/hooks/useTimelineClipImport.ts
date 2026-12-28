@@ -50,7 +50,7 @@ export type TimelineClipImportOptions = {
   userId: Accessor<string | undefined>
   clipBuffers: ClipBuffers & { uploadToR2: UploadToR2 }
   getScrollElement: () => HTMLDivElement | undefined
-  getFileInput: () => HTMLInputElement | undefined
+  getFileInput: () => Pick<HTMLInputElement, 'click'> | undefined
   bpm: Accessor<number>
   timeSignature: Accessor<TimeSignature>
   gridEnabled: Accessor<boolean>
@@ -69,7 +69,8 @@ export type TimelineClipImportOptions = {
 
 type TimelineClipImportHandlers = {
   handleDrop: (event: DragEvent) => Promise<void>
-  handleFiles: (files: FileList | null) => Promise<void>
+  handleFileInput: (input: FileInput) => Promise<void>
+  cancelFileInput: () => void
   importFiles: (files: readonly File[], signal?: AbortSignal, binding?: ImportProjectBinding) => Promise<ImportSummary>
   handleAddAudio: () => Promise<void>
   handleInsertSample: (input: InsertSampleInput) => Promise<void>
@@ -79,6 +80,8 @@ type TargetAudioTrack = {
   track: Track
   autoCreated: boolean
 }
+
+type FileInput = { files: ArrayLike<File> | null; value: string }
 
 export function useTimelineClipImport(options: TimelineClipImportOptions): TimelineClipImportHandlers {
   const {
@@ -620,11 +623,12 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     }
   })
 
-  const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return
-    const file = Array.from(files)[0]
+  const handleFileInput = async (input: FileInput) => {
+    const file = input.files?.[0]
 
     if (!file) return
+    // Before the import, so the same file can be picked again while it runs.
+    input.value = ''
     const binding = fileInputBinding
     fileInputBinding = undefined
 
@@ -642,6 +646,8 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       throw error
     }
   }
+
+  const cancelFileInput = () => { fileInputBinding = undefined }
 
   const handleAddAudio = async () => {
     // The project the command was given in: another one may be open once a file is picked and read.
@@ -739,7 +745,8 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
   return {
     handleDrop,
-    handleFiles,
+    handleFileInput,
+    cancelFileInput,
     importFiles,
     handleAddAudio,
     handleInsertSample,

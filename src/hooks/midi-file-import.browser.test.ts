@@ -125,7 +125,7 @@ const mount = async (name, kinds, options = {}) => {
   return {
     drop, state,
     pick: file => { window.showOpenFilePicker = async () => [{ getFile: async () => file }]; return settled(importer.handleAddAudio()) },
-    input: file => settled(importer.handleFiles(withFiles([file]).files)),
+    input: file => settled(importer.handleFileInput({ files: withFiles([file]).files, value: '' })),
     select: index => selection.setSelectedTrackId(tracks()[index].id),
     dispose: () => { dispose(); scroll.remove() },
   }

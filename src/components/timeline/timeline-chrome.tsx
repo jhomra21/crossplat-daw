@@ -9,6 +9,7 @@ type TimelineChromeProps = {
   fileInputRef: (el: HTMLInputElement) => void;
   archiveInputRef: (el: HTMLInputElement) => void;
   onFileInput: JSX.EventHandler<HTMLInputElement, Event>;
+  onFileInputCancel: () => void;
   onArchiveInput: JSX.EventHandler<HTMLInputElement, Event>;
   transport: TransportControlsProps;
   localSaveFailure: string | null;
@@ -25,6 +26,7 @@ const TimelineChrome: Component<TimelineChromeProps> = (props) => (
       accept="audio/*,.mid,.midi"
       class="hidden"
       onChange={(event) => props.onFileInput(event)}
+      onCancel={() => props.onFileInputCancel()}
     />
     <input
       ref={props.archiveInputRef}

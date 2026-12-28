@@ -147,7 +147,7 @@ const mountImport = async name => {
       window.showOpenFilePicker = typeof file === 'function' ? file : pickerReturning(file)
       return settled(importer.handleAddAudio())
     }
-    if (route === 'fallback') return settled(importer.handleFiles(withFile(file).files))
+    if (route === 'fallback') return settled(importer.handleFileInput({ files: withFile(file).files, value: '' }))
     // Lanes start below the 56 px overview and ruler; the first lane spans 80 px.
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: withFile(file), clientX: 200, clientY: route === 'drop-on-track' ? 96 : 300, cancelable: true, bubbles: true }))
     return (await Promise.all(drops.splice(0))).find(result => result !== 'resolved') ?? 'resolved'

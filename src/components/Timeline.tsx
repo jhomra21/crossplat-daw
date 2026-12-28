@@ -1342,7 +1342,8 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   const {
     handleDrop: onDrop,
-    handleFiles,
+    handleFileInput,
+    cancelFileInput,
     handleAddAudio,
     handleInsertSample,
     importFiles,
@@ -2179,12 +2180,6 @@ const Timeline: Component<TimelineProps> = (props) => {
     setFollowPaused(false);
   };
 
-  const onFileInput: JSX.EventHandler<HTMLInputElement, Event> = async (e) => {
-    const input = e.currentTarget;
-    await handleFiles(input.files);
-    input.value = "";
-  };
-
   const dashboardSamplesEnabled = () => props.dashboardView() === "samples";
 
   const dashboardSamples = useProjectSamples({
@@ -2827,7 +2822,8 @@ const Timeline: Component<TimelineProps> = (props) => {
         archiveInputRef={(el) => {
           archiveInputRef = el;
         }}
-        onFileInput={onFileInput}
+        onFileInput={(event) => handleFileInput(event.currentTarget)}
+        onFileInputCancel={cancelFileInput}
         onArchiveInput={localProject.onArchiveInput}
         transport={transportProps()}
         localSaveFailure={localProject.localSaveFailure()}

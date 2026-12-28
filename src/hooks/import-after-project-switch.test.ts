@@ -75,7 +75,7 @@ const setup = async (seedTracks = 0, openId?: string) => {
         uploadToR2: async () => null,
       },
       getScrollElement: () => undefined,
-      getFileInput: () => undefined,
+      getFileInput: () => ({ click: noop }),
       bpm: () => 120,
       gridEnabled: () => false,
       gridDenominator: () => 4,
@@ -172,6 +172,39 @@ test('a file picked after a switch is not imported into the other project', asyn
   expect(world.notices).toEqual(['Audio import canceled: The file was not imported because another project was opened.'])
   expect(await world.trackCount(world.second)).toBe(world.untouched.second)
   expect((await world.stored(world.second)).clips).toEqual([])
+})
+
+// The browser's input: its list of files is live, so clearing the value empties it.
+const pickedInput = (file: File) => {
+  let files = [file]
+
+  return {
+    get files() { return files },
+    get value() { return files.length === 0 ? '' : file.name },
+    set value(_value: string) { files = [] },
+  }
+}
+
+test('the file input can take the same file again while the first import runs', async () => {
+  const world = await setup()
+  const input = pickedInput(midiFile())
+  const imported = world.importer.handleFileInput(input)
+  expect(input.value).toBe('')
+  await imported
+
+  expect((await world.stored(world.first)).clips).toHaveLength(1)
+})
+
+test('a dismissed file input forgets the project it was opened for', async () => {
+  const world = await setup()
+  teardown.push(installHermeticWindow({ clearTimeout, setTimeout }))
+  await world.importer.handleAddAudio()
+  world.importer.cancelFileInput()
+  world.openSecond()
+  await world.importer.handleFileInput(pickedInput(midiFile()))
+
+  expect(world.notices).toEqual([])
+  expect((await world.stored(world.second)).clips).toHaveLength(1)
 })
 
 test('a sample clip that saves after a switch keeps its undo step', async () => {
