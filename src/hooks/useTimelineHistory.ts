@@ -132,9 +132,14 @@ const mergeLocalHistoryState = (
   }
 }
 
+// The mount that opened each project last. The stored history is its own from then on: a save that an earlier mount left
+// running can still finish, and that mount knows nothing of the steps made since.
+const historyOwners = new Map<string, symbol>()
+
 export function useTimelineHistory(
   options: UseTimelineHistoryOptions,
 ): UseTimelineHistoryReturn {
+  const mount = Symbol('timeline history')
   const scopeContexts = new Map<string, HistoryScopeContext>()
   const [historyCanUndo, setHistoryCanUndo] = createSignal(false)
   const [canRedo, setCanRedo] = createSignal(false)
@@ -171,6 +176,7 @@ export function useTimelineHistory(
     if (existing) return existing
 
     const localProject = isLocalId('project', scope.projectId)
+    historyOwners.set(scopeKey, mount)
     let hydrating = false
     const pendingEdits = new Set<Promise<unknown>>()
 
@@ -178,7 +184,7 @@ export function useTimelineHistory(
       onChange: (state) => {
         if (scopeKey === readCurrentScopeKey()) publishAvailability(manager, pendingEdits)
 
-        if (hydrating) return
+        if (hydrating || historyOwners.get(scopeKey) !== mount) return
 
         if (localProject) {
           const context = scopeContexts.get(scopeKey)

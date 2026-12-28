@@ -7,6 +7,7 @@
 // - a cloud step is stamped with the other project's tempo                     -> is not stamped with the tempo of the project on screen
 // - a step begun before the switch lands in the other project, or its tempo      -> begun before a switch
 // - a step that saves after the timeline is gone is lost                       -> finishes after the timeline is gone
+// - a step that saves after the project was opened again replaces the steps made since -> opened again
 // - a writer names the project or reads the tracks only after its save         -> automation, range drop, device delete, send, preset
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test } from 'bun:test'
@@ -25,6 +26,7 @@ import { convexApi, convexClient } from '~/lib/convex'
 import { loadLocalHistory } from '~/lib/local-history'
 import { createLocalProject } from '~/lib/local-project-db'
 import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
+import { loadHistory } from '~/lib/timeline-storage'
 import { installHermeticWindow } from '~/lib/test/hermetic-browser-environment'
 import { createProjectControlClient } from '~/lib/project-control-client'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
@@ -189,6 +191,39 @@ test('a project closed with a step still saving has nothing of it stored, and re
 
   expect(reopened.undone.map((entry) => entry.type)).toEqual(['clip-delete', 'clips-move'])
 })
+
+for (const kind of ['local', 'cloud'] as const) {
+  test(`a step that finishes after the ${kind} project was opened again leaves the steps made since`, async () => {
+    const values = new Map<string, string>()
+
+    teardown.push(installHermeticWindow({
+      localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value) } },
+    }))
+
+    const project = kind === 'local' ? (await createLocalProject('Opened again')).id : `cloud-${crypto.randomUUID()}`
+    const closed = historyAt(project)
+    const close = teardown.pop()
+    await loadLocalHistory(project)
+    closed.history.pushHistory(step(project))
+    const begun = closed.history.beginStep(project)
+    await flushLocalProjectPendingWrites(project)
+    close?.()
+
+    const stored = async () => (kind === 'local' ? await loadLocalHistory(project) : loadHistory({ projectId: project, userId: 'user-1' }))?.undo.map((entry) => entry.type)
+    const reopened = historyAt(project)
+    await loadLocalHistory(project)
+    reopened.history.pushHistory({ type: 'clip-delete', projectId: project, data: { items: [] } })
+    await flushLocalProjectPendingWrites(project)
+    expect(await stored()).toEqual(['clips-move', 'clip-delete'])
+
+    begun.commit([step(project)])
+    await loadLocalHistory(project)
+    expect(await stored()).toEqual(['clips-move', 'clip-delete'])
+    closed.history.pushHistory(step(project))
+    await loadLocalHistory(project)
+    expect(await stored()).toEqual(['clips-move', 'clip-delete'])
+  })
+}
 
 test('automation saved after a switch names the project it was saved in', async () => {
   const previousLocalStorage = globalThis.localStorage
