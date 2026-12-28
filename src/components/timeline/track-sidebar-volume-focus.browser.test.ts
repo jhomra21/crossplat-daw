@@ -27,6 +27,21 @@ test('a typed volume commit in the track header keeps the slider focused for the
   })
 }, 120_000)
 
+test('a new track starts at the value a double-click on its volume resets to', async () => {
+  const newTrackVolume = '[aria-label="Track 2 volume"]'
+
+  const results = await runBrowserFixture(new URL('./track-sidebar-volume-focus.browser-runtime.tsx', import.meta.url), {
+    styled: true,
+    interact: async (browser) => {
+      await browser('eval', `window.__browserFixtureResults = { 'new-track-starts-at-0-db': document.querySelector('${newTrackVolume}')?.getAttribute('aria-valuetext') === '0.0' }`)
+      await browser('dblclick', newTrackVolume)
+      await browser('eval', `window.__browserFixtureResults['reset-keeps-0-db'] = document.querySelector('${newTrackVolume}')?.getAttribute('aria-valuetext') === '0.0'`)
+    },
+  })
+
+  expect(results).toEqual({ 'new-track-starts-at-0-db': true, 'reset-keeps-0-db': true })
+}, 120_000)
+
 test('the first typed value on an off send keeps the send knob focused for the next key', async () => {
   const sendKnob = '[role="slider"][aria-label$="send Reverb"]'
 

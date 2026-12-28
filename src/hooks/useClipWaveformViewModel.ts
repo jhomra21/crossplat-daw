@@ -86,7 +86,7 @@ const timingSignatureFor = (clip: RuntimeClip, bpm: number, duration: number) =>
   duration,
 ])
 
-const layoutSegmentsFor = (layout: ReturnType<typeof getAudioWaveformLayout>, clip: RuntimeClip) => (
+const layoutSegmentsFor = (layout: ReturnType<typeof getAudioWaveformLayout>) => (
   layout.segments ?? (layout.drawCols > 0
     ? [{
       drawCols: layout.drawCols,
@@ -94,8 +94,8 @@ const layoutSegmentsFor = (layout: ReturnType<typeof getAudioWaveformLayout>, cl
       sourceEndSec: layout.sourceEndSec,
       startPx: layout.padPx,
       endPx: layout.audioEndPx,
-      canvasStartSec: layout.canvasStartSec ?? clip.startSec,
-      canvasEndSec: layout.canvasEndSec ?? clip.startSec + clip.duration,
+      canvasStartSec: layout.audioStartSec,
+      canvasEndSec: layout.audioEndSec,
     }]
     : [])
 )
@@ -145,7 +145,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
     return { clip, assetKey, layout }
   }))
 
-  const displaySegments = createMemo(() => layoutSegmentsFor(view().layout, view().clip))
+  const displaySegments = createMemo(() => layoutSegmentsFor(view().layout))
 
   const plans = createMemo<WaveformRequestPlans>(() => {
     const current = view()

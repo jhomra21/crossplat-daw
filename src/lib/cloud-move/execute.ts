@@ -14,7 +14,7 @@ import {
   readCloudMoveState,
   unfinishedCloudMoveKeys,
 } from './journal'
-import { planCloudMove, preflightCloudMove, type CloudMoveBlocker, type CloudMoveStep } from './plan'
+import { planCloudMove, preflightCloudMove, readBuiltInSources, type CloudMoveBlocker, type CloudMoveStep } from './plan'
 import { runCloudMoveStep } from './steps'
 import { compareCloudMoveSnapshots, type CloudMoveDifference, type CloudMoveIds } from './verify'
 
@@ -115,7 +115,7 @@ export const runCloudMove = async (input: {
     await mapped('asset', assetId, assetKey)
   }
 
-  const context = { convex, name: state.name, local, cloudProjectId, ids, steps, mapped, uploadAsset }
+  const context = { convex, name: state.name, local, builtIn: readBuiltInSources(rows.entities), cloudProjectId, ids, steps, mapped, uploadAsset }
   const last = steps.reduce((phase, step) => Math.max(phase, step.phase), 0)
 
   for (let phase = state.phase; phase <= last; phase += 1) {

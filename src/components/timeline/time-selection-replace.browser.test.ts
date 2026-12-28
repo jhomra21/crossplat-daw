@@ -14,7 +14,7 @@ const scenarios = [
   'paste-onto-a-clip-replaces-the-covered-middle',
   'paste-onto-the-copied-range-does-not-stack-duplicates',
   'paste-over-clip-start-and-over-clip-end-trims',
-  'paste-over-several-tracks-with-gaps-keeps-uncovered-clips',
+  'paste-over-several-tracks-replaces-the-whole-span-under-the-gaps',
   'paste-refused-on-a-frozen-track-restores-the-cleared-clips',
   'paste-replace-is-one-undo-step-and-redo-restores-it',
   'paste-replaces-automation-in-the-range',

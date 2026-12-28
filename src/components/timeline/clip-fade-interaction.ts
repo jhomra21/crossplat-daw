@@ -131,6 +131,13 @@ export const updateFadeDraftForKeyboard = (
   duration: number,
   key: string,
 ): NormalizedClipFades | null => {
+  if (key === 'Delete' || key === 'Backspace') {
+    return normalizeClipFades({
+      ...baseline,
+      ...(side === 'fadeIn' ? { fadeInStartSec: 0, fadeInSec: 0 } : { fadeOutSec: 0, fadeOutEndSec: 0 }),
+    }, duration, side)
+  }
+
   if (mode === 'curve') {
     const positionKey = side === 'fadeIn' ? 'fadeInCurvePosition' : 'fadeOutCurvePosition'
     const curveKey = side === 'fadeIn' ? 'fadeInCurve' : 'fadeOutCurve'

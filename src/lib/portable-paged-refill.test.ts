@@ -28,6 +28,7 @@ const createPinningSession = () => {
   const preparations = new Map<number, { keys: string[]; stopFrame: number }>()
   const scheduledStops: number[] = []
   const writeFailures: string[] = []
+  let publishFailures = 0
   let nextPreparationId = 1
   let positionFrame = 0
   let epoch = 1
@@ -45,6 +46,7 @@ const createPinningSession = () => {
   return {
     scheduledStops,
     writeFailures,
+    failNextPublish: () => { publishFailures += 1 },
     pagedCapabilities: {
       pagedAbi: audioCoreWasmPagedAbiVersion,
       pageFrames: portableWasmPagedPageFrames,
@@ -65,7 +67,11 @@ const createPinningSession = () => {
     },
     postRecordingControl: () => undefined,
     prepareGraph: async () => undefined,
-    publishGraph: async () => undefined,
+    publishGraph: async () => {
+      if (publishFailures === 0) return
+      publishFailures -= 1
+      throw new Error('publish refused')
+    },
     registerAsset: async () => ({ status: 'registered' as const, handle: { slot: 0, generation: 1 } }),
     installSchedule: async (schedule: PortableFrameSchedule) => { assertPortableFrameSchedule(schedule) },
     scheduleSources: async () => undefined,
@@ -185,7 +191,7 @@ const selected: PortableWasmBackendSelection = {
 
 // The 30-track fixture: every clip plays a 90 s file for 60 s, clip n starting n seconds into the file. `fileCount` files are
 // shared round robin, each clip starting as far in as the clips before it on its file; the fixture itself has one.
-const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1) => {
+const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120) => {
   const fileIds = Array.from({ length: fileCount }, (_, index) => `shared-file-${index}`)
 
   const tracks: RuntimeTrack[] = Array.from({ length: clipCount }, (_, index) => ({
@@ -208,7 +214,7 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1)
     supported: true as const,
     snapshot: {
       revision: 1,
-      bpm: 120,
+      bpm,
       transport,
       tracks,
       assets: fileIds.map((assetId) => ({ assetId, source: { durationSec: 90, sampleRate, channelCount: 1 } })),
@@ -229,13 +235,15 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
   const session = createPinningSession()
   const faults: string[] = []
   let compiles = 0
+  let bpm = 120
 
   const controller = createPortableBrowserPlaybackController({
     compileSnapshot: async (transport) => {
       compiles += 1
 
-      return thirtyTrackCompilation(transport, input.fileCount)
+      return thirtyTrackCompilation(transport, input.fileCount, bpm)
     },
+    fingerprintSnapshot: (snapshot) => String(snapshot.bpm),
     getAudioContext: () => context,
     scheduleHorizonSec: 30,
     resolveSource: async (clip) => descriptor(clip.sourceAssetKey ?? 'missing', []),
@@ -269,7 +277,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     sequence = 0
   }
 
-  return { session, faults, controller, play, seek, compiles: () => compiles }
+  return { session, faults, controller, play, seek, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -314,6 +322,20 @@ test('a seek to a region no page was written for keeps playing past its first wi
     await playing.play(0, 5)
     await playing.seek(30)
     expectContinuous(playing, await playing.play(30, 28))
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+// A seek on a stopped transport rebuilds its window in a page table an earlier adoption may still hold pinned: an adoption that
+// failed after preparing keeps its preparations for the resubmit, which only a running transport's reports ever make.
+test('a seek on a stopped transport is not refused for pages a failed adoption left pinned', async () => {
+  const playing = await startPlayback({ fileCount: 2, transport: { ...startTransport, state: 'paused' } })
+
+  try {
+    playing.setBpm(121)
+    playing.session.failNextPublish()
+    await expect(playing.controller.adoptSchedule(noLoop)).resolves.toBe('failed')
+    await playing.seek(45)
+    expect({ faults: playing.faults, writeFailures: playing.session.writeFailures }).toEqual({ faults: [], writeFailures: [] })
   } finally { playing.controller.dispose() }
 }, 30_000)
 

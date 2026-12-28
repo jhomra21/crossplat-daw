@@ -17,25 +17,29 @@ const artifactUrl = browserEvidenceUrl('acceptance-reports/instruments-research-
 const synth = createDefaultSynthParams()
 
 // A flat, short-release voice, so every arp step starts from silence and its onset can be read off the render.
-const fx = (arpEnabled: boolean): ExportFx => ({
-  masterFxInstances: [],
-  masterVolume: 1,
-  trackFx: {
-    lead: {
-      instances: [],
-      arp: { ...createDefaultArpeggiatorParams(), enabled: arpEnabled, pattern: 'up', rate: '1/16', gate: 0.5 },
-      instrument: {
-        kind: 'synth',
-        instanceId: 'synth:lead',
-        params: {
-          ...synth,
-          ampEnvelope: { attackSec: 0.001, decaySec: 0.01, sustain: 1, releaseSec: 0.001 },
-          filter: { ...synth.filter, enabled: false },
-        },
+const fx = (arpEnabled: boolean, enabled = true): ExportFx => {
+  const instrument = {
+    kind: 'synth',
+    instanceId: 'synth:lead',
+    params: {
+      ...synth,
+      ampEnvelope: { attackSec: 0.001, decaySec: 0.01, sustain: 1, releaseSec: 0.001 },
+      filter: { ...synth.filter, enabled: false },
+    },
+  } as const
+
+  return {
+    masterFxInstances: [],
+    masterVolume: 1,
+    trackFx: {
+      lead: {
+        instances: [],
+        arp: { ...createDefaultArpeggiatorParams(), enabled: arpEnabled, pattern: 'up', rate: '1/16', gate: 0.5 },
+        instrument: enabled ? instrument : { ...instrument, enabled: false },
       },
     },
-  },
-})
+  }
+}
 
 // Moved off the grid origin (0.6 s is beat 1.2) and trimmed by a MIDI offset; the chord holds three notes.
 const tracks: RuntimeTrack[] = [{
@@ -61,8 +65,8 @@ const tracks: RuntimeTrack[] = [{
   }],
 }]
 
-const renderExport = async (arpEnabled: boolean) => {
-  const exportFx = fx(arpEnabled)
+const renderExport = async (arpEnabled: boolean, enabled = true) => {
+  const exportFx = fx(arpEnabled, enabled)
   const startSec = 0
   const endSec = 3
   const instrumentNotes = compileExportNoteEvents({ tracks, fx: exportFx, bpm, sampleRateHz, startSec, endSec })
@@ -143,3 +147,19 @@ test('an arpeggiated track exported through the portable export entry renders at
     renderSha256: createHash('sha256').update(Buffer.from(arped.left.buffer, arped.left.byteOffset, arped.left.byteLength)).digest('hex'),
   }, null, 2)}\n`)
 }, 120_000)
+
+// Ableton plays nothing through a deactivated device: the switched-off Synth renders silence and the same project sounds once it is on.
+test('a switched-off Synth exports silence and sounds again when switched on', async () => {
+  const restore = await installPortableExportBrowserEnvironment()
+
+  try {
+    const peak = (samples: Float32Array) => samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0)
+    const off = await renderExport(false, false)
+    const on = await renderExport(false, true)
+
+    expect(peak(off.left)).toBe(0)
+    expect(peak(on.left)).toBeGreaterThan(0.01)
+  } finally {
+    restore()
+  }
+}, 60_000)

@@ -2,7 +2,7 @@ import type { FunctionReturnType } from 'convex/server'
 
 import type { ClipMediaCache } from '~/lib/clip-buffer-cache'
 import type { convexApi } from '~/lib/convex'
-import { audioWarpEqual, isLocalId, isTrackKind, isLocalProjectAssetKey, normalizeAudioWarp, normalizeLegacyMidiClip, normalizeTrackChannelRole, sanitizeAudioSourceKind } from '@daw-browser/shared'
+import { DEFAULT_MIXER_VOLUME, audioWarpEqual, isLocalId, isTrackKind, isLocalProjectAssetKey, normalizeAudioWarp, normalizeLegacyMidiClip, normalizeTrackChannelRole, sanitizeAudioSourceKind } from '@daw-browser/shared'
 import { resolveTrackMixView } from '~/lib/timeline-mix-authority'
 import type { PendingTrackMixState } from '~/lib/timeline-mixer-pending'
 import type { TimelineSnapshot } from '~/lib/timeline-repository/types'
@@ -451,7 +451,7 @@ export function resolveTimelineTracks(options: ResolveTimelineTracksOptions): Ru
         fallbackIndex: index + 1,
         namesByHistoryRef: options.client.tracks.namesByHistoryRef,
       }),
-      volume: serverVolume ?? localTrackRow?.volume ?? 0.8,
+      volume: serverVolume ?? localTrackRow?.volume ?? DEFAULT_MIXER_VOLUME,
       pan: trackRow.pan ?? localTrackRow?.pan ?? 0,
       clips: [],
       muted: trackRow.muted ?? false,

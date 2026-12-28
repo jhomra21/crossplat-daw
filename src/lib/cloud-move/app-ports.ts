@@ -1,4 +1,4 @@
-import { convexClient } from '~/lib/convex'
+import { convexClient, requireConvexSignIn } from '~/lib/convex'
 import { disableProjectBackup } from '~/lib/cloud-backup'
 import { deleteCloudProject } from '~/lib/cloud-projects-api'
 import { exportLocalProjectRows, getLocalProject, openLocalProjectDb } from '~/lib/local-project-db'
@@ -35,6 +35,7 @@ export const cloudMovePorts: CloudMovePorts = {
   },
   run: async (projectId, onPhase) => {
     try {
+      await requireConvexSignIn()
       await flushLocalProjectPendingWrites(projectId)
 
       const { cloudProjectId } = await runCloudMove({

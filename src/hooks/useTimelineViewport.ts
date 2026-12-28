@@ -77,6 +77,12 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
   let suppressScroll = false
   let physicalAnchor = 0
   let viewportGeneration = 0
+  const previousZoomRanges: TimelineRange[] = []
+
+  const rememberPreviousZoomRange = () => {
+    if (previousZoomRanges.length === 64) previousZoomRanges.shift()
+    previousZoomRanges.push(viewportOf(visibleStart, liveWidthPx).visibleRange)
+  }
 
   const physicalRunwayWidth = () => Math.max(
     viewportWidth(),
@@ -111,6 +117,7 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
 
   const resetForPersistenceScopeChange = () => {
     clearWheelCommit()
+    previousZoomRanges.length = 0
     setVisibleStartSec(0)
     setPhysicalAnchor()
   }
@@ -210,8 +217,27 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     return applyVisibleRange(next, commit, isWheelPreview)
   }
 
-  const zoomIn = () => zoomAtPointer(liveWidthPx / 2, ZOOM_STEP_FACTOR, true)
-  const zoomOut = () => zoomAtPointer(liveWidthPx / 2, 1 / ZOOM_STEP_FACTOR, true)
+  const rememberZoom = (zoom: () => number | undefined) => {
+    if (!options.canZoom() || liveWidthPx <= 0) return
+    rememberPreviousZoomRange()
+    zoom()
+  }
+
+  const zoomIn = () => rememberZoom(() => zoomAtPointer(liveWidthPx / 2, ZOOM_STEP_FACTOR, true))
+  const zoomOut = () => rememberZoom(() => zoomAtPointer(liveWidthPx / 2, 1 / ZOOM_STEP_FACTOR, true))
+
+  const zoomToSelection = (range: TimelineRange) => {
+    if (!options.canZoom() || liveWidthPx <= 0) return
+    rememberPreviousZoomRange()
+    applyVisibleRange(range, true)
+  }
+
+  const zoomPrevious = () => {
+    if (!options.canZoom()) return
+    const previous = previousZoomRanges.pop()
+
+    if (previous) applyVisibleRange(previous, true)
+  }
 
   const zoomToFit = () => {
     clearWheelCommit()
@@ -296,6 +322,8 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     physicalRunwayWidth,
     zoomIn,
     zoomOut,
+    zoomToSelection,
+    zoomPrevious,
     zoomToFit,
     onWheel,
   }

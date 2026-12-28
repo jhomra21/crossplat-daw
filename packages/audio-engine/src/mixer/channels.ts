@@ -1,3 +1,4 @@
+import { DEFAULT_MIXER_VOLUME } from '@daw-browser/shared'
 import type { Track, TrackChannelRole, TrackKind, TrackSend } from '@daw-browser/timeline-core/types'
 
 export type MixerChannelRole = TrackChannelRole | 'master'
@@ -31,7 +32,7 @@ function createMixerChannel(track: Track): MixerChannel {
     sourceTrackId: track.id,
     name: track.name,
     role,
-    volume: Number.isFinite(track.volume) ? track.volume : 0.8,
+    volume: Number.isFinite(track.volume) ? track.volume : DEFAULT_MIXER_VOLUME,
     pan: Number.isFinite(track.pan) ? Math.min(1, Math.max(-1, track.pan ?? 0)) : 0,
     muted: !!track.muted,
     soloed: !!track.soloed,

@@ -102,6 +102,9 @@ export const planStructuralOps = (entry: HistoryEntry, direction: Direction): re
       ]
     }
 
+    case 'track-duplicate':
+      return planStructuralOps({ ...entry, type: 'track-delete' }, undo ? 'redo' : 'undo')
+
     case 'track-group': {
       const { groupTrackRef, currentGroupTrackId, childUpdates } = entry.data
 

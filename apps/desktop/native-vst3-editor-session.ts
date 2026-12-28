@@ -1,3 +1,4 @@
+import type { DesktopVstInstanceEvent } from "@daw-browser/desktop-protocol"
 import { indicatesNativeHostLoss } from "@daw-browser/desktop-protocol/native-audio-host"
 import type { NativeAudioHostSupervisor } from "./audio-host"
 import type { NativeWorkerNotification } from "./native-host-frame-decoders"
@@ -31,6 +32,7 @@ type EditorSessionInput = {
   coordinate?: typeof coordinateNativeVst3Attachments
   onEditorInteraction?: (input: { projectId: string; instanceId: string }) => void
   onEditorOpenState?: (input: { projectId: string; instanceId: string; open: boolean }) => void
+  reportInstanceEvent?: (event: DesktopVstInstanceEvent) => void
   onCapturedState?: (input: { projectId: string; instanceId: string; state: { bytes: Uint8Array; sha256: string } }) => Promise<void> | void
   onParameterEdit?: (input: { projectId: string; instanceId: string; parameterId: number; normalizedValue: number }) => void
 }
@@ -84,6 +86,8 @@ const initializationCommand = (command: NativeVstEditorCommand) => (
 export type NativeVst3EditorSessionManager = {
   execute(input: EditorCommandInput): Promise<NativeVstEditorStatus>
   captureAll(): Promise<void>
+  // The state of an instance this session holds while its editor is open, or undefined when playback owns it or no session holds it.
+  readState(instanceId: string): Promise<{ bytes: Uint8Array; sha256: string } | undefined>
   suspendAll(): Promise<void>
   teardownAll(): Promise<void>
 }
@@ -182,6 +186,7 @@ export const createNativeVst3EditorSessionManager = (
         transactionToken,
         capturedVstStates: initialState ? new Map([[instanceId, initialState]]) : undefined,
         requiredVstStateInstanceIds: requiresState ? new Set([instanceId]) : new Set(),
+        reportInstanceEvent: input.reportInstanceEvent,
       })
 
       assertCurrent()
@@ -393,6 +398,14 @@ export const createNativeVst3EditorSessionManager = (
           throw error
         }
       })
+    },
+    readState: async (instanceId) => {
+      const entry = entries.get(instanceId)
+
+      if (!entry) return undefined
+      await entry.queue.catch(() => undefined)
+
+      return entry.supervisor?.getVstState && !input.playbackOwns(instanceId) ? entry.supervisor.getVstState(instanceId) : undefined
     },
     captureAll: async () => {
       try {

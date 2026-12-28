@@ -17,12 +17,15 @@ import {
 } from '~/lib/clip-drag-session'
 import {
   canPlaceClipOnTrack,
+  planDropClearSpans,
   planDuplicatedClipPlacements,
   resolveNonDupClipDragPlacement,
   resolveNonDupTargetTrackId,
   type MultiDragSnapshot,
 } from '~/lib/clip-drag-placement'
+import type { DropClearing, RangeCommit } from '~/hooks/create-timeline-range-edit'
 import { useDrag } from '~/hooks/useDrag'
+import { isCopyDragModifier } from '~/lib/runtime'
 import type { ClipBuffers } from '~/lib/clip-buffer-cache'
 import type { OptimisticGrantScope } from '~/lib/optimistic-grant-scope'
 import { buildSharedClipCreateManyOperation, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
@@ -79,6 +82,8 @@ type ClipDragOptions = {
   onCommitMoves?: (clipIds: string[]) => void
   notify?: (title: string, message: string) => void
   historyPush?: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  // A drop replaces what it lands on.
+  dropClearing: DropClearing
   grantWrite?: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
   grantClipWrites?: (clipIds: Iterable<string>, scope?: OptimisticGrantScope | null) => void
   onRangeSelectionPointerDown?: (trackId: Track['id'], event: PointerEvent) => boolean
@@ -339,7 +344,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
 
     gesture = { projectId: projectId(), userId: uid }
     dragging = true
-    duplicationActive = !!event.ctrlKey
+    duplicationActive = isCopyDragModifier(event)
     draggingIds = dragStart.draggingIds
     prePositions = dragStart.prePositions
     multiDragging = dragStart.multiDragging
@@ -390,11 +395,11 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       visibleStartSec: options.visibleStartSec?.(),
     })
 
-    if (duplicationActive && !event.ctrlKey) {
+    if (duplicationActive && !isCopyDragModifier(event)) {
       cancelDuplicationDrag()
 
       return
-    // If duplicating and Ctrl released, cancel
+    // If duplicating and the copy key released, cancel
     }
 
     if (laneIdx >= snapshot.length) {
@@ -465,6 +470,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
         userId: uid,
         desiredStart,
         laneIdx,
+        overwrite: true,
         gridEnabled: options.gridEnabled(),
         bpm: options.bpm(),
         gridDenominator: options.gridDenominator(),
@@ -582,13 +588,13 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
 
  return }
 
-      if (!event.ctrlKey) { cancelDuplicationDrag();
+      if (!isCopyDragModifier(event)) { cancelDuplicationDrag();
 
  return }
 
       const placements = planDuplicatedClipPlacements({
         tracks: base,
-      // If Ctrl is not held anymore at drop, treat as cancel
+      // If the copy key is not held anymore at drop, treat as cancel
         lookup,
         draggingIds: activeDraggingIds,
         multiDragging,
@@ -620,10 +626,19 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       addedTrackDuringDrag = null
 
       try {
-        const created = await commitDuplicatedClipDrag({
+        const clearSpans = planDropClearSpans({
+          tracks: base,
+          drops: placements.map((placement) => ({ trackId: placement.trackId, startSec: placement.startSec, duration: placement.originalClip.duration })),
+          movingClipIds: new Set(),
+        })
+
+        const cleared = clearSpans.length > 0 ? await options.dropClearing.clear(clearSpans) : undefined
+        const basisTempoBpm = options.bpm()
+
+        const created = cleared !== null ? await landOverCleared(cleared ?? null, basisTempoBpm, (historyPush) => commitDuplicatedClipDrag({
           projectId: rid,
           userId: createUserId,
-          basisTempoBpm: options.bpm(),
+          basisTempoBpm,
           items: plan,
           baseTracks: base,
           addedTrackId,
@@ -633,14 +648,14 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
           audioBufferCache: options.audioBufferCache.writer,
           canProject: () => projectId() === rid,
           grantClipWrites,
-          historyPush: options.historyPush,
+          historyPush,
           createManyCloudClips: async (items, operationId) => {
             const result = await publishSharedTimelineOperation(rid, buildSharedClipCreateManyOperation({ items }, operationId))
 
             return Array.isArray(result) ? result.map((item) => isString(item) ? item : null) : []
           },
           selection,
-        })
+        })) : []
 
         if (!created.some((item) => item.trackId === addedTrackId)) cleanupUnusedAddedTrack(addedTrackId, owner)
       } catch (error) {
@@ -668,6 +683,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       userId: userId(),
       desiredStart,
       laneIdx,
+      overwrite: true,
       gridEnabled: options.gridEnabled(),
       bpm: options.bpm(),
       gridDenominator: options.gridDenominator(),
@@ -697,6 +713,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
         userId: userId(),
         desiredStart,
         laneIdx,
+        overwrite: true,
         gridEnabled: options.gridEnabled(),
         bpm: options.bpm(),
         gridDenominator: options.gridDenominator(),
@@ -738,6 +755,27 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       return
     }
 
+    const clearSpans = planDropClearSpans({
+      tracks: finalTracks,
+      drops: plannedMoves.flatMap((move) => {
+        const clip = currentLookup.clipById.get(move.clipId)
+
+        return clip ? [{ trackId: move.trackId, startSec: move.startSec, duration: clip.duration }] : []
+      }),
+      movingClipIds: new Set(prePositions.keys()),
+    })
+
+    // Null is a refused cut; a drop onto free space has nothing to cut and commits at once.
+    const cleared = clearSpans.length > 0 ? await options.dropClearing.clear(clearSpans) : undefined
+
+    if (cleared === null || owner !== gesture) {
+      if (cleared) await options.dropClearing.restore(cleared)
+
+      if (owner === gesture) resetDragState()
+
+      return
+    }
+
     commitClipMoves(plannedMoves)
     selection.selectPrimaryClip(
       { trackId: selectionAfterCommit.trackId, clipId: selectionAfterCommit.clipId },
@@ -754,7 +792,24 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       trackSnapshotForHistory: finalTracks,
       addedTrackId: addedTrackIdForCommit,
       owner,
+      cleared: cleared ?? null,
     })
+  }
+
+  // The cut and the clips that landed on it are one undo step. A drop that lands nothing puts back what it cut.
+  const landOverCleared = async <T>(cleared: RangeCommit | null, basisTempoBpm: number, land: (historyPush: ClipDragOptions['historyPush']) => Promise<T>): Promise<T> => {
+    if (!cleared || cleared.entries.length === 0) return land(options.historyPush)
+    const landed: HistoryEntry[] = []
+
+    try {
+      const result = await land((entry) => { landed.push(entry) })
+      await options.dropClearing.finish(cleared, landed, basisTempoBpm)
+
+      return result
+    } catch (error) {
+      await options.dropClearing.restore(cleared)
+      throw error
+    }
   }
 
   // Moves already applied to the projection: persist them as one history entry, rolling back if the write fails.
@@ -765,6 +820,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
     trackSnapshotForHistory: Track[]
     addedTrackId: Track['id'] | null
     owner: typeof gesture
+    cleared: RangeCommit | null
   }) => {
     const previousMoves = previousMovesFrom(input.plannedMoves, input.previousPositions)
     // The writes and the undo entry name the same tempo, even if the project tempo moves while they are in flight.
@@ -777,7 +833,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       options.notify?.("Clip move failed", "Clip move could not be saved.")
     }
 
-    void commitMovedClipDrag({
+    void landOverCleared(input.cleared, basisTempoBpm, (historyPush) => commitMovedClipDrag({
       projectId: projectId(),
       userId: userId(),
       basisTempoBpm,
@@ -790,7 +846,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       commitClipMoves,
       cleanupUnusedAddedTrack: (trackId) => cleanupUnusedAddedTrack(trackId ?? null, input.owner),
       onCommitMoves: options.onCommitMoves,
-      historyPush: options.historyPush,
+      historyPush,
       moveLocalClips: persistence.moveLocalClips,
       moveCloudClip: async (move) => {
         try {
@@ -806,7 +862,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
         }
       },
       selection,
-    }).catch(() => {
+    })).catch(() => {
       commitClipMoves(previousMoves)
       notifyMoveFailure()
 
@@ -861,6 +917,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       userId: uid,
       desiredStart: clip.startSec + deltaSec,
       laneIdx,
+      overwrite: false,
       gridEnabled: options.gridEnabled(),
       bpm: options.bpm(),
       gridDenominator: options.gridDenominator(),
@@ -882,6 +939,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       trackSnapshotForHistory: tracks,
       addedTrackId: null,
       owner: gesture,
+      cleared: null,
     })
 
     return true

@@ -180,7 +180,10 @@ export const TransportBar: Component<{ transport: TransportBarController }> = (
           onClick={transport().onToggleMetronome}
           aria-pressed={transport().metronomeEnabled ? "true" : "false"}
           aria-label="Metronome"
-          class={centerIconButtonClass}
+          class={cn(
+            centerIconButtonClass,
+            transport().metronomeEnabled && "text-green-400",
+          )}
         >
           <Icon name="metronome" class="h-4 w-4" />
         </Button>

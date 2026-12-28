@@ -98,7 +98,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
     if (event.code === 'KeyZ') {
       setOctave(value => clampMidiKeyboardOctave(value - 1))
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
 
       return
     }
@@ -106,7 +106,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
     if (event.code === 'KeyX') {
       setOctave(value => clampMidiKeyboardOctave(value + 1))
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
 
       return
     }
@@ -114,7 +114,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
     if (event.code === 'KeyC') {
       setVelocity(value => clampMidiKeyboardVelocity(value - VELOCITY_STEP))
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
 
       return
     }
@@ -122,7 +122,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
     if (event.code === 'KeyV') {
       setVelocity(value => clampMidiKeyboardVelocity(value + VELOCITY_STEP))
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
 
       return
     }
@@ -133,7 +133,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
 
     if (pressed.has(event.code)) {
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
 
       return
     }
@@ -143,7 +143,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
     setActiveRows(new Set(pressed.values()))
     options.onStartLiveNote?.(pitch, velocity())
     event.preventDefault()
-    event.stopPropagation()
+    event.stopImmediatePropagation()
   }
 
   const handleKeyUp = (event: KeyboardEvent) => {
@@ -159,7 +159,7 @@ export function useMidiKeyboardInput(options: UseMidiKeyboardInputOptions) {
 
     setActiveRows(new Set(pressed.values()))
     event.preventDefault()
-    event.stopPropagation()
+    event.stopImmediatePropagation()
   }
 
   createEffect(

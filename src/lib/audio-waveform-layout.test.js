@@ -56,6 +56,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 4 * DEFAULT_PIXELS_PER_SECOND,
       audioStartPx: 0,
       audioEndPx: 4 * DEFAULT_PIXELS_PER_SECOND,
+      audioStartSec: 10,
+      audioEndSec: 14,
       sourceStartSec: 0,
       sourceEndSec: 4,
     })
@@ -78,6 +80,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 2 * DEFAULT_PIXELS_PER_SECOND,
       audioStartPx: 0.5 * DEFAULT_PIXELS_PER_SECOND,
       audioEndPx: 2.5 * DEFAULT_PIXELS_PER_SECOND,
+      audioStartSec: 10.5,
+      audioEndSec: 12.5,
       sourceStartSec: 1.25,
       sourceEndSec: 3.25,
     })
@@ -100,6 +104,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 800,
       audioStartPx: 200,
       audioEndPx: 1000,
+      audioStartSec: 10.5,
+      audioEndSec: 12.5,
       sourceStartSec: 1.25,
       sourceEndSec: 3.25,
     })
@@ -122,6 +128,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 157,
       audioStartPx: 22,
       audioEndPx: 179,
+      audioStartSec: 10.5,
+      audioEndSec: 14,
       sourceStartSec: 1,
       sourceEndSec: 4.488888889,
     })
@@ -145,6 +153,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 75,
       audioStartPx: 0.5 * DEFAULT_PIXELS_PER_SECOND,
       audioEndPx: 125,
+      audioStartSec: 10.5,
+      audioEndSec: 11.25,
       sourceStartSec: 1.25,
       sourceEndSec: 2,
     })
@@ -166,6 +176,12 @@ describe('getAudioWaveformLayout', () => {
     expect(layout.drawCols).toBe(DEFAULT_PIXELS_PER_SECOND)
     expect(layout.audioStartPx).toBe(0.25 * DEFAULT_PIXELS_PER_SECOND)
     expect(layout.audioEndPx).toBe(1.25 * DEFAULT_PIXELS_PER_SECOND)
+  })
+
+  test('spans the audio columns in timeline time, so a left pad is not counted twice', () => {
+    const layout = getAudioWaveformLayout(createClip({ leftPadSec: 1, duration: 6, sourceDurationSec: 3 }), 600)
+
+    expect({ audioStartSec: layout.audioStartSec, audioEndSec: layout.audioEndSec, padPx: layout.padPx }).toEqual({ audioStartSec: 11, audioEndSec: 14, padPx: DEFAULT_PIXELS_PER_SECOND })
   })
 
   test('returns an empty draw window when playback has no audio', () => {
@@ -199,6 +215,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 4 * DEFAULT_PIXELS_PER_SECOND,
       audioStartPx: 0,
       audioEndPx: 4 * DEFAULT_PIXELS_PER_SECOND,
+      audioStartSec: 10,
+      audioEndSec: 14,
       sourceStartSec: 0,
       sourceEndSec: 4,
     })
@@ -220,6 +238,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 3 * DEFAULT_PIXELS_PER_SECOND,
       audioStartPx: DEFAULT_PIXELS_PER_SECOND,
       audioEndPx: 4 * DEFAULT_PIXELS_PER_SECOND,
+      audioStartSec: 11,
+      audioEndSec: 14,
       sourceStartSec: 0,
       sourceEndSec: 3,
     })
@@ -243,6 +263,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 4 * DEFAULT_PIXELS_PER_SECOND,
       audioStartPx: 0,
       audioEndPx: 4 * DEFAULT_PIXELS_PER_SECOND,
+      audioStartSec: 10,
+      audioEndSec: 14,
       sourceStartSec: 0,
       sourceEndSec: 2,
     })
@@ -266,6 +288,8 @@ describe('getAudioWaveformLayout', () => {
       drawCols: 3.5 * DEFAULT_PIXELS_PER_SECOND,
       audioStartPx: 0.5 * DEFAULT_PIXELS_PER_SECOND,
       audioEndPx: 4 * DEFAULT_PIXELS_PER_SECOND,
+      audioStartSec: 10.5,
+      audioEndSec: 14,
       sourceStartSec: 0,
       sourceEndSec: 3.5,
     })

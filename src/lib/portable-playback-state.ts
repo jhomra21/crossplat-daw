@@ -238,6 +238,8 @@ export type PortablePlaybackState = {
   // Locates run one after the other; the newest wins through `transportIntent`.
   seekTail: Promise<unknown>
   pendingSeeks: number
+  // Where the newest queued locate goes: the position the transport reports until that locate has run.
+  pendingSeekSec: number | undefined
   nextRecordingSessionId: number
   unsubscribeFault: (() => void) | undefined
   startupAbortController: AbortController | undefined
@@ -297,6 +299,7 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   retries: new Map<"adoption" | "seek", { resubmits: number; wait: number; run: (resubmits: number) => Promise<void> }>(),
   seekTail: Promise.resolve(),
   pendingSeeks: 0,
+  pendingSeekSec: undefined,
   nextRecordingSessionId: 1,
   unsubscribeFault: undefined,
   startupAbortController: undefined,

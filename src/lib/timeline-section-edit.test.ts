@@ -264,26 +264,36 @@ describe('timeline section edit helpers', () => {
 
 describe('planPasteClearRanges', () => {
   const fragment = (targetTrackId: string, startOffsetSec: number, duration: number) => ({ targetTrackId, startOffsetSec, duration })
+  const wholeClips = (clips: Array<ReturnType<typeof fragment>>) => ({ isTimeSelection: false, durationSec: 0, trackIds: [], clips })
 
-  test('places each fragment span at the destination', () => {
-    expect(planPasteClearRanges({ clips: [fragment('a', 0, 2)] }, 10)).toEqual([{ trackIds: ['a'], startSec: 10, endSec: 12 }])
+  test('a time selection replaces its whole span on each of its tracks, empty parts and empty tracks included', () => {
+    const timeSelection = { isTimeSelection: true, durationSec: 6, trackIds: ['a', 'b'], clips: [fragment('a', 4, 2)] }
+
+    expect(planPasteClearRanges(timeSelection, 10)).toEqual([{ trackIds: ['a', 'b'], startSec: 10, endSec: 16 }])
+    expect(planPasteClearRanges({ ...timeSelection, clips: [] }, 10)).toEqual([{ trackIds: ['a', 'b'], startSec: 10, endSec: 16 }])
+    expect(planPasteClearRanges({ ...timeSelection, trackIds: [] }, 10)).toEqual([])
+    expect(planPasteClearRanges({ ...timeSelection, durationSec: 0 }, 10)).toEqual([])
   })
 
-  test('merges overlapping and touching spans of one track and leaves gaps uncleared', () => {
-    expect(planPasteClearRanges({ clips: [fragment('a', 0, 1), fragment('a', 1, 1), fragment('a', 0.5, 1), fragment('a', 4, 1)] }, 10)).toEqual([
+  test('places each fragment span at the destination', () => {
+    expect(planPasteClearRanges(wholeClips([fragment('a', 0, 2)]), 10)).toEqual([{ trackIds: ['a'], startSec: 10, endSec: 12 }])
+  })
+
+  test('merges overlapping and touching spans of one track and leaves gaps between whole clips uncleared', () => {
+    expect(planPasteClearRanges(wholeClips([fragment('a', 0, 1), fragment('a', 1, 1), fragment('a', 0.5, 1), fragment('a', 4, 1)]), 10)).toEqual([
       { trackIds: ['a'], startSec: 10, endSec: 12 },
       { trackIds: ['a'], startSec: 14, endSec: 15 },
     ])
   })
 
   test('tracks with identical spans share one range', () => {
-    expect(planPasteClearRanges({ clips: [fragment('a', 0, 2), fragment('b', 0, 2), fragment('c', 1, 2)] }, 0)).toEqual([
+    expect(planPasteClearRanges(wholeClips([fragment('a', 0, 2), fragment('b', 0, 2), fragment('c', 1, 2)]), 0)).toEqual([
       { trackIds: ['a', 'b'], startSec: 0, endSec: 2 },
       { trackIds: ['c'], startSec: 1, endSec: 3 },
     ])
   })
 
   test('clears nothing for an empty clipboard', () => {
-    expect(planPasteClearRanges({ clips: [] }, 3)).toEqual([])
+    expect(planPasteClearRanges(wholeClips([]), 3)).toEqual([])
   })
 })

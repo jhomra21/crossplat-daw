@@ -22,7 +22,7 @@ const TimelineChrome: Component<TimelineChromeProps> = (props) => (
     <input
       ref={props.fileInputRef}
       type="file"
-      accept="audio/*"
+      accept="audio/*,.mid,.midi"
       class="hidden"
       onChange={(event) => props.onFileInput(event)}
     />

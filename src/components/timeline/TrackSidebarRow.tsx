@@ -336,6 +336,14 @@ const TrackSidebarRow: Component<TrackSidebarRowProps> = (props) => {
       onSelect: automation.addLane,
     },
     { kind: "separator" },
+    ...(sidebar().onDuplicateTrack
+      ? [{
+          kind: "item" as const,
+          label: "Duplicate track",
+          shortcut: "Ctrl/Cmd + D",
+          onSelect: () => sidebar().onDuplicateTrack?.(track.id),
+        }]
+      : []),
     {
       kind: "item",
       label: "Delete track",

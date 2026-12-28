@@ -13,6 +13,7 @@ import {
   nativeVstAutomationSegmentsForSnapshot,
   scheduleEndFrameFor,
 } from "./native-schedule-coordinator"
+import { normalizeClipFades } from "@daw-browser/timeline-core/clip-fades"
 import { compileLiveNativeProjection } from "@daw-browser/audio-engine/live-native-projection"
 
 class TestAudioBuffer implements AudioBuffer {
@@ -2188,4 +2189,64 @@ test("leaves unbounded processor continuation to the native host tail observer",
   }
 
   expect(scheduleEndFrameFor(snapshot, 48_000, unboundedGraph)).toBe(2)
+})
+
+test("a crossfade is scheduled as two overlapping source events whose fades mirror each other", async () => {
+  const frameCount = 3 * 48_000
+  const buffer = new LongStereoAudioBuffer(frameCount)
+
+  const track: RuntimeTrack = {
+    ...sourceTrack,
+    clips: [
+      { ...sourceTrack.clips[0]!, id: "a", startSec: 0, duration: 1, buffer },
+      {
+        ...sourceTrack.clips[0]!, id: "b", startSec: 1, duration: 1, bufferOffsetSec: 0.5, buffer,
+        fades: normalizeClipFades({ fadeInSec: 0.25, crossfadeBeforeSec: 0.25, fadeInCurve: 0.5 }, 1),
+      },
+    ],
+  }
+
+  const snapshot = snapshotFor(track)
+  const projection = compileLiveNativeProjection({ tracks: snapshot.tracks, bpm: snapshot.bpm, sampleRateHz: 48_000, revision: snapshot.revision, epoch: 1, firstSequence: 1, fx: snapshot.mixer.fx })
+
+  if (!projection.supported) throw new Error(projection.reasons.join(" "))
+  const fixture = bridgeFor()
+
+  const coordinator = createNativeScheduleCoordinator({
+    bridge: fixture.bridge,
+    snapshot,
+    graph: projection.graph,
+    epoch: 1,
+    sampleRateHz: 48_000,
+    capacity: { maximumFramesPerBlock: 512 },
+    assets: projection.assets.map((entry, index) => ({ asset: entry.asset, sessionAssetId: index + 1 })),
+    nativePcmChunkDescriptors: projection.nativePcmChunkDescriptors,
+    startFrame: 0,
+  })
+
+  await coordinator.prime(0)
+
+  const events = fixture.payloads.flatMap((payload) => {
+    const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength)
+
+    return Array.from({ length: view.getUint32(48, true) }, (_, index) => {
+      const offset = 72 + view.getUint32(44, true) * 48 + index * 120
+
+      return {
+        startFrame: Number(view.getBigInt64(offset + 24, true)),
+        stopFrame: Number(view.getBigInt64(offset + 32, true)),
+        sourceOffsetFrame: Number(view.getBigUint64(offset + 40, true)),
+        fadeIn: [Number(view.getBigInt64(offset + 60, true)), Number(view.getBigInt64(offset + 68, true))],
+        fadeOut: [Number(view.getBigInt64(offset + 76, true)), Number(view.getBigInt64(offset + 84, true))],
+        fadeInCurve: view.getFloat32(offset + 96, true),
+        fadeOutCurve: view.getFloat32(offset + 104, true),
+      }
+    })
+  }).sort((left, right) => left.startFrame - right.startFrame)
+
+  // The first clip plays 0.25 s past its end, the second from 0.25 s before its start (0.25 s into its file), over the same frames.
+  expect(events).toHaveLength(2)
+  expect(events[0]).toMatchObject({ startFrame: 0, stopFrame: 60_000, sourceOffsetFrame: 0, fadeOut: [36_000, 60_000], fadeOutCurve: -0.5 })
+  expect(events[1]).toMatchObject({ startFrame: 36_000, stopFrame: 96_000, sourceOffsetFrame: 12_000, fadeIn: [36_000, 60_000], fadeInCurve: 0.5 })
+  coordinator.dispose()
 })

@@ -1780,6 +1780,9 @@ export const serverRemoveMany = mutation({
   },
 })
 
+// A clip that only touches the merged clip is not under it.
+const CONSOLIDATE_COVER_EPSILON_SEC = 1e-6
+
 // One transaction: any refusal throws, which rolls back every create and delete already written for the consolidate.
 export const serverConsolidate = mutation({
   args: {
@@ -1859,6 +1862,16 @@ export const serverConsolidate = mutation({
           const [merged] = items
 
           if (merged && consolidateOverlaps(sources, { startSec: merged.startSec, endSec: merged.startSec + merged.duration })) fail('validation', consolidateRefusals.overlap)
+
+          // A clip stored beside the sources must not end up under the merged clip: clips never overlap.
+          if (merged) {
+            const [trackId] = trackIds
+            const trackClips = await ctx.db.query('clips').withIndex('by_track', (q) => q.eq('trackId', trackId)).collect()
+
+            if (trackClips.some((clip) => !removeIds.includes(clip._id) && clip.startSec < merged.startSec + merged.duration - CONSOLIDATE_COVER_EPSILON_SEC && clip.startSec + clip.duration > merged.startSec + CONSOLIDATE_COVER_EPSILON_SEC)) {
+              fail('validation', consolidateRefusals.between)
+            }
+          }
         }
 
         const deletion = await removeManyForUser(ctx, removeIds, userId, projectId, operationId)

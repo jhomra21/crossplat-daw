@@ -622,6 +622,8 @@ export const createPortableGraphSnapshot = ({
 }: CreatePortableGraphSnapshotOptions): AudioCoreGraphSnapshot => {
   if (!Number.isSafeInteger(revision) || revision <= 0) throw new Error('Portable graph revisions must be positive safe integers.')
   const timing = resolveMixerTiming(graph, sampleRate, bpm, externalLatencyFrames)
+  // A sidechain taps its source post-fader, and a solo elsewhere must not silence what a detector hears.
+  const sidechainSourceIds = new Set(sidechainRoutes.map((route) => route.sourceTrackId))
 
   const nodes = graph.channels.map((entry) => {
     return {
@@ -633,7 +635,9 @@ export const createPortableGraphSnapshot = ({
       externalLatencyFrames: externalLatencyFrames.has(entry.channel.id) ? externalLatencyFrames.get(entry.channel.id) ?? 0 : undefined,
       latencyFrames: getEffectChainTiming(entry.fx?.instances ?? [], sampleRate, bpm).latencyFrames,
       instrument: includeInstruments && entry.channel.kind === 'instrument' && entry.fx?.instrument ? toPortableInstrument(entry.fx.instrument) : undefined,
-      mixer: toPortableMixerState(entry.channel.id, entry.gain, entry.channel.pan, !!entry.channel.muted),
+      // A channel nothing leaves, muted or silenced by another channel's solo, is muted at its fader, so its meter reads silence.
+      mixer: toPortableMixerState(entry.channel.id, entry.gain, entry.channel.pan, !!entry.channel.muted
+        || (entry.outputGain === 0 && entry.sends.length === 0 && !sidechainSourceIds.has(entry.channel.id))),
     }
   })
 

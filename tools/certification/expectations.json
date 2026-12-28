@@ -37877,8 +37877,8 @@
      "changes": [
       {
        "file": "src/hooks/useTimelinePlayback.ts",
-       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
-       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n"
+       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n",
+       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
       }
      ]
     },
@@ -37940,8 +37940,8 @@
      "changes": [
       {
        "file": "src/hooks/useTimelinePlayback.ts",
-       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
-       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n"
+       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n",
+       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
       }
      ]
     },
@@ -38003,8 +38003,8 @@
      "changes": [
       {
        "file": "src/hooks/useTimelinePlayback.ts",
-       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
-       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n"
+       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n",
+       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
       }
      ]
     },
@@ -38062,8 +38062,8 @@
      "changes": [
       {
        "file": "src/hooks/useTimelinePlayback.ts",
-       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(ensureLivePortableSession).then(() => {\n",
-       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n"
+       "from": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => keepPausedPortableSession(token)).catch(() => undefined)\n",
+       "to": "      // Without a native preview, the portable session is the paused graph this hook keeps live.\n      void pendingNativeDispose.then(() => {\n        if (token === nativeLifecycleToken && portableBrowserPlayback.isPrepared() && !portableBrowserPlayback.isActive()) {\n          schedule.previewProjectionBaseline = schedule.portableCompiledFingerprint\n          adoptEditsPastBaseline()\n        }\n      }).catch(() => undefined)\n"
       }
      ]
     },

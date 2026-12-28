@@ -62,6 +62,7 @@ const fixtureHtml = async () => {
           Object.assign(window, { setFixtureRoomEffects: setRoomRows });
           export { api as convexApi } from ${JSON.stringify(`${root}/convex/_generated/api.js`)};
           export const convexClient = { mutation: async () => { throw new Error('Cloud mutation in local journey') }, query: async () => undefined };
+          export const requireConvexSignIn = async () => {};
           export const useConvexQuery = (_fn, _args, key) => ({ get data() { return key?.()[0] === 'effects' && key?.()[1] === 'room' ? roomRows() : undefined }, status: 'success', isPending: false, isLoading: false, isError: false, refetch: async () => ({ data: undefined }) });
         `
 

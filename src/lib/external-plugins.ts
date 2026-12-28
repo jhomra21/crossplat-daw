@@ -275,7 +275,7 @@ export const persistLocalExternalProcessorState = async (
   },
 )
 
-type ExternalProcessorPatch = Partial<Pick<ExternalProcessor, 'parameterOverrides' | 'bypassed'>>
+type ExternalProcessorPatch = Partial<Pick<ExternalProcessor, 'parameterOverrides' | 'bypassed' | 'manifest'>>
 
 const patchLocalExternalProcessor = async (
   projectId: string,
@@ -473,6 +473,20 @@ export const setLocalExternalProcessorBypassed = async (
 ): Promise<LocalExternalProcessorCommit | undefined> => (
   patchLocalExternalProcessor(projectId, instanceId, () => ({ bypassed }))
 )
+
+// A row stored before the host could save a JUCE plug-in's state says supportsState false, so no state was ever captured.
+// The worker's own report corrects it, only for the class and binary the row was launched for, and writes nothing else.
+export const upgradeLocalExternalProcessorStateSupport = async (
+  projectId: string,
+  report: { instanceId: string; classId: string; binaryFingerprint: string },
+): Promise<LocalExternalProcessorCommit | undefined> => patchLocalExternalProcessor(projectId, report.instanceId, (previous) => (
+  !previous.manifest.supportsState
+  && previous.manifest.identity.classId === report.classId
+  && previous.launchReference?.classId === report.classId
+  && previous.launchReference.binaryFingerprint === report.binaryFingerprint
+    ? { manifest: { ...previous.manifest, supportsState: true } }
+    : undefined
+))
 
 export const appendLocalExternalProcessor = async (
   projectId: string,

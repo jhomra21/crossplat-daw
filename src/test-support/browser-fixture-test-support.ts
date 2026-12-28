@@ -17,7 +17,7 @@ type FixtureOptions = {
   // Element screenshots taken once the results are published: output path -> CSS selector of the element to capture.
   screenshots?: Record<string, string>
   // A wider or taller page than the browser's default, for a fixture whose panels are wider than it.
-  viewport?: { width: number; height: number }
+  viewport?: { width: number; height: number; scale?: number }
   styled?: boolean
   // Serves the page over http with the app's `public/` files at their product paths (the AudioWorklet and the WASM core load from
   // there; the export Worker too) and lets the context start without a gesture. The fixture may also publish window.__browserFixtureData.
@@ -57,6 +57,7 @@ const runFixture = async (runtime: URL, options: FixtureOptions) => {
           load: (id) => id === `${repositoryRoot}src/lib/convex.ts`
             ? `export { api as convexApi } from ${JSON.stringify(`${repositoryRoot}convex/_generated/api.js`)};
                export const convexClient = { mutation: async () => { throw new Error('Cloud mutation in a local fixture') }, query: async () => undefined };
+               export const requireConvexSignIn = async () => {};
                import { getFunctionName } from 'convex/server';
                // A fixture may publish window.__convexFixture, query name -> (args) => the stored result, to open a cloud project.
                export const useConvexQuery = (query, args) => ({ get data() { const current = args(); return current == null ? undefined : window.__convexFixture?.[getFunctionName(query)]?.(current) }, status: 'success', isPending: false, isLoading: false, isError: false, refetch: async () => ({ data: undefined }) });`
@@ -102,7 +103,7 @@ const runFixture = async (runtime: URL, options: FixtureOptions) => {
       await browser('open', `file://${directory}/index.html`)
     }
 
-    if (options.viewport) await browser('set', 'viewport', String(options.viewport.width), String(options.viewport.height))
+    if (options.viewport) await browser('set', 'viewport', String(options.viewport.width), String(options.viewport.height), ...(options.viewport.scale ? [String(options.viewport.scale)] : []))
     await browser('wait', '--fn', options.interact
       ? '!!window.__browserFixtureReady || !!window.__browserFixtureError'
       : '!!window.__browserFixtureResults || !!window.__browserFixtureError')

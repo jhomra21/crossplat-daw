@@ -94,6 +94,7 @@ export const clipFadesSnapshotSchema = z.object({
   fadeOutCurve: finiteNumberSchema,
   fadeInCurvePosition: finiteNumberSchema.optional(),
   fadeOutCurvePosition: finiteNumberSchema.optional(),
+  crossfadeBeforeSec: secondsSchema.optional(),
 }).strict()
 
 export const audioWarpSchema = z.object({

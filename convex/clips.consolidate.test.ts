@@ -175,3 +175,12 @@ test("sources that overlap only outside the merged clip bounds are merged", asyn
   await world.t.withIdentity({ subject: owner }).mutation(api.clips.serverConsolidate, trimmed);
   expect((await clipRows(world.t)).map((row) => [row.startSec, row.duration])).toEqual([[4, 1]]);
 });
+
+test("a clip that is not a source lying under the merged clip is refused and every clip is kept", async () => {
+  const world = await seed();
+
+  await world.t.run((ctx) => ctx.db.insert("clips", { projectId, trackId: world.trackId, startSec: 4.5, duration: 1, midi, name: "Between", color: "#123456" }));
+
+  await expect(world.t.withIdentity({ subject: owner }).mutation(api.clips.serverConsolidate, args(world))).rejects.toThrow(consolidateRefusals.between);
+  expect((await clipRows(world.t)).map((row) => [row.startSec, row.duration])).toEqual([[2, 2], [4.5, 1], [6, 2]]);
+});

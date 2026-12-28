@@ -87,7 +87,7 @@ export default function CloudMoveDialog(props: { cloudMove: CloudMoveMenuModel }
             </Match>
             <Match when={true}>
               <Button variant="outline" onClick={() => move().onClose()}>Cancel</Button>
-              <Button disabled={!move().canStart.enabled || !move().summary} onClick={() => move().onStart()}>Move to cloud</Button>
+              <Button disabled={!move().canStart.enabled || !move().summary} onClick={() => move().onStart()}>{move().failure ? 'Retry' : 'Move to cloud'}</Button>
             </Match>
           </Switch>
         </DialogFooter>

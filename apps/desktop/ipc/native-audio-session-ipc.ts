@@ -6,7 +6,7 @@ import { nativeEditorCommandSchema, nativeSessionEnvelopeSchema, positiveUnsigne
 import { nativeSessionOperations, type nativeSessionAssetSchema } from "./native-session-operations"
 import { sha256HexPattern, sha256HexSchema, unsigned32Schema, uuidSchema } from "@daw-browser/desktop-protocol/wire-patterns"
 import { projectIdSchemaV1, recordingSpoolMaximumReadBytes } from "@daw-browser/desktop-protocol"
-import { cpuLoadChannel, diagnosticsChannel, lifecycleChannel, listDevicesChannel, recordingSpoolListChannel, recordingSpoolReadChannel, recordingSpoolReleaseChannel, recoveryCompleteChannel, recoveryRetryChannel, resolveInputDeviceChannel, resolveOutputDeviceChannel, sessionBeginTransactionChannel, sessionCancelRecordingChannel, sessionCommitTransactionChannel, sessionConfigureChannel, sessionCoordinateVstAttachmentsChannel, sessionEditorChannel, sessionGetVstStateChannel, sessionPrepareGraphRevisionChannel, sessionPublishGraphRevisionChannel, sessionInspectGraphRevisionChannel, sessionRollbackGraphRevisionChannel, sessionRetireGraphRevisionChannel, sessionRollbackTransactionChannel, sessionStartChannel, sessionStopChannel, sessionTeardownChannel, vstEditorStateChannel } from "@daw-browser/desktop-protocol/ipc-channels"
+import { cpuLoadChannel, diagnosticsChannel, lifecycleChannel, listDevicesChannel, recordingSpoolListChannel, recordingSpoolReadChannel, recordingSpoolReleaseChannel, recoveryCompleteChannel, recoveryRetryChannel, resolveInputDeviceChannel, resolveOutputDeviceChannel, sessionBeginTransactionChannel, sessionCancelRecordingChannel, sessionCommitTransactionChannel, sessionConfigureChannel, sessionCoordinateVstAttachmentsChannel, sessionEditorChannel, sessionGetVstStateChannel, sessionPrepareGraphRevisionChannel, sessionPublishGraphRevisionChannel, sessionInspectGraphRevisionChannel, sessionRollbackGraphRevisionChannel, sessionRetireGraphRevisionChannel, sessionRollbackTransactionChannel, sessionStartChannel, sessionStopChannel, sessionTeardownChannel, vstEditorStateChannel, vstInstanceEventChannel } from "@daw-browser/desktop-protocol/ipc-channels"
 import { recordingSpoolReleaseSchema } from "../recording-spool"
 import { registerNativeSessionTransportIpc } from "./native-session-transport-ipc"
 import { registerNativeSessionRecordingIpc } from "./native-session-recording-ipc"
@@ -336,7 +336,8 @@ export const registerNativeAudioSessionIpc = (options: {
     if (!supervisor || !instanceId.success) return { ok: false as const, error: "The native VST state request is invalid." }
 
     try {
-      const state = await supervisor.getVstState(instanceId.data)
+      // An editor opened without playback keeps the plug-in in its own session, which the playback host does not know.
+      const state = await audio.editorSessions?.readState(instanceId.data) ?? await supervisor.getVstState(instanceId.data)
 
       if (
         state.bytes.byteLength > maxVst3WorkerStateBytes
@@ -509,6 +510,7 @@ export const registerNativeAudioSessionIpc = (options: {
         requiredVstStateInstanceIds: new Set(sessionValue.requiredVstStateInstanceIds ?? []),
         evidence: ae08Evidence,
         workerEnvironment: ae08WorkerEnvironment,
+        reportInstanceEvent: (instanceEvent) => { rendererSession.send(vstInstanceEventChannel, instanceEvent) },
       })
     } catch (error) {
       audio.bindings.rollback(envelope.data.transactionToken)

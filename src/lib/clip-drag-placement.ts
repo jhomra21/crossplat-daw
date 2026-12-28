@@ -38,6 +38,19 @@ type NonDupPlacementResolution =
       selection: { trackId: Track['id']; clipId: string; preserveClipIds?: boolean }
     }
 
+type Landing = {
+  gridEnabled: boolean
+  bpm: number
+  gridDenominator: number
+}
+
+// Where a clip lands next to `clips`: the wanted start, or the free spot after what it would overlap.
+function slidePastClips(clips: RuntimeClip[], ignoreClipId: string | null, start: number, duration: number, landing: Landing): number {
+  if (landing.gridEnabled) return calcNonOverlapStartGridAligned(clips, ignoreClipId, start, duration, landing.bpm, landing.gridDenominator)
+
+  return willOverlap(clips, ignoreClipId, start, duration) ? calcNonOverlapStart(clips, ignoreClipId, start, duration) : start
+}
+
 export function canPlaceClipOnTrack(track: RuntimeTrack | undefined, clip: RuntimeClip | null | undefined): boolean {
   return !!track && !!clip && isClipCompatibleWithTrack(track, clip)
 }
@@ -93,6 +106,8 @@ export function resolveNonDupClipDragPlacement(input: {
   userId: string
   desiredStart: number
   laneIdx: number
+  // A drop lands where it is released and cuts away what lies under it; a keyboard nudge slides past clips instead.
+  overwrite: boolean
   gridEnabled: boolean
   bpm: number
   gridDenominator: number
@@ -143,12 +158,8 @@ export function resolveNonDupClipDragPlacement(input: {
         nextStart = quantizeSecToGrid(nextStart, input.bpm, input.gridDenominator, 'round')
       }
 
-      const trackClips = [...input.tracks[targetIndex].clips.filter((trackClip) => !selectedClipIds.has(trackClip.id)), ...(adds.get(targetIndex) ?? [])]
-      const overlap = willOverlap(trackClips, clip.id, nextStart, clip.duration)
-
-      const safeStart = input.gridEnabled
-        ? calcNonOverlapStartGridAligned(trackClips, clip.id, nextStart, clip.duration, input.bpm, input.gridDenominator)
-        : (overlap ? calcNonOverlapStart(trackClips, clip.id, nextStart, clip.duration) : nextStart)
+      const trackClips = [...(input.overwrite ? [] : input.tracks[targetIndex].clips.filter((trackClip) => !selectedClipIds.has(trackClip.id))), ...(adds.get(targetIndex) ?? [])]
+      const safeStart = slidePastClips(trackClips, clip.id, nextStart, clip.duration, input)
 
       const trackId = input.tracks[targetIndex].id
       moves.push({ clipId: item.clipId, trackId, startSec: safeStart })
@@ -188,12 +199,8 @@ export function resolveNonDupClipDragPlacement(input: {
     return { status: 'invalid' }
   }
 
-  const destinationClips = targetTrack.clips.filter((clip) => clip.id !== clipId)
-  const overlap = willOverlap(destinationClips, sourceTrackIndex === targetTrackIndex ? clipId : null, input.desiredStart, movingClip.duration)
-
-  const safeStart = input.gridEnabled
-    ? calcNonOverlapStartGridAligned(destinationClips, sourceTrackIndex === targetTrackIndex ? clipId : null, input.desiredStart, movingClip.duration, input.bpm, input.gridDenominator)
-    : (overlap ? calcNonOverlapStart(destinationClips, sourceTrackIndex === targetTrackIndex ? clipId : null, input.desiredStart, movingClip.duration) : input.desiredStart)
+  const destinationClips = input.overwrite ? [] : targetTrack.clips.filter((clip) => clip.id !== clipId)
+  const safeStart = slidePastClips(destinationClips, sourceTrackIndex === targetTrackIndex ? clipId : null, input.desiredStart, movingClip.duration, input)
 
   return {
     status: 'ready',
@@ -201,6 +208,26 @@ export function resolveNonDupClipDragPlacement(input: {
     moves: [{ clipId, trackId: targetTrackId, startSec: safeStart }],
     selection: { trackId: targetTrackId, clipId },
   }
+}
+
+// A clip that touches a span without covering any of it is not under it.
+const UNDER_EPSILON_SEC = 1e-6
+
+// What the dropped clips replace: the parts of the other clips on the destination tracks that they cover.
+// Clips that move with the drop are not under it, and a clip's own origin is never cut.
+export function planDropClearSpans(input: {
+  tracks: RuntimeTrack[]
+  drops: Array<{ trackId: Track['id']; startSec: number; duration: number }>
+  movingClipIds: ReadonlySet<string>
+}): Array<{ trackId: Track['id']; startSec: number; endSec: number }> {
+  const clipsByTrackId = new Map(input.tracks.map((track) => [track.id, track.clips]))
+
+  return input.drops.flatMap((drop) => (clipsByTrackId.get(drop.trackId) ?? []).flatMap((clip) => {
+    const startSec = Math.max(drop.startSec, clip.startSec)
+    const endSec = Math.min(drop.startSec + drop.duration, clip.startSec + clip.duration)
+
+    return input.movingClipIds.has(clip.id) || endSec - startSec <= UNDER_EPSILON_SEC ? [] : [{ trackId: drop.trackId, startSec, endSec }]
+  }))
 }
 
 export function planDuplicatedClipPlacements(input: {
@@ -223,14 +250,9 @@ export function planDuplicatedClipPlacements(input: {
   const pendingByTrackIndex = new Map<number, RuntimeClip[]>()
 
   const addPlacement = (originalClip: RuntimeClip, trackIndex: number, nextStart: number): void => {
-    const existingClips = input.tracks[trackIndex].clips
-    const pendingClips = pendingByTrackIndex.get(trackIndex) ?? []
-    const trackClips = [...existingClips, ...pendingClips]
-    const overlap = willOverlap(trackClips, null, nextStart, originalClip.duration)
-
-    const safeStart = input.gridEnabled
-      ? calcNonOverlapStartGridAligned(trackClips, null, nextStart, originalClip.duration, input.bpm, input.gridDenominator)
-      : (overlap ? calcNonOverlapStart(trackClips, null, nextStart, originalClip.duration) : nextStart)
+    // What lies under the copies is cut away at the drop, so only the copies keep each other apart.
+    const trackClips = pendingByTrackIndex.get(trackIndex) ?? []
+    const safeStart = slidePastClips(trackClips, null, nextStart, originalClip.duration, input)
 
     const placedClip = { ...originalClip, startSec: safeStart }
     const nextPending = pendingByTrackIndex.get(trackIndex) ?? []
