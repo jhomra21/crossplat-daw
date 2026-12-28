@@ -363,7 +363,7 @@ class DawDelayProcessor extends AudioWorkletProcessor {
     ]
   }
 
-  constructor() {
+  constructor(options) {
     super()
     this.kernel = new DelayKernel(sampleRate)
     this.enabled = true
@@ -400,6 +400,16 @@ class DawDelayProcessor extends AudioWorkletProcessor {
         this.released = true
         this.port.close()
       }
+    }
+
+    const tempoBpm = options?.processorOptions?.tempoBpm
+
+    if (tempoBpm > 0) this.tempoBpm = tempoBpm
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.configure(options.processorOptions.initial.state)
+      this.bypass = this.enabled ? 0 : 1
     }
   }
 

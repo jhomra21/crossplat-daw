@@ -739,7 +739,7 @@ class DawReverbProcessor extends AudioWorkletProcessor {
     ]
   }
 
-  constructor() {
+  constructor(options) {
     super()
     this.density = 3
     this.kernel = new ReverbKernel(sampleRate, this.density)
@@ -775,6 +775,12 @@ class DawReverbProcessor extends AudioWorkletProcessor {
         this.released = true
         this.port.close()
       }
+    }
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.configure(options.processorOptions.initial.state)
+      this.bypass = this.enabled ? 0 : 1
     }
   }
 

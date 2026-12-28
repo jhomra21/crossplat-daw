@@ -826,6 +826,12 @@ class DawModulationProcessor extends AudioWorkletProcessor {
 
     if (!this.processorKind) this.fault('invalid-processor-kind')
     this.port.postMessage({ type: 'ready', version: 1, processorKind: this.processorKind })
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.onMessage(options.processorOptions.initial)
+      this.bypass = this.enabled ? 0 : 1
+    }
   }
 
   get phase() { return this.kernel ? this.kernel.phase : 0 }

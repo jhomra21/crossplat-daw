@@ -15,13 +15,3 @@ export const releaseWorkletNode = (node: AudioNode & { port: MessagePort }) => {
 
   try { node.port.close() } catch {}
 }
-
-// Finishes a new worklet node, or releases it when that throws: nobody else holds it yet.
-export const finishWorkletNode = <Result>(node: AudioWorkletNode, finish: () => Result): Result => {
-  try {
-    return finish()
-  } catch (error) {
-    releaseWorkletNode(node)
-    throw error
-  }
-}

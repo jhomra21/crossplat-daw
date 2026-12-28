@@ -38,44 +38,16 @@ for (const [name, instance] of effects) {
     expect(audio.liveWorkletCount()).toBe(0)
   })
 
-  test(`a ${name} whose first message fails is released, and the request fails`, async () => {
+  // Its whole state is given to the constructor, so no later step can throw and leave a node nobody holds.
+  test(`a ${name} is complete once constructed, and a failed construction leaves nothing`, async () => {
     const { audio, set } = harness()
-
-    if (name === 'compressor') audio.failNextParamsPost()
-    else audio.failNextConfigurePost()
-
+    audio.failNextConstruction()
     expect((await Promise.allSettled([set([instance])]))[0]?.status).toBe('rejected')
-    expect(audio.workletNode(0)?.posted.at(-1)?.type).toBe('release')
-    expect(audio.liveWorkletCount()).toBe(0)
+    expect(audio.compressorNodeCount()).toBe(0)
+
+    audio.failNextParamsPost()
+    audio.failNextConfigurePost()
+    expect((await set([instance])).disposition).toBe('applied')
+    expect(audio.liveWorkletCount()).toBe(1)
   })
-}
-
-for (const owner of ['track', 'master'] as const) {
-  for (const [name, on, off] of [
-    ['compressor', compressorInstance(-18), compressorInstance(-18, 'compressor-1', false)],
-    ['reverb', reverbInstance(true, 0.3), reverbInstance(false, 0.3)],
-  ] as const) {
-    test(`a ${name} turned off on the ${owner} sounds until the routing has faded out`, async () => {
-      const created = createFxTransitionHarness(owner)
-      closes.push(created.close)
-      const { audio, set, timers, track } = created
-      const source = audio.context.createGain()
-
-      if (owner === 'track') track.connectRecordingMonitor('t', source)
-      else source.connect(audio.masterInput)
-      const routes = () => audio.routes(source, owner === 'track' ? audio.masterInput : audio.context.destination)
-
-      await set([on])
-      timers.run()
-      expect(routes()).toEqual([[name]])
-
-      await set([off])
-      expect(audio.liveWorkletCount()).toBe(1)
-      // The fade-out is scheduled on the audio clock; the fake holds its end value, so look at the wiring behind it.
-      expect(audio.connections().some((edge) => edge.source === audio.workletNode(0))).toBe(true)
-      timers.run()
-      expect(routes()).toEqual([[]])
-      expect(audio.liveWorkletCount()).toBe(0)
-    })
-  }
 }

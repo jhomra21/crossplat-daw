@@ -577,7 +577,7 @@ class DawAutoFilterProcessor extends AudioWorkletProcessor {
     return PARAMS.map(([name, defaultValue, minValue, maxValue]) => ({ name, defaultValue, minValue, maxValue, automationRate: 'a-rate' }))
   }
 
-  constructor() {
+  constructor(options) {
     super()
     this.revision = -1
     this.enabled = true
@@ -593,6 +593,12 @@ class DawAutoFilterProcessor extends AudioWorkletProcessor {
     this.faults = 0
     this.port.onmessage = (event) => this.onMessage(event.data)
     this.port.postMessage({ type: 'ready', version: 1 })
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.onMessage(options.processorOptions.initial)
+      this.bypass = this.enabled ? 0 : 1
+    }
   }
 
   reset() {

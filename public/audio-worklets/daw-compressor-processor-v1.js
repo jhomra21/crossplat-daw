@@ -329,7 +329,7 @@ const bypassStep = (current, target, step) => {
 }
 
 class CompressorProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super()
     this.params = null
     this.values = null
@@ -351,7 +351,9 @@ class CompressorProcessor extends AudioWorkletProcessor {
       if (data.type === 'params' && isObject(data.params)) this.configure(data.params)
     }
 
-    this.configure({})
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    this.configure(options?.processorOptions?.initial?.params ?? {})
+    this.kernel.bypass = this.enabled ? 0 : 1
   }
   configure(p) {
     const number = (value, fallback) => f(Number.isFinite(value) ? value : fallback)

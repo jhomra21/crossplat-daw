@@ -621,7 +621,7 @@ class DawSaturatorProcessor extends AudioWorkletProcessor {
     ]
   }
 
-  constructor() {
+  constructor(options) {
     super()
     this.kernel = new SaturatorKernel(sampleRate)
     this.enabled = true
@@ -654,6 +654,12 @@ class DawSaturatorProcessor extends AudioWorkletProcessor {
         this.released = true
         this.port.close()
       }
+    }
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.configure(options.processorOptions.initial.state)
+      this.bypass = this.enabled ? 0 : 1
     }
   }
 

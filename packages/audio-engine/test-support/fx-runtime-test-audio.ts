@@ -198,10 +198,19 @@ class FakeWorkletNode {
       if (connection?.source === this && (!target || connection.target === target)) connections.splice(index, 1)
     }
   }
-  constructor(_context: BaseAudioContext, readonly processorName: string) {
+  constructor(_context: BaseAudioContext, readonly processorName: string, options: AudioWorkletNodeOptions = {}) {
     if (failNextConstruction) {
       failNextConstruction = false
       throw new Error('Worklet node construction failed.')
+    }
+
+    // What the processor is constructed with counts as posted: it holds it before its first quantum.
+    if (options.processorOptions?.initial) this.posted.push(options.processorOptions.initial)
+
+    for (const [id, value] of Object.entries(options.parameterData ?? {})) {
+      const parameter = this.parameters.get(id)
+
+      if (parameter) parameter.value = value
     }
 
     created.push(this)
