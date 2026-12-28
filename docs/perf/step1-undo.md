@@ -37,11 +37,16 @@ A failed save releases the hold.
 | Splitting a clip another client had deleted said "Actor cannot split this clip." | `clips.split` answers with the `gone` refusal (`convex/clips.ts`) |
 | Cloud range edits and restores read every clip even when nothing needed it | Clips are read only to name new pieces, or when a stored id no longer exists (`convex/controlExecution.ts`, `convex/controlRecovery.ts`) |
 | A range piece named `range:<digest>:2` was not found after it came back under a new id | The recovery stores the name (`createdClips[].name`, optional) |
-| A cancelled or failed import or insertion deleted the track it had created, with the work the user had put on it | The track is deleted only if nothing else uses it, checked in the transaction that deletes it (`deleteUnusedTrack` in `local-timeline-repository.ts`; `tracks.remove` with `unlessUsed` in `convex/tracks.ts`) |
+| A cancelled or failed import or insertion deleted the track it had created, with the work the user had put on it | The track is deleted only while its stored row and its inserted devices are still what the operation created and nothing else is on it, compared in the transaction that deletes it (`removeCreatedTrack` in `timeline-track-creation-rollback.ts`; `deleteUnusedTrack` for local projects, `tracks.remove` with `unlessUsed` for cloud ones). Grouping, clip drags and recordings use the same check. A track an import or drop has to leave becomes its undo step |
 | An instrument drop put its clip into the project opened while the instrument saved | Each drop is bound to the project and mounted generation it was made in (`create-timeline-device-drop.ts`) |
-| Add MIDI clip had no undo step, and a drop took several | Add MIDI clip records its step. A drop is one step: on a new track one snapshot of that track (`track-duplicate`, an existing entry type), otherwise the instrument and the clip in one `section-edit` |
+| Add MIDI clip had no undo step, and a drop took several | Add MIDI clip records its step. A drop is one step: on a new track one snapshot of that track (`track-duplicate`, an existing entry type), otherwise its devices and clip in one `section-edit` |
 | A failed save escaped the drop | The drop handles it, the user is told once, and a drop that was taken back leaves no step |
 | A restored track could play its effects in another order | The snapshot is sorted by the effects' order (`track-state-snapshot.ts`) |
+| What the user did while a drop or import saved joined its step, or was deleted with its track by Undo | A drop or import reserves its place in its project's history when it starts (`reservePlace` in `undo/manager.ts`, `beginStep` in `useTimelineHistory.ts`) and fills it with what it wrote itself, or gives it up. Edits made meanwhile are steps above it |
+| A drop that hung held back drops and Undo in other projects | Drops have no queue any more. The queue of samples inserted from the browser belongs to one opened project |
+| A preset whose instrument failed left its arpeggiator without a step | Both saves are awaited, and what was saved is the step |
+| Redo after a reload could put a new track at the top | The step stores the index the creation returned, not the place in a list that did not show the track yet |
+| An arpeggiator from the panel button or the browser had no step | It records the same step as an inserted effect |
 | The same file could not be picked again until its import ended, and a dismissed file picker stayed bound to its project | The input is emptied before the import runs, and its `cancel` event clears the project (`useTimelineClipImport.ts`) |
 
 If edit A is slow, edit B is fast and both start before Undo, history holds them in the order they finished (B, then A), so the first Undo takes back A.
@@ -51,20 +56,18 @@ If edit A is slow, edit B is fast and both start before Undo, history holds them
 - An offline cloud save holds Undo in its project until it settles.
 - An effect edit or cloud split already queued in the outbox gets its Undo step only when the server applies it.
 - A local split checks the clip before its writes, not in one transaction (step 3 of the plan).
-- While a drop saves, a clip or device step the user makes on the same track joins the drop's step. Any other edit in that project becomes a step of its own after the drop, even if it was made first, and does not merge with the next edit.
+- While a drop or import saves, nothing of it is in the saved history. A project closed at that moment keeps what was stored, without a step for it.
 - From reading the code, not reproduced: an effect parameter edit that saves after a project switch still gets no step (`create-timeline-effect-commit.ts` returns early).
 - From reading the code, not reproduced: an edit that pushes its step at once and saves later (MIDI note, cloud volume or pan), made after Undo was pressed and while Undo is still waiting, is on top of the stack, so that Undo takes it back.
 - A recovery with `createdClips[].name` is rejected by the strict schema of an older build.
 - When Undo is pressed several times and another edit is saved before the queued presses run, a queued press takes back that newer edit. This also happens on the base; step 3 makes this short window smaller and should order edits.
 - A sign-out or account change during a cloud save drops its undo step or puts it in the new account's history. This also happens on the base.
 - An old recovery without piece names that contains two identical pieces refuses to restore if the second one's id changed.
-- In a cloud project, a MIDI clip that is only queued has no undo step, and redo of a drop on a new track does not bring it back. If the server later refuses the clip, no step is left for it.
-- In a cloud project, if the devices of a new track cannot be read back after the drop, redo restores the track without them.
-- The cloud paths of drops are not covered by a test.
-- An automatically created track that was kept because the user had put work on it has no create step of its own. In a cloud project it also keeps the devices of the failed insertion.
+- In a cloud project, a drop whose effect or instrument is only queued gets its step once the server has all of it; Undo pressed before that takes back the edit below. If the timeline is closed first, there is no step.
+- In a cloud project, a clip that is only queued (a MIDI clip, an inserted sample or an uploaded file) has no undo step, and redo of a drop on a new track does not bring it back. A track created for a queued import has no step either.
+- The cloud paths of drops are tested with a queued effect only, against a stub server.
+- A track made by a clip drag that was cancelled, or by a command whose project closed meanwhile, stays without an undo step if the user has changed it.
 - From reading the code, not tried: an older server rejects the `unlessUsed` argument, so an unused created track then stays.
-- From reading the code, not changed: other places that delete a track they have just created do not check for use (`useTimelineActions.ts`, `clip-drag-persistence.ts`, `track-recording-target.ts`).
-- From reading the code, not changed: adding an arpeggiator other than by dropping it (panel button or browser row) records no undo step.
 
 ## Cloud projects
 
@@ -106,7 +109,10 @@ On both sides, what was drawn matched what a reload showed, in every scenario.
 
 ### Drops and imports (later the same day)
 
-- `create-timeline-device-drop.test.ts`: 17 tests, 15 of which fail with the previous drop code. The two that pass there cover opening a copy during a drop on a new track, and a clip moved onto the new track.
+- `create-timeline-device-drop.test.ts`: 29 tests. Ten of the twelve added last fail on `f16ae3253`; "two drops at once" and "an arpeggiator that saves after a copy opened" pass there too.
+- `create-timeline-device-drop.queued.test.ts`: 4 tests with the real outbox and history. Not run on the older code, whose drop has another interface.
+- `import-after-project-switch.test.ts`: audio, MIDI and sample imports with an effect or a clip of the user's on the new track, undone to the start and redone to the end against the stored rows. These 6 and the canceled import that keeps its track fail on `f16ae3253`.
+- `timeline-track-creation-rollback.test.ts` and `convex/tracks.createdTrackRollback.test.ts`: every change that must keep a created track, on both backends.
 - Browser, production build, local project: dropping a Sampler on an instrument track and on empty space, and "Add MIDI clip" from the lane menu. Undo, reload, Redo, reload: the clips, tracks and device names matched each time. On the build before these fixes, one Undo of the drop removed the instrument track itself, which an earlier step had added. Double-clicking an empty lane does not add a clip in this app, so the menu was used. Driver, build and screenshots: `~/perf-interactions-results/step1/s1q/`.
 - After a reload, the page sometimes said "Playback stopped: the audio engine ran into a problem." The console showed a playback start that timed out, on the build before these fixes too. The cause was not looked into.
 - Suites `src/components`, `src/hooks`, `src/lib`, `convex`: 4,626 pass, 0 fail, 6 skip. Lint, typecheck and `test:models` pass as above.
