@@ -14,10 +14,10 @@ export type CreatedMidiClip = { projectId: string; trackId: Track["id"]; trackRe
 // One device a larger step put on a track. `from` is `to` itself when it was there already; `queued` resolves whether the server took it.
 export type SavedDevice<TParams> = { from?: TParams; to: TParams; queued?: Promise<boolean> }
 
-// Effects that were saved in one insert. `queued` resolves whether the server took the ones it does not have yet.
+// Effects that were saved in one insert. With `queued`, the server does not have all of them yet; it resolves the ones it took.
 type InsertedAudioEffect = TrackAudioEffectSnapshot & { instanceId: string };
 
-export type InsertedAudioEffects = { effects: InsertedAudioEffect[]; queued?: Promise<boolean> };
+export type InsertedAudioEffects = { effects: InsertedAudioEffect[]; queued?: Promise<InsertedAudioEffect[]> };
 
 export const audioEffectDeviceRef = (effect: InsertedAudioEffect): DeviceRef => (
   { kind: "effect", effectKind: effect.effect, instanceId: effect.instanceId }

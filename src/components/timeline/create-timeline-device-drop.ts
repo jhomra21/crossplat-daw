@@ -5,7 +5,7 @@ import { tracked } from "~/hooks/useTimelineHistory";
 import { buildClipCreateHistoryEntry } from "~/lib/clip-create";
 import type { BrowserDragPayload, BrowserDropTarget } from "~/lib/timeline-browser/browser-drag-types";
 import { audioEffectDeviceRef, type CreatedMidiClip, type InsertedAudioEffects, type SavedDevice, type TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
-import { applyCreatedTrackInsertion, type RemoveCreatedTrack } from "~/lib/timeline-track-creation-rollback";
+import { applyCreatedTrackInsertion, tracksWithCreated, type RemoveCreatedTrack } from "~/lib/timeline-track-creation-rollback";
 import { buildEffectParamsHistoryEntry } from "~/lib/undo/builders";
 import { buildDeviceInsertHistoryEntry } from "~/lib/undo/device-insert-entry";
 import { buildCreatedTrackHistoryEntry } from "~/lib/undo/track-duplicate-entry";
@@ -139,12 +139,12 @@ const commitStep = ({ step, writes, isMounted }: Drop, build: (writes: DropWrite
     return;
   }
 
-  void Promise.all([instrument?.queued ?? true, arp?.queued ?? true, effects?.queued ?? true]).then(([hasInstrument, hasArp, hasEffects]) => {
+  void Promise.all([instrument?.queued ?? true, arp?.queued ?? true, effects?.queued ?? effects?.effects ?? []]).then(([hasInstrument, hasArp, applied]) => {
     if (!isMounted()) return;
     step.commit(build({
       instrument: hasInstrument ? instrument : undefined,
       arp: hasArp ? arp : undefined,
-      effects: hasEffects ? effects : undefined,
+      effects: applied.length > 0 ? { effects: applied } : undefined,
       clip,
     }));
   });
@@ -164,6 +164,7 @@ export function createTimelineDeviceDrop(input: TimelineDeviceDropOptions) {
   };
 
   const dropOnNewTrack = async (drop: Drop) => {
+    const before = input.tracks();
     const kind = drop.payload.kind === "audio-effect" || drop.payload.kind === "audio-effect-chain" ? undefined : "instrument";
     const track = await input.createTimelineTrack({ kind }, { pushHistory: false });
 
@@ -172,8 +173,6 @@ export function createTimelineDeviceDrop(input: TimelineDeviceDropOptions) {
 
       return undefined;
     }
-
-    const tracks = input.tracks();
 
     const outcome = await applyCreatedTrackInsertion({
       projectId: drop.projectId,
@@ -184,7 +183,7 @@ export function createTimelineDeviceDrop(input: TimelineDeviceDropOptions) {
     });
 
     if (outcome === "removed") drop.step.cancel();
-    else commitStep(drop, (writes) => buildNewTrackStep(drop.projectId, tracks, track, writes));
+    else commitStep(drop, (writes) => buildNewTrackStep(drop.projectId, tracksWithCreated(before, track), track, writes));
 
     return outcome === "applied" ? track.id : undefined;
   };

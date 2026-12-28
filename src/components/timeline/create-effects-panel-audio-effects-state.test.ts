@@ -7,8 +7,10 @@ import { AudioEngine, type AudioEffectRuntimeInstance, type EngineDisposition } 
 import { AUDIO_EFFECT_CONTRACTS, type AudioEffectInstance, type AudioEffectKind, type JsonValue } from "@daw-browser/shared";
 import type { ExternalSidechainRoute } from "@daw-browser/timeline-core/types";
 import type { DeliveryRegistration, ProcessorDeliveryOutcome } from "~/lib/live-processor-control";
-import type { EffectParamsCommitPayload } from "~/lib/undo/types";
+import type { DeviceRef, EffectParamsCommitPayload } from "~/lib/undo/types";
 import type { SharedTimelineOperation } from "~/lib/shared-timeline-operations-api";
+import { flushSharedOutbox, setSharedOutboxRuntimeForTesting } from "~/lib/shared-outbox";
+import { installFetch } from "~/test-support/install-fetch";
 import {
   createEffectsPanelAudioDevice,
   indexFirstAudioEffectRowsByKind,
@@ -785,6 +787,102 @@ describe("effects panel instance engine synchronization", () => {
       expect(await device.addByKindToTarget("track-1", "compressor")).toBe(false);
       expect(device.orderedEffects()).toEqual([]);
       expect(failures).toEqual(["Mixed effect row is corrupt."]);
+      dispose();
+    });
+  });
+
+  const gateAndUtility = [
+    { kind: "gate" as const, params: AUDIO_EFFECT_CONTRACTS.gate.createDefaultParams() },
+    { kind: "utility" as const, params: AUDIO_EFFECT_CONTRACTS.utility.createDefaultParams() },
+  ];
+
+  test("records only the effects of a cloud chain the server applied", async () => {
+    const restoreFetch = installFetch(async (_input, init) => (
+      String(init?.body).includes("setMasterGateParams")
+        ? Response.json({ status: "invalid" })
+        : Response.json({ status: "applied", effectId: "effect-1", revision: 1 })
+    ));
+
+    await createRoot(async (dispose) => {
+      const steps: DeviceRef[][] = [];
+      const { device } = createDevice(new SpyAudioEngine(), { projectId: `cloud-${crypto.randomUUID()}`, onDevicesInserted: (_targetId, devices) => { steps.push(devices); } });
+
+      await device.addChainToTarget("master", gateAndUtility);
+      expect(steps.map((devices) => devices.map((entry) => entry.kind === "effect" && entry.effectKind))).toEqual([["utility"]]);
+      steps.length = 0;
+      await device.addChainToTarget("master", gateAndUtility.slice(0, 1));
+      expect(steps).toEqual([]);
+      dispose();
+    });
+    restoreFetch();
+  });
+
+  test("records the queued effects of a chain the server takes when it refuses another one", async () => {
+    let online = false;
+
+    const restoreFetch = installFetch(async (_input, init) => {
+      if (!online) return new Response("unavailable", { status: 503 });
+
+      return String(init?.body).includes("setMasterGateParams")
+        ? new Response("refused", { status: 403 })
+        : Response.json({ status: "applied", effectId: "effect-1", revision: 1 });
+    });
+
+    await createRoot(async (dispose) => {
+      const projectId = `cloud-${crypto.randomUUID()}`;
+      const recorded = Promise.withResolvers<DeviceRef[]>();
+      const { device } = createDevice(new SpyAudioEngine(), { projectId, onDevicesInserted: (_targetId, devices) => { recorded.resolve(devices); } });
+
+      expect(await device.addChainToTarget("master", gateAndUtility)).toBe(true);
+      online = true;
+      setSharedOutboxRuntimeForTesting({ now: () => Date.now() + 3_600_000 });
+      await flushSharedOutbox(projectId, "user-1");
+      expect((await recorded.promise).map((entry) => entry.kind === "effect" && entry.effectKind)).toEqual(["utility"]);
+      dispose();
+    });
+    setSharedOutboxRuntimeForTesting(undefined);
+    restoreFetch();
+  });
+
+  // The native path: each insert waits for its own engine update, so the first one can be held.
+  const twoInsertsAtOnce = async (firstUpdate: Promise<EngineDisposition>) => {
+    const engine = new SpyAudioEngine();
+    const updates = [firstUpdate];
+    engine.setTrackFxInstances = async () => await (updates.shift() ?? "applied");
+    const orders: AudioEffectKind[][] = [];
+
+    const { device } = createDevice(engine, {
+      projectId: `project:effects-two-inserts-${crypto.randomUUID()}`,
+      usesLegacyAudioEngine: false,
+      persistAudioEffectOrder: (_targetId, order) => { orders.push(order.map((entry) => entry.kind)); },
+    });
+
+    const first = device.addByKindToTarget("track-1", "delay", 0);
+    expect(await device.addByKindToTarget("track-1", "chorus", 0)).toBe(true);
+
+    return { device, first, orders };
+  };
+
+  test("an insert that saves after a later one keeps the later one's place", async () => {
+    await createRoot(async (dispose) => {
+      const update = Promise.withResolvers<EngineDisposition>();
+      const { first, orders } = await twoInsertsAtOnce(update.promise);
+      update.resolve("applied");
+      expect(await first).toBe(true);
+      expect(orders.at(-1)).toEqual(["chorus", "delay"]);
+      dispose();
+    });
+  });
+
+  test("an insert that fails after a later one saved leaves the later one", async () => {
+    await createRoot(async (dispose) => {
+      const update = Promise.withResolvers<EngineDisposition>();
+      const { device, first, orders } = await twoInsertsAtOnce(update.promise);
+      update.reject(new Error("The engine refused."));
+      expect(await first).toBe(false);
+      flush();
+      expect(orders.at(-1)).toEqual(["chorus"]);
+      expect(device.orderedEffects().map((effect) => effect.kind)).toEqual(["chorus"]);
       dispose();
     });
   });
