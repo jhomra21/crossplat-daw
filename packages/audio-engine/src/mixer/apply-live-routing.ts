@@ -3,6 +3,7 @@ import type { ResolvedMixerGraph } from './types'
 import { createMixerRoutingPlan } from './graph-contract'
 import { MASTER_ROUTE_TARGET, mixerRouteKey, resolveMixerTiming } from './resolve-timing'
 import { LIVE_GAIN_RAMP_SEC, rampAudioParam, setAudioParamValue } from '../audio-param-ramp'
+import { setAudioClockAlarm } from '../audio-clock-alarm'
 import { safeDisconnect } from '../safe-disconnect'
 import { getNativePanGains } from './native-pan-gains'
 
@@ -21,15 +22,8 @@ export type LiveMixerEdgeRuntime = {
   delay: DelayNode
   gain?: GainNode
   fadeEndTime?: number
-  retirementSource?: EdgeRetirementSource
+  cancelRetirement?: () => void
   releaseResources?: Array<() => void>
-}
-
-type EdgeRetirementSource = {
-  onended: ((event: Event) => void) | null
-  start: (when: number) => void
-  stop: (when?: number) => void
-  disconnect: () => void
 }
 
 type ApplyLiveMixerGraphOptions = {
@@ -43,7 +37,7 @@ type ApplyLiveMixerGraphOptions = {
   automatedVolumeTargets?: ReadonlySet<string>
   createGain: () => GainNode
   createDelay: () => DelayNode
-  createRetirementSource: () => EdgeRetirementSource
+  createRetirementSource: Parameters<typeof setAudioClockAlarm>[0]
   observeEdgeResource?: (node: AudioNode) => () => void
   currentTime: number
   sampleRate: number
@@ -51,13 +45,8 @@ type ApplyLiveMixerGraphOptions = {
 }
 
 const cancelEdgeRetirement = (edge: LiveMixerEdgeRuntime) => {
-  const source = edge.retirementSource
-
-  if (!source) return
-  edge.retirementSource = undefined
-  source.onended = null
-  source.stop()
-  source.disconnect()
+  edge.cancelRetirement?.()
+  edge.cancelRetirement = undefined
 }
 
 export const disconnectEdgeNodes = (edge: LiveMixerEdgeRuntime) => {
@@ -232,20 +221,11 @@ export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
       if (edge.fadeEndTime === undefined) {
         rampAudioParam(edge.gain.gain, 0, options.currentTime)
         edge.fadeEndTime = options.currentTime + LIVE_GAIN_RAMP_SEC
-        const retirementSource = options.createRetirementSource()
-        edge.retirementSource = retirementSource
-        retirementSource.onended = (_event) => {
-          if (edge.retirementSource !== retirementSource) return
-          edge.retirementSource = undefined
-          retirementSource.disconnect()
-
+        edge.cancelRetirement = setAudioClockAlarm(options.createRetirementSource, options.currentTime, edge.fadeEndTime, () => {
           if (options.edgeRuntimes.get(edgeId) !== edge) return
           disconnectEdge(edge)
           options.edgeRuntimes.delete(edgeId)
-        }
-
-        retirementSource.start(options.currentTime)
-        retirementSource.stop(edge.fadeEndTime)
+        })
       }
 
       // A routing pass after the fade retires the edge even if `ended` has not been delivered yet.

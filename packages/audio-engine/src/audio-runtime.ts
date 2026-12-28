@@ -1,3 +1,4 @@
+import { createSilentSource, setAudioClockAlarm } from './audio-clock-alarm'
 import { disconnectAudioNodes } from './effects/chain'
 
 export type AudioRuntime = {
@@ -60,19 +61,30 @@ export function getOutputLatencySec(runtime: AudioRuntime | null) {
   return Number.isFinite(total) ? total : 0
 }
 
-export function closeAudioRuntime(runtime: AudioRuntime | null) {
-  if (!runtime) return
-  const { ctx, masterGain, destination } = runtime
-  disconnectAudioNodes([masterGain])
-  const close = () => { void ctx.close().catch(() => {}) }
+// Contexts whose close has begun, so that a second call does not start another.
+const closing = new WeakSet<AudioContext>()
 
-  if (ctx.state !== 'running') return close()
-  // A released effect processor ends only when it next renders, and until then it keeps its node and this context
-  // alive. So a running context renders a moment of silence and closes when that ends.
-  const tail = ctx.createConstantSource()
-  tail.offset.value = 0
-  tail.connect(destination)
-  tail.onended = close
-  tail.start()
-  tail.stop(ctx.currentTime + CLOSE_TAIL_SEC)
+// A released effect processor ends only when it next renders, and until then Chromium keeps its node alive, closed context
+// or not. So a running context renders a moment longer and then closes. One that is not running, or stops meanwhile,
+// renders nothing more: it closes at once, and processors that did not end keep their nodes until the page goes.
+export function closeAudioRuntime(runtime: AudioRuntime | null) {
+  if (!runtime || closing.has(runtime.ctx)) return
+  const { ctx, masterGain } = runtime
+  closing.add(ctx)
+  disconnectAudioNodes([masterGain])
+
+  if (ctx.state === 'closed') return
+
+  const close = () => {
+    ctx.removeEventListener('statechange', closeWhenStopped)
+    cancelTail()
+
+    if (ctx.state !== 'closed') void ctx.close().catch(() => {})
+  }
+
+  const closeWhenStopped = () => { if (ctx.state !== 'running') close() }
+
+  const cancelTail = setAudioClockAlarm(() => createSilentSource(ctx), ctx.currentTime, ctx.currentTime + CLOSE_TAIL_SEC, close)
+  ctx.addEventListener('statechange', closeWhenStopped)
+  closeWhenStopped()
 }

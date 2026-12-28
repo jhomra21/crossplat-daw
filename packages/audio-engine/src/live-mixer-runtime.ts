@@ -19,6 +19,7 @@ import { createChainAdmission } from './chain-admission'
 import type { EngineDisposition } from './engine-disposition'
 import { createEffectChainTransaction, type ChainCommit } from './effect-chain-transaction'
 import { createChainInstanceState, type ChainInstanceState } from './chain-instance-state'
+import { createSilentSource } from './audio-clock-alarm'
 import { safeDisconnect } from './safe-disconnect'
 
 export const sidechainRouteIdentity = (targetTrackId: string, effectInstanceId: string) => (
@@ -653,7 +654,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       automatedVolumeTargets,
       createGain: () => ctx.createGain(),
       createDelay: () => ctx.createDelay(),
-      createRetirementSource: () => ctx.createConstantSource(),
+      createRetirementSource: () => createSilentSource(ctx),
       observeEdgeResource: (node) => observeResource(options.resourceObserver, 'audio-nodes', node),
       currentTime: ctx.currentTime,
       sampleRate: ctx.sampleRate,
