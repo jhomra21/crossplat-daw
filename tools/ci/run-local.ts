@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-// Runs the repo's merge checks in order and stops at the first failure: lint, typecheck (tools/typecheck.ts fails only
+// Runs the repo's merge checks in order and stops at the first failure (with --keep-going it runs the rest too and lists
+// the failed steps at the end): lint, typecheck (tools/typecheck.ts fails only
 // on errors outside tools/tsc-baseline.txt), the wasm build the audio-engine tests read, tests per directory, native core.
 // `bun run ci` runs every step; `bun run ci lint typecheck` runs only the named ones, in the order below.
 // .github/workflows/ci.yml calls it that way, so the steps are listed here only.
@@ -28,7 +29,9 @@ const steps: { id: string, name: string, command: string[] }[] = [
   { id: "native", name: "native core", command: ["sh", "native/audio-core/scripts/test-native.sh"] },
 ]
 
-const requested = new Set(Bun.argv.slice(2))
+const args = Bun.argv.slice(2)
+const keepGoing = args.includes("--keep-going")
+const requested = new Set(args.filter((arg) => arg !== "--keep-going"))
 const ids = new Set(steps.map((step) => step.id))
 const unknown = [...requested].filter((id) => !ids.has(id))
 
@@ -44,6 +47,7 @@ const seconds = (since: number) => ((performance.now() - since) / 1000).toFixed(
 // Tests only need a URL-shaped value; the test preload keeps them off the network.
 const env = { ...process.env, VITE_CONVEX_URL: process.env.VITE_CONVEX_URL ?? "https://ci-placeholder.convex.cloud" }
 const timings: string[] = []
+const failed: string[] = []
 const start = performance.now()
 
 for (const step of selected) {
@@ -54,9 +58,15 @@ for (const step of selected) {
   timings.push(`${step.name}: ${seconds(stepStart)}s`)
 
   if (exitCode !== 0) {
-    console.log(`\n${timings.join("\n")}\nFAIL at "${step.name}" (exit ${exitCode}) after ${seconds(start)}s`)
-    process.exit(exitCode)
+    failed.push(`"${step.name}" (exit ${exitCode})`)
+
+    if (!keepGoing) break
   }
+}
+
+if (failed.length > 0) {
+  console.log(`\n${timings.join("\n")}\nFAIL at ${failed.join(", ")} after ${seconds(start)}s`)
+  process.exit(1)
 }
 
 console.log(`\n${timings.join("\n")}\nPASS in ${seconds(start)}s`)

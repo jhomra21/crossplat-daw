@@ -56,7 +56,7 @@ jobs:
       # Some tests write under /private/tmp, which only macOS has.
       - run: sudo mkdir -p /private/tmp && sudo chmod 1777 /private/tmp
       # The wasm tests in packages/audio-engine read native/build/audio-core-wasm.
-      - run: bun run ci wasm test
+      - run: bun run ci --keep-going wasm test
 
   macos:
     name: native core, desktop tests
