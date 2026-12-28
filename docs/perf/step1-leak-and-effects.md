@@ -2,9 +2,9 @@
 
 Date: 2026-12-24. Base: `fc8302aa5`.
 
-**Status: not ready to merge.** Code, non-browser suites and browser tests are checked. The repeated before/after
-production measurements, the recorded-output comparison and the 10-round close acceptance were **not run**: the lid
-closed before the first measurement run could start.
+**Status: not ready to merge.** The 10-round close acceptance passed (2026-12-27) after a leak fix. The 6-track audio
+and memory runs are one short of three per side. The 30-track runs, the dry-sound window, the recorded-output comparison
+and the frame times are **not measured**: the machine's run lock was taken by other work for hours, then the lid closed.
 
 ## Part 1: closed projects stayed in memory
 
@@ -67,9 +67,15 @@ monitor through the portable core and delete this second graph.
 ### Not verified, could be user-visible
 
 On the base, effects were already installed when monitoring started. Now their worklets install when the monitor
-connects, so by code reading (`ensureTrackNodes` connects input straight to post-FX until the chain installs) the first
-moments of monitoring can pass **without the track's effects**, and the first metronome clicks without the master chain.
-The length of that window was not measured. Measure it before merging.
+connects, and by code reading `ensureTrackNodes` connects the input straight to post-FX until the chain installs
+(`createdInput` branch in `live-mixer-runtime.ts`); `applyPending` in `master-fx-runtime.ts` likewise connects the master
+input to the output before the master chain installs. So the first moments of monitoring can pass **without effects**,
+and the first metronome click without the master chain. **The length of that window is still not measured.**
+
+A recording probe exists (`s1l/tools/s1l-dry.ts`) but is not yet trustworthy: its three pilot runs on the branch read the
+source at full level (0.5) for the whole 1.2 s, so the Utility effect meant to mark processed sound never applied. The
+cause (probe or app) was not found. Do not read its zero "dry" times as a result. Next: run it on base and branch and
+check that the effect node is created.
 
 ## Measured on 2026-12-27
 
@@ -122,51 +128,54 @@ failing on it. Only a local project was closed and reopened.
 Raw data: `~/perf-interactions-results/step1/leak/s1l/cycles/` (`rounds-*`, `toggles-*`, `metronome-*`), tools in
 `s1l/tools/`.
 
+### 2. Render load, CPU and memory, 6 tracks (incomplete: 3 base runs, 2 branch runs)
+
+Median (min-max), alternating. The first edit is a clip drag. Not the required three per side.
+
+| Measure | Base | Branch with the fix |
+| --- | --- | --- |
+| Render capacity before the first edit | 0.269 (0.257-0.271) | 0.240 (0.237-0.242) |
+| Render capacity after the first edit (median) | 0.491 (0.483-0.494) | 0.231 (0.230-0.232) |
+| Render capacity after the first edit (max) | 0.533 (0.533-0.534) | 0.263 (0.263-0.263) |
+| Underruns from the first edit to 12 s after | 0 (0-3) | 0 (0-0) |
+| 60 s playback render capacity (median) | 0.496 (0.495-0.497) | 0.235 (0.235-0.236) |
+| 60 s playback underruns | 0 | 0 |
+| Playing CPU, % of a core | 79.4 (78.8-80.6) | 67.7 (66.9-68.5) |
+| Memory open, MB | 1130 (1100-1130) | 1130 (1130-1130) |
+| Memory playing, MB | 1070 (1060-1090) | 1100 (1030-1160) |
+| Memory after use, MB | 695 (595-701) | 699 (695-702) |
+| JS heap open / after use, MB | 36.3 / 48.3 (35.6-48.3) | 35.5 / 42.8 (42.8-42.8) |
+| First Play: first sound, ms | 64.8 (56.4-83.5) | 61.2 (59.5-63.0) |
+| First Play: playhead moves, ms | 48.3 (39.8-73.9) | 61.7 (41.7-81.8) |
+| First Play: worst frame, ms | 10.4 (10.2-20.1) | 20.2 (10.4-30.0) |
+| AudioWorklet nodes created | 29 | 1 |
+
+The playhead and worst-frame medians are higher on the branch, but the ranges overlap and there are only two branch
+runs. Inconclusive; repeat. Raw data: `s1l/audio/`.
+
 ## Checks
 
-- Non-browser tests, run per directory as `tools/ci/run-local.ts` does, base against branch: `packages/audio-engine/src`
-  954 pass / 969 pass, `src/hooks` 922 / 929 (2 skip), `src/components/timeline` 184 / 184 (3 skip), `src/lib`
-  3066 / 3066 (1 skip). 0 failures on both sides. (All four directories in one process fail hundreds of tests on the
-  base with "Attempted to assign to readonly property", so do not run them that way.)
-- Each review fix was undone in turn and at least one test failed for each of the 16.
-- Browser tests (Helium, lid open, one run each): 15 of 16 affected files pass on the branch, including
-  `audio-param-ramp`. `recording-lifecycle.browser.test.ts` fails on base and branch alike ("Inspected target navigated
-  or closed"), so that monitoring path has no browser coverage here.
-- `bun run lint` and `bun run typecheck`: see the branch's final report.
-
-## Before and after: one pilot run only
-
-**Exploratory: one run per side, not medians, no spread.** 6-track project (`ladder-006` from branch `perf-stress`),
-production builds, Helium, lid open. The branch build is at `acc8c9c3b`.
-
-| Measure | Base | Branch |
-| --- | --- | --- |
-| Render capacity before the first edit (median) | 0.25 | 0.24 |
-| Render capacity after the first clip drag (median / max) | 0.48 / 0.53 | 0.23 / 0.26 |
-| Underruns from the first drag to 12 s after | 5 (26.7 ms) | 0 |
-| 60 s playback: render capacity (median / max) | 0.49 / 0.57 | 0.23 / 0.28 |
-| 60 s playback: underruns | 0 | 0 |
-| AudioWorklet nodes created | 29 (8 of them meters, 1 portable core) | 1 (portable core) |
-
-Branch only, so no comparison: open 999 MB, playing 1054 MB, after use 693 MB, JS heap 35.4 then 42.7 MB, playing CPU
-67% of a core. The base pilot ran before the probe recorded memory.
-
-Raw data: `~/perf-interactions-results/step1/leak/s1h/` (`pilot/`, `browser-tests/`, `suites/`, `tools/`).
-To resume the measurements: `sh tools/measure.sh ladder-006`, then `ladder-030`. It needs the scratch harness in
-`/tmp/s1h/harness` (branch `perf-stress` tools, extended edit checks off, plus `tools/s1h-audio.ts`) and the two builds
-in `/tmp/s1h/dist-base` and `/tmp/s1h/dist-branch`.
+- Engine suite after the fix (`packages/audio-engine/src`, browser tests excluded): 982 pass, 0 fail, 104 files.
+- `bun run lint`: 0 warnings, 0 errors. `bun run typecheck`: no new errors (96 known).
+- The new processor and close-tail tests failed before their fixes (10 of 11 processors; the running-context close).
+- **Not run after the fix:** `audio-engine-late-monitor.browser.test.ts` and `audio-param-ramp.browser.test.ts`.
+- Earlier, on `acc8c9c3b`: non-browser suites of `src/hooks` 929 pass (2 skip), `src/components/timeline` 184 (3 skip),
+  `src/lib` 3066 (1 skip), 0 failures; 15 of 16 affected browser test files passed, and
+  `recording-lifecycle.browser.test.ts` failed on base and branch alike ("Inspected target navigated or closed").
 
 ## Not done
 
-- Three or more alternating before/after runs at 6 and 30 tracks: render load, dropouts, playing CPU, frame times for
-  scrub and drag, first sound after Play, memory when open, playing and after use.
-- Recorded or captured output, base against branch: playback with effects, sends, group and sidechain; recording monitor
-  with effects and automation; metronome through master volume and chain; live notes; sample preview; meters; spectrum.
-- 10 open/close rounds per side (heap, DOM nodes, canvases, detached nodes, AudioContexts, AudioWorkletNodes), reopen
-  with saved view and samples, and close/reopen of a cloud-style editor.
-- The cause of the earlier growth (portable core nodes up to 9 after one drag on the base; 105 worklet nodes after 4
-  cycles on an early Part 1 build). The branch pilot created one portable core node through a drag and 60 s of
-  playback; open/close cycles were not run on it.
+- Item 2: the third 6-track branch run; all 30-track runs.
+- Item 3: the length of the dry window on base and branch.
+- Item 4: recorded output, base against branch (effects, sends, group, sidechain; monitoring with automation; metronome
+  through master volume; live note; sample preview). Nothing recorded. The processor fix also needs this check: it
+  changes all ten processors' teardown.
+- Item 5: frame times for paused scrub, scroll and zoom at 6 and 30 tracks.
+- Heard or captured meters and spectrum; close and reopen of a cloud-style editor.
+
+To resume, lid open: `sh /tmp/s1l/queue2.sh` (also copied to `~/perf-interactions-results/step1/leak/s1l/tools/`, with the
+harness in `s1l/harness` and builds `s1l/dist-base`, `s1l/dist-branch3`, the branch with the fix). Copy the tools back
+into the harness's `tools/performance/` first if `/tmp` was cleared.
 
 ## Certification records that will change (not edited here)
 
@@ -175,7 +184,8 @@ in `/tmp/s1h/dist-base` and `/tmp/s1h/dist-branch`.
 | Entry under `packages/audio-engine/src/` | Now | Becomes |
 | --- | --- | --- |
 | `metering-runtime.test.ts` (lines 2317, 3286) | 8 pass | remove |
-| `worklet-assets.test.ts` (lines 2497, 3466) | 13 pass | 12 pass |
+| `worklet-assets.test.ts` (lines 2497, 3466) | 13 pass | 23 pass |
+| `audio-runtime.test.ts` (lines 2427, 3396) | 2 pass | 4 pass |
 | `audio-engine-monitor.test.ts` | absent | add, 14 pass |
 | `live-mixer-monitor-graph.test.ts` | absent | add, 10 pass |
 
@@ -189,7 +199,7 @@ Other records that name changed files:
 - `tools/certification/manifest-7a.json`: `create-persisted-effect-state.test.ts` (line 34) and `useTimelinePlayback.ts`
   (line 4).
 - A test removal record is needed for the 8 `metering-runtime.test.ts` tests and the meter asset test in
-  `worklet-assets.test.ts`, as `tools/certification/removals/` does for earlier removals.
+  `worklet-assets.test.ts` (that file also gains 11 tests), as `tools/certification/removals/` does for earlier removals.
 - `src/hooks/closed-project-release.integration.test.ts` and the two browser tests are not in those two gates.
 
 The certification run itself was not executed, so this list comes from reading the records, not from a gate result.
