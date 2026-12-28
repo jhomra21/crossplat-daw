@@ -1,6 +1,6 @@
 # Step 1: Undo fixes
 
-Branch `fix-undo-identity`, base `fc8302aa5`. Measured on the Mac on 2026-12-24 and 2026-12-27. Not measured on Windows.
+Branch `fix-undo-identity`, base `fc8302aa5`. Measured on the Mac on 2026-12-24, 2026-12-27 and 2026-12-28. Not measured on Windows.
 
 ## Causes and fixes
 
@@ -48,6 +48,12 @@ A failed save releases the hold.
 | Redo after a reload could put a new track at the top | The step stores the index the creation returned, not the place in a list that did not show the track yet |
 | An arpeggiator from the panel button or the browser had no step | It records the same step as an inserted effect |
 | The same file could not be picked again until its import ended, and a dismissed file picker stayed bound to its project | The input is emptied before the import runs, and its `cancel` event clears the project (`useTimelineClipImport.ts`) |
+| A drop or import that finished saving took away the Redo of an edit made and undone while it saved | Filling a reserved place removes only the redo steps undone before the place was reserved (`undo/manager.ts`) |
+| A save left running when a timeline closed replaced the history written since the project was opened again | Only the mount that opened a project last writes its stored history (`historyOwners` in `useTimelineHistory.ts`) |
+| In a cloud effect chain, an effect the server refused was recorded as inserted, or cost the others their step | The step holds the effects the server took, one by one (`insertChain`) |
+| A drop on a new track could store index -1 when the project did not list the track yet | The index comes from the list before the creation plus the created track (`tracksWithCreated`) |
+| A new group track that had to stay got its step above the edit that kept it | Grouping reserves its place before it creates the track (`groupSelectedTracks`) |
+| Of two inserts on one target at once, the one that saved last wrote an order without the other | The order is read when it is saved, and a failed insert takes out only its own effects |
 
 If edit A is slow, edit B is fast and both start before Undo, history holds them in the order they finished (B, then A), so the first Undo takes back A.
 
@@ -67,6 +73,10 @@ If edit A is slow, edit B is fast and both start before Undo, history holds them
 - In a cloud project, a clip that is only queued (a MIDI clip, an inserted sample or an uploaded file) has no undo step, and redo of a drop on a new track does not bring it back. A track created for a queued import has no step either.
 - The cloud paths of drops are tested with a queued effect only, against a stub server.
 - A track the user has changed stays without an undo step if the clip drag that made it was cancelled, or if its project closed while the track was being created.
+- A save that finishes after its project was closed and opened again changes the project but gets no undo step.
+- Undo of a created track removes everything on it, also clips a collaborator added since. The base does the same.
+- A track made for a recording that failed, and that the user has changed, still gets its step above that change. Recordings do not reserve a place.
+- From reading the code, not tried: when the server answers that an effect's target no longer exists, the effect has no step, but the insert is not taken back and the user is not told.
 - From reading the code, not tried: an older server rejects the `unlessUsed` argument, so an unused created track then stays.
 
 ## Cloud projects
@@ -82,7 +92,7 @@ Cloud clips still get a new id when restored. They keep their history name (`his
 
 ## Evidence
 
-Final code, 2026-12-27.
+The first sections are from 2026-12-27; the last fixes are under "Second review".
 
 ### Browser (Helium, production builds, local project)
 
@@ -151,7 +161,62 @@ On both sides, what was drawn matched what a reload showed, in every scenario.
 
   No slowdown beyond the noise: where a median is higher on `8cb325baf`, the runs overlap, except the worst frame of undoing a range delete, which is 0.2 ms higher. Undo and Redo of a clip move were 3 to 7 ms faster in every run; nothing in the change explains that, so it is not claimed as an improvement. One range delete had a 72 ms long task on `8cb325baf`; both builds had one like it, of 69 ms, in Redo of a clip move. 30 tracks were not measured again. Raw data: `time-*.json` in the folder above. The numbers below are from before the drop and import fixes.
 
+### Second review (2026-12-28)
+
+App code of `cbb96a490`; the later commits change a test and this file.
+
+- Each of the six fixes has tests that fail on the app code of `8cb325baf`: `manager.test.ts`, `late-save-after-project-switch.test.ts`, `create-effects-panel-audio-effects-state.test.ts`, `create-timeline-device-drop.queued.test.ts` and `undo-waits-for-saves.test.ts`.
+- Suites `src/components`, `src/hooks`, `src/lib`, `convex`: 4,689 pass, 0 fail, 6 skip. Lint, typecheck and `test:models` pass. One test was added afterwards and passes; it fails with the older `manager.ts`.
+- Browser, production build, local project: the four scenarios above pass all 20 checks again.
+- A fifth scenario holds the file read of an audio import, adds a track, presses Undo, then lets the import finish. On the final build the import stays, Redo brings the track back, a reload shows the same, and two Undo take back the track and then the import (7 of 7 checks). This does not show the Redo fix: Undo waits for the import, so the import finishes first, and Redo works on `8cb325baf` too. In the first run one check failed on both builds because the driver expected Undo not to wait; the driver was corrected and run again on the final build only. The Redo fix is covered by unit tests and by a queued cloud effect with the real outbox and a stub server.
+- "Playback stopped: the audio engine ran into a problem." still appears after a reload, as on the older builds.
+- No cloud project and no cloud import was tried in a browser with a real server.
+- Speed and memory against the base `fc8302aa5`, production builds, **one run per side** at each size, base first. Milliseconds, median of five cycles with their min and max. No run left a wrong state.
+
+| Action | Measure | 6 tracks base | 6 tracks final | 30 tracks base | 30 tracks final |
+| --- | --- | --- | --- | --- | --- |
+| Move a clip, edit | saved | 165.6 (159.1-191.4) | 150.5 (147.2-152.8) | 535.8 (534.9-538.0) | 530.6 (518.8-584.4) |
+| Move a clip, edit | worst frame | 54.2 (53.6-59.6) | 43.3 (42.2-44.2) | 177.8 (177.3-178.4) | 169.4 (164.5-171.7) |
+| Move a clip, edit | longest task | 53.0 (52.0-57.0) | 0.0 (0.0-0.0) | 292.0 (285.0-296.0) | 281.0 (275.0-367.0) |
+| Move a clip, undo | screen | 39.0 (22.6-45.3) | 31.1 (29.6-44.2) | 69.8 (62.7-76.6) | 72.6 (66.9-82.9) |
+| Move a clip, undo | saved | 158.5 (139.0-161.9) | 144.6 (138.4-153.6) | 501.3 (492.5-504.8) | 498.1 (486.3-509.7) |
+| Move a clip, undo | worst frame | 44.2 (42.1-44.7) | 36.9 (36.4-39.0) | 163.1 (160.3-163.6) | 158.5 (156.9-159.4) |
+| Move a clip, undo | longest task | 0.0 (0.0-0.0) | 0.0 (0.0-0.0) | 160.0 (158.0-211.0) | 156.0 (153.0-205.0) |
+| Move a clip, redo | screen | 123.8 (115.7-150.4) | 132.0 (120.0-162.5) | 430.3 (424.7-444.1) | 434.2 (425.0-474.2) |
+| Move a clip, redo | saved | 152.7 (145.8-183.7) | 161.4 (151.9-192.2) | 521.6 (517.7-535.2) | 525.9 (514.2-564.8) |
+| Move a clip, redo | worst frame | 41.7 (40.7-43.7) | 37.4 (35.1-39.6) | 164.1 (163.2-166.0) | 162.8 (156.7-163.4) |
+| Move a clip, redo | longest task | 0.0 (0.0-0.0) | 0.0 (0.0-0.0) | 162.0 (161.0-211.0) | 209.0 (156.0-235.0) |
+| Delete a clip, edit | screen | 44.5 (36.6-47.7) | 39.5 (26.6-43.7) | 74.1 (54.4-86.8) | 79.1 (65.4-88.3) |
+| Delete a clip, edit | saved | 47.5 (39.5-50.9) | 42.3 (29.1-46.5) | 79.5 (59.6-92.0) | 84.5 (70.8-93.9) |
+| Delete a clip, edit | worst frame | 26.0 (24.4-28.5) | 24.2 (20.6-25.9) | 53.1 (49.6-54.8) | 53.2 (50.5-58.5) |
+| Delete a clip, edit | longest task | 0.0 (0.0-0.0) | 0.0 (0.0-0.0) | 52.0 (0.0-53.0) | 52.0 (0.0-57.0) |
+| Delete a clip, undo | screen | 45.4 (22.5-46.6) | 34.1 (28.4-43.4) | 68.2 (62.2-71.6) | 68.3 (59.0-69.7) |
+| Delete a clip, undo | saved | 55.7 (31.6-57.5) | 43.0 (36.7-52.7) | 83.7 (78.0-86.9) | 84.3 (74.8-86.4) |
+| Delete a clip, undo | worst frame | 33.6 (19.6-36.5) | 26.0 (24.5-34.3) | 60.6 (56.2-62.4) | 59.9 (53.2-60.5) |
+| Delete a clip, undo | longest task | 0.0 (0.0-0.0) | 0.0 (0.0-0.0) | 58.0 (54.0-58.0) | 57.0 (51.0-58.0) |
+| Delete a clip, redo | screen | 35.2 (22.0-51.8) | 42.7 (28.7-47.9) | 77.7 (72.5-80.9) | 75.1 (59.1-81.2) |
+| Delete a clip, redo | saved | 37.9 (24.3-54.0) | 45.1 (31.2-50.4) | 82.2 (77.1-85.1) | 79.5 (63.4-85.6) |
+| Delete a clip, redo | worst frame | 23.8 (17.3-26.3) | 25.4 (23.9-25.7) | 50.8 (50.1-52.9) | 49.2 (44.9-51.1) |
+| Delete a clip, redo | longest task | 0.0 (0.0-0.0) | 0.0 (0.0-0.0) | 0.0 (0.0-50.0) | 0.0 (0.0-0.0) |
+| Delete a range, edit | screen | 130.8 (126.6-156.8) | 140.3 (115.0-146.9) | 462.1 (440.3-467.5) | 448.9 (437.9-452.3) |
+| Delete a range, edit | saved | 140.8 (137.0-167.1) | 150.4 (126.1-156.9) | 498.7 (477.1-503.2) | 485.3 (473.8-488.7) |
+| Delete a range, edit | worst frame | 50.9 (48.6-52.9) | 42.2 (41.7-43.7) | 173.5 (173.1-177.4) | 164.8 (164.4-166.9) |
+| Delete a range, edit | longest task | 0.0 (0.0-51.0) | 0.0 (0.0-0.0) | 275.0 (226.0-282.0) | 214.0 (212.0-264.0) |
+| Delete a range, undo | screen | 171.7 (143.7-193.1) | 143.8 (114.5-178.5) | 451.3 (444.6-459.4) | 425.9 (414.2-434.2) |
+| Delete a range, undo | saved | 183.6 (156.4-206.5) | 155.5 (126.4-191.8) | 490.5 (483.9-497.1) | 464.3 (452.1-471.9) |
+| Delete a range, undo | worst frame | 81.1 (78.2-83.5) | 62.2 (54.3-94.2) | 195.9 (194.3-199.8) | 176.2 (173.2-177.9) |
+| Delete a range, undo | longest task | 78.0 (75.0-81.0) | 60.0 (52.0-91.0) | 312.0 (310.0-361.0) | 240.0 (238.0-290.0) |
+| Delete a range, redo | screen | 164.4 (135.1-168.6) | 155.5 (139.4-157.4) | 504.2 (469.8-522.3) | 471.0 (447.9-480.0) |
+| Delete a range, redo | saved | 175.7 (146.0-179.7) | 167.0 (150.2-168.7) | 542.5 (508.3-561.3) | 510.6 (485.9-519.3) |
+| Delete a range, redo | worst frame | 64.4 (62.5-65.5) | 49.7 (48.8-50.0) | 231.4 (188.3-234.1) | 174.2 (171.9-176.4) |
+| Delete a range, redo | longest task | 63.0 (61.0-63.0) | 0.0 (0.0-0.0) | 280.0 (277.0-288.0) | 226.0 (170.0-274.0) |
+| Heap over 50 Undo/Redo pairs, MB | | 30.0 to 31.8 | 30.2 to 32.0 | 46.1 to 47.9 | 46.2 to 48.0 |
+
+  At 6 tracks, three medians are 7 to 10 ms higher on the final build, for "screen" and "saved" alike: Redo of a clip move, Redo of a clip delete, and a range delete. At 30 tracks the largest are a clip delete (5 ms) and the longest task in Redo of a clip move (162 to 209 ms). The samples of the two builds overlap in all of them. With one run per side, a small slowdown cannot be ruled out; Redo of a clip move and of a clip delete was also slower by median in the six-run comparison below. Most other medians are equal or lower. Raw data: `r3-*.json` in `~/perf-interactions-results/step1/s1q/`.
+
 ## Numbers
+
+These are from 2026-12-27, before the drop and import fixes.
 
 Milliseconds from the key press (pointer release for a move) to the first DOM change ("screen") and to the last committed IndexedDB write ("saved"). Median of the per-run medians, with their min and max. Each run measures five cycles after one warm-up cycle. 6 tracks: 6 runs per side, three base first and three branch first. 30 tracks: 3 runs per side, base first. A move is already drawn during the drag, so it has no "screen" time.
 
@@ -188,4 +253,11 @@ Not measured: CPU, load time, playback frame times during these edits, cloud pro
 
 ## Certification records
 
-No certification record was edited. `tools/certification/` (`expectations.json`, `manifest-7a.json`, some `rebases/*.json`) and `tools/acceptance/dv01-boundary-witnesses.ts` and `packaged-r27-regressions.ts` name files this branch changes, among them `Timeline.tsx`, the effects panel state files and several hooks. Which records need a new entry is not checked.
+No certification record was edited, and only the plan was run: `bun tools/certification/fast-cert.ts --plan --base-commit fc8302aa5` on the final app code asks for tier T2, with fuzzing and the product gate and without native, about 9.5 minutes by its own estimate.
+
+Four files matched `tools/certification/expectations.json` on the base and no longer do. They are in `manifest.entries`; the first is also in `fuzzSources.hook`:
+
+- `src/components/timeline/create-effects-panel-audio-effects-state.ts`
+- `src/components/timeline/create-persisted-effect-state.ts`
+- `src/lib/timeline-audio-import.ts`
+- `src/lib/timeline-audio-import-metadata-only.test.ts`
