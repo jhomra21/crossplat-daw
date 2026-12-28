@@ -60,7 +60,9 @@ export function resolveLiveMixerGraph(
 }
 
 type TrackNodeGroup = {
+  // Where sound enters the track and where pre-FX sends tap it. A chain rebuild rewires only what follows fxInput.
   input: GainNode
+  fxInput: GainNode
   postFx: GainNode
   mute: GainNode
   gain: GainNode
@@ -98,6 +100,7 @@ const joinedDisposition = (underlying: EngineDisposition): EngineDisposition => 
 // chains asked for meanwhile are kept and installed when a track's nodes are built.
 export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const inputs = new Map<string, GainNode>()
+  const fxInputs = new Map<string, GainNode>()
   const postFxOutputs = new Map<string, GainNode>()
   const muteGains = new Map<string, GainNode>()
   const gains = new Map<string, GainNode>()
@@ -254,8 +257,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     const reconnect = () => {
       wasUnfinished = unfinishedGraphPublications.has(trackId)
       unfinishedGraphPublications.add(trackId)
-      disconnectAudioNodes([nodes.input, nodes.mute, nodes.gain])
-      connectFxChain(nodes.input, nodes.postFx, {
+      disconnectAudioNodes([nodes.fxInput, nodes.mute, nodes.gain])
+      connectFxChain(nodes.fxInput, nodes.postFx, {
         instances: stateFor(trackId).stageConfigs(trackFxInstances.get(trackId) ?? []),
       })
       nodes.postFx.connect(nodes.mute)
@@ -302,6 +305,15 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       const releases = trackNodeReleases.get(trackId) ?? []
       releases.push(observeResource(options.resourceObserver, 'audio-nodes', input))
       trackNodeReleases.set(trackId, releases)
+    }
+
+    let fxInput = fxInputs.get(trackId)
+
+    if (!fxInput) {
+      fxInput = ctx.createGain()
+      input.connect(fxInput)
+      fxInputs.set(trackId, fxInput)
+      trackNodeReleases.get(trackId)?.push(observeResource(options.resourceObserver, 'audio-nodes', fxInput))
     }
 
     let gain = gains.get(trackId)
@@ -361,16 +373,14 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       trackNodeReleases.get(trackId)?.push(observeResource(options.resourceObserver, 'audio-nodes', postFx))
     }
 
-
     if (createdInput) {
-      disconnectAudioNodes([input])
-      input.connect(postFx)
+      fxInput.connect(postFx)
       // The chain asked for before there was a context installs through the same path as any request. runTrackFxInstances
       // has already reported a failure.
       void chainAdmissions.get(trackId)?.replay((instances) => runTrackFxInstances(trackId, instances, ctx), 'dropped')?.catch(() => undefined)
     }
 
-    return { input, postFx, mute, gain, pan, output }
+    return { input, fxInput, postFx, mute, gain, pan, output }
   }
 
   const bypassStaticWorklet = (
@@ -512,7 +522,8 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     const postFx = postFxOutputs.get(trackId)
     const output = outputs.get(trackId)
     const panNodes = pan ? [pan.splitter, pan.left, pan.right, pan.merger] : []
-    const removedNodes = new Set<AudioNode>([gain, mute, input, postFx, output, ...panNodes].flatMap((node) => node ? [node] : []))
+    const fxInput = fxInputs.get(trackId)
+    const removedNodes = new Set<AudioNode>([gain, mute, input, fxInput, postFx, output, ...panNodes].flatMap((node) => node ? [node] : []))
     removeLiveMixerEdgesForNodes(edgeRuntimes, removedNodes)
     removeLiveMixerEdgesForNodes(sidechainEdges, removedNodes)
     removeLiveMixerEdgesForNodes(cueEdges, removedNodes)
@@ -522,8 +533,9 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     pans.delete(trackId)
     appliedStaticGains.delete(trackId)
     dirtyStaticGainTargets.delete(trackId)
-    disconnectAudioNodes([input])
+    disconnectAudioNodes([input, fxInput])
     inputs.delete(trackId)
+    fxInputs.delete(trackId)
     disconnectAudioNodes([postFx])
     postFxOutputs.delete(trackId)
     disconnectAudioNodes([output])
@@ -580,6 +592,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     muteGains.clear()
     postFxOutputs.clear()
     inputs.clear()
+    fxInputs.clear()
 
     for (const trackId of trackFxInstances.keys()) options.workletBudget.releaseOwner(`track:${trackId}`)
     trackFxInstances.clear()
