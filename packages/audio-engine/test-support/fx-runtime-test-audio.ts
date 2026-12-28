@@ -102,7 +102,7 @@ const createParam = (value = 0) => {
   return param
 }
 
-const connections: Array<{ source: GraphNode; target: ConnectionTarget; input: number }> = []
+const connections: Array<{ source: GraphNode; target: GraphNode; input: number }> = []
 const gainNodes = new Map<GraphNode, { value: number }>()
 const filterNodes = new Set<GraphNode>()
 
@@ -268,7 +268,7 @@ export const createFxTestAudio = () => {
   let moduleGate: Promise<void> | undefined
   const scheduledSources: Array<{ onended: (() => void) | null; stopAt?: number }> = []
   const biquads: ReturnType<typeof createBiquad>[] = []
-  const delays: Array<{ delayTime: ReturnType<typeof createParam> }> = []
+  const delays: Array<ConnectionTarget & { delayTime: ReturnType<typeof createParam> }> = []
 
   const context = Object.assign(Object.create(null), {
     currentTime: 0,

@@ -15,7 +15,7 @@ afterEach(() => {
 
 const FRAMES = 128
 
-const firstQuantumOf = async <Chain,>(build: (ctx: BaseAudioContext) => Promise<Chain>) => {
+const firstQuantumOf = async (build: (ctx: BaseAudioContext) => Promise<object>) => {
   const modules: string[] = []
   const nodes: Array<{ name: string; options: AudioWorkletNodeOptions }> = []
   const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode')
