@@ -115,10 +115,28 @@ after a forced GC. The branch is the build with the fix.
 Per round, base against branch: heap 3.80 against 0.54 MB, DOM nodes 983 against 0, detached nodes 766 against 0,
 worklet nodes 28 against 0.
 
-The branch's remaining heap growth: snapshots after round 1 and round 10 differ by 5.0 MB, of which about 4.8 MB is V8
-compiled code (`InstructionStream`, `TrustedByteArray`, `FeedbackVector`, `Code`). The rest is mainly the browser's
-performance timeline entries. No app object class grows. Whether the code growth levels off past 10 rounds was not
-measured.
+The branch's remaining heap growth, 32.6 to 39.7 MB (round 0 to 10), is the same in all three runs to within 0.05 MB
+per round. Per round: 2.2, 0.8, 1.3, 0.5, 0.1, 0.05, 0.1, 1.6, 0.2 and 0.2 MB.
+
+Heap snapshots after round 1 and round 10, compared by node id in three runs:
+
+| Node type | Net growth |
+| --- | --- |
+| All nodes | 4.7 to 4.8 MB (about 6.8 MB new, 2.1 MB freed) |
+| V8 compiled code (`code`) | 4.5 MB |
+| Native (V8 and Blink) | 0.15 to 0.24 MB |
+| JS objects, closures, strings, numbers, arrays, shapes | about 0 (e.g. 1719 objects new, 1719 freed) |
+
+Of the code (run 1), `InstructionStream` is 3.5 MB, `TrustedByteArray` 0.47, `FeedbackVector` 0.36 and `Code` 0.20.
+There are 2767 more `Code` objects, but 1 more `SharedFunctionInfo`, 0 more scripts and 10 more `BytecodeArray`: this is
+machine code and type feedback for functions that were already loaded. It is held by those functions' closures
+(anonymous ones about 1.1 MB, then `Zce`, `nq`, `qce` in the minified bundle), which live as long as the modules do.
+The largest native additions are V8 `dependent_code` lists (`WeakArrayList`, 93 KB) and the browser's performance
+timeline entries. No app object is retained per round.
+
+Not covered: the step from round 0 to round 1 (2.2 MB, only the round 1 and 10 snapshots were kept). That the jumps in
+rounds 3 and 8 are V8 optimizing hot functions is an inference, with no snapshots either side of them. Whether the growth
+levels off past 10 rounds was not measured; rounds 9 and 10 still added 0.2 MB each.
 
 Reopening after round 10, on both sides: zoom (232.36 px per bar), loop on and the shown automation lane were restored.
 While playing, 8 meters were seen, the 3 tracks the sound check could verify all made sound and none was silent. Track 3
