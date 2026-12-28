@@ -28,15 +28,17 @@ const sameHistoryEntry = (left: JsonValue, right: JsonValue): boolean => {
     })
 }
 
-// A slot without an entry is a place reserved for a step that is still being saved.
-type Slot = { entry?: HistoryEntry }
+// A slot without an entry is a place reserved for a step that is still being saved. A redo step carries when its undo was
+// pressed; a stored one is older than everything here.
+type Slot = { entry?: HistoryEntry; undoneAt?: number }
 
 const entriesOf = (slots: Slot[]) => slots.flatMap((slot) => slot.entry ? [slot.entry] : [])
 
 // Swaps in stored entries while the slot under replay and the reserved places stay the same objects. Stored steps are
 // older than any place, so a place keeps its distance from the end.
 const replaceEntries = (slots: Slot[], entries: HistoryEntry[], replayed: Slot | undefined): Slot[] => {
-  const next: Slot[] = entries.map((entry) => ({ entry }))
+  const undoneAt = new Map(slots.map((slot) => [slot.entry, slot.undoneAt]))
+  const next: Slot[] = entries.map((entry) => ({ entry, undoneAt: undoneAt.get(entry) }))
 
   if (replayed?.entry) {
     const key = serializeJsonValue(replayed.entry)
@@ -58,18 +60,26 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
   const max = options.max ?? 50
   let undo: Slot[] = []
   let redo: Slot[] = []
-  // Counts the new edits, which are what makes a replay under way give up its claim on the redo stack.
-  let generation = 0
-  let reservedUndo: { slot: Slot; generation: number } | undefined
-  let reservedRedo: { slot: Slot; place: Slot; generation: number } | undefined
+  // Counts the new edits, each from when it was made. One takes away the redo of every step undone before it.
+  let edits = 0
+  let lastRecorded = 0
+  let reservedUndo: { slot: Slot; undoneAt: number } | undefined
+  let reservedRedo: { slot: Slot; place: Slot } | undefined
   let lastMerged: { key: MergeKey; ts: number } | null = null
 
   const snapshot = (): PersistedHistory => ({ undo: entriesOf(undo), redo: entriesOf(redo) })
 
   const notify = () => options.onChange?.(snapshot())
 
+  const nextEdit = () => {
+    edits += 1
+
+    return edits
+  }
+
   const isUndoable = (slot: Slot) => slot.entry !== undefined && slot !== reservedUndo?.slot
   const isRedoable = (slot: Slot) => slot !== reservedRedo?.slot
+  const isOutdated = (undoneAt = 0) => undoneAt < lastRecorded
 
   const dropOldest = () => {
     if (undo.filter(isUndoable).length <= max) return
@@ -77,10 +87,10 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
     undo = undo.filter((slot) => slot !== oldest)
   }
 
-  const recordEdit = () => {
+  const recordEdit = (madeAt: number) => {
     dropOldest()
-    redo = redo.filter((slot) => !isRedoable(slot))
-    generation += 1
+    lastRecorded = Math.max(lastRecorded, madeAt)
+    redo = redo.filter((slot) => !isRedoable(slot) || !isOutdated(slot.undoneAt))
     notify()
   }
 
@@ -97,12 +107,13 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
     else undo.push({ entry })
 
     lastMerged = mergeKey ? { key: mergeKey, ts: now } : null
-    recordEdit()
+    recordEdit(nextEdit())
   }
 
   // Holds the position of a step that is still being saved: edits made meanwhile go above it.
   const reservePlace = () => {
     const place: Slot = {}
+    const madeAt = nextEdit()
     undo.push(place)
 
     return {
@@ -111,7 +122,7 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
         place.entry = entry
 
         if (undo.at(-1) === place) lastMerged = null
-        recordEdit()
+        recordEdit(madeAt)
       },
       release: () => {
         if (!place.entry) undo = undo.filter((slot) => slot !== place)
@@ -126,7 +137,7 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
     const slot = reservedUndo ? undefined : undo.findLast(isUndoable)
 
     if (!slot) return undefined
-    reservedUndo = { slot, generation }
+    reservedUndo = { slot, undoneAt: edits }
     lastMerged = null
     notify()
 
@@ -139,14 +150,14 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
     if (!slot) return undefined
     const place: Slot = {}
     undo.push(place)
-    reservedRedo = { slot, place, generation }
+    reservedRedo = { slot, place }
     lastMerged = null
     notify()
 
     return slot.entry
   }
 
-  const endUndo = (entry: HistoryEntry, end: (reservation: { slot: Slot; generation: number }) => void) => {
+  const endUndo = (entry: HistoryEntry, end: (reservation: { slot: Slot; undoneAt: number }) => void) => {
     if (!reservedUndo || reservedUndo.slot.entry !== entry) return false
     const reservation = reservedUndo
     reservedUndo = undefined
@@ -157,7 +168,7 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
     return true
   }
 
-  const endRedo = (entry: HistoryEntry, end: (reservation: { slot: Slot; place: Slot; generation: number }) => void) => {
+  const endRedo = (entry: HistoryEntry, end: (reservation: { slot: Slot; place: Slot }) => void) => {
     if (!reservedRedo || reservedRedo.slot.entry !== entry) return false
     const reservation = reservedRedo
     reservedRedo = undefined
@@ -171,7 +182,7 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
   const completeUndo = (entry: HistoryEntry) => endUndo(entry, (reservation) => {
     undo = undo.filter((slot) => slot !== reservation.slot)
 
-    if (reservation.generation === generation) redo = [...redo, reservation.slot].slice(-max)
+    if (!isOutdated(reservation.undoneAt)) redo = [...redo, { entry, undoneAt: reservation.undoneAt }].slice(-max)
   })
 
   const completeRedo = (entry: HistoryEntry) => endRedo(entry, (reservation) => {
@@ -185,7 +196,7 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
   const restoreRedo = (entry: HistoryEntry) => endRedo(entry, (reservation) => {
     undo = undo.filter((slot) => slot !== reservation.place)
 
-    if (reservation.generation !== generation) redo = redo.filter((slot) => slot !== reservation.slot)
+    if (isOutdated(reservation.slot.undoneAt)) redo = redo.filter((slot) => slot !== reservation.slot)
   })
 
   // Gives up a reserved entry from both stacks: a replay found nothing of it left to apply, so neither direction can.
@@ -206,7 +217,6 @@ export function createUndoManager(options: { max?: number; onChange?: (state: Pe
   const clear = () => {
     undo = []
     redo = []
-    generation += 1
     reservedUndo = undefined
     reservedRedo = undefined
     lastMerged = null
