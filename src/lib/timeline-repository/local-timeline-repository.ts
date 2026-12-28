@@ -4,7 +4,8 @@ import {
   type LocalProjectEntityRow,
   type LocalProjectStoredValue,
 } from '~/lib/local-project-db'
-import { audioWarpEqual, canonicalTrackCreation, createLocalClipId, createLocalTrackId, defaultTrackName, hasTrackGroupCycle, hasValidReturnTrackPartition, isLocalProjectAssetKey, isSidechainCapableKind, midiClipEquals, normalizeAudioWarp, normalizeLegacyMidiClip, normalizeMidiClip, normalizeMixerPan, normalizeTrackRouting, sanitizeAudioSourceKind, bestEffort } from '@daw-browser/shared'
+import { canonicalJson } from '@daw-browser/control'
+import { arpeggiatorParamsSchema, audioWarpEqual, canonicalTrackCreation, createLocalClipId, createLocalTrackId, defaultTrackName, hasTrackGroupCycle, hasValidReturnTrackPartition, isLocalProjectAssetKey, isSidechainCapableKind, midiClipEquals, normalizeArpeggiatorParams, normalizeAudioWarp, normalizeLegacyMidiClip, normalizeMidiClip, normalizeMixerPan, normalizeTrackInstrumentParams, normalizeTrackRouting, sanitizeAudioSourceKind, bestEffort, type ArpeggiatorParams, type JsonValue, type TrackInstrumentParams } from '@daw-browser/shared'
 import { notifyLocalProjectChanged } from '~/lib/local-project-changes'
 import { flushRegisteredLocalProjectWrites } from '~/lib/local-project-write-flushers'
 import {
@@ -32,7 +33,8 @@ import type {
   TimelineTrackId,
   TimelineTrackRow,
 } from '~/lib/timeline-repository/types'
-import type { ExternalSidechainRoute } from '@daw-browser/timeline-core/types'
+import type { ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
+import { toLocalTimelineTrack } from './track-row-adapter'
 import { buildTimelineTrackRow } from './track-row-builder'
 import { localAutomationRowValue } from '~/lib/local-automation'
 import { localEffectParamsVersionStamp, localSidechainRouteRowId } from '~/lib/local-effects'
@@ -123,15 +125,30 @@ const effectRowsKept = (rows: readonly LocalProjectEntityRow[], trackId: Timelin
   rows.filter((row) => !isEffectForTrack(row.value, trackId))
 )
 
-const isInsertedDevice = (value: LocalProjectStoredValue, inserted: InsertedTrackDevices) => (
-  isLocalProjectStoredObject(value) && (
-    value.effect === 'arp'
-      ? inserted.arpeggiator === true
-      : value.effect === 'instrument'
-        && inserted.instrumentInstanceId !== undefined
-        && isLocalProjectStoredObject(value.params)
-        && value.params.instanceId === inserted.instrumentInstanceId
-  )
+const sameInstrument = (stored: JsonValue, inserted: TrackInstrumentParams | undefined) => (
+  inserted !== undefined && canonicalJson(normalizeTrackInstrumentParams(stored)) === canonicalJson(normalizeTrackInstrumentParams(inserted))
+)
+
+const sameArpeggiator = (stored: JsonValue, inserted: ArpeggiatorParams | undefined) => {
+  const params = arpeggiatorParamsSchema.safeParse(stored)
+
+  return inserted !== undefined && params.success
+    && canonicalJson(normalizeArpeggiatorParams(params.data)) === canonicalJson(normalizeArpeggiatorParams(inserted))
+}
+
+const isInsertedDevice = (value: LocalProjectStoredValue, inserted: InsertedTrackDevices) => {
+  if (!isLocalProjectStoredObject(value)) return false
+  const params = z.json().safeParse(value.params)
+
+  if (!params.success) return false
+
+  return value.effect === 'arp' ? sameArpeggiator(params.data, inserted.arpeggiator)
+    : value.effect === 'instrument' && sameInstrument(params.data, inserted.instrument)
+}
+
+// Everything of a row but its place among the other tracks, which their edits move.
+const isTrackAsCreated = (row: TimelineTrackRow, created: Track) => (
+  canonicalJson(toLocalTimelineTrack(row)) === canonicalJson({ ...created, clips: [] })
 )
 
 const isSidechainRoute = (value: LocalProjectStoredValue): value is ExternalSidechainRoute => {
@@ -699,9 +716,9 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     return track
   }
 
-  // With `unlessUsed`, only a track nobody has put anything on goes: the check and the delete share one transaction, and the devices
-  // named there never count as use. They are deleted either way. Resolves whether the track is gone.
-  const deleteTrack = async (trackId: TimelineTrackId, unlessUsed?: InsertedTrackDevices): Promise<boolean> => {
+  // With `unlessUsed`, only a track nobody has changed or put anything on goes: the check and the delete share one transaction.
+  // Resolves whether the track is gone.
+  const deleteTrack = async (trackId: TimelineTrackId, unlessUsed?: { created: Track; inserted: InsertedTrackDevices }): Promise<boolean> => {
     await flushScheduledLocalTimelineWrites(projectId)
     const db = await openLocalProjectDb(projectId)
     const tx = db.transaction(['entities', 'externalPluginArtifacts'], 'readwrite')
@@ -719,22 +736,19 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
       ])
 
       if (unlessUsed) {
-        const inserted = effectRows.filter((row) => isEffectForTrack(row.value, trackId) && isInsertedDevice(row.value, unlessUsed))
-        const insertedIds = new Set(inserted.map((row) => row.id))
+        const { created, inserted } = unlessUsed
 
         const used = freezeRow !== undefined
+          || trackRows.some((row) => row.id === trackId && isTrackRow(row.value) && !isTrackAsCreated(row.value, created))
+          || trackValues(trackRows).some((row) => row.groupId === trackId || row.outputTargetId === trackId || row.sends.some((send) => send.targetId === trackId))
           || clipRows.some((row) => isClipRow(row.value) && row.value.trackId === trackId)
-          || effectRows.some((row) => isEffectForTrack(row.value, trackId) && !insertedIds.has(row.id))
+          || effectRows.some((row) => isEffectForTrack(row.value, trackId) && !isInsertedDevice(row.value, inserted))
           || externalPluginRows.some((row) => isEffectForTrack(row.value, trackId))
           || automationRows.some((row) => isAutomationEnvelopeForTrack(row.value, trackId))
           || sidechainRows.some((row) => isSidechainRoute(row.value) && (row.value.sourceTrackId === trackId || row.value.targetTrackId === trackId))
 
         if (used) {
-          // The devices of a frozen track are locked.
-          if (!freezeRow) await Promise.all(inserted.map((row) => entities.delete([row.kind, row.id])))
           await tx.done
-
-          if (!freezeRow && inserted.length > 0) markChanged()
 
           return false
         }
@@ -1295,7 +1309,7 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     restoreUngroup: (input) => trackRepositoryWrite(projectId, () => restoreUngroup(input)),
     applyColorBatch: (updates) => trackRepositoryWrite(projectId, () => applyColorBatch(updates)),
     deleteTrack: (trackId) => trackRepositoryWrite(projectId, async () => { await deleteTrack(trackId) }),
-    deleteUnusedTrack: (trackId, inserted = {}) => trackRepositoryWrite(projectId, () => deleteTrack(trackId, inserted)),
+    deleteUnusedTrack: (created, inserted = {}) => trackRepositoryWrite(projectId, () => deleteTrack(created.id, { created, inserted })),
     deleteClip: (clipId) => trackRepositoryWrite(projectId, () => deleteClip(clipId)),
     hasClips,
     deleteClips: (clipIds) => trackRepositoryWrite(projectId, () => deleteClips(clipIds)),

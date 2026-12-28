@@ -5,7 +5,8 @@
 // - the step is dropped, or lands in the project on screen                     -> goes to the history of its own project
 // - the other project's Undo button lights up                                  -> goes to the history of its own project
 // - a cloud step is stamped with the other project's tempo                     -> is not stamped with the tempo of the project on screen
-// - it joins a preset step being grouped for the project on screen             -> does not join another project's group
+// - a step begun before the switch lands in the other project, or its tempo      -> begun before a switch
+// - a step that saves after the timeline is gone is lost                       -> finishes after the timeline is gone
 // - a writer names the project or reads the tracks only after its save         -> automation, range drop, device delete, send, preset
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test } from 'bun:test'
@@ -21,7 +22,9 @@ import { useTimelineHistory } from '~/hooks/useTimelineHistory'
 import { useTimelineMixerController } from '~/hooks/useTimelineMixerController'
 import { useTimelineSelectionState } from '~/hooks/useTimelineSelectionState'
 import { convexApi, convexClient } from '~/lib/convex'
+import { loadLocalHistory } from '~/lib/local-history'
 import { createLocalProject } from '~/lib/local-project-db'
+import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
 import { installHermeticWindow } from '~/lib/test/hermetic-browser-environment'
 import { createProjectControlClient } from '~/lib/project-control-client'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
@@ -32,7 +35,9 @@ const noop = () => undefined
 let teardown: Array<() => void> = []
 
 afterEach(() => {
+
   for (const dispose of teardown.reverse()) dispose()
+
   teardown = []
 })
 
@@ -117,21 +122,72 @@ test('a late cloud step is not stamped with the tempo of the project on screen',
   expect(world.undone.map((entry) => entry.basisTempoBpm)).toEqual([100, undefined])
 })
 
-test("a late step does not join another project's group", async () => {
-  const [first, second] = [(await createLocalProject('Group first')).id, (await createLocalProject('Group second')).id]
-  const world = historyAt(first)
+test('a step begun before a switch is filled in its own project, below the edits made there meanwhile', async () => {
+  const [first, second] = [`cloud-${crypto.randomUUID()}`, `cloud-${crypto.randomUUID()}`]
+  const world = historyAt(first, () => 90)
+  const begun = [world.history.beginStep(first), world.history.beginStep(first)]
+  world.history.pushHistory({ ...step(first), basisTempoBpm: 70 })
   world.open(second)
-
-  await world.history.groupHistory(second, async () => {
-    world.history.pushHistory(step(first))
-    world.history.pushHistory(step(second))
-  }, (entries) => entries)
-
-  flush()
+  world.history.pushHistory({ ...step(second), basisTempoBpm: 60 })
+  begun[0]?.commit([step(first)], 100)
+  begun[1]?.commit([step(first)])
   await world.undo()
+  await world.undo()
+  expect(world.undone.map((entry) => [entry.projectId, entry.basisTempoBpm])).toEqual([[second, 60]])
+
   world.open(first)
+
+  for (let press = 0; press < 4; press += 1) await world.undo()
+
+  expect(world.undone.slice(1).map((entry) => [entry.projectId, entry.basisTempoBpm])).toEqual([[first, 70], [first, undefined], [first, 100]])
+})
+
+test('a step of several entries is one section, a section inside it is flattened, and an empty one is no step', async () => {
+  const project = (await createLocalProject('Sections')).id
+  const world = historyAt(project)
+  world.history.beginStep(project).commit([])
+  flush()
+  expect(world.history.canUndo()).toBe(false)
+  world.history.beginStep(project).commit([step(project), { type: 'section-edit', projectId: project, data: { entries: [step(project), step(project)] } }])
   await world.undo()
-  expect(world.undone.map((entry) => [entry.type, entry.projectId])).toEqual([['clips-move', second], ['clips-move', first]])
+  await world.undo()
+
+  expect(world.undone.map((entry) => entry.type === 'section-edit' && entry.data.entries.map((child) => child.type))).toEqual([['clips-move', 'clips-move', 'clips-move']])
+})
+
+test('a step that finishes after the timeline is gone is stored', async () => {
+  const project = (await createLocalProject('Closed')).id
+  const world = historyAt(project)
+  await loadLocalHistory(project)
+  const begun = world.history.beginStep(project)
+
+  for (const dispose of teardown.splice(0)) dispose()
+
+  begun.commit([step(project)])
+  await flushLocalProjectPendingWrites(project)
+
+  expect((await loadLocalHistory(project))?.undo).toEqual([step(project)])
+})
+
+test('a project closed with a step still saving has nothing of it stored, and reopens with the finished steps', async () => {
+  const project = (await createLocalProject('Unfinished')).id
+  const world = historyAt(project)
+  await loadLocalHistory(project)
+  world.history.pushHistory(step(project))
+  world.history.beginStep(project)
+  world.history.pushHistory({ type: 'clip-delete', projectId: project, data: { items: [] } })
+  await flushLocalProjectPendingWrites(project)
+
+  for (const dispose of teardown.splice(0)) dispose()
+
+  expect((await loadLocalHistory(project))?.undo.map((entry) => entry.type)).toEqual(['clips-move', 'clip-delete'])
+
+  const reopened = historyAt(project)
+  await loadLocalHistory(project)
+
+  for (let press = 0; press < 3; press += 1) await reopened.undo()
+
+  expect(reopened.undone.map((entry) => entry.type)).toEqual(['clip-delete', 'clips-move'])
 })
 
 test('automation saved after a switch names the project it was saved in', async () => {

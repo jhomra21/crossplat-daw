@@ -1,6 +1,6 @@
 import { mutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import {
   buildMixerChannelInsert,
   deleteMixerStateForTrack,
@@ -9,6 +9,7 @@ import {
   normalizeMixerLockState,
   removeTrackRoutingReferences,
   removeTracksRoutingReferences,
+  type MergedTrackDoc,
   type MixerSend,
 } from "./mixerChannels";
 import {
@@ -20,7 +21,7 @@ import { fail } from "./errors";
 import { getClipWriteAccess } from "./clipWrites";
 import { requireProjectRole } from "./projectAccess";
 import { requireAuthenticatedUserId } from "./identity";
-import { automationPointValidator, literalUnion, sendTapValidator, type SendTap } from "./validators";
+import { arpeggiatorParamsValidator, automationPointValidator, literalUnion, sendTapValidator, trackInstrumentValidator, type SendTap } from "./validators";
 import { runSharedOperationOnce } from "./sharedOperationResults";
 import { editProject, editProjectIf, withProjectEdit, type ProjectEdit } from "./projectRows";
 import { effectiveControlMixerBoolean } from "./controlEffectiveValues";
@@ -33,7 +34,7 @@ import {
 import { currentAutomationDocs } from "./automationRowValues";
 import { currentEffectDocs, writtenRestoreEffects } from "./effectRowParams";
 import { deleteTrackFreezeRows, guardFrozenDevices } from "./trackFreezeGuards";
-import { AUDIO_EFFECT_KINDS, automationTargetKey, automationValuesVersionStamp, canonicalTrackCreation, collectTrackDescendantIds, createDefaultSynthParams, createInstrumentInstanceId, defaultTrackName, effectParamsByInstanceId, effectRowParamsVersionStamp, INSTRUMENT_PARAMS_VERSION, hasTrackGroupCycle, hasValidReturnTrackPartition, isSidechainCapableKind, normalizeClipColor, normalizeMixerPan, normalizeMixerVolume, normalizeSharedUngroupRestoreAutomation, normalizeSharedUngroupRestoreEffects, nextTrackColor, normalizeTrackColor, rebaseInstrumentAutomationParameter, sidechainEligibilityError, sidechainTargetEligibilityError, trackCreationCollapsed } from "@daw-browser/shared";
+import { AUDIO_EFFECT_KINDS, automationTargetKey, automationValuesVersionStamp, canonicalTrackCreation, collectTrackDescendantIds, createDefaultSynthParams, createInstrumentInstanceId, DEFAULT_MIXER_VOLUME, defaultTrackName, effectParamsByInstanceId, effectRowParamsVersionStamp, INSTRUMENT_PARAMS_VERSION, hasTrackGroupCycle, hasValidReturnTrackPartition, isSidechainCapableKind, normalizeArpeggiatorParams, normalizeClipColor, normalizeMixerPan, normalizeMixerVolume, normalizeSharedUngroupRestoreAutomation, normalizeSharedUngroupRestoreEffects, nextTrackColor, normalizeTrackColor, normalizeTrackInstrumentParams, rebaseInstrumentAutomationParameter, sidechainEligibilityError, sidechainTargetEligibilityError, trackCreationCollapsed } from "@daw-browser/shared";
 
 type DeleteOwnedTrackOptions = {
   onlyIfEmpty?: boolean
@@ -2233,14 +2234,45 @@ export const serverUnlock = mutation({
 const isUntouchedDefaultInstrument = (effect: Doc<"effects">) => (
   effect.type === "instrument"
   && effect.params?.kind === "synth"
+  && effect.params.enabled !== false
   && canonicalJson(effect.params.params) === canonicalJson(createDefaultSynthParams())
 );
 
-// Whether anything is on a just-created track besides the synth every instrument track starts with and the devices the caller inserted.
+// A track as its creation left it: the row the client asked for, with the devices it inserted since as they were saved.
+const createdTrackValidator = v.object({
+  name: v.string(),
+  color: v.optional(v.string()),
+  collapsed: v.optional(v.boolean()),
+  instrument: v.optional(trackInstrumentValidator),
+  arpeggiator: v.optional(arpeggiatorParamsValidator),
+});
+
+// Its place among the other tracks is not compared: their edits move it.
+const isTrackAsCreated = (track: MergedTrackDoc, created: Infer<typeof createdTrackValidator>) => (
+  track.name === created.name
+  && track.color === (created.color && normalizeTrackColor(created.color))
+  && (track.collapsed ?? false) === (created.collapsed ?? false)
+  && track.groupId === undefined
+  && track.volume === DEFAULT_MIXER_VOLUME
+  && track.pan === 0
+  && !track.muted
+  && !track.soloed
+  && track.outputTargetId === undefined
+  && track.sends.length === 0
+);
+
+const isInsertedDevice = (effect: Doc<"effects">, created: Infer<typeof createdTrackValidator>) => (
+  effect.type === "instrument" && created.instrument !== undefined
+    && canonicalJson(normalizeTrackInstrumentParams(effect.params)) === canonicalJson(normalizeTrackInstrumentParams(created.instrument))
+  || effect.type === "arpeggiator" && created.arpeggiator !== undefined
+    && canonicalJson(normalizeArpeggiatorParams(effect.params)) === canonicalJson(normalizeArpeggiatorParams(created.arpeggiator))
+);
+
+// Whether a just-created track was changed, or holds anything besides the synth every instrument track starts with and the inserted devices.
 const isCreatedTrackUsed = async (
   ctx: MutationCtx,
   trackId: Id<"tracks">,
-  inserted: { instrumentInstanceId?: string; arpeggiator?: boolean },
+  created: Infer<typeof createdTrackValidator>,
 ) => {
   const [track, clip, freeze, source, target, effects] = await Promise.all([
     ctx.db.get(trackId),
@@ -2259,12 +2291,8 @@ const isCreatedTrackUsed = async (
   ]);
 
   return Boolean(clip || freeze || source || target || envelope)
-    || effects.some((effect) => !(
-      isUntouchedDefaultInstrument(effect)
-      || effect.type === "instrument" && effect.instanceId !== undefined && effect.instanceId === inserted.instrumentInstanceId
-      || effect.type === "arpeggiator" && inserted.arpeggiator === true
-    ))
-    || projectTracks.some((other) => other._id !== trackId && (
+    || effects.some((effect) => !isUntouchedDefaultInstrument(effect) && !isInsertedDevice(effect, created))
+    || projectTracks.some((other) => other._id === trackId ? !isTrackAsCreated(other, created) : (
       other.groupId === trackId || other.outputTargetId === trackId || other.sends?.some((send) => send.targetId === trackId)
     ));
 };
@@ -2272,8 +2300,8 @@ const isCreatedTrackUsed = async (
 export const remove = mutation({
   args: {
     trackId: v.id("tracks"),
-    // Set by a rollback of a track it created: the track stays when something other than these devices is on it.
-    unlessUsed: v.optional(v.object({ instrumentInstanceId: v.optional(v.string()), arpeggiator: v.optional(v.boolean()) })),
+    // Set by a rollback of a track it created: the track stays when it is no longer this.
+    unlessUsed: v.optional(createdTrackValidator),
   },
   returns: trackDeleteResult,
   handler: async (ctx, { trackId, unlessUsed }) => {

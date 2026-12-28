@@ -24,7 +24,7 @@ const createdTracks = (projectId: string, defaultTrackColor?: string) => createR
       removeLocalTrack: () => undefined,
       replaceLocalClip: () => undefined,
       updateLocalTrack: () => undefined,
-      removeCloudTrack: async () => undefined,
+      removeCreatedTrack: async () => true,
       grantTrackWrite: () => undefined,
       pushHistory: () => undefined,
       trackEdit: (edit) => edit,

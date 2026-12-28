@@ -120,7 +120,7 @@ const trackActions = async (world: World) => {
         removeLocalTrack: noop,
         replaceLocalClip: noop,
         updateLocalTrack: noop,
-        removeCloudTrack: async () => undefined,
+        removeCreatedTrack: async () => true,
         grantTrackWrite: noop,
         pushHistory: world.history.pushHistory,
         trackEdit: world.history.trackEdit,

@@ -7,7 +7,7 @@ import type { Clip, ExternalSidechainRoute, Track } from "@daw-browser/timeline-
 import { createEffectsPanelAudioDevice } from "~/components/timeline/create-effects-panel-audio-effects-state";
 import { indexInstrumentEffectRows } from "~/lib/effect-row-index";
 import { createEffectsPanelInstrumentDevice } from "~/components/timeline/create-effects-panel-state";
-import type { AddMidiClipOptions, CreatedMidiClip, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { CreatedMidiClip, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
 import { createLocalEffectsView } from "~/components/timeline/create-local-effects-view";
 import { createPendingWorkOwner, useEffectsPanelAudioSync } from "~/hooks/useEffectsPanelAudioSync";
 import { useEffectsPanelTarget } from "~/hooks/useEffectsPanelTarget";
@@ -124,10 +124,7 @@ const deviceInsertActionsEqual = (
   a.addArpeggiator === b.addArpeggiator &&
   a.addArpeggiatorToTarget === b.addArpeggiatorToTarget &&
   a.canAddArpeggiatorToTarget === b.canAddArpeggiatorToTarget &&
-  a.setArpeggiatorForTarget === b.setArpeggiatorForTarget &&
-  a.readArpeggiatorForTarget === b.readArpeggiatorForTarget &&
-  a.readInstrumentForTarget === b.readInstrumentForTarget &&
-  a.flushInstrumentWrites === b.flushInstrumentWrites &&
+  a.saveArpeggiatorForTarget === b.saveArpeggiatorForTarget &&
   a.addAudioEffectToTarget === b.addAudioEffectToTarget &&
   a.canAddAudioEffectToTarget === b.canAddAudioEffectToTarget &&
   a.addAudioEffectChainToTarget === b.addAudioEffectChainToTarget &&
@@ -137,8 +134,8 @@ const deviceInsertActionsEqual = (
   a.addSaturator === b.addSaturator &&
   a.addDelay === b.addDelay &&
   a.addReverb === b.addReverb &&
-  a.switchInstrumentForTarget === b.switchInstrumentForTarget &&
-  a.setInstrumentForTarget === b.setInstrumentForTarget &&
+  a.saveDefaultInstrumentForTarget === b.saveDefaultInstrumentForTarget &&
+  a.saveInstrumentForTarget === b.saveInstrumentForTarget &&
   a.canSetInstrumentForTarget === b.canSetInstrumentForTarget &&
   a.canWrite === b.canWrite &&
   a.canAddMidiClip === b.canAddMidiClip &&
@@ -201,6 +198,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       insertLocalClip: options.insertLocalClip,
       onClipCreated: options.onClipCreated,
       onEffectParamsCommitted: options.onEffectParamsCommitted,
+      onDevicesInserted: options.onDevicesInserted,
       onStructuralPlaybackChange: options.onStructuralPlaybackChange,
       usesLegacyAudioEngine: options.usesLegacyAudioEngine,
       canWrite: canWriteCurrentTargetEffects,
@@ -473,10 +471,10 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     return true;
   };
 
-  const addMidiClipToTarget = async (targetId: Track["id"], insertOptions?: AddMidiClipOptions) => {
+  const addMidiClipToTarget: TimelineDeviceInsertActions["addMidiClipToTarget"] = async (targetId, insertOptions, record) => {
     if (!canAddMidiClipToTarget(targetId)) return false;
 
-    return await instrument.addMidiClipToTarget(targetId, insertOptions);
+    return await instrument.addMidiClipToTarget(targetId, insertOptions, record);
   };
 
   const canSetInstrumentForTarget = (targetId: Track["id"]) => {
@@ -489,27 +487,14 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     return true;
   };
 
-  const setInstrumentForTarget: TimelineDeviceInsertActions["setInstrumentForTarget"] = (targetId, nextInstrument) => {
-    if (!canSetInstrumentForTarget(targetId)) return false;
-
-    return instrument.setInstrumentForTarget(targetId, nextInstrument);
-  };
-
-  const setArpeggiatorForTarget: TimelineDeviceInsertActions["setArpeggiatorForTarget"] = (targetId, params) => {
-    if (!canSetInstrumentForTarget(targetId)) return false;
-
-    return instrument.arp.setForTarget(targetId, params);
-  };
-
-
   const canAddAudioEffectToTarget = (targetId: Track["id"] | "master", effect: AudioEffectKind) => (
     canWriteEffectsTarget(targetId) && audioEffects.canAddByKindToTarget(targetId, effect)
   );
 
-  const addAudioEffectToTarget = async (targetId: Track["id"] | "master", effect: AudioEffectKind, index?: number) => {
+  const addAudioEffectToTarget: TimelineDeviceInsertActions["addAudioEffectToTarget"] = async (targetId, effect, index, record) => {
     if (!canWriteEffectsTarget(targetId)) return false;
 
-    return await audioEffects.addByKindToTarget(targetId, effect, index);
+    return await audioEffects.addByKindToTarget(targetId, effect, index, record);
   };
 
   const canAddAudioEffectChainToTarget = (targetId: Track["id"] | "master", chain: AudioEffectChainPreset) => (
@@ -518,10 +503,10 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     chain.effects.every((effect) => audioEffects.canAddByKindToTarget(targetId, effect.kind))
   );
 
-  const addAudioEffectChainToTarget = async (targetId: Track["id"] | "master", chain: AudioEffectChainPreset, index?: number) => {
+  const addAudioEffectChainToTarget: TimelineDeviceInsertActions["addAudioEffectChainToTarget"] = async (targetId, chain, index, record) => {
     if (!canWriteEffectsTarget(targetId) || chain.effects.length === 0) return false;
 
-    return await audioEffects.addChainToTarget(targetId, chain.effects, index);
+    return await audioEffects.addChainToTarget(targetId, chain.effects, index, record);
   };
 
   let previousDeviceInsertActions: TimelineDeviceInsertActions | undefined;
@@ -533,10 +518,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       addArpeggiator: instrument.arp.add,
       addArpeggiatorToTarget,
       canAddArpeggiatorToTarget,
-      setArpeggiatorForTarget,
-      readArpeggiatorForTarget: instrument.arp.readForTarget,
-      readInstrumentForTarget: instrument.readInstrumentForTarget,
-      flushInstrumentWrites: instrument.flushPending,
+      saveArpeggiatorForTarget: instrument.arp.saveForTarget,
       addAudioEffectToTarget,
       canAddAudioEffectToTarget,
       addAudioEffectChainToTarget,
@@ -546,8 +528,8 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       addSaturator: audioEffects.saturator.add,
       addDelay: audioEffects.delay.add,
       addReverb: audioEffects.reverb.add,
-      switchInstrumentForTarget: instrument.switchInstrumentForTarget,
-      setInstrumentForTarget,
+      saveDefaultInstrumentForTarget: instrument.saveDefaultInstrumentForTarget,
+      saveInstrumentForTarget: instrument.saveInstrumentForTarget,
       canSetInstrumentForTarget,
       canWrite: canWriteCurrentTargetEffects(),
       canAddMidiClip: isInstrumentTrack(),

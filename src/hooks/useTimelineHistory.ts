@@ -12,7 +12,7 @@ import {
 } from '~/lib/optimistic-grant-scope'
 import { loadHistory, saveHistory, type LocalMixPatch } from '~/lib/timeline-storage'
 import { createUndoManager, type UndoManager } from '~/lib/undo/manager'
-import type { HistoryEntry, PersistedHistory, TrackEdit } from '~/lib/undo/types'
+import type { BeginStep, HistoryEntry, PersistedHistory, TrackEdit } from '~/lib/undo/types'
 import { execRedo, execUndo } from '~/lib/undo/exec'
 import { undoFailureReason } from '~/lib/undo/failure-reason'
 import { RECORDING_TARGET_LOCKED_BADGE, type RecordingTargetLock } from '~/lib/track-recording-target'
@@ -80,15 +80,9 @@ export const tracked = <Args extends unknown[], Result>(trackEdit: TrackEdit, ru
   (...args: Args) => trackEdit(run(...args))
 )
 
-// One user action that writes through several devices is one undo step.
-export const historySection = (projectId: string, entries: HistoryEntry[]): HistoryEntry[] => (
-  entries.length > 1 ? [{ type: 'section-edit', projectId, data: { entries } }] : entries
-)
-
 type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
-  // Holds every entry pushed for this project while `run` is pending, then pushes what `arrange` makes of them, however it ends.
-  groupHistory: <T>(projectId: string, run: () => Promise<T>, arrange: (entries: HistoryEntry[]) => HistoryEntry[]) => Promise<T>
+  beginStep: BeginStep
   // Applies an entry that nothing has done yet, as a redo would, and pushes it when it applied. Resolves whether it did.
   // `prepare` runs in this call's place in the history queue, so an Undo pressed meanwhile takes back this entry.
   applyNewEntry: (prepare: () => Promise<HistoryEntry | undefined>) => Promise<boolean>
@@ -276,41 +270,45 @@ export function useTimelineHistory(
     callback()
   }
 
-  let group: { projectId: string; entries: HistoryEntry[] } | undefined
+  // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest, and it is
+  // the open project's, so it says nothing about another one. A local project needs no stamp.
+  const stamped = (entry: HistoryEntry): HistoryEntry => {
+    const basisTempoBpm = isLocalId('project', entry.projectId)
+      ? undefined
+      : entry.basisTempoBpm ?? (entry.projectId === options.projectId() ? options.bpm?.() : undefined)
+
+    return basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }
+  }
 
   const pushHistory = (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => {
-    if (group?.projectId === entry.projectId) {
-      // A section cannot hold a section.
-      group.entries.push(...(entry.type === 'section-edit' ? entry.data.entries : [entry]))
-
-      return
-    }
-
     // A save can finish after another project opened; its step still belongs to the project the entry names.
     const scope = readScope(entry.projectId)
 
     if (!scope) return
-
-    // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest, and it is
-    // the open project's, so it says nothing about another one. A local project needs no stamp.
-    const basisTempoBpm = isLocalId('project', scope.projectId)
-      ? undefined
-      : entry.basisTempoBpm ?? (scope.projectId === options.projectId() ? options.bpm?.() : undefined)
-
-    getScopeContext(scope).manager.push(basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }, mergeKey, mergeWindowMs)
+    getScopeContext(scope).manager.push(stamped(entry), mergeKey, mergeWindowMs)
     flushPendingSharedOutboxHistoryUpdates()
   }
 
-  const groupHistory: UseTimelineHistoryReturn['groupHistory'] = async (projectId, run, arrange) => {
-    const entries: HistoryEntry[] = []
-    group = { projectId, entries }
+  const beginStep: BeginStep = (projectId) => {
+    const scope = readScope(projectId)
+    const place = scope && getScopeContext(scope).manager.reservePlace()
 
-    try {
-      return await run()
-    } finally {
-      group = undefined
+    return {
+      commit: (entries, basisTempoBpm) => {
+        // A section cannot hold a section.
+        const [first, ...rest] = entries.flatMap((entry) => entry.type === 'section-edit' ? entry.data.entries : [entry])
 
-      for (const entry of arrange(entries)) pushHistory(entry)
+        if (!first) {
+          place?.release()
+
+          return
+        }
+
+        const entry: HistoryEntry = rest.length === 0 ? first : { type: 'section-edit', projectId, data: { entries: [first, ...rest] } }
+        place?.fill(stamped(basisTempoBpm === undefined ? entry : { ...entry, basisTempoBpm }))
+        flushPendingSharedOutboxHistoryUpdates()
+      },
+      cancel: () => place?.release(),
     }
   }
 
@@ -659,7 +657,7 @@ export function useTimelineHistory(
 
   return {
     pushHistory,
-    groupHistory,
+    beginStep,
     applyNewEntry,
     trackEdit,
     handleUndo,

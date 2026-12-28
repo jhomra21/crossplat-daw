@@ -9,6 +9,7 @@ import { createTimelineTrackStructureBackend } from '~/lib/timeline-track-struct
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
 import type { TimelineTrackRow } from '~/lib/timeline-repository/types'
 import { loadTrackEffectSnapshot } from '~/lib/track-state-snapshot'
+import type { RemoveCreatedTrack } from '~/lib/timeline-track-creation-rollback'
 import { createOptimisticTrack, pushTrackCreateHistory } from '~/lib/tracks'
 import { planAssignTrackColorToClips, planGroupTracks, planMoveTrackToGroup, planResetClipColors, planSetTrackColor, planTrackReorder, planUngroupTracks, type ClipColorUpdate } from '~/lib/track-group-ops'
 import { assertAppliedSharedTimelineOperationResult, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
@@ -60,7 +61,7 @@ type UseTimelineActionsOptions = {
     removeLocalTrack: (trackId: Track['id']) => void
     replaceLocalClip: (trackId: Track['id'], clip: Track['clips'][number]) => void
     updateLocalTrack: (track: Track, index: number, patch: Partial<Pick<Track, 'groupId' | 'outputTargetId' | 'collapsed' | 'color'>> & { index?: number }) => void
-    removeCloudTrack: (track: Track) => Promise<void>
+    removeCreatedTrack: RemoveCreatedTrack
     grantTrackWrite: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
     pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
     trackEdit: TrackEdit
@@ -158,7 +159,7 @@ export const projectLocalTrackCreation = (
 export function useTimelineActions(
   options: UseTimelineActionsOptions,
 ): UseTimelineActionsReturn {
-  const trackStructure = (projectId: string) => createTimelineTrackStructureBackend(projectId, options.creation.removeCloudTrack)
+  const trackStructure = (projectId: string) => createTimelineTrackStructureBackend(projectId)
   // Default names of cloud tracks still being created: options.tracks() does not list them yet, so a quick second press would reuse them.
   const pendingTrackNames = new Set<string>()
   // Same for colors: a quick second press would otherwise pick the color the first is still creating.
@@ -190,17 +191,11 @@ export function useTimelineActions(
         color,
       })
 
-      if (options.room.projectId() !== projectId) {
-        await repository.deleteTrack(row.id)
-
-        return null
-      }
-
       const track = toLocalTimelineTrack(row)
       const snapshot = await repository.loadSnapshot()
 
       if (options.room.projectId() !== projectId) {
-        await repository.deleteTrack(row.id)
+        await options.creation.removeCreatedTrack(projectId, track)
 
         return null
       }
@@ -260,7 +255,7 @@ export function useTimelineActions(
     if (!track) return null
 
     if (!inserted) {
-      await options.creation.removeCloudTrack(track)
+      await options.creation.removeCreatedTrack(projectId, track)
 
       return null
     }
@@ -402,8 +397,9 @@ export function useTimelineActions(
 
     // A take can start while the group track is being created; it is discarded instead of rerouting the target.
     if (refuseLockedTarget(options.recordingTargetLock?.refuseChange(plan.childUpdates))) {
-      await trackStructure(projectId).discardTrack(groupTrack)
-      options.creation.removeLocalTrack(groupTrack.id)
+      if (!await options.creation.removeCreatedTrack(projectId, groupTrack)) {
+        pushTrackCreateHistory(options.creation.pushHistory, projectId, groupTrack, plan.groupTrack.index)
+      }
 
       return
     }

@@ -117,7 +117,7 @@ import type { TimeCommand, TimeCommands } from "~/lib/timeline-section-edit";
 import { useTimelineSampleDetailController } from "~/hooks/useTimelineSampleDetailController";
 import { useLocalProjectActions } from "~/hooks/useLocalProjectActions";
 import { useProjectSamples } from "~/hooks/useProjectSamples";
-import { removeAutoCreatedCloudTrack } from "~/lib/timeline-audio-import";
+import { removeCreatedTrack, type RemoveCreatedTrack } from "~/lib/timeline-track-creation-rollback";
 import {
   canUseVst3CatalogAction,
   classifyNativeVst3PlaybackFault,
@@ -165,7 +165,6 @@ import { useAppPreferences } from "~/context/app-preferences";
 import { deriveSelectedExportTrackIds } from "~/lib/export/export-settings";
 import { createTimelineClipWriteAdapter } from "~/lib/timeline-clip-write-adapter";
 import { pushClipCreateHistory } from "~/lib/clip-create";
-import type { InsertedTrackDevices } from "~/lib/timeline-repository/types";
 import { createAttachedHostController, registerAttachedHostController } from "~/lib/desktop/attached-host-controller";
 import { createNativeVstParameterQueue } from "~/lib/desktop/native-vst-parameter-queue";
 import { createNativeVstStateCapture } from "~/lib/desktop/native-vst-state-capture";
@@ -570,7 +569,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   // Set where the playback wiring exists, below the history hook that calls it.
   let syncExternalDevices: (() => void) | undefined = undefined;
 
-  const { pushHistory, groupHistory, applyNewEntry, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
+  const { pushHistory, beginStep, applyNewEntry, trackEdit, handleUndo, handleRedo, canUndo, canRedo } = useTimelineHistory({
     acceptance,
     projectId,
     userId,
@@ -1214,15 +1213,16 @@ const Timeline: Component<TimelineProps> = (props) => {
         : null,
   });
 
-  const removeCreatedCloudTrack = (track: Track | undefined, devices?: InsertedTrackDevices) =>
-    removeAutoCreatedCloudTrack({
-      convexClient,
-      convexApi,
-      userId: userId(),
-      track,
-      devices,
-      removeLocalTrack: projection.removeLocalTrack,
-    });
+  const rollBackCreatedTrack: RemoveCreatedTrack = (ownerProjectId, track, devices) => removeCreatedTrack({
+    convexClient,
+    convexApi,
+    userId: userId(),
+    projectId: ownerProjectId,
+    track,
+    devices,
+    // Project copies keep track ids, so the project open now can have a track of this id.
+    removeLocalTrack: (trackId) => { if (projectId() === ownerProjectId) projection.removeLocalTrack(trackId); },
+  });
 
   // The plug-ins whose editor is open: an editor opened without playback holds the live state in its own session.
   const openVstEditors = new Set<string>();
@@ -1266,7 +1266,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeLocalTrack: projection.removeLocalTrack,
       replaceLocalClip: projection.replaceLocalClip,
       updateLocalTrack: projection.updateLocalTrack,
-      removeCloudTrack: removeCreatedCloudTrack,
+      removeCreatedTrack: rollBackCreatedTrack,
       grantTrackWrite,
       pushHistory,
       applyNewHistoryEntry: applyNewEntry,
@@ -1352,7 +1352,6 @@ const Timeline: Component<TimelineProps> = (props) => {
     audioEngine,
     tracks: renderTracks,
     trackLayout,
-    removeLocalTrack: projection.removeLocalTrack,
     insertLocalClip: projection.insertLocalClip,
     removeLocalClips: projection.removeLocalClips,
     selection,
@@ -1370,8 +1369,8 @@ const Timeline: Component<TimelineProps> = (props) => {
     pixelsPerSecond,
     visibleStartSec: () => timelineViewportStartSec(),
     createTimelineTrack,
-    removeCreatedCloudTrack,
-    historyPush: (entry, key, win) => pushHistory(entry, key, win),
+    removeCreatedTrack: rollBackCreatedTrack,
+    beginStep,
     grantClipWrite,
     onLocalSaveFailed: localProject.setLocalSaveFailure,
     notify,
@@ -2208,10 +2207,9 @@ const Timeline: Component<TimelineProps> = (props) => {
     tracks: renderTracks,
     deviceInsertActions,
     createTimelineTrack,
-    removeLocalTrack: projection.removeLocalTrack,
-    removeCloudTrack: removeCreatedCloudTrack,
+    removeCreatedTrack: rollBackCreatedTrack,
     openEffectsForTarget,
-    groupHistory,
+    beginStep,
     trackEdit,
     notify,
   });

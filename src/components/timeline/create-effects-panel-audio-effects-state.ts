@@ -52,6 +52,7 @@ import { createLocalEffectsView, type LocalEffectsViewSource } from "~/component
 import type { SharedTimelineOperation } from "~/lib/shared-timeline-operations-api";
 import { publishDurableEffectsOperation } from "~/lib/shared-outbox-publishers";
 import type { TrackEdit } from "~/hooks/useTimelineHistory";
+import { audioEffectDeviceRef, type InsertedAudioEffects, type TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
 import type { DeviceRef, EffectParamsByEffect, EffectParamsCommitOptions, EffectParamsCommitPayload, EffectType } from "~/lib/undo/types";
 import type { AudioEffectChainPresetStep } from "~/lib/audio-effect-chain-presets";
 import { createLocalTimelineRepository } from "~/lib/timeline-repository/local-timeline-repository";
@@ -62,7 +63,7 @@ import { createAudioEffectParameterPayload } from "~/lib/audio-effect-parameter-
 import { audioEffectForms } from "~/lib/audio-effect-kinds";
 import { createAudioEffectInstanceIdentityCache } from "~/components/timeline/create-effects-panel-instance-identity-cache";
 import { createParameterGestureOwner, type ParameterDrain, type ParameterGestureHandle } from "~/components/timeline/parameter-gesture-owner";
-import { effectAdmission, parameterSaveResult, type ParameterSaveResult } from "~/components/timeline/effect-publication-result";
+import { effectAdmission, parameterSaveResult, settledEffectWrite, type ParameterSaveResult } from "~/components/timeline/effect-publication-result";
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery } from "~/lib/live-processor-control";
 
 export const registerAudioEffectCardInteractionCleanup = (input: {
@@ -166,8 +167,8 @@ type EffectsPanelAudioDevice = {
     changeInstance: AudioEffectInstanceBinding<SpectralParamsEnvelope>["changeInstance"];
     setSidechainSource: (instanceId: string, sourceTrackId?: string) => Promise<void>;
   };
-  addByKindToTarget: (targetId: Track["id"] | "master", effect: AudioEffectKind, index?: number) => Promise<boolean>;
-  addChainToTarget: (targetId: Track["id"] | "master", effects: readonly AudioEffectChainPresetStep[], index?: number) => Promise<boolean>;
+  addByKindToTarget: TimelineDeviceInsertActions["addAudioEffectToTarget"];
+  addChainToTarget: (targetId: Track["id"] | "master", effects: readonly AudioEffectChainPresetStep[], index?: number, record?: (inserted: InsertedAudioEffects) => void) => Promise<boolean>;
   canAddByKindToTarget: (targetId: Track["id"] | "master", effect: AudioEffectKind) => boolean;
   snapshotExportProjection: () => ExportEffectsProjection;
   snapshotExportRows: (targetIds: readonly string[]) => ExportEffectRow[];
@@ -1004,10 +1005,25 @@ export function createEffectsPanelAudioDevice(
     void addByKindToTarget(currentTargetId(), "delay");
   };
 
+  // The step waits for the server to take a queued insert, as the step of any other effect edit does.
+  const recordInsert = ({ effects, queued }: InsertedAudioEffects, targetId: Track["id"] | "master") => {
+    const record = () => context.onDevicesInserted?.(targetId, effects.map(audioEffectDeviceRef));
+
+    if (!queued) {
+      record();
+
+      return;
+    }
+
+    const lifetime = projectLifetime();
+    void queued.then((applied) => { if (applied && projectLifetime() === lifetime) record(); });
+  };
+
   const insertChain = async (
     targetId: Track["id"] | "master",
     effects: readonly AudioEffectChainPresetStep[],
-    index?: number,
+    index: number | undefined,
+    record: (inserted: InsertedAudioEffects, targetId: Track["id"] | "master") => void = recordInsert,
   ) => {
     const lifetime = projectLifetime();
     const userId = context.userId();
@@ -1027,6 +1043,7 @@ export function createEffectsPanelAudioDevice(
     nextOrder.splice(index === undefined ? nextOrder.length : Math.max(0, Math.min(index, nextOrder.length)), 0, ...instances);
     setOptimisticOrderForTarget(targetId, nextOrder);
     const persisted: AudioEffectInstance[] = [];
+    const queued: Promise<boolean>[] = [];
 
     // Another project opened while the chain was saving: what is saved is taken back, so no half chain stays behind without an undo step.
     const requireOpen = () => {
@@ -1038,15 +1055,24 @@ export function createEffectsPanelAudioDevice(
       requireOpen();
 
       for (const entry of entries) {
-        await persistInstanceParams(lifetime.projectId, userId, targetId, entry.instance.id, entry.instance.kind, entry.params);
+        const saved = await persistInstanceParams(lifetime.projectId, userId, targetId, entry.instance.id, entry.instance.kind, entry.params);
         persisted.push(entry.instance);
+
+        if (saved.kind === "admitted" && lifetime.projectId && userId) queued.push(settledEffectWrite(lifetime.projectId, userId, saved.entryId));
         requireOpen();
       }
 
       try {
         await persistReorder(targetId, nextOrder, lifetime);
         requireOpen();
-        context.onDevicesInserted?.(targetId, instances.map((instance) => ({ kind: "effect", effectKind: instance.kind, instanceId: persistedInstanceIdForTarget(targetId, instance) })));
+        record({
+          effects: entries.map(({ instance, params }) => ({
+            instanceId: persistedInstanceIdForTarget(targetId, instance),
+            index: nextOrder.indexOf(instance),
+            ...normalizeAudioEffectRow(instance.kind, objectParamInput(params)),
+          })),
+          queued: queued.length > 0 ? Promise.all(queued).then((applied) => applied.every(Boolean)) : undefined,
+        }, targetId);
       } catch (cause) {
         // Engine and row-write failures are reported where they happen; the rollback below must not be silent for these two.
         if (!isAbortError(cause)) reportSaveFailure(cause, lifetime.projectId);
@@ -1073,14 +1099,14 @@ export function createEffectsPanelAudioDevice(
     }
   };
 
-  const addChainToTarget = (targetId: Track["id"] | "master", effects: readonly AudioEffectChainPresetStep[], index?: number) => {
-    const inserted = insertChain(targetId, effects, index);
+  const addChainToTarget: EffectsPanelAudioDevice["addChainToTarget"] = (targetId, effects, index, record) => {
+    const inserted = insertChain(targetId, effects, index, record);
 
     return context.trackEdit?.(inserted) ?? inserted;
   };
 
-  const addByKindToTarget = async (targetId: Track["id"] | "master", effect: AudioEffectKind, index?: number) => (
-    await addChainToTarget(targetId, [createDefaultPresetStep(effect)], index)
+  const addByKindToTarget: EffectsPanelAudioDevice["addByKindToTarget"] = async (targetId, effect, index, record) => (
+    await addChainToTarget(targetId, [createDefaultPresetStep(effect)], index, record)
   );
 
   const canAddByKindToTarget = (_targetId: Track["id"] | "master", _effect: AudioEffectKind) => true;

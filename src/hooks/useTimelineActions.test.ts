@@ -14,6 +14,8 @@ import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 import { planTrackReorder } from '~/lib/track-group-ops'
 import { buildTimelineTrackRow } from '~/lib/timeline-repository/track-row-builder'
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
+import { removeCreatedTrack } from '~/lib/timeline-track-creation-rollback'
+import type { HistoryEntry } from '~/lib/undo/types'
 import type { TimelineTrackRow } from '~/lib/timeline-repository/types'
 import type { Track } from '@daw-browser/timeline-core/types'
 import { projectLocalTrackCreation, useTimelineActions } from './useTimelineActions'
@@ -39,7 +41,7 @@ const jumpToClipWhile = (playing: boolean, startSec: number) => createRoot((disp
       removeLocalTrack: () => undefined,
       replaceLocalClip: () => undefined,
       updateLocalTrack: () => undefined,
-      removeCloudTrack: async () => undefined,
+      removeCreatedTrack: async () => true,
       grantTrackWrite: () => undefined,
       pushHistory: () => undefined,
       trackEdit: (edit) => edit,
@@ -204,9 +206,10 @@ test('projects only repaired local tracks before inserting the created track', (
 })
 
 // A take that starts while an edit is still preparing its durable write must refuse that write.
-const lockedEditActions = (projectId: Accessor<string>, tracks: RuntimeTrack[], lock: RecordingTargetLock) => {
+const lockedEditActions = (projectId: Accessor<string>, tracks: RuntimeTrack[], lock: RecordingTargetLock, beforeRemoval = async (_trackId: string) => {}) => {
   const notices: string[] = []
   const removed: string[] = []
+  const pushed: HistoryEntry[] = []
   const selection = useTimelineSelectionState({ projectId, tracks: () => tracks })
 
   const actions = useTimelineActions({
@@ -218,9 +221,15 @@ const lockedEditActions = (projectId: Accessor<string>, tracks: RuntimeTrack[], 
       removeLocalTrack: (trackId) => { removed.push(trackId) },
       replaceLocalClip: () => undefined,
       updateLocalTrack: () => undefined,
-      removeCloudTrack: async () => undefined,
+      removeCreatedTrack: async (id, track) => {
+        await beforeRemoval(track.id)
+
+        return await removeCreatedTrack({
+          projectId: id, track, userId: undefined, convexClient, convexApi, removeLocalTrack: (trackId) => { removed.push(trackId) },
+        })
+      },
       grantTrackWrite: () => undefined,
-      pushHistory: () => undefined,
+      pushHistory: (entry) => { pushed.push(entry) },
       trackEdit: (edit) => edit,
       applyNewHistoryEntry: async () => false,
     },
@@ -245,7 +254,7 @@ const lockedEditActions = (projectId: Accessor<string>, tracks: RuntimeTrack[], 
     },
   })
 
-  return { actions, notices, removed }
+  return { actions, notices, removed, pushed }
 }
 
 test('ungroup refuses when a take starts while the group effects load', async () => {
@@ -293,6 +302,28 @@ test('group discards its new group track when a take starts while it is created'
   expect(notices).toEqual([RECORDING_TARGET_LOCKED_REASON])
   expect(removed).toHaveLength(1)
   expect((await repository.loadSnapshot()).tracks.map((track) => track.id)).toEqual(before)
+})
+
+test('a new group track the user renamed while the take started stays, with its undo step', async () => {
+  const project = await createLocalProject(`Take during group ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+  const child = await repository.createTrack({ index: 0 })
+  const tracks: RuntimeTrack[] = [{ id: child.id, name: 'Child', volume: 1, clips: [] }]
+  const lock = createRecordingTargetLock(() => tracks)
+
+  const { removed, pushed } = await createRoot(async (dispose) => {
+    const edit = lockedEditActions(() => project.id, tracks, lock, async (trackId) => { await repository.updateTrack({ trackId, name: 'Mine' }) })
+    const pending = edit.actions.groupSelectedTracks([child.id])
+    lock.start(child.id)
+    await pending
+    dispose()
+
+    return edit
+  })
+
+  expect(removed).toEqual([])
+  expect((await repository.loadSnapshot()).tracks.some((track) => track.name === 'Mine')).toBe(true)
+  expect(pushed.map((entry) => entry.type)).toEqual(['track-create'])
 })
 
 const deleteHarness = (id: string, tracks: RuntimeTrack[], lock: RecordingTargetLock, canWriteTrack: (trackId: string) => boolean = () => true) => {

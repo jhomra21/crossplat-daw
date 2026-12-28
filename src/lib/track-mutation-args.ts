@@ -3,7 +3,7 @@ import type { FunctionArgs } from 'convex/server'
 import { toCloudTrackId } from '~/lib/cloud-id-args'
 import type { convexApi } from '~/lib/convex'
 import type { InsertedTrackDevices } from '~/lib/timeline-repository/types'
-import type { TrackChannelRole, TrackId, TrackKind } from '@daw-browser/timeline-core/types'
+import type { Track, TrackChannelRole, TrackId, TrackKind } from '@daw-browser/timeline-core/types'
 
 export function buildTrackCreateMutationInput(input: {
   projectId: string
@@ -25,11 +25,19 @@ export function buildTrackCreateMutationInput(input: {
 
 export function buildTrackDeleteMutationInput(input: {
   trackId: TrackId
-  unlessUsed?: InsertedTrackDevices
+  // The track as its creation returned it, with the devices put on it since: it stays when anything else is on it.
+  unlessUsed?: { created: Track; inserted: InsertedTrackDevices }
 }): FunctionArgs<typeof convexApi.tracks.remove> {
   return {
     trackId: toCloudTrackId(input.trackId),
-    ...(input.unlessUsed && { unlessUsed: input.unlessUsed }),
+    ...(input.unlessUsed && {
+      unlessUsed: {
+        name: input.unlessUsed.created.name,
+        color: input.unlessUsed.created.color,
+        collapsed: input.unlessUsed.created.collapsed,
+        ...input.unlessUsed.inserted,
+      },
+    }),
   }
 }
 

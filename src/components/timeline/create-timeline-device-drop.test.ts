@@ -27,15 +27,18 @@ import { pushClipCreateHistory } from '~/lib/clip-create'
 import { convexApi, convexClient } from '~/lib/convex'
 import { createDrumRackBufferSync } from '~/lib/drum-rack-buffer-sync'
 import { listLocalEffects, setLocalEffect } from '~/lib/local-effects'
+import { loadLocalHistory } from '~/lib/local-history'
 import { createLocalProject } from '~/lib/local-project-db'
+import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
 import { duplicateLocalProject } from '~/lib/project-copy'
 import { createSamplerBufferSync } from '~/lib/sampler-buffer-sync'
 import type { BrowserDragPayload, BrowserDropTarget } from '~/lib/timeline-browser/browser-drag-types'
 import type { TimelineDeviceInsertActions } from '~/lib/timeline-device-insert-actions'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
-import { toLocalTimelineClip, toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
+import { removeCreatedTrack, type RemoveCreatedTrack } from '~/lib/timeline-track-creation-rollback'
 import type { Deps } from '~/lib/undo/exec'
 import { getTrackHistoryRef } from '~/lib/undo/refs'
+import { expectSteps, storedProject, visibleTracks } from '~/test-support/stored-project'
 import { createFlushedRoot, mountElement } from '~/test-support/create-flushed-root'
 import { unusedHistoryActions } from '~/test-support/unused-history-actions'
 
@@ -49,36 +52,7 @@ afterEach(() => {
 
 const synth = (gain: number): TrackInstrumentParams => ({ kind: 'synth', instanceId: `instrument:${crypto.randomUUID()}`, params: { ...createDefaultSynthParams(), gain } })
 
-const storedProject = async (projectId: string) => {
-  const { tracks, clips } = await createLocalTimelineRepository(projectId).loadSnapshot()
-  const devices = await listLocalEffects(projectId)
-
-  // A replay writes the defaults of optional fields out; reading them absent means the same.
-  const defaults = { pan: 0, collapsed: false, leftPadSec: 0, bufferOffsetSec: 0, midiOffsetBeats: 0 }
-
-  const withDefaults = <Row extends { createdAt: number; updatedAt: number; controlColorExplicit?: boolean }>(
-    { createdAt: _created, updatedAt: _updated, controlColorExplicit: _explicit, ...row }: Row,
-  ) => {
-    const known = JSON.parse(JSON.stringify(row))
-
-    return { ...row, ...defaults, ...known }
-  }
-
-  return {
-    tracks: tracks.map(withDefaults),
-    clips: clips.map(withDefaults),
-    devices: devices
-      // The instrument and the arpeggiator have fixed places; only the effects are ordered.
-      .map(({ updatedAt: _updated, index, ...device }) => ({ ...device, index: device.instanceId ? index ?? 0 : undefined }))
-      .toSorted((left, right) => left.id.localeCompare(right.id)),
-  }
-}
-
-const visible = async (projectId: string): Promise<Track[]> => {
-  const { tracks, clips } = await createLocalTimelineRepository(projectId).loadSnapshot()
-
-  return tracks.map((track) => ({ ...toLocalTimelineTrack(track), clips: clips.filter((clip) => clip.trackId === track.id).map(toLocalTimelineClip) }))
-}
+type SaveHolds = { instrument: () => Promise<void>; clip?: () => Promise<void> }
 
 const setup = async (instrument?: TrackInstrumentParams) => {
   const project = await createLocalProject(`Drop ${crypto.randomUUID()}`)
@@ -90,12 +64,12 @@ const setup = async (instrument?: TrackInstrumentParams) => {
 
   const [projectId, setProjectId] = createSignal(project.id)
   const [generation, setGeneration] = createSignal(1)
-  const [tracks, setTracks] = createSignal(await visible(project.id))
+  const [tracks, setTracks] = createSignal(await visibleTracks(project.id))
   const notices: string[] = []
   const opened: string[] = []
   const selectedClips: string[] = []
   const engine = new AudioEngine()
-  const holds = { instrument: async () => {} }
+  const holds: SaveHolds = { instrument: async () => {} }
 
   engine.setTrackInstrument = () => 'applied'
 
@@ -111,6 +85,11 @@ const setup = async (instrument?: TrackInstrumentParams) => {
   const removeLocalTrack = (trackId: string) => { setTracks((current) => current.filter((track) => track.id !== trackId)) }
   const insertLocalClip = (trackId: string, clip: Track['clips'][number]) => { patchTrack(trackId, (track) => ({ ...track, clips: [...track.clips, clip] })) }
 
+  const rollBackCreatedTrack: RemoveCreatedTrack = (ownerProjectId, track, devices) => removeCreatedTrack({
+    convexClient, convexApi, userId: undefined, projectId: ownerProjectId, track, devices,
+    removeLocalTrack: (trackId) => { if (projectId() === ownerProjectId) removeLocalTrack(trackId) },
+  })
+
   const historyActions: Deps['actions'] = {
     ...unusedHistoryActions,
     insertLocalTrack,
@@ -123,7 +102,7 @@ const setup = async (instrument?: TrackInstrumentParams) => {
     rescheduleChangedClips: noop,
     commitClipMoves: noop,
     applyTrackRouting: noop,
-    refreshLocalTimeline: async () => { setTracks(await visible(projectId())) },
+    refreshLocalTimeline: async () => { setTracks(await visibleTracks(projectId())) },
   }
 
   const world = createFlushedRoot((dispose) => {
@@ -142,7 +121,7 @@ const setup = async (instrument?: TrackInstrumentParams) => {
       notify: (title, message) => { notices.push(`${title}: ${message}`) },
     })
 
-    const { pushHistory, trackEdit, groupHistory } = history
+    const { pushHistory, trackEdit, beginStep } = history
     const selection = useTimelineSelectionState({ projectId, tracks })
 
     const timelineActions = useTimelineActions({
@@ -150,7 +129,7 @@ const setup = async (instrument?: TrackInstrumentParams) => {
       room: { projectId, setProjectId: noop, userId: () => 'local' },
       creation: {
         selection, insertLocalTrack, removeLocalTrack, replaceLocalClip: noop, updateLocalTrack: noop,
-        removeCloudTrack: async () => undefined, grantTrackWrite: noop, pushHistory, trackEdit, applyNewHistoryEntry: history.applyNewEntry,
+        removeCreatedTrack: rollBackCreatedTrack, grantTrackWrite: noop, pushHistory, trackEdit, applyNewHistoryEntry: history.applyNewEntry,
       },
       canWriteTrack: () => true,
       readExternalDevices: async () => new Map(),
@@ -207,7 +186,14 @@ const setup = async (instrument?: TrackInstrumentParams) => {
           onEffectError: (title, message) => { notices.push(`${title}: ${message}`) },
           onDevicesInserted: deviceHistory.inserted,
           trackEdit,
-          onDeviceInsertActionsChange: (next) => { actions = next },
+          onDeviceInsertActionsChange: (next) => {
+            actions = {
+              ...next,
+              addMidiClipToTarget: (...args) => (
+                holds.clip ? holds.clip().then(() => next.addMidiClipToTarget(...args)) : next.addMidiClipToTarget(...args)
+              ),
+            }
+          },
           samplerBufferSync,
           drumRackBufferSync,
         })
@@ -222,10 +208,9 @@ const setup = async (instrument?: TrackInstrumentParams) => {
       tracks,
       deviceInsertActions: () => actions,
       createTimelineTrack: timelineActions.createTimelineTrack,
-      removeLocalTrack,
-      removeCloudTrack: async () => undefined,
+      removeCreatedTrack: rollBackCreatedTrack,
       openEffectsForTarget: (targetId) => { opened.push(targetId) },
-      groupHistory,
+      beginStep,
       trackEdit,
       notify: (title, message) => { notices.push(`${title}: ${message}`) },
     })
@@ -243,7 +228,7 @@ const setup = async (instrument?: TrackInstrumentParams) => {
   if (!actions) throw new Error('Expected the insert actions.')
   const insertActions = actions
   // The stored instruments have reached the panel.
-  await insertActions.flushInstrumentWrites()
+  await listLocalEffects(project.id)
   await new Promise<void>((resolve) => { queueMicrotask(resolve) })
   flush()
 
@@ -405,7 +390,7 @@ const openCopyDuringSave = (world: World) => {
   world.holds.instrument = async () => {
     world.holds.instrument = async () => {}
 
-    world.open(world.copy.id, await visible(world.copy.id))
+    world.open(world.copy.id, await visibleTracks(world.copy.id))
   }
 }
 
@@ -421,7 +406,7 @@ test('a copy opened while the instrument saves gets nothing of the drop, and the
   expect(world.opened).toEqual([])
   expect((await world.stored()).clips).toEqual([])
 
-  world.open(world.project.id, await visible(world.project.id))
+  world.open(world.project.id, await visibleTracks(world.project.id))
   await world.undo()
   expect(await world.stored()).toEqual(before)
 })
@@ -435,19 +420,20 @@ test('a drop on a new track cut short by opening a copy leaves neither project c
 
   expect(await storedProject(world.copy.id)).toEqual(copyBefore)
   expect(await world.stored()).toEqual(before)
-  expect(world.tracks().map((track) => track.id)).toEqual((await visible(world.copy.id)).map((track) => track.id))
+  expect(world.tracks().map((track) => track.id)).toEqual((await visibleTracks(world.copy.id)).map((track) => track.id))
   expect(world.opened).toEqual([])
 })
 
 test('a clip that saves after a copy opened is not shown or selected there', async () => {
   const world = await setup()
+  const shown = await visibleTracks(world.copy.id)
   const added = world.insertActions.addMidiClipToTarget(world.keys.id)
-  world.open(world.copy.id, await visible(world.copy.id))
+  world.open(world.copy.id, shown)
   await added
 
   expect(world.tracks().flatMap((track) => track.clips)).toEqual([])
   expect(world.selectedClips).toEqual([])
-  world.open(world.project.id, await visible(world.project.id))
+  world.open(world.project.id, await visibleTracks(world.project.id))
   await world.undo()
   expect((await world.stored()).clips).toEqual([])
 })
@@ -484,7 +470,7 @@ test('a rejected save on a new track removes the track, says so once and leaves 
 test('an edit made elsewhere while a drop saves keeps its own step, after the drop', async () => {
   const world = await setup()
   const other = await world.repository.createTrack({ name: 'Other', kind: 'instrument' })
-  world.open(world.project.id, await visible(world.project.id))
+  world.open(world.project.id, await visibleTracks(world.project.id))
   const before = await world.stored()
   world.holds.instrument = async () => {
     world.holds.instrument = async () => {}
@@ -504,13 +490,13 @@ test('a clip the user drags onto the new track during the drop is moved back bef
   const world = await setup()
   const mine = await world.repository.createClip({ trackId: world.keys.id, name: 'Mine', startSec: 0, duration: 1 })
   const before = await world.stored()
-  world.open(world.project.id, await visible(world.project.id))
+  world.open(world.project.id, await visibleTracks(world.project.id))
   world.holds.instrument = async () => {
     world.holds.instrument = async () => {}
 
     const created = world.tracks().at(-1)?.id ?? ''
     await world.repository.moveClips([{ clipId: mine.id, trackId: created, startSec: 30 }])
-    world.showStored(await visible(world.project.id))
+    world.showStored(await visibleTracks(world.project.id))
     const at = (trackId: string, startSec: number) => ({ trackRef: getTrackHistoryRef(world.tracks().find((track) => track.id === trackId)), startSec })
     world.history.pushHistory({
       type: 'clips-move', projectId: world.project.id, data: { moves: [{ clipRef: mine.historyRef, from: at(world.keys.id, 0), to: at(created, 30) }] },
@@ -523,4 +509,185 @@ test('a clip the user drags onto the new track during the drop is moved back bef
   await world.undo()
 
   expect(await world.stored()).toEqual(before)
+})
+
+const once = <Result>(run: () => Promise<Result>) => {
+  let ran = false
+
+  return async () => {
+    if (ran) return
+    ran = true
+    await run()
+  }
+}
+
+const gateDrop: BrowserDragPayload = { kind: 'audio-effect', effect: 'gate', label: 'Gate' }
+const newestTrackId = (world: World) => world.tracks().at(-1)?.id ?? ''
+const withoutDevice = (state: Awaited<ReturnType<World['stored']>>, effect: string) => ({ ...state, devices: state.devices.filter((device) => device.effect !== effect) })
+
+test('an effect the user adds during any save of a drop on a new track is a step above it', async () => {
+  for (const save of ['instrument', 'clip'] as const) {
+    const world = await setup()
+    const before = await world.stored()
+    world.holds[save] = once(() => world.insertActions.addAudioEffectToTarget(newestTrackId(world), 'gate'))
+    await world.drop(sampler, newTrack)
+    const after = await world.stored()
+    expect(after.devices.map((device) => device.effect).sort()).toEqual(['gate', 'instrument'])
+
+    await expectSteps(world, [before, withoutDevice(after, 'gate'), after])
+  }
+})
+
+test('an effect the user adds to the same track during a drop is a step above it', async () => {
+  const world = await setup(synth(0.123))
+  const before = await world.stored()
+  world.holds.instrument = once(() => world.insertActions.addAudioEffectToTarget(world.keys.id, 'gate'))
+  await world.drop(sampler, world.onTrack)
+  const after = await world.stored()
+
+  await expectSteps(world, [before, withoutDevice(after, 'gate'), after])
+})
+
+test('a step of several edits that arrives during a drop stays one step', async () => {
+  const world = await setup()
+  const mine = await world.repository.createClip({ trackId: world.keys.id, name: 'Mine', startSec: 0, duration: 1 })
+  world.open(world.project.id, await visibleTracks(world.project.id))
+  const before = await world.stored()
+  world.holds.instrument = once(async () => {
+    await world.repository.moveClips([{ clipId: mine.id, trackId: world.keys.id, startSec: 30 }])
+    const at = (startSec: number) => ({ trackRef: getTrackHistoryRef(world.keys), startSec })
+    const move = (from: number, to: number) => ({ type: 'clips-move' as const, projectId: world.project.id, data: { moves: [{ clipRef: mine.historyRef, from: at(from), to: at(to) }] } })
+    world.history.pushHistory({ type: 'section-edit', projectId: world.project.id, data: { entries: [move(0, 20), move(20, 30)] } })
+  })
+  await world.drop(sampler, world.onTrack)
+  await world.undo()
+  expect((await world.stored()).clips.find((clip) => clip.id === mine.id)).toMatchObject({ startSec: 0 })
+  await world.undo()
+  expect(await world.stored()).toEqual(before)
+})
+
+test('two drops at once are two steps, in the order they were made', async () => {
+  const world = await setup()
+  const before = await world.stored()
+  const first = world.drop(sampler, newTrack)
+  const second = world.drop(gateDrop, world.onTrack)
+  await Promise.all([first, second])
+  const after = await world.stored()
+
+  await expectSteps(world, [before, withoutDevice(after, 'gate'), after])
+})
+
+test('a drop that hangs in one project holds nothing back in another', async () => {
+  const world = await setup()
+  let finish = () => {}
+  const hang = new Promise<void>((resolve) => { finish = resolve })
+  const before = await world.stored()
+  const copyBefore = await storedProject(world.copy.id)
+  world.holds.instrument = once(() => hang)
+  const stalled = world.drop(sampler, world.onTrack)
+  world.open(world.copy.id, await visibleTracks(world.copy.id))
+  await world.drop(gateDrop, { kind: 'track', trackId: world.tracks()[0]?.id ?? '', laneIndex: 0 })
+  expect(await storedProject(world.copy.id)).not.toEqual(copyBefore)
+  await world.undo()
+  expect(await storedProject(world.copy.id)).toEqual(copyBefore)
+
+  finish()
+  await stalled
+  world.open(world.project.id, await visibleTracks(world.project.id))
+  await world.undo()
+  expect(await world.stored()).toEqual(before)
+})
+
+test('an effect drop does not wait for an instrument that is still saving', async () => {
+  const world = await setup()
+  let finish = () => {}
+  const hang = new Promise<void>((resolve) => { finish = resolve })
+  world.holds.instrument = once(() => hang)
+  const stalled = world.drop(sampler, world.onTrack)
+  await world.drop(gateDrop, newTrack)
+  expect((await world.stored()).devices.map((device) => device.effect)).toEqual(['gate'])
+  finish()
+  await stalled
+})
+
+test('a preset whose instrument fails records the arpeggiator it saved', async () => {
+  const world = await setup(synth(0.123))
+  const before = await world.stored()
+  rejectSave(world)
+  await world.drop(preset, world.onTrack)
+  const after = await world.stored()
+  expect(after.devices.map((device) => device.effect).sort()).toEqual(['arp', 'instrument'])
+
+  await expectSteps(world, [before, after])
+})
+
+test('a failed drop keeps a new track the user changed, and undo can still remove it', async () => {
+  const uses: Array<(world: World, trackId: string) => Promise<object | null | undefined>> = [
+    (world, trackId) => world.repository.updateTrack({ trackId, name: 'Mine' }),
+    (world, trackId) => world.repository.updateTrack({ trackId, volume: 0.3 }),
+    (world, trackId) => world.repository.createClip({ trackId, name: 'Mine', startSec: 0, duration: 1 }),
+  ]
+
+  for (const use of uses) {
+    const world = await setup()
+    const before = await world.stored()
+    world.holds.instrument = async () => {
+      await use(world, newestTrackId(world))
+      throw new Error('The engine refused.')
+    }
+
+    await world.drop(sampler, newTrack)
+    flush()
+    expect((await world.stored()).tracks).toHaveLength(before.tracks.length + 1)
+    await world.undo()
+    expect(await world.stored()).toEqual(before)
+  }
+})
+
+test('a history saved while a drop is under way holds only the finished steps', async () => {
+  const world = await setup()
+  world.holds.instrument = once(async () => {
+    await world.insertActions.addAudioEffectToTarget(world.keys.id, 'gate')
+    await flushLocalProjectPendingWrites(world.project.id, { excludeKinds: ['effects'] })
+    const saved = await loadLocalHistory(world.project.id)
+    expect(saved?.undo.map((entry) => entry.type)).toEqual(['device-insert'])
+  })
+  await world.drop(sampler, world.onTrack)
+  expect(world.notices).toEqual([])
+  await flushLocalProjectPendingWrites(world.project.id, { excludeKinds: ['effects'] })
+  expect((await loadLocalHistory(world.project.id))?.undo).toHaveLength(2)
+})
+
+test('a track added with the command goes back to its place', async () => {
+  const world = await setup()
+  const before = await world.stored()
+  await world.timelineActions.createTimelineTrack({ kind: 'instrument' })
+  flush()
+
+  await expectSteps(world, [before, await world.stored()])
+})
+
+test('an arpeggiator added from the panel or the browser is one step', async () => {
+  const world = await setup()
+  const before = await world.stored()
+  await world.insertActions.addArpeggiatorToTarget(world.keys.id)
+  await flushLocalProjectPendingWrites(world.project.id)
+  flush()
+  const after = await world.stored()
+  expect(after.devices.map((device) => device.effect)).toEqual(['arp'])
+
+  await expectSteps(world, [before, after])
+})
+
+test('an arpeggiator that saves after a copy opened leaves no step there', async () => {
+  const world = await setup()
+  const shown = await visibleTracks(world.copy.id)
+  const added = world.insertActions.addArpeggiatorToTarget(world.keys.id)
+  world.open(world.copy.id, shown)
+  await added
+  await flushLocalProjectPendingWrites(world.project.id)
+  flush()
+
+  expect((await world.stored()).devices.map((device) => device.effect)).toEqual(['arp'])
+  expect(world.history.canUndo()).toBe(false)
 })

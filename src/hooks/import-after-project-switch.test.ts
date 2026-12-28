@@ -3,21 +3,28 @@
 import 'fake-indexeddb/auto'
 import { afterEach, expect, test } from 'bun:test'
 import { createRoot, createSignal, flush } from 'solid-js'
+import { AUDIO_EFFECT_CONTRACTS } from '@daw-browser/shared'
 import { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
-import type { Clip, Track } from '@daw-browser/timeline-core/types'
+import type { Track } from '@daw-browser/timeline-core/types'
 
 import { type InsertSampleInput, useTimelineClipImport } from '~/hooks/useTimelineClipImport'
+import { useTimelineHistory } from '~/hooks/useTimelineHistory'
 import { useTimelineSelectionState } from '~/hooks/useTimelineSelectionState'
+import { convexApi, convexClient } from '~/lib/convex'
+import { listLocalEffects, setLocalEffectInstance } from '~/lib/local-effects'
 import { createLocalProject } from '~/lib/local-project-db'
 import { installHermeticWindow } from '~/lib/test/hermetic-browser-environment'
+import { expectSteps, storedProject, visibleTracks } from '~/test-support/stored-project'
+import { unusedHistoryActions } from '~/test-support/unused-history-actions'
 import { installFakeOpfs, listFakeOpfsFiles } from '~/test-support/fake-opfs'
 import { createAudioImportTransaction } from '~/lib/timeline-audio-import'
+import { removeCreatedTrack, type RemoveCreatedTrack } from '~/lib/timeline-track-creation-rollback'
+import { buildDeviceInsertHistoryEntry } from '~/lib/undo/device-insert-entry'
 import type { HistoryEntry } from '~/lib/undo/types'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
 
 const noop = () => undefined
-const baseClip: Clip = { id: '', name: 'Mine', startSec: 4, duration: 1, color: 'clip-audio' }
 let teardown: Array<() => void> = []
 
 afterEach(() => {
@@ -47,17 +54,44 @@ const setup = async (seedTracks = 0, openId?: string) => {
   const notices: string[] = []
   let beforeTrack = async (_trackId: string) => {}
   let clipShown = () => {}
-  let shownOnNewTrack: Clip[] = []
+
+  const removeLocalTrack = (id: string) => { setTracks((current) => current.filter((track) => track.id !== id)) }
+
+  const rollBackCreatedTrack: RemoveCreatedTrack = (ownerProjectId, track, devices) => removeCreatedTrack({
+    convexClient, convexApi, userId: undefined, projectId: ownerProjectId, track, devices,
+    removeLocalTrack: (trackId) => { if (projectId() === ownerProjectId) removeLocalTrack(trackId) },
+  })
 
   const world = createRoot((dispose) => {
     teardown.push(dispose)
     const selection = useTimelineSelectionState({ projectId, tracks })
 
+    const history = useTimelineHistory({
+      projectId,
+      userId: () => openId ? 'user' : 'local',
+      getTracks: tracks,
+      convexClient,
+      convexApi,
+      grantTrackWrite: noop,
+      grantClipWrite: noop,
+      persistLocalMix: noop,
+      getActions: () => ({
+        ...unusedHistoryActions,
+        insertLocalTrack: (track, index) => { setTracks((current) => current.toSpliced(index, 0, track)) },
+        removeLocalTrack,
+        insertLocalClip: noop,
+        removeLocalClips: noop,
+        rescheduleChangedClips: noop,
+        commitClipMoves: noop,
+        applyTrackRouting: noop,
+        refreshLocalTimeline: async () => { setTracks(await visibleTracks(projectId())) },
+      }),
+    })
+
     const importer = useTimelineClipImport({
       audioEngine: new AudioEngine(),
       tracks,
       trackLayout: () => [],
-      removeLocalTrack: (id) => { setTracks((current) => current.filter((track) => track.id !== id)) },
       insertLocalClip: () => { clipShown() },
       removeLocalClips: noop,
       selection,
@@ -81,21 +115,33 @@ const setup = async (seedTracks = 0, openId?: string) => {
       gridDenominator: () => 4,
       pixelsPerSecond: () => 100,
       createTimelineTrack: async () => {
-        const row = await createLocalTimelineRepository(projectId()).createTrack({ kind: 'audio' })
+        const id = projectId()
+        const row = await createLocalTimelineRepository(id).createTrack({ kind: 'audio' })
         await beforeTrack(row.id)
-        const track = { ...toLocalTimelineTrack(row), clips: shownOnNewTrack }
-        setTracks((current) => [...current, track])
+        const shown = await visibleTracks(id)
 
-        return track
+        if (projectId() === id) setTracks(shown)
+
+        return toLocalTimelineTrack(row)
       },
-      removeCreatedCloudTrack: async () => {},
-      historyPush: (entry) => { pushed.push(entry) },
-      trackEdit: (edit) => edit,
+      removeCreatedTrack: rollBackCreatedTrack,
+      beginStep: (id) => {
+        const step = history.beginStep(id)
+
+        return {
+          ...step,
+          commit: (entries, basisTempoBpm) => {
+            pushed.push(...entries)
+            step.commit(entries, basisTempoBpm)
+          },
+        }
+      },
+      trackEdit: history.trackEdit,
       onLocalSaveFailed: noop,
       notify: (title, message) => { notices.push(`${title}: ${message}`) },
     })
 
-    return { importer, selection }
+    return { importer, selection, history }
   })
 
   flush()
@@ -106,6 +152,16 @@ const setup = async (seedTracks = 0, openId?: string) => {
   // A new project starts with tracks of its own.
   const untouched = { first: await trackCount(first.id), second: await trackCount(second.id) }
 
+  const undo = async () => {
+    await world.history.handleUndo()
+    flush()
+  }
+
+  const redo = async () => {
+    await world.history.handleRedo()
+    flush()
+  }
+
   const openSecond = () => {
     setProjectId(second.id)
     setTracks([])
@@ -113,9 +169,8 @@ const setup = async (seedTracks = 0, openId?: string) => {
   }
 
   return {
-    ...world, first: first.id, second: second.id, pushed, tracks, stored, trackCount, untouched, openSecond, notices, seeded,
+    ...world, first: first.id, second: second.id, pushed, tracks, stored, trackCount, untouched, openSecond, undo, redo, notices, seeded,
     holdNewTrack: (held: (trackId: string) => Promise<void>) => { beforeTrack = held },
-    showOnNewTrack: (clip: Clip) => { shownOnNewTrack = [clip] },
     whenClipShown: (shown: () => void) => { clipShown = shown },
   }
 }
@@ -232,14 +287,19 @@ test('a sample clip that saves after a switch keeps its undo step', async () => 
       },
       insertLocalClip: (trackId) => { shown.push(trackId) },
       selectClip: noop,
-      historyPush: (entry) => { pushed.push([entry.projectId, entry.type === 'clip-create' ? entry.data.trackRef : entry.type]) },
-      pushTrackClipCreateHistory: noop,
     },
     cloud: { uploadToR2: async () => null },
-    rollback: { removeLocalTrack: async () => {}, removeCloudTrack: async () => {} },
+    removeCreatedTrack: async () => true,
   })
 
-  const created = transaction.createAudioSourceClip({ ...sample, trackId: track.id, startSec: 0, duration: 1 })
+  const step = {
+    commit: (entries: HistoryEntry[]) => {
+      for (const entry of entries) pushed.push([entry.projectId, entry.type === 'clip-create' ? entry.data.trackRef : entry.type])
+    },
+    cancel: noop,
+  }
+
+  const created = transaction.createAudioSourceClip({ ...sample, step, trackId: track.id, startSec: 0, duration: 1 })
   open = 'local-elsewhere'
   await created
 
@@ -265,7 +325,7 @@ test('a MIDI import answered after a switch records the tracks it was imported o
   }, { preconnect: realFetch.preconnect })
   await world.importer.importFiles([midiFile()])
 
-  expect(world.pushed.map((entry) => [entry.projectId, entry.type])).toEqual([[cloud, 'track-clip-create']])
+  expect(world.pushed.map((entry) => [entry.projectId, entry.type])).toEqual([[cloud, 'track-duplicate']])
 })
 
 // One mono 16-bit frame pair at 48 kHz.
@@ -379,36 +439,108 @@ test('an import canceled once its clip is saved on an existing track leaves no c
   expect(world.pushed).toEqual([])
 })
 
-// The user's clip is on the new track before the import finishes: undoing the import must not take it along.
-const dragOntoNewTrack = async () => {
-  const world = await setup(1)
-  const clip = await seedClip(world)
-  world.holdNewTrack(async (trackId) => {
-    await clip.dragTo(trackId)
-    world.showOnNewTrack({ ...baseClip, id: clip.id })
-  })
-
-  return world
-}
-
-test('a sample import on a new track the user already uses undoes only its own clip', async () => {
-  const world = await dragOntoNewTrack()
-  await world.importer.handleInsertSample(sample)
-
-  expect(world.pushed.map((entry) => entry.type)).toEqual(['clip-create'])
-})
-
-test('a MIDI import on a new track the user already uses undoes only its own clip', async () => {
-  const world = await dragOntoNewTrack()
-  await world.importer.importFiles([midiFile()])
-
-  expect(world.pushed.map((entry) => entry.type)).toEqual(['clip-create'])
-})
-
 test('an import on a new track is one step with that track', async () => {
   const world = await setup()
   await world.importer.handleInsertSample(sample)
   await world.importer.importFiles([midiFile()])
 
-  expect(world.pushed.map((entry) => entry.type)).toEqual(['track-clip-create', 'track-clip-create'])
+  expect(world.pushed.map((entry) => entry.type)).toEqual(['track-duplicate', 'track-duplicate'])
+})
+
+// By id, because clips that start together have no order. History keeps a clip's asset as its key; `sourceAssetId` repeats it and is not restored.
+const project = async (id: string) => {
+  const stored = await storedProject(id)
+
+  return { ...stored, clips: stored.clips.map((clip) => ({ ...clip, sourceAssetId: undefined })).toSorted((left, right) => left.id.localeCompare(right.id)) }
+}
+
+// What the user can do on a track an import has made and still saves to: each leaves the stored rows and its own step.
+const uses = {
+  effect: async (world: Awaited<ReturnType<typeof setup>>, trackId: string) => {
+    const track = (await visibleTracks(world.first)).find((entry) => entry.id === trackId)
+
+    if (!track) throw new Error('Expected the created track.')
+    await setLocalEffectInstance(world.first, trackId, 'gate', AUDIO_EFFECT_CONTRACTS.gate.createDefaultParams(), { instanceId: 'gate-1' })
+    world.history.pushHistory(buildDeviceInsertHistoryEntry({ projectId: world.first, tracks: [track], targetId: trackId, devices: [{ kind: 'effect', effectKind: 'gate', instanceId: 'gate-1' }] }))
+  },
+  clip: async (world: Awaited<ReturnType<typeof setup>>, trackId: string) => {
+    const clip = (await world.stored(world.first)).clips.find((row) => row.name === 'Mine')
+    const [from, to] = await Promise.all([clip?.trackId, trackId].map(async (id) => (await visibleTracks(world.first)).find((track) => track.id === id)?.historyRef ?? ''))
+
+    if (!clip) throw new Error('Expected the clip to drag.')
+    await createLocalTimelineRepository(world.first).moveClips([{ clipId: clip.id, trackId, startSec: 40 }])
+    world.history.pushHistory({ type: 'clips-move', projectId: world.first, data: { moves: [{ clipRef: clip.historyRef ?? clip.id, from: { trackRef: from ?? '', startSec: clip.startSec }, to: { trackRef: to ?? '', startSec: 40 } }] } })
+  },
+}
+
+const imports = {
+  audio: (world: Awaited<ReturnType<typeof setup>>, signal?: AbortSignal) => world.importer.importFiles([audioFile()], signal),
+  midi: (world: Awaited<ReturnType<typeof setup>>) => world.importer.importFiles([midiFile()]),
+  sample: (world: Awaited<ReturnType<typeof setup>>) => world.importer.handleInsertSample(sample),
+}
+
+for (const kind of ['audio', 'midi', 'sample'] as const) {
+  for (const use of ['effect', 'clip'] as const) {
+    test(`${kind} import: the user's ${use} on the new track meanwhile is a step above it`, async () => {
+      const world = await setup(1)
+      await seedClip(world)
+      importInto(noop)
+      const before = await project(world.first)
+      let used = before
+      world.holdNewTrack(async (trackId) => {
+        await uses[use](world, trackId)
+        used = await project(world.first)
+      })
+      await imports[kind](world)
+      flush()
+      const after = await project(world.first)
+      expect(used).not.toEqual(before)
+      expect(after.clips).toHaveLength(2)
+
+      const withoutUse = {
+        ...after,
+        devices: before.devices,
+        clips: after.clips.map((clip) => before.clips.find((row) => row.id === clip.id) ?? clip),
+      }
+
+      await expectSteps({ ...world, stored: () => project(world.first) }, [before, withoutUse, after])
+    })
+  }
+
+  test(`${kind} import: without other edits it is one step, and the track goes back to its place`, async () => {
+    const world = await setup(2)
+    importInto(noop)
+    const before = await project(world.first)
+    await imports[kind](world)
+    flush()
+
+    await expectSteps({ ...world, stored: () => project(world.first) }, [before, await project(world.first)])
+  })
+}
+
+test('a canceled import keeps a track the user changed, and its step still takes the track back', async () => {
+  const world = await setup(2)
+  await seedClip(world)
+  const before = await project(world.first)
+  world.holdNewTrack((trackId) => uses.effect(world, trackId))
+  const controller = new AbortController()
+  importInto(() => controller.abort())
+  await imports.audio(world, controller.signal)
+  flush()
+  const after = await project(world.first)
+  expect(after.tracks).toHaveLength(before.tracks.length + 1)
+  expect(after.clips).toEqual(before.clips)
+
+  await expectSteps({ ...world, stored: () => project(world.first) }, [before, { ...after, devices: [] }, after])
+})
+
+test('a canceled import without other edits leaves no step', async () => {
+  const world = await setup()
+  const controller = new AbortController()
+  importInto(() => controller.abort())
+  await imports.audio(world, controller.signal)
+  flush()
+
+  expect(world.history.canUndo()).toBe(false)
+  expect(await listLocalEffects(world.first)).toEqual([])
 })

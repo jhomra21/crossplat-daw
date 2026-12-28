@@ -7,6 +7,8 @@ import { readLocalAssetBytes } from './local-assets'
 import { createLocalTimelineRepository } from './timeline-repository/local-timeline-repository'
 import { createAudioImportTransaction } from './timeline-audio-import'
 
+const unusedStep = { commit: () => undefined, cancel: () => undefined }
+
 class TestAudioBuffer implements AudioBuffer {
   readonly duration = 1
   readonly length = 44_100
@@ -96,16 +98,17 @@ test('removes an auto-created track when the project changes during a local file
         },
         insertLocalClip: () => undefined,
         selectClip: () => undefined,
-        pushTrackClipCreateHistory: () => undefined,
       },
       cloud: { uploadToR2: async () => null },
-      rollback: {
-        removeLocalTrack: async (_projectId, removed) => { if (removed) removedTracks.push(removed.id) },
-        removeCloudTrack: async () => undefined,
+      removeCreatedTrack: async (_projectId, removed) => {
+        removedTracks.push(removed.id)
+
+        return true
       },
     })
 
     await expect(transaction.createUploadedFileClip({
+      step: unusedStep,
       file: new File(['audio'], 'cancelled.wav', { type: 'audio/wav' }),
       source: { durationSec: 1, sampleRate: 44_100, channelCount: 1 },
       track,
@@ -160,16 +163,13 @@ test('host audio import persists bytes and the canonical local asset identity', 
         },
         insertLocalClip: (_trackId, clip) => inserted.push(clip),
         selectClip: () => undefined,
-        pushTrackClipCreateHistory: () => undefined,
       },
       cloud: { uploadToR2: async () => null },
-      rollback: {
-        removeLocalTrack: async () => undefined,
-        removeCloudTrack: async () => undefined,
-      },
+      removeCreatedTrack: async () => true,
     })
 
     const result = await transaction.createUploadedFileClip({
+      step: unusedStep,
       file: new File(['host-import-bytes'], 'host-import.wav', { type: 'audio/wav' }),
       decoded,
       track,
@@ -248,18 +248,15 @@ test('rethrows an aborted cloud upload instead of converting it to a failed impo
         insertLocalClip: (_trackId, clip) => inserted.push(clip),
         removeLocalClips: (clipIds) => removed.push(...clipIds),
         selectClip: () => undefined,
-        pushTrackClipCreateHistory: () => undefined,
       },
       cloud: {
         uploadToR2: async () => ({ assetKey: 'asset-1', url: 'https://example.test/asset-1.wav' }),
       },
-      rollback: {
-        removeLocalTrack: async () => undefined,
-        removeCloudTrack: async () => undefined,
-      },
+      removeCreatedTrack: async () => true,
     })
 
     await expect(transaction.createUploadedFileClip({
+      step: unusedStep,
       file: new File(['audio'], 'clip.wav', { type: 'audio/wav' }),
       source: { durationSec: 1, sampleRate: 44_100, channelCount: 1 },
       track,

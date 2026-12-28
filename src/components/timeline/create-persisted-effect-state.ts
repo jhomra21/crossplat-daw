@@ -1,10 +1,11 @@
+import type { SavedDevice } from '~/lib/timeline-device-insert-actions'
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from 'solid-js'
 import type { PlaybackAcceptanceObserver } from "~/lib/desktop/acceptance-observer"
 import { registerPendingLocalProjectWriteFlusher } from '~/lib/local-project-pending-writes'
 import { isAbortError } from '~/lib/dom-errors'
 import type { AudioEngine, EngineDisposition } from '@daw-browser/audio-engine/audio-engine'
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery } from '~/lib/live-processor-control'
-import { effectAdmission, type ParameterSaveResult } from '~/components/timeline/effect-publication-result'
+import { effectAdmission, settledEffectWrite, type ParameterSaveResult } from '~/components/timeline/effect-publication-result'
 import {
   createParameterGestureOwner,
   type GestureLifetime,
@@ -66,6 +67,8 @@ type PersistedEffectState<TParams> = {
   readProvisionalForTarget: (targetId: string) => TParams | undefined
   reset: () => void
   setForTarget: (targetId: string, params: TParams) => void
+  // Part of a step the caller makes. Resolves with nothing when it was not saved.
+  saveForTarget: (targetId: string, params: TParams) => Promise<SavedDevice<TParams> | undefined>
   syncRemoteForTarget: (targetId: string, params: TParams | undefined, through?: number) => void
   update: (updater: (prev: TParams) => TParams) => void
   updateForTarget: (targetId: string, updater: (prev: TParams) => TParams) => void
@@ -211,6 +214,17 @@ export function createPersistedEffectState<TRow, TParams>(
     if (initial) owner.set(targetId, initial)
   }
 
+  const saveForTarget = async (targetId: string, next: TParams) => {
+    const { projectId, userId } = currentContext()
+    const save = await owner.save(targetId, next)
+
+    return save && {
+      from: save.from,
+      to: save.to,
+      queued: save.entryId && projectId && userId ? settledEffectWrite(projectId, userId, save.entryId) : undefined,
+    }
+  }
+
   return {
     add: () => {
       const targetId = options.targetId()
@@ -232,6 +246,7 @@ export function createPersistedEffectState<TRow, TParams>(
       if (initial) owner.set(targetId, initial)
     },
     setForTarget: owner.set,
+    saveForTarget,
     syncRemoteForTarget: syncRemote,
     update: (updater) => {
       const targetId = options.targetId()

@@ -13,6 +13,16 @@ import type { ExternalProcessor } from '@daw-browser/external-plugins'
 // Registers an edit whose history step is pushed once it has saved, so Undo and Redo can wait for it.
 export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
 
+// The place of one user action in its project's history, taken when the action starts: what the user does while it saves
+// goes above it. It ends with one of the two calls; a later one does nothing.
+export type HistoryStep = {
+  // The entries of one action are one undo step; none is the same as `cancel`. The basis is the tempo their cloud writes used.
+  commit: (entries: HistoryEntry[], basisTempoBpm?: number) => void
+  cancel: () => void
+}
+
+export type BeginStep = (projectId: string) => HistoryStep
+
 export type TrackRef = string
 
 export type ClipRef = string

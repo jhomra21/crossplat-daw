@@ -1,9 +1,8 @@
 import { createMemo, createSignal, type Accessor } from 'solid-js'
 
+import { removeCreatedTrack } from '~/lib/timeline-track-creation-rollback'
 import { pushTrackCreateHistory } from '~/lib/tracks'
 import { isLocalId } from '@daw-browser/shared'
-import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
-import { buildTrackDeleteMutationInput } from '~/lib/track-mutation-args'
 import { canTrackReceiveAudioClip } from '@daw-browser/timeline-core/track-routing'
 import { applyRoutingPatches, projectTrackStructure, type ClosureTrack, type RoutingPatch } from '~/lib/undo/project-track-structure'
 import type { HistoryEntry } from '~/lib/undo/types'
@@ -194,7 +193,8 @@ function commitAutoCreatedTrack(options: {
 }
 
 async function discardAutoCreatedTrack(options: {
-  trackId: Track['id']
+  // As its creation returned it.
+  track: Track
   projectId: string | undefined
   userId: string | undefined
   convexClient: ConvexClientType
@@ -202,27 +202,11 @@ async function discardAutoCreatedTrack(options: {
   removeLocalTrack: (trackId: Track['id']) => void
   clearRecordArmForTrack: (trackId: Track['id']) => void
 }): Promise<boolean> {
-  options.clearRecordArmForTrack(options.trackId)
+  const { projectId } = options
+  options.clearRecordArmForTrack(options.track.id)
 
   try {
-    if (options.projectId && isLocalId('project', options.projectId)) {
-      await createLocalTimelineRepository(options.projectId).deleteTrack(options.trackId)
-      options.removeLocalTrack(options.trackId)
-
-      return true
-    }
-
-    if (!options.userId) return false
-
-    const result = await options.convexClient.mutation(
-      options.convexApi.tracks.remove,
-      buildTrackDeleteMutationInput({ trackId: options.trackId }),
-    )
-
-    if (result?.status !== 'deleted') return false
-    options.removeLocalTrack(options.trackId)
-
-    return true
+    return projectId !== undefined && await removeCreatedTrack({ ...options, projectId })
   } catch (error) {
     console.error('[useTrackRecording] failed to discard auto-created track', error)
 
@@ -259,7 +243,7 @@ export async function finalizeAutoCreatedTrackFailure(options: {
   }
 
   const discarded = await discardAutoCreatedTrack({
-    trackId: currentTrack.id,
+    track: options.track,
     projectId: options.projectId,
     userId: options.userId,
     convexClient: options.convexClient,

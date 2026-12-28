@@ -82,7 +82,7 @@ export const buildCreatedTrackHistoryEntry = (input: {
   projectId: string
   track: Track
   tracks: Track[]
-  effects: TrackEffectSnapshot
+  effects?: TrackEffectSnapshot
   clips: readonly Extract<HistoryEntry, { type: 'clip-create' }>[]
 }): TrackDuplicateEntry => {
   const { data } = buildTrackDeleteHistoryEntry({ ...input, track: { ...input.track, clips: [] } })
