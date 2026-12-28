@@ -113,6 +113,32 @@ const startOptions = (stream: MediaStream): StartRecordingCaptureOptions => ({
 })
 
 describe('recording runtime', () => {
+  // Chromium keeps a worklet node and its context until the processor is told to end.
+  for (const ending of ['cancel', 'device loss', 'failed start'] as const) {
+    test(`a recording that ends by ${ending} releases its recorder processor`, async () => {
+      const fake = graph()
+
+      const runtime = createRecordingRuntime({
+        getContext: () => fake.context,
+        loadWorklet: async () => undefined,
+        createWorkletNode: () => fake.worklet,
+        connectMonitor: () => {
+          if (ending === 'failed start') throw new Error('startup-failure')
+
+          return () => undefined
+        },
+      })
+
+      await Promise.allSettled([runtime.start(startOptions(fake.stream))])
+
+      if (ending === 'cancel') runtime.cancel()
+
+      if (ending === 'device loss') fake.track.dispatch('ended')
+
+      expect(fake.port.messages.at(-1)).toEqual({ type: 'release', version: 1 })
+    })
+  }
+
   test('releases production-owned resources on complete, cancel, failure, and startup failure', async () => {
     for (const terminal of ['complete', 'cancel', 'failure'] as const) {
       const fake = graph()

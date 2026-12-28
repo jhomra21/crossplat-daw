@@ -10,8 +10,8 @@ describe('checked-in worklet assets', () => {
   // Chromium keeps a worklet node, its processor and its context until process() returns false.
   test.each([
     autoFilterWorklet, compressorWorklet, delayWorklet, gateWorklet, limiterWorklet, loFiWorklet,
-    modulationWorklet, reverbWorklet, saturatorWorklet, spectralWorklet, utilityWorklet,
-  ])('$processorName ends once its chain releases it', async (worklet) => {
+    modulationWorklet, recorderWorklet, reverbWorklet, saturatorWorklet, spectralWorklet, utilityWorklet,
+  ])('$processorName ends once its owner releases it', async (worklet) => {
     const evaluated = await evaluateAsset(worklet.modulePath)
     const Processor = evaluated.registered.get(worklet.processorName)
 

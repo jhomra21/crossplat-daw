@@ -4,7 +4,7 @@ import { ensureCompressorWorklet, postCompressorParams } from './compressor-work
 import { compressorWorklet, delayWorklet, reverbWorklet, saturatorWorklet, resolveWorkletModuleUrl } from '../worklet-manifest'
 import type { StaticWorkletNodeChain } from './static-worklet-chain'
 import { loadWorkletModule } from '../worklet-loader'
-import { safeDisconnect } from '../safe-disconnect'
+import { finishWorkletNode, releaseWorkletNode, safeDisconnect } from '../safe-disconnect'
 
 export type ReverbNodeChain = {
   enabled: boolean
@@ -190,18 +190,20 @@ export function createReverbNodeChain(
       channelInterpretation: 'speakers',
     })
 
-    const chain: ReverbNodeChain = {
-      enabled: !!params.enabled,
-      internalsConnected: false,
-      input: ctx.createGain(),
-      output: ctx.createGain(),
-      workletNode,
-      revision: 0,
-    }
+    return finishWorkletNode(workletNode, () => {
+      const chain: ReverbNodeChain = {
+        enabled: !!params.enabled,
+        internalsConnected: false,
+        input: ctx.createGain(),
+        output: ctx.createGain(),
+        workletNode,
+        revision: 0,
+      }
 
-    applyReverbNodeChainParams(chain, params)
+      applyReverbNodeChainParams(chain, params)
 
-    return chain
+      return chain
+    })
   })
 }
 
@@ -242,16 +244,8 @@ export function applyReverbNodeChainParams(
 }
 
 export function disconnectReverbChain(chain: ReverbNodeChain) {
-  disconnectAudioNodes([
-    chain.input,
-    chain.output,
-    chain.workletNode,
-  ])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
-
+  disconnectAudioNodes([chain.input, chain.output])
+  releaseWorkletNode(chain.workletNode)
   chain.internalsConnected = false
 }
 
@@ -335,11 +329,8 @@ export function applyCompressorNodeChainParams(chain: CompressorNodeChain, param
 export function disconnectCompressorChain(chain: CompressorNodeChain) {
   chain.state = 'closed'
   chain.workletNode.onprocessorerror = null
-  disconnectAudioNodes([chain.input, chain.output, chain.dryGain, chain.processedGain, chain.workletNode])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
+  disconnectAudioNodes([chain.input, chain.output, chain.dryGain, chain.processedGain])
+  releaseWorkletNode(chain.workletNode)
 }
 
 export async function createSaturatorNodeChain(ctx: BaseAudioContext, params: SaturatorParamsLite): Promise<SaturatorNodeChain> {
@@ -358,9 +349,11 @@ export async function createSaturatorNodeChain(ctx: BaseAudioContext, params: Sa
     revision: 0,
   }
 
-  applySaturatorNodeChainParams(chain, params)
+  return finishWorkletNode(chain.workletNode, () => {
+    applySaturatorNodeChainParams(chain, params)
 
-  return chain
+    return chain
+  })
 }
 
 export function applySaturatorNodeChainParams(chain: SaturatorNodeChain, params: SaturatorParamsLite) {
@@ -388,11 +381,7 @@ export function applySaturatorNodeChainParams(chain: SaturatorNodeChain, params:
 }
 
 export function disconnectSaturatorChain(chain: SaturatorNodeChain) {
-  disconnectAudioNodes([chain.workletNode])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
+  releaseWorkletNode(chain.workletNode)
 }
 
 export async function createDelayNodeChain(ctx: BaseAudioContext, params: DelayParamsLite, bpm: number): Promise<DelayNodeChain> {
@@ -412,10 +401,12 @@ export async function createDelayNodeChain(ctx: BaseAudioContext, params: DelayP
     bpm: 0,
   }
 
-  setDelayChainTempo(chain, bpm)
-  applyDelayNodeChainParams(chain, params)
+  return finishWorkletNode(chain.workletNode, () => {
+    setDelayChainTempo(chain, bpm)
+    applyDelayNodeChainParams(chain, params)
 
-  return chain
+    return chain
+  })
 }
 
 // A worklet knows no project tempo, so the one a synced time resolves against is posted to it.
@@ -448,11 +439,7 @@ export function applyDelayNodeChainParams(chain: DelayNodeChain, params: DelayPa
 }
 
 export function disconnectDelayChain(chain: DelayNodeChain) {
-  disconnectAudioNodes([chain.workletNode])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
+  releaseWorkletNode(chain.workletNode)
 }
 
 function connectReverbInternals(chain: ReverbNodeChain) {

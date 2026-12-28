@@ -11,7 +11,7 @@ import {
 } from '@daw-browser/shared'
 import { loadWorkletModule } from '../worklet-loader'
 import { autoFilterWorklet, gateWorklet, limiterWorklet, loFiWorklet, modulationWorklet, resolveWorkletModuleUrl, spectralWorklet, utilityWorklet } from '../worklet-manifest'
-import { disconnectAudioNodes } from './chain'
+import { finishWorkletNode, releaseWorkletNode } from '../safe-disconnect'
 import { normalizeOwnedProcessorAudioState, ownedProcessorAudioParamValuesFromState } from './owned-processor-audio-descriptors'
 
 export type StaticWorkletKind = OwnedProcessorKind
@@ -91,9 +91,11 @@ export async function createStaticWorkletNodeChain(
     onFault?.('processor-error')
   }
 
-  applyStaticWorkletNodeParams(chain, params)
+  return finishWorkletNode(node, () => {
+    applyStaticWorkletNodeParams(chain, params)
 
-  return chain
+    return chain
+  })
 }
 
 export function applyStaticWorkletNodeParams(
@@ -144,12 +146,7 @@ export function disconnectStaticWorkletNodeChain(chain: StaticWorkletNodeChain) 
   chain.spectralTopology = undefined
   chain.node.port.onmessage = null
   chain.node.onprocessorerror = null
-
-  try { chain.node.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.node.port.close() } catch {}
-
-  disconnectAudioNodes([chain.node])
+  releaseWorkletNode(chain.node)
 }
 
 function readStaticWorkletFault(data: JsonValue): string | null {

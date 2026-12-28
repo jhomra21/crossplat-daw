@@ -169,6 +169,11 @@ class FakeWorkletNode {
         throw new Error('Worklet parameter post failed.')
       }
 
+      if (failNextConfigurePost && message.type === 'configure') {
+        failNextConfigurePost = false
+        throw new Error('Worklet configure post failed.')
+      }
+
       this.posted.push(message)
     },
     close: () => {
@@ -206,6 +211,7 @@ class FakeWorkletNode {
 const created: FakeWorkletNode[] = []
 let failNextParamsPost = false
 let failNextTempoPost = false
+let failNextConfigurePost = false
 let failNextConstruction = false
 
 // Every way a signal can go from one node to another right now, as the effects it passes in order. A gain at zero lets
@@ -243,6 +249,7 @@ export const createFxTestAudio = () => {
   filterNodes.clear()
   failNextParamsPost = false
   failNextTempoPost = false
+  failNextConfigurePost = false
   failNextConstruction = false
   failNextConnection = false
   failRampValue = undefined
@@ -334,6 +341,7 @@ export const createFxTestAudio = () => {
     failNextModuleLoad: () => { failNextModuleLoad = true },
     // The next parameter message to a worklet throws after the runtime decided to send it: a write that may not have landed.
     failNextParamsPost: () => { failNextParamsPost = true },
+    failNextConfigurePost: () => { failNextConfigurePost = true },
     failNextConstruction: () => { failNextConstruction = true },
     // The next tempo message to a delay worklet throws: the write that tells a synced delay the project tempo.
     failNextTempoPost: () => { failNextTempoPost = true },
@@ -468,13 +476,13 @@ export const reverbInstance = (enabled: boolean, wet: number, stereoWidth = 1, i
   params: { ...AUDIO_EFFECT_CONTRACTS.reverb.createDefaultParams(), enabled, wet, stereoWidth },
 })
 
-const saturatorInstance = (driveDb: number, id = 'saturator-1'): AudioEffectRuntimeInstance => ({
+export const saturatorInstance = (driveDb: number, id = 'saturator-1'): AudioEffectRuntimeInstance => ({
   id,
   kind: 'saturator',
   params: { ...AUDIO_EFFECT_CONTRACTS.saturator.createDefaultParams(), enabled: true, driveDb },
 })
 
-const delayInstance = (timeMs: number, feedback: number, id = 'delay-1'): AudioEffectRuntimeInstance => ({
+export const delayInstance = (timeMs: number, feedback: number, id = 'delay-1'): AudioEffectRuntimeInstance => ({
   id,
   kind: 'delay',
   params: { ...AUDIO_EFFECT_CONTRACTS.delay.createDefaultParams(), enabled: true, syncLeft: false, timeLeftMs: timeMs, feedback },
