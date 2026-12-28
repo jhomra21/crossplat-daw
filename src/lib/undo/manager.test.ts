@@ -231,3 +231,108 @@ test('hydration removes the reserved duplicate occurrence after persisted entrie
     redo: [duplicate],
   })
 })
+// A reserved place, and how it could go wrong:
+// - an edit made after it ends up below it, or merges with the edit before it
+// - Undo or Redo treats the unfilled place as a step
+// - the place is saved, or lost when the stored history arrives
+// - it takes a slot of the limit, or a filled step outlives newer ones
+// - filling it keeps a redo stack made before it; releasing it drops one
+
+describe('a reserved place', () => {
+  const steps = (manager: ReturnType<typeof createUndoManager>) => manager.snapshot().undo.map((item) => item.type === 'track-volume' ? item.data.to : item.type)
+
+  test('puts its step below the edits made after it was reserved', () => {
+    const manager = createUndoManager({})
+    manager.push(entry(0, 1))
+    const place = manager.reservePlace()
+    manager.push(entry(2, 3))
+    expect(steps(manager)).toEqual([1, 3])
+    place.fill(entry(1, 2))
+    expect(steps(manager)).toEqual([1, 2, 3])
+  })
+
+  test('is not a step while it is unfilled', () => {
+    const manager = createUndoManager({})
+    const place = manager.reservePlace()
+    expect(manager.canUndo()).toBe(false)
+    expect(manager.reserveUndo()).toBeUndefined()
+    manager.push(entry(0, 1))
+    const second = manager.reservePlace()
+    const undone = manager.reserveUndo()
+
+    if (!undone) throw new Error('Expected the edit below the place.')
+    expect(undone.data).toMatchObject({ to: 1 })
+    manager.completeUndo(undone)
+    expect(manager.canUndo()).toBe(false)
+    second.fill(entry(1, 2))
+    place.fill(entry(-1, 0))
+    expect(steps(manager)).toEqual([0, 2])
+    expect(manager.canRedo()).toBe(false)
+  })
+
+  test('released, leaves both stacks as they were', () => {
+    const manager = createUndoManager({})
+    manager.push(entry(0, 1))
+    manager.push(entry(1, 2))
+    const undone = manager.reserveUndo()
+
+    if (undone) manager.completeUndo(undone)
+    const place = manager.reservePlace()
+    place.release()
+    place.fill(entry(8, 9))
+    expect(steps(manager)).toEqual([1])
+    expect(manager.canRedo()).toBe(true)
+  })
+
+  test('released during an undo that fails, puts the undone step back where it was', () => {
+    const manager = createUndoManager({})
+    const place = manager.reservePlace()
+    manager.push(entry(0, 1))
+    manager.push(entry(1, 2))
+    const undone = manager.reserveUndo()
+
+    if (!undone) throw new Error('Expected a step.')
+    place.release()
+    manager.push(entry(2, 3))
+    manager.restoreUndo(undone)
+    expect(steps(manager)).toEqual([1, 2, 3])
+  })
+
+  test('keeps the edits on its two sides apart, and lets the ones above it merge', () => {
+    const manager = createUndoManager({})
+    manager.push(entry(0, 1), 'volume')
+    const place = manager.reservePlace()
+    manager.push(entry(1, 2), 'volume')
+    manager.push(entry(2, 3), 'volume')
+    place.release()
+    manager.push(entry(3, 4), 'volume')
+    expect(steps(manager)).toEqual([1, 4])
+  })
+
+  test('does not count towards the limit, and its step is the first to go when newer ones fill it', () => {
+    const manager = createUndoManager({ max: 2 })
+    manager.push(entry(0, 1))
+    const place = manager.reservePlace()
+    manager.push(entry(2, 3))
+    expect(steps(manager)).toEqual([1, 3])
+    place.fill(entry(1, 2))
+    expect(steps(manager)).toEqual([2, 3])
+    const old = manager.reservePlace()
+    manager.push(entry(3, 4))
+    manager.push(entry(4, 5))
+    old.fill(entry(9, 10))
+    expect(steps(manager)).toEqual([4, 5])
+  })
+
+  test('is never saved, and keeps its place when the stored history arrives', () => {
+    const saved: number[] = []
+    const manager = createUndoManager({ onChange: (state) => { saved.push(state.undo.length) } })
+    manager.push(entry(1, 2))
+    const place = manager.reservePlace()
+    manager.push(entry(3, 4))
+    manager.hydrate({ undo: [entry(0, 1), entry(1, 2), entry(3, 4)], redo: [] })
+    expect(saved).toEqual([1, 2, 3])
+    place.fill(entry(2, 3))
+    expect(steps(manager)).toEqual([1, 2, 3, 4])
+  })
+})
