@@ -218,6 +218,139 @@ describe('sound waits for the configured chain', () => {
   })
 })
 
+// What sounds after the source stopped is cut when any node on its way out goes too early: the track before its effect has
+// rung out, or the master before the tracks. It never ends when a feedback loop does not, and it must not outlive the
+// project, a deleted track, or a monitor that takes the path over.
+describe('a path is released only when it has rung out', () => {
+  // Half as loud with every repeat: 60 dB down after 5 s.
+  const echo = delayInstance(500, 0.5)
+
+  const ringing = async (place: 'return' | 'master', chain: AudioEffectRuntimeInstance[]) => {
+    const created = createEngineTestAudio()
+    cleanups.push(created.close)
+    const { audio, engine, masterGain, mixer } = created
+    engine.updateTrackGains([track('t', { sends: [{ targetId: 'return', amount: 0.5 }] }), track('return', { channelRole: 'return' })])
+
+    if (place === 'master') await engine.setMasterFxInstances(chain)
+    else await engine.setTrackFxInstances('return', chain)
+    const source = audio.context.createGain()
+    const stop = created.monitor('t', source)
+    await Bun.sleep(0)
+
+    // From behind the effect of a return, or from in front of the master chain, to the speakers.
+    const tailRoutes = () => {
+      const from = place === 'master' ? masterGain : mixer.getTrackOutput('return')
+
+      return from ? audio.routes(from, audio.context.destination) : []
+    }
+
+    return { ...created, source, stop, tailRoutes, isReleased: () => audio.connections().length === 0 && audio.liveWorkletCount() === 0 }
+  }
+
+  for (const place of ['return', 'master'] as const) {
+    const heard = place === 'master' ? [['delay']] : [[]]
+
+    test(`an echo on the ${place} rings out after the last monitor stops, and then everything is released`, async () => {
+      const { audio, isReleased, tailRoutes, stop } = await ringing(place, [echo])
+      stop()
+      audio.advanceTo(5)
+      expect(tailRoutes()).toEqual(heard)
+      expect(audio.liveWorkletCount()).toBe(1)
+      audio.advanceTo(100)
+      audio.advanceTo(200)
+      expect(isReleased()).toBe(true)
+    })
+
+    test(`a feedback that never ends on the ${place} is released all the same`, async () => {
+      const params = echo.kind === 'delay' ? echo.params : undefined
+
+      if (!params) throw new Error('Not a delay.')
+      const { audio, isReleased, tailRoutes, stop } = await ringing(place, [{ id: 'endless', kind: 'delay', params: { ...params, freeze: true } }])
+      stop()
+      audio.advanceTo(30)
+      expect(tailRoutes()).toEqual(heard)
+      audio.advanceTo(200)
+      audio.advanceTo(400)
+      expect(isReleased()).toBe(true)
+    })
+
+    test(`a monitor that starts while the ${place} rings takes over the same nodes and keeps them`, async () => {
+      const { audio, monitor, tailRoutes, source, stop } = await ringing(place, [echo])
+      stop()
+      audio.advanceTo(2)
+      const stopAgain = monitor('t', source)
+      expect(tailRoutes()).toEqual(heard)
+      expect(audio.routes(source, audio.context.destination)).not.toEqual([])
+      await Bun.sleep(0)
+      expect(audio.compressorNodeCount()).toBe(1)
+      audio.advanceTo(100)
+      audio.advanceTo(200)
+      expect(tailRoutes()).toEqual(heard)
+      expect(audio.liveWorkletCount()).toBe(1)
+      stopAgain()
+      audio.advanceTo(205)
+      expect(tailRoutes()).toEqual(heard)
+    })
+  }
+
+  test('when one of two monitors stops, the other keeps sounding and nothing is released', async () => {
+    const { audio, monitor, tailRoutes, stop } = await ringing('return', [echo])
+    const other = audio.context.createGain()
+    monitor('t', other)
+    stop()
+    audio.advanceTo(100)
+    audio.advanceTo(200)
+    expect(tailRoutes()).toEqual([[]])
+    expect(audio.routes(other, audio.context.destination).toSorted()).toEqual([[], ['delay']])
+  })
+
+  test('deleting the monitored track lets the return ring out', async () => {
+    const { audio, engine, isReleased, stop, tailRoutes } = await ringing('return', [echo])
+    engine.updateTrackGains([track('return', { channelRole: 'return' })])
+    stop()
+    audio.advanceTo(5)
+    expect(tailRoutes()).toEqual([[]])
+    audio.advanceTo(100)
+    audio.advanceTo(200)
+    expect(isReleased()).toBe(true)
+  })
+
+  test('closing the project while it rings releases everything at once', async () => {
+    for (const place of ['return', 'master'] as const) {
+      const { audio, engine, mixer, stop } = await ringing(place, [echo])
+      stop()
+      engine.close()
+      expect(audio.liveWorkletCount()).toBe(0)
+      expect(mixer.getTrackOutput('return')).toBeUndefined()
+      // Only the moment the context itself renders before it closes.
+      expect(audio.scheduledSourceCount()).toBe(1)
+    }
+  })
+
+  test('the echo of the last click rings out, and switched on again the metronome clicks through the same chain', async () => {
+    const { audio, clicks, close, engine, masterGain } = createEngineTestAudio()
+    cleanups.push(close)
+    await engine.setMasterFxInstances([echo])
+    engine.onTransportStart(0)
+    engine.setMetronomeEnabled(true)
+    await Bun.sleep(0)
+    const heard = () => audio.routes(masterGain, audio.context.destination)
+    audio.advanceTo(1.2)
+    engine.setMetronomeEnabled(false)
+    audio.advanceTo(5)
+    expect(heard()).toEqual([['delay']])
+    engine.setMetronomeEnabled(true)
+    expect(clicks()).toEqual([5])
+    audio.advanceTo(100)
+    expect(heard()).toEqual([['delay']])
+    expect(audio.compressorNodeCount()).toBe(1)
+    engine.setMetronomeEnabled(false)
+    audio.advanceTo(200)
+    expect(heard()).toEqual([])
+    expect(audio.liveWorkletCount()).toBe(0)
+  })
+})
+
 describe('the metronome waits for the master chain', () => {
   // 120 BPM: a beat every half second.
   const playing = async (chain: AudioEffectRuntimeInstance[]) => {

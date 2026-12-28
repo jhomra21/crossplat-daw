@@ -168,15 +168,16 @@ test('effects that install after monitoring starts receive the automated value, 
 })
 
 test('each metronome toggle leaves no connection out of the master input', () => {
-  const { engine, masterChainConnected } = harness()
+  const { audio, engine, masterChainConnected } = harness()
   engine.setMetronomeEnabled(true)
   expect(masterChainConnected()).toBe(true)
   engine.setMetronomeEnabled(false)
+  audio.advanceTo(1)
   expect(masterChainConnected()).toBe(false)
 })
 
 test('deleting the last monitored track releases the master chain', () => {
-  const { engine, monitor, masterChainConnected } = harness()
+  const { audio, engine, monitor, masterChainConnected } = harness()
   engine.updateTrackGains([track('a'), track('b')])
   engine.setMetronomeEnabled(true)
   monitor('a')
@@ -184,6 +185,7 @@ test('deleting the last monitored track releases the master chain', () => {
   expect(masterChainConnected()).toBe(true)
 
   engine.updateTrackGains([track('b')])
+  audio.advanceTo(1)
   expect(masterChainConnected()).toBe(false)
 })
 
