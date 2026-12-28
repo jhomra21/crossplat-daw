@@ -57,8 +57,8 @@ import { createRecordingTransportPolicy } from "~/hooks/recording-dispatch";
 import { createRecordingTargetLock } from "~/lib/track-recording-target";
 import { useMidiTrackRecording } from "~/hooks/useMidiTrackRecording";
 import { buildClipFadesHistoryEntry, buildClipMidiNotesHistoryEntry } from "~/lib/undo/builders";
-import type { DeviceRef } from "~/lib/undo/types";
 import type { MidiEditorNote } from "~/lib/midi-editor-grid";
+import { createTimelineDeviceDrop } from "~/components/timeline/create-timeline-device-drop";
 import createTimelineEffectCommit from "~/components/timeline/create-timeline-effect-commit";
 import createTimelineDeviceDelete from "~/components/timeline/create-timeline-device-delete";
 import { createTimelineDeviceHistory } from "~/components/timeline/create-timeline-device-history";
@@ -111,13 +111,9 @@ import { countEvaluations } from "~/lib/performance-benchmark-telemetry";
 import { BrowserDragOverlay } from "./timeline/browser/browser-drag-overlay";
 import {
   browserDropTargetTrackId as getBrowserDropTargetTrackId,
-  type BrowserDragPayload,
-  type BrowserDropTarget,
 } from "~/lib/timeline-browser/browser-drag-types";
-import type { TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { CreatedMidiClip, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
 import type { TimeCommand, TimeCommands } from "~/lib/timeline-section-edit";
-import type { AudioEffectChainPreset } from "~/lib/audio-effect-chain-presets";
-import type { InstrumentPreset } from "~/lib/instrument-presets";
 import { useTimelineSampleDetailController } from "~/hooks/useTimelineSampleDetailController";
 import { useLocalProjectActions } from "~/hooks/useLocalProjectActions";
 import { useProjectSamples } from "~/hooks/useProjectSamples";
@@ -168,8 +164,8 @@ import {
 import { useAppPreferences } from "~/context/app-preferences";
 import { deriveSelectedExportTrackIds } from "~/lib/export/export-settings";
 import { createTimelineClipWriteAdapter } from "~/lib/timeline-clip-write-adapter";
+import { pushClipCreateHistory } from "~/lib/clip-create";
 import type { InsertedTrackDevices } from "~/lib/timeline-repository/types";
-import { applyCreatedTrackInsertion } from "~/lib/timeline-track-creation-rollback";
 import { createAttachedHostController, registerAttachedHostController } from "~/lib/desktop/attached-host-controller";
 import { createNativeVstParameterQueue } from "~/lib/desktop/native-vst-parameter-queue";
 import { createNativeVstStateCapture } from "~/lib/desktop/native-vst-state-capture";
@@ -2211,284 +2207,19 @@ const Timeline: Component<TimelineProps> = (props) => {
     bottomPanel.setOpen(true);
   };
 
-  const audioEffectChainFromInstrumentPreset = (
-    preset: InstrumentPreset,
-  ): AudioEffectChainPreset | undefined => {
-    if (!preset.audioEffects || preset.audioEffects.length === 0)
-      return undefined;
-
-    return {
-      id: `instrument-preset:${preset.id}:audio-effects`,
-      name: preset.name,
-      effects: preset.audioEffects,
-    };
-  };
-
-  const insertInstrumentPreset = async (
-    actions: TimelineDeviceInsertActions,
-    targetId: Track["id"],
-    preset: InstrumentPreset,
-  ) => {
-    const audioEffectChain = audioEffectChainFromInstrumentPreset(preset);
-
-    if (!actions.canSetInstrumentForTarget(targetId)) return false;
-
-    if (
-      audioEffectChain &&
-      !actions.canAddAudioEffectChainToTarget(targetId, audioEffectChain)
-    )
-      return false;
-
-    const addedTo = { projectId: projectId(), tracks: renderTracks() };
-
-    // A preset is one undo step. A device it adds is recorded as an insert; one it replaces records its own params change.
-    return groupHistory(addedTo.projectId, async () => {
-      const added: DeviceRef[] = actions.instrumentIdForTarget(targetId) ? [] : [{ kind: "instrument" }];
-
-      if (!actions.setInstrumentForTarget(targetId, preset.instrument))
-        return false;
-
-      for (const effect of preset.midiEffects ?? []) {
-        if (effect.kind !== "arpeggiator") continue;
-
-        if (!actions.hasArpeggiatorForTarget(targetId)) added.push({ kind: "arpeggiator" });
-
-        if (!actions.setArpeggiatorForTarget(targetId, effect.params))
-          return false;
-      }
-
-      await actions.flushInstrumentWrites();
-      const chainAdded = !audioEffectChain || await actions.addAudioEffectChainToTarget(targetId, audioEffectChain);
-      deviceHistory.inserted(targetId, added, addedTo);
-
-      return chainAdded;
-    });
-  };
-
-  // A preset pushes its one step once every device in it has saved.
-  const applyInstrumentPresetToTarget = (...args: Parameters<typeof insertInstrumentPreset>) => trackEdit(insertInstrumentPreset(...args));
-
-  const handleBrowserDeviceDrop = async (
-    payload: BrowserDragPayload,
-    target: BrowserDropTarget,
-  ) => {
-    const actions = deviceInsertActions();
-
-    if (!actions) return;
-    const insertionProjectId = projectId();
-
-    if (payload.kind === "audio-effect" && target.kind === "effect-chain") {
-      if (
-        !(await actions.addAudioEffectToTarget(
-          target.targetId,
-          payload.effect,
-          target.index,
-        ))
-      )
-        return;
-      openEffectsForTarget(target.targetId);
-
-      return;
-    }
-
-    if (payload.kind === "audio-effect" && target.kind === "track") {
-      if (
-        !(await actions.addAudioEffectToTarget(target.trackId, payload.effect))
-      )
-        return;
-      openEffectsForTarget(target.trackId);
-
-      return;
-    }
-
-    if (payload.kind === "audio-effect" && target.kind === "new-track") {
-      const track = await createTimelineTrack();
-
-      if (!track) return;
-      const devices: InsertedTrackDevices = {};
-
-      const applied = await applyCreatedTrackInsertion({
-        projectId: insertionProjectId,
-        track,
-        isCurrentProject: () => projectId() === insertionProjectId,
-        devices,
-        apply: () => actions.addAudioEffectToTarget(track.id, payload.effect),
-        removeLocalTrack: projection.removeLocalTrack,
-        removeCloudTrack: removeCreatedCloudTrack,
-      });
-
-      if (!applied) return;
-      openEffectsForTarget(track.id);
-
-      return;
-    }
-
-    if (
-      payload.kind === "audio-effect-chain" &&
-      target.kind === "effect-chain"
-    ) {
-      if (
-        !(await actions.addAudioEffectChainToTarget(
-          target.targetId,
-          payload.chain,
-          target.index,
-        ))
-      )
-        return;
-      openEffectsForTarget(target.targetId);
-
-      return;
-    }
-
-    if (payload.kind === "audio-effect-chain" && target.kind === "track") {
-      if (
-        !(await actions.addAudioEffectChainToTarget(
-          target.trackId,
-          payload.chain,
-        ))
-      )
-        return;
-      openEffectsForTarget(target.trackId);
-
-      return;
-    }
-
-    if (payload.kind === "audio-effect-chain" && target.kind === "new-track") {
-      const track = await createTimelineTrack();
-
-      if (!track) return;
-      const devices: InsertedTrackDevices = {};
-
-      const applied = await applyCreatedTrackInsertion({
-        projectId: insertionProjectId,
-        track,
-        isCurrentProject: () => projectId() === insertionProjectId,
-        devices,
-        apply: () => actions.addAudioEffectChainToTarget(track.id, payload.chain),
-        removeLocalTrack: projection.removeLocalTrack,
-        removeCloudTrack: removeCreatedCloudTrack,
-      });
-
-      if (!applied) return;
-      openEffectsForTarget(track.id);
-
-      return;
-    }
-
-    if (payload.kind === "midi-effect" && target.kind === "track") {
-      if (!(await actions.addArpeggiatorToTarget(target.trackId))) return;
-      openEffectsForTarget(target.trackId);
-
-      return;
-    }
-
-    if (payload.kind === "midi-effect" && target.kind === "new-track") {
-      const track = await createTimelineTrack({ kind: "instrument" });
-
-      if (!track) return;
-      const devices: InsertedTrackDevices = {};
-
-      const applied = await applyCreatedTrackInsertion({
-        projectId: insertionProjectId,
-        track,
-        isCurrentProject: () => projectId() === insertionProjectId,
-        devices,
-        apply: () => {
-          devices.arpeggiator = true;
-
-          return actions.addArpeggiatorToTarget(track.id);
-        },
-        removeLocalTrack: projection.removeLocalTrack,
-        removeCloudTrack: removeCreatedCloudTrack,
-      });
-
-      if (!applied) return;
-      openEffectsForTarget(track.id);
-
-      return;
-    }
-
-    if (payload.kind === "midi-instrument" && target.kind === "track") {
-      if (
-        !actions.switchInstrumentForTarget(target.trackId, payload.instrument)
-      )
-        return;
-
-      await actions.flushInstrumentWrites();
-
-      if (!(await actions.addMidiClipToTarget(target.trackId))) return;
-      openEffectsForTarget(target.trackId, { preserveClipSelection: true });
-
-      return;
-    }
-
-    if (payload.kind === "midi-instrument" && target.kind === "new-track") {
-      const track = await createTimelineTrack({ kind: "instrument" });
-
-      if (!track) return;
-      const devices: InsertedTrackDevices = {};
-
-      const applied = await applyCreatedTrackInsertion({
-        projectId: insertionProjectId,
-        track,
-        isCurrentProject: () => projectId() === insertionProjectId,
-        devices,
-        apply: async () => {
-          if (!actions.switchInstrumentForTarget(track.id, payload.instrument))
-            return false;
-
-          devices.instrumentInstanceId = actions.instrumentIdForTarget(track.id);
-          await actions.flushInstrumentWrites();
-
-          return actions.addMidiClipToTarget(track.id);
-        },
-        removeLocalTrack: projection.removeLocalTrack,
-        removeCloudTrack: removeCreatedCloudTrack,
-      });
-
-      if (!applied) return;
-      openEffectsForTarget(track.id, { preserveClipSelection: true });
-    }
-
-    if (payload.kind === "instrument-preset" && target.kind === "track") {
-      if (
-        !(await applyInstrumentPresetToTarget(
-          actions,
-          target.trackId,
-          payload.preset,
-        ))
-      )
-        return;
-      openEffectsForTarget(target.trackId);
-
-      return;
-    }
-
-    if (payload.kind === "instrument-preset" && target.kind === "new-track") {
-      const track = await createTimelineTrack({ kind: "instrument" });
-
-      if (!track) return;
-      const devices: InsertedTrackDevices = {};
-
-      const applied = await applyCreatedTrackInsertion({
-        projectId: insertionProjectId,
-        track,
-        isCurrentProject: () => projectId() === insertionProjectId,
-        devices,
-        apply: () => {
-          devices.instrumentInstanceId = payload.preset.instrument.instanceId;
-          devices.arpeggiator = true;
-
-          return applyInstrumentPresetToTarget(actions, track.id, payload.preset);
-        },
-        removeLocalTrack: projection.removeLocalTrack,
-        removeCloudTrack: removeCreatedCloudTrack,
-      });
-
-      if (!applied) return;
-      openEffectsForTarget(track.id);
-    }
-  };
+  const deviceDrop = createTimelineDeviceDrop({
+    projectId,
+    mountedProjectGeneration,
+    tracks: renderTracks,
+    deviceInsertActions,
+    createTimelineTrack,
+    removeLocalTrack: projection.removeLocalTrack,
+    removeCloudTrack: removeCreatedCloudTrack,
+    openEffectsForTarget,
+    groupHistory,
+    trackEdit,
+    notify,
+  });
 
   const persistVstState = (
     ownerProjectId: string,
@@ -2528,7 +2259,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     enableNativePlayback: () => appPreferences.audio.setNativePlaybackEnabled(true),
     samplePreview: { audioEngine, enabled: appPreferences.browser.preview, setEnabled: appPreferences.browser.setPreview },
     handleInsertSample,
-    onDeviceDrop: tracked(trackEdit, handleBrowserDeviceDrop),
+    onDeviceDrop: deviceDrop,
     trackEdit,
     captureStructuralPlaybackIntent,
     onExternalPluginInsertionResult: (title, message) => notify(title, message),
@@ -2943,6 +2674,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       grantClipWrite,
       onSelectClip: jumpToClip,
       insertLocalClip: projection.insertLocalClip,
+      onClipCreated: (created: CreatedMidiClip) => pushClipCreateHistory({ historyPush: pushHistory, ...created }),
       onClose: () => bottomPanel.setOpen(false),
       onOpen: () => {
         bottomPanel.setMode("effects");

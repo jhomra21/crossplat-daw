@@ -14,7 +14,7 @@ import TimelineBottomPanelShell, { type TimelineBottomPanelShellControls } from 
 import TimelineBottomPanelFooter from "~/components/timeline/TimelineBottomPanelFooter";
 import type { Clip, ExternalSidechainRoute, Track } from "@daw-browser/timeline-core/types";
 import { BOTTOM_PANEL_EDGE_PADDING_PX } from "~/lib/bottom-panel-layout";
-import type { TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { CreatedMidiClip, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
 import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
 import { createEffectsPanelController, type EffectsPanelAudioEffects, type EffectsPanelInstrumentDevice } from "~/components/timeline/create-effects-panel-controller";
 import { createEffectCardReorderDrag, type EffectCardReorderPreview } from "~/components/timeline/create-effect-card-reorder-drag";
@@ -67,6 +67,7 @@ type EffectsPanelProps = {
   playheadSec?: Accessor<number>;
   onSelectClip?: (trackId: Track["id"], clipId: string, startSec: number) => void;
   insertLocalClip?: (trackId: Track["id"], clip: Clip) => void;
+  onClipCreated?: (created: CreatedMidiClip) => void;
   onEffectParamsCommitted?: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void;
   onStructuralPlaybackChange?: (targetId: Track["id"], next: TrackInstrumentParams | undefined, edit?: LiveProcessorEditIdentity) => Promise<void>;
   usesLegacyAudioEngine: () => boolean;
@@ -683,6 +684,7 @@ const EffectsPanel: Component<EffectsPanelProps> = (props) => {
     onClose: () => props.onClose(),
     onSelectClip: (trackId, clipId, startSec) => props.onSelectClip?.(trackId, clipId, startSec),
     insertLocalClip: (trackId, clip) => props.insertLocalClip?.(trackId, clip),
+    onClipCreated: (created) => props.onClipCreated?.(created),
     onEffectParamsCommitted: (payload, projectId, options) => props.onEffectParamsCommitted?.(payload, projectId, options),
     onStructuralPlaybackChange: async (targetId, next, edit) => props.onStructuralPlaybackChange?.(targetId, next, edit),
     usesLegacyAudioEngine: () => props.usesLegacyAudioEngine(),

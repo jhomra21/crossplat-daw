@@ -7,7 +7,7 @@ import type { Clip, ExternalSidechainRoute, Track } from "@daw-browser/timeline-
 import { createEffectsPanelAudioDevice } from "~/components/timeline/create-effects-panel-audio-effects-state";
 import { indexInstrumentEffectRows } from "~/lib/effect-row-index";
 import { createEffectsPanelInstrumentDevice } from "~/components/timeline/create-effects-panel-state";
-import type { AddMidiClipOptions, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { AddMidiClipOptions, CreatedMidiClip, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
 import { createLocalEffectsView } from "~/components/timeline/create-local-effects-view";
 import { createPendingWorkOwner, useEffectsPanelAudioSync } from "~/hooks/useEffectsPanelAudioSync";
 import { useEffectsPanelTarget } from "~/hooks/useEffectsPanelTarget";
@@ -91,6 +91,7 @@ type EffectsPanelControllerOptions = {
   onClose: () => void;
   onSelectClip?: (trackId: Track["id"], clipId: string, startSec: number) => void;
   insertLocalClip?: (trackId: Track["id"], clip: Clip) => void;
+  onClipCreated?: (created: CreatedMidiClip) => void;
   onEffectParamsCommitted?: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void;
   onStructuralPlaybackChange?: (targetId: Track["id"], next: TrackInstrumentParams | undefined, edit?: LiveProcessorEditIdentity) => Promise<void>;
   usesLegacyAudioEngine: Accessor<boolean>;
@@ -124,8 +125,8 @@ const deviceInsertActionsEqual = (
   a.addArpeggiatorToTarget === b.addArpeggiatorToTarget &&
   a.canAddArpeggiatorToTarget === b.canAddArpeggiatorToTarget &&
   a.setArpeggiatorForTarget === b.setArpeggiatorForTarget &&
-  a.hasArpeggiatorForTarget === b.hasArpeggiatorForTarget &&
-  a.instrumentIdForTarget === b.instrumentIdForTarget &&
+  a.readArpeggiatorForTarget === b.readArpeggiatorForTarget &&
+  a.readInstrumentForTarget === b.readInstrumentForTarget &&
   a.flushInstrumentWrites === b.flushInstrumentWrites &&
   a.addAudioEffectToTarget === b.addAudioEffectToTarget &&
   a.canAddAudioEffectToTarget === b.canAddAudioEffectToTarget &&
@@ -198,6 +199,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       grantClipWrite: options.grantClipWrite,
       onSelectClip: options.onSelectClip,
       insertLocalClip: options.insertLocalClip,
+      onClipCreated: options.onClipCreated,
       onEffectParamsCommitted: options.onEffectParamsCommitted,
       onStructuralPlaybackChange: options.onStructuralPlaybackChange,
       usesLegacyAudioEngine: options.usesLegacyAudioEngine,
@@ -499,8 +501,6 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     return instrument.arp.setForTarget(targetId, params);
   };
 
-  const hasArpeggiatorForTarget: TimelineDeviceInsertActions["hasArpeggiatorForTarget"] = (targetId) => instrument.arp.readForTarget(targetId) !== undefined;
-  const instrumentIdForTarget: TimelineDeviceInsertActions["instrumentIdForTarget"] = (targetId) => instrument.readInstrumentForTarget(targetId)?.instanceId;
 
   const canAddAudioEffectToTarget = (targetId: Track["id"] | "master", effect: AudioEffectKind) => (
     canWriteEffectsTarget(targetId) && audioEffects.canAddByKindToTarget(targetId, effect)
@@ -534,8 +534,8 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       addArpeggiatorToTarget,
       canAddArpeggiatorToTarget,
       setArpeggiatorForTarget,
-      hasArpeggiatorForTarget,
-      instrumentIdForTarget,
+      readArpeggiatorForTarget: instrument.arp.readForTarget,
+      readInstrumentForTarget: instrument.readInstrumentForTarget,
       flushInstrumentWrites: instrument.flushPending,
       addAudioEffectToTarget,
       canAddAudioEffectToTarget,

@@ -17,6 +17,7 @@ import {
 import { buildClipHistorySnapshot } from '~/lib/clip-history-snapshot'
 import type { ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
 
+import { buildTrackDeleteHistoryEntry } from './builders'
 import { rebaseTrackAutomationEnvelope } from './history-persistence'
 import { buildTrackRoutingHistorySnapshot, getTrackHistoryRef } from './refs'
 import { duplicateExternalDevice } from './track-duplicate-devices'
@@ -74,6 +75,29 @@ const duplicateEffects = (effects: TrackEffectSnapshot | undefined, instanceIds:
   if (effects.instrument && instrument) instanceIds.set(effects.instrument.instanceId, instrument.instanceId)
 
   return { ...effects, audioEffects, instrument }
+}
+
+// A track made in one go with its devices and clips. It is the same whole-track step as a copy: redo creates the track, undo removes it.
+export const buildCreatedTrackHistoryEntry = (input: {
+  projectId: string
+  track: Track
+  tracks: Track[]
+  effects: TrackEffectSnapshot
+  clips: readonly Extract<HistoryEntry, { type: 'clip-create' }>[]
+}): TrackDuplicateEntry => {
+  const { data } = buildTrackDeleteHistoryEntry({ ...input, track: { ...input.track, clips: [] } })
+  const clips = input.clips.map((entry) => entry.data.clip)
+
+  return {
+    type: 'track-duplicate',
+    projectId: input.projectId,
+    data: {
+      ...data,
+      clips: clips.map(({ currentId: _currentId, ...clip }) => clip),
+      recreatedTrackId: input.track.id,
+      recreatedClips: clips.flatMap((clip) => clip.currentId ? [{ clipRef: clip.clipRef, clipId: clip.currentId }] : []),
+    },
+  }
 }
 
 // One copy per track of the block, the copy of the group first: its track-duplicate entry, then one external-device-change per VST3 it takes

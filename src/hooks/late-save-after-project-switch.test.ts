@@ -15,7 +15,6 @@ import { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
 import type { Track } from '@daw-browser/timeline-core/types'
 
 import createTimelineDeviceDelete from '~/components/timeline/create-timeline-device-delete'
-import { createTimelineDeviceHistory } from '~/components/timeline/create-timeline-device-history'
 import { createTimelineRangeEdit } from '~/hooks/create-timeline-range-edit'
 import { useTimelineAutomationController } from '~/hooks/useTimelineAutomationController'
 import { useTimelineHistory } from '~/hooks/useTimelineHistory'
@@ -126,7 +125,7 @@ test("a late step does not join another project's group", async () => {
   await world.history.groupHistory(second, async () => {
     world.history.pushHistory(step(first))
     world.history.pushHistory(step(second))
-  })
+  }, (entries) => entries)
 
   flush()
   await world.undo()
@@ -254,19 +253,6 @@ test('a device delete that saves after a switch still names its track', async ()
   tracks = []
   expect(await removed).toBe(true)
   expect(pushed.map((entry) => entry.type === 'device-delete' && entry.data.trackRef)).toEqual(['history-ref'])
-})
-
-test('a preset whose devices save after a switch records them on the track they were added to', () => {
-  const pushed: HistoryEntry[] = []
-  const track: Track = { id: 'track-1', historyRef: 'history-ref', name: 'Keys', volume: 1, clips: [], channelRole: 'track' }
-
-  const devices = createTimelineDeviceHistory({
-    projectId: () => 'second', tracks: () => [], pushHistory: (entry) => { pushed.push(entry) }, trackEdit: (edit) => edit, notify: noop,
-  })
-
-  devices.inserted(track.id, [{ kind: 'instrument' }], { projectId: 'first', tracks: [track] })
-
-  expect(pushed.map((entry) => [entry.projectId, entry.type === 'device-insert' && entry.data.trackRef])).toEqual([['first', 'history-ref']])
 })
 
 test('a send that saves after a switch still names its return track', async () => {

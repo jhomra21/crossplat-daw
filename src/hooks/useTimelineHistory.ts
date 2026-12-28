@@ -80,9 +80,15 @@ export const tracked = <Args extends unknown[], Result>(trackEdit: TrackEdit, ru
   (...args: Args) => trackEdit(run(...args))
 )
 
+// One user action that writes through several devices is one undo step.
+export const historySection = (projectId: string, entries: HistoryEntry[]): HistoryEntry[] => (
+  entries.length > 1 ? [{ type: 'section-edit', projectId, data: { entries } }] : entries
+)
+
 type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
-  groupHistory: <T>(projectId: string, run: () => Promise<T>) => Promise<T>
+  // Holds every entry pushed for this project while `run` is pending, then pushes what `arrange` makes of them, however it ends.
+  groupHistory: <T>(projectId: string, run: () => Promise<T>, arrange: (entries: HistoryEntry[]) => HistoryEntry[]) => Promise<T>
   // Applies an entry that nothing has done yet, as a redo would, and pushes it when it applied. Resolves whether it did.
   // `prepare` runs in this call's place in the history queue, so an Undo pressed meanwhile takes back this entry.
   applyNewEntry: (prepare: () => Promise<HistoryEntry | undefined>) => Promise<boolean>
@@ -295,9 +301,7 @@ export function useTimelineHistory(
     flushPendingSharedOutboxHistoryUpdates()
   }
 
-  // One user action that writes through several devices is one undo step: every entry pushed while `run` is pending joins a single section.
-  const groupHistory = async <T>(projectId: string, run: () => Promise<T>): Promise<T> => {
-    if (group) return run()
+  const groupHistory: UseTimelineHistoryReturn['groupHistory'] = async (projectId, run, arrange) => {
     const entries: HistoryEntry[] = []
     group = { projectId, entries }
 
@@ -305,9 +309,8 @@ export function useTimelineHistory(
       return await run()
     } finally {
       group = undefined
-      const [only] = entries
 
-      if (only) pushHistory(entries.length === 1 ? only : { type: 'section-edit', projectId, data: { entries } })
+      for (const entry of arrange(entries)) pushHistory(entry)
     }
   }
 

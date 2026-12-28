@@ -19,12 +19,11 @@ export function createTimelineDeviceHistory(input: {
   // Saves the plug-in's live state into the project first, so the step restores what the user hears.
   captureState?: (instanceId: string) => Promise<void>;
 }) {
-  // A caller that saved devices first passes the project and tracks it added them to; another project may be open now.
-  const inserted = (targetId: Track["id"] | "master", devices: DeviceRef[], added = { projectId: input.projectId(), tracks: input.tracks() }) => {
-    const { projectId, tracks } = added;
+  const inserted = (targetId: Track["id"] | "master", devices: DeviceRef[]) => {
+    const projectId = input.projectId();
 
     if (!projectId || devices.length === 0) return;
-    input.pushHistory(buildDeviceInsertHistoryEntry({ projectId, tracks, targetId, devices }));
+    input.pushHistory(buildDeviceInsertHistoryEntry({ projectId, tracks: input.tracks(), targetId, devices }));
   };
 
   const externalInserted = (processor: ExternalProcessor) => {

@@ -416,7 +416,7 @@ type HistoryEntryBody =
       }
     }
   | { type: 'track-delete'; projectId: string; data: TrackSnapshotHistoryData }
-  // A copy of a track. It holds the snapshot of the copy and replays a track-delete the other way round: redo creates the track, undo removes it.
+  // A copy of a track, or a track made in one go with its devices and clips. It holds the snapshot of that track and replays a track-delete the other way round: redo creates the track, undo removes it.
   | { type: 'track-duplicate'; projectId: string; data: TrackSnapshotHistoryData }
   | {
       type: 'track-volume'

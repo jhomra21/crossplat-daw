@@ -1,4 +1,4 @@
-import type { ArpeggiatorParams, AudioEffectKind, InstrumentKind, TrackInstrumentParams } from "@daw-browser/shared";
+import type { ArpeggiatorParams, AudioEffectKind, ClipCreateSnapshot, InstrumentKind, TrackInstrumentParams } from "@daw-browser/shared";
 import type { Track } from "@daw-browser/timeline-core/types";
 import type { AudioEffectChainPreset } from "~/lib/audio-effect-chain-presets";
 
@@ -6,6 +6,9 @@ export type AddMidiClipOptions = {
   durationSec?: number;
   startSec?: number;
 };
+
+// A clip that is saved, in the project it was added to: that need not be the open one any more.
+export type CreatedMidiClip = { projectId: string; trackId: Track["id"]; trackRef: string; clipId: string; clip: ClipCreateSnapshot };
 
 export type TimelineDeviceInsertActions = {
   addMidiClip: () => Promise<void>;
@@ -15,8 +18,8 @@ export type TimelineDeviceInsertActions = {
   addArpeggiatorToTarget: (targetId: Track["id"]) => Promise<boolean>;
   canAddArpeggiatorToTarget: (targetId: Track["id"]) => boolean;
   setArpeggiatorForTarget: (targetId: Track["id"], params: ArpeggiatorParams) => boolean;
-  hasArpeggiatorForTarget: (targetId: Track["id"]) => boolean;
-  instrumentIdForTarget: (targetId: Track["id"]) => string | undefined;
+  readArpeggiatorForTarget: (targetId: Track["id"]) => ArpeggiatorParams | undefined;
+  readInstrumentForTarget: (targetId: Track["id"]) => TrackInstrumentParams | undefined;
   // Resolves once the instrument and arpeggiator writes of this action have saved and recorded their history.
   flushInstrumentWrites: () => Promise<void>;
   addAudioEffectToTarget: (targetId: Track["id"] | "master", effect: AudioEffectKind, index?: number) => Promise<boolean>;

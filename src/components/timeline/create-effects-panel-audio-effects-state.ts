@@ -1028,33 +1028,34 @@ export function createEffectsPanelAudioDevice(
     setOptimisticOrderForTarget(targetId, nextOrder);
     const persisted: AudioEffectInstance[] = [];
 
+    // Another project opened while the chain was saving: what is saved is taken back, so no half chain stays behind without an undo step.
+    const requireOpen = () => {
+      if (projectLifetime() !== lifetime) throw new DOMException("The insert was canceled.", "AbortError");
+    };
+
     try {
       await applyStructureToEngine(targetId, nextOrder);
-
-      if (projectLifetime() !== lifetime) return false;
+      requireOpen();
 
       for (const entry of entries) {
         await persistInstanceParams(lifetime.projectId, userId, targetId, entry.instance.id, entry.instance.kind, entry.params);
-
-        if (projectLifetime() !== lifetime) return false;
         persisted.push(entry.instance);
+        requireOpen();
       }
 
       try {
         await persistReorder(targetId, nextOrder, lifetime);
-
-        if (projectLifetime() !== lifetime) return false;
+        requireOpen();
         context.onDevicesInserted?.(targetId, instances.map((instance) => ({ kind: "effect", effectKind: instance.kind, instanceId: persistedInstanceIdForTarget(targetId, instance) })));
       } catch (cause) {
         // Engine and row-write failures are reported where they happen; the rollback below must not be silent for these two.
-        reportSaveFailure(cause, lifetime.projectId);
+        if (!isAbortError(cause)) reportSaveFailure(cause, lifetime.projectId);
 
         throw cause;
       }
 
       return true;
     } catch {
-      if (projectLifetime() !== lifetime) return false;
       const projectId = lifetime.projectId;
 
       if (projectId) {
@@ -1103,10 +1104,11 @@ export function createEffectsPanelAudioDevice(
       return true;
     }
 
-    const track = resolveTrackByTargetId(targetId);
+    // The tracks of a project that is no longer open cannot be looked up.
+    const trackId = projectId === context.projectId() ? resolveTrackByTargetId(targetId)?.id : targetId;
 
-    if (!track) return false;
-    await persistEffectOperation(projectId, userId, { kind: "effects.removeAudioEffect", payload: { targetType: "track", trackId: track.id, effect: instance.kind, instanceId } });
+    if (!trackId) return false;
+    await persistEffectOperation(projectId, userId, { kind: "effects.removeAudioEffect", payload: { targetType: "track", trackId, effect: instance.kind, instanceId } });
 
     return true;
   };

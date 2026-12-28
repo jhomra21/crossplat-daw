@@ -20,7 +20,7 @@ import type { NativeBuiltInParameterPayload } from '~/lib/processor-edit-semanti
 import type { BpmDetectionService } from '~/lib/bpm-detection-service'
 import type { Clip, ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
 import type { ExternalProcessor } from '@daw-browser/external-plugins'
-import type { TimelineDeviceInsertActions } from '~/lib/timeline-device-insert-actions'
+import type { CreatedMidiClip, TimelineDeviceInsertActions } from '~/lib/timeline-device-insert-actions'
 import type { TimelineEditIntent } from '~/hooks/timeline-playback-types'
 import type { EffectsPanelAudioEffects, EffectsPanelExportSnapshot } from '~/components/timeline/create-effects-panel-controller'
 import type { ExportQueue } from '~/lib/export/export-queue'
@@ -73,6 +73,7 @@ export type TimelinePanelsProps = {
     grantClipWrite: OptimisticGrantWrite
     onSelectClip: (trackId: Track['id'], clipId: string, startSec: number) => void
     insertLocalClip: (trackId: Track['id'], clip: Clip) => void
+    onClipCreated: (created: CreatedMidiClip) => void
     onClose: () => void
     onOpen: () => void
     onEffectParamsCommitted: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void
@@ -236,6 +237,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
         playheadSec={panels().effectsPanel.playheadSec}
         onSelectClip={panels().effectsPanel.onSelectClip}
         insertLocalClip={panels().effectsPanel.insertLocalClip}
+        onClipCreated={panels().effectsPanel.onClipCreated}
         onEffectParamsCommitted={panels().effectsPanel.onEffectParamsCommitted}
         onStructuralPlaybackChange={panels().effectsPanel.onStructuralPlaybackChange}
         usesLegacyAudioEngine={panels().effectsPanel.usesLegacyAudioEngine}

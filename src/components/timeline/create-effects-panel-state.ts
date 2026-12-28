@@ -11,6 +11,8 @@ import { parameterSaveResult } from "~/components/timeline/effect-publication-re
 import { createLocalEffectsView } from "~/components/timeline/create-local-effects-view";
 import { readInstrumentParamsFromEffectRow } from "~/lib/effect-row-instrument-params";
 import { frozenRefusalOf } from "~/lib/freeze/frozen-edit-refusal";
+import { SharedOutboxQueuedError } from "~/lib/shared-outbox";
+import { getTrackHistoryRef } from "~/lib/undo/refs";
 import type { createDrumRackBufferSync } from "~/lib/drum-rack-buffer-sync";
 import type { NativeInstrumentPreparation } from "~/lib/desktop/native-instrument-budget-policy";
 import type { NativeBuiltInParameterPayload } from "~/lib/processor-edit-semantics";
@@ -60,7 +62,7 @@ import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { AudioEngine, EngineDisposition } from "@daw-browser/audio-engine/audio-engine";
 import type { SampledInstrumentBuffer } from "@daw-browser/audio-engine/sampled-instrument-region";
 import type { Clip, Track } from "@daw-browser/timeline-core/types";
-import type { AddMidiClipOptions } from "~/lib/timeline-device-insert-actions";
+import type { AddMidiClipOptions, CreatedMidiClip } from "~/lib/timeline-device-insert-actions";
 import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 type RoomEffectRow = FunctionReturnType<typeof convexApi.effects.listByRoom>[number];
@@ -86,6 +88,7 @@ type EffectsPanelContext = {
   grantClipWrite?: OptimisticGrantWrite;
   onSelectClip?: (trackId: Track["id"], clipId: string, startSec: number) => void;
   insertLocalClip?: (trackId: Track["id"], clip: Clip) => void;
+  onClipCreated?: (created: CreatedMidiClip) => void;
   onEffectParamsCommitted?: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void;
   onStructuralPlaybackChange?: (targetId: Track["id"], next: TrackInstrumentParams | undefined, edit?: LiveProcessorEditIdentity) => Promise<void>;
   deliverProcessor?: (edit: LiveProcessorEditIdentity, gesture?: ProcessorDelivery["gesture"]) => DeliveryRegistration;
@@ -627,7 +630,14 @@ export function createEffectsPanelInstrumentDevice(
     switchInstrumentForTarget(targetId, kind);
   }
 
-  async function addMidiClipToTarget(targetId: Track["id"], options?: AddMidiClipOptions): Promise<boolean> {
+  // Resolves whether the clip is saved, or queued to be.
+  function addMidiClipToTarget(targetId: Track["id"], options?: AddMidiClipOptions): Promise<boolean> {
+    const added = addMidiClip(targetId, options);
+
+    return context.trackEdit?.(added) ?? added;
+  }
+
+  async function addMidiClip(targetId: Track["id"], options?: AddMidiClipOptions): Promise<boolean> {
     const track = getTrackByTargetId(targetId);
 
     if (!track || track.kind !== "instrument") return false;
@@ -635,6 +645,9 @@ export function createEffectsPanelInstrumentDevice(
     const projectId = context.projectId();
 
     if (!projectId) return false;
+    const generation = context.projectGeneration?.();
+    const isOpen = () => context.projectId() === projectId && context.projectGeneration?.() === generation;
+    const trackRef = getTrackHistoryRef(track);
 
     const grantScope = readOptimisticGrantScope({
       projectId,
@@ -662,6 +675,9 @@ export function createEffectsPanelInstrumentDevice(
           ...clip,
         });
 
+        context.onClipCreated?.({ projectId, trackId: track.id, trackRef, clipId: row.id, clip: { ...clip, historyRef: row.historyRef } });
+
+        if (!isOpen()) return true;
         context.insertLocalClip?.(track.id, toLocalTimelineClip(row));
         context.onSelectClip?.(track.id, row.id, start);
 
@@ -678,7 +694,7 @@ export function createEffectsPanelInstrumentDevice(
         }),
       );
 
-      const result = await publishDurableSharedTimelineOperation({ projectId, userId: grantScope.userId, operation });
+      const result = await publishDurableSharedTimelineOperation({ projectId, userId: grantScope.userId, operation, throwQueued: true });
 
       const clipId = result !== null && result !== undefined && result === String(result)
         ? String(result)
@@ -687,21 +703,22 @@ export function createEffectsPanelInstrumentDevice(
       if (!clipId) return false;
 
       context.grantClipWrite?.(clipId, grantScope);
+      context.onClipCreated?.({ projectId, trackId: track.id, trackRef, clipId, clip });
 
       const currentScope = readOptimisticGrantScope({
         projectId: context.projectId(),
         userId: context.userId(),
       });
 
-      if (!currentScope || didOptimisticGrantScopeChange(grantScope, currentScope)) return false;
+      if (!currentScope || didOptimisticGrantScopeChange(grantScope, currentScope) || !isOpen()) return true;
       context.onSelectClip?.(track.id, clipId, start);
 
       return true;
     } catch (error) {
-      const refusal = error instanceof Error ? frozenRefusalOf(error) : undefined;
-
-      if (refusal) context.onEffectError?.("Add MIDI clip", refusal);
-      else console.warn("[EffectsPanel] failed to add MIDI clip", error);
+      // The clip arrives when the server takes it, without an undo step.
+      if (error instanceof SharedOutboxQueuedError) return true;
+      const failure = error instanceof Error ? error : new Error("The clip could not be saved.");
+      context.onEffectError?.("Add MIDI clip", frozenRefusalOf(failure) ?? failure.message);
 
       return false;
     }
