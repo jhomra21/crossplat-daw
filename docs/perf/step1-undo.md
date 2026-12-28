@@ -110,7 +110,8 @@ On both sides, what was drawn matched what a reload showed, in every scenario.
 - Browser, production build, local project: dropping a Sampler on an instrument track and on empty space, and "Add MIDI clip" from the lane menu. Undo, reload, Redo, reload: the clips, tracks and device names matched each time. On the build before these fixes, one Undo of the drop removed the instrument track itself, which an earlier step had added. Double-clicking an empty lane does not add a clip in this app, so the menu was used. Driver, build and screenshots: `~/perf-interactions-results/step1/s1q/`.
 - After a reload, the page sometimes said "Playback stopped: the audio engine ran into a problem." The console showed a playback start that timed out, on the build before these fixes too. The cause was not looked into.
 - Suites `src/components`, `src/hooks`, `src/lib`, `convex`: 4,626 pass, 0 fail, 6 skip. Lint, typecheck and `test:models` pass as above.
-- The two `*.browser.test.ts` files that call the file input were updated but not run. Speed and memory were not measured again; the numbers below are from before these fixes.
+- `midi-file-import.browser.test.ts` and `timeline-import-recovery.browser.test.ts` were updated for the new file input call, but all 4 of their tests fail before reaching it (`window.midiImportResults is not a function` and the like). They fail with the same errors on `de060f487`, before these fixes.
+- Speed and memory were not measured again; the numbers below are from before these fixes.
 
 ## Numbers
 
