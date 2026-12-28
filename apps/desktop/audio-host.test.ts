@@ -1116,13 +1116,25 @@ test("allows offline completion after the aggregate deadline while valid PCM con
 
   try {
     const chunks: number[] = []
-    let stageCount = 0
+    // A fake clock that moves only when PCM arrives: a slow machine cannot trip the watchdog, a missing refresh still does.
+    let now = 0
+    const timers = new Map<ReturnType<typeof setTimeout>, { due: number, fire: () => void }>()
 
-    const schedule = (callback: () => void, delayMs: number) => {
-      if (delayMs !== 10_000) return setTimeout(callback, delayMs)
-      stageCount += 1
+    const schedule = (fire: () => void, delayMs: number) => {
+      const timer = setTimeout(() => {}, 0)
+      timers.set(timer, { due: now + delayMs, fire })
 
-      return setTimeout(callback, stageCount >= 7 ? 50 : 500)
+      return timer
+    }
+
+    const elapse = (ms: number) => {
+      now += ms
+
+      for (const [timer, { due, fire }] of timers) {
+        if (due > now) continue
+        timers.delete(timer)
+        fire()
+      }
     }
 
     await renderNativeOffline({
@@ -1141,9 +1153,11 @@ test("allows offline completion after the aggregate deadline while valid PCM con
       signal: new AbortController().signal,
       onChunk: (chunk) => {
         chunks.push(chunk.startFrame)
+        elapse(40)
       },
       completionInactivityMs: 50,
       schedule,
+      cancelScheduled: (timer) => { timers.delete(timer) },
     })
     expect(chunks).toEqual([...Array(10).keys()])
   } finally {
