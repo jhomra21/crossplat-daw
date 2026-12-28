@@ -9196,6 +9196,34 @@ test('E3 W-E3-6 a locate while playing seeks the same session without a dispose 
   }, false)
 })
 
+// A following read serializes the whole project. Superseded locates all settle in one task, so one each would block the
+// page for as long as the scrub made moves.
+test('a burst of locates while playing reads the project no more often than one locate', async () => {
+  await runB6f5(async (live) => {
+    await live.playFrom(1)
+    await live.settle()
+    const session = live.liveSession()
+    const resumedAt = (sec: number) => () => session?.positions.some((entry) => entry.sec === sec && entry.running) === true
+    let reads = 0
+    live.observeTracksRead(() => { reads += 1 })
+
+    live.locate(2)
+    await live.until(resumedAt(2))
+    // The follow runs once the seek's promise settles, after the transport message.
+    await Bun.sleep(0)
+    const single = reads
+    reads = 0
+
+    for (let move = 1; move <= 10; move += 1) live.locate(2 + move)
+    await live.until(resumedAt(12))
+    // The follow runs once the seek's promise settles, after the transport message.
+    await Bun.sleep(0)
+
+    expect(single).toBeGreaterThan(0)
+    expect(reads).toBe(single)
+  }, false)
+})
+
 // R9: a locate the session refuses without having failed (here its audio context is out of reach) is rebuilt at the target, as
 // every locate was before the seek moved in place.
 test('E3 W-E3-R9 a locate the live session refuses without a failure rebuilds at the target and keeps playing', async () => {

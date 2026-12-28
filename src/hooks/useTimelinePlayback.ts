@@ -1343,7 +1343,8 @@ export function useTimelinePlayback(
         .catch((cause: unknown) => {
           portableBrowserOptions?.reportFault?.(cause instanceof Error ? cause.message : 'Playback could not seek while active.')
         })
-        .finally(followPortableEdits)
+        // Superseded locates settle together; a follow reads the whole project, so only the newest one follows.
+        .finally(() => { if (seekSequence === nativeSeekSequence) followPortableEdits() })
 
       return
     }
