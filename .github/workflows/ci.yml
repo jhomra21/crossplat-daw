@@ -36,12 +36,11 @@ jobs:
 
   tests:
     name: tests
-    # macOS: some tests use macOS paths such as /private/tmp.
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # No test workers: with 3 on this 3-core, 7 GB runner src/lib gained nothing and a test hit its 15 s limit.
-      DAW_JOBS: 1
+      # tools/jobs.ts would pick 1 worker on the 4-core runner.
+      DAW_JOBS: 4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,18 +53,19 @@ jobs:
         with:
           version: ${{ env.EMSCRIPTEN_VERSION }}
       - run: bun install --frozen-lockfile
+      # Some tests write under /private/tmp, which only macOS has.
+      - run: sudo mkdir -p /private/tmp && sudo chmod 1777 /private/tmp
       # The wasm tests in packages/audio-engine read native/build/audio-core-wasm.
       - run: bun run ci wasm test
 
   native:
     name: native core
-    runs-on: ubuntu-latest
+    # macOS: the core does not compile on Linux (GCC fails -Werror, clang misses includes).
+    runs-on: macos-latest
     timeout-minutes: 30
     env:
-      # GCC, the Linux default, rejects the core under -Werror.
-      CC: clang
-      CXX: clang++
-      DAW_JOBS: 4
+      # tools/jobs.ts would pick 1 compile job on the 3-core runner.
+      DAW_JOBS: 3
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

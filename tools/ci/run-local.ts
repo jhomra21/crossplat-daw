@@ -12,7 +12,7 @@ const root = path.resolve(import.meta.dir, "../..")
 // The 30 s timeout is for slow or loaded machines: bun's 5 s default is tight for the freeze-render tests.
 const testDirectory = (directory: string) => {
   // Only src/lib is big enough to gain from worker processes.
-  const workers = directory === "src/lib" && jobLimit() > 1 ? [`--parallel=${jobLimit()}`] : []
+  const workers = directory === "src/lib" ? [`--parallel=${jobLimit()}`] : []
 
   return ["bun", "run", "test", ...workers, "--timeout", "30000", "--path-ignore-patterns=**/*.browser.test.ts", `./${directory}/`]
 }
