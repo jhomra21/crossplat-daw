@@ -188,9 +188,9 @@ function commitAutoCreatedTrack(options: {
   historyPush?: HistoryPush
   projectId: string | undefined
   tracks: Track[]
-  track: Track | null | undefined
+  track: Track
 }): void {
-  pushTrackCreateHistory(options.historyPush, options.projectId, options.tracks, options.track)
+  pushTrackCreateHistory(options.historyPush, options.projectId, options.track, options.tracks.indexOf(options.track))
 }
 
 async function discardAutoCreatedTrack(options: {

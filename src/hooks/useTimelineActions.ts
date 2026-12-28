@@ -216,7 +216,7 @@ export function useTimelineActions(
       options.creation.grantTrackWrite(track.id, { projectId, userId: options.room.userId() })
 
       if (behavior.pushHistory !== false) {
-        pushTrackCreateHistory(options.creation.pushHistory, projectId, options.tracks(), track)
+        pushTrackCreateHistory(options.creation.pushHistory, projectId, track, row.index)
       }
 
       if (behavior.select !== false) {
@@ -266,7 +266,7 @@ export function useTimelineActions(
     }
 
     if (behavior.pushHistory !== false) {
-      pushTrackCreateHistory(options.creation.pushHistory, projectId, options.tracks(), track)
+      pushTrackCreateHistory(options.creation.pushHistory, projectId, track, index)
     }
 
     if (behavior.select !== false) {
