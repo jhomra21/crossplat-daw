@@ -1,6 +1,12 @@
 # Step 1: scrubbing costs what is visible
 
-Status: **measurements in progress**. The slower Play after a paused scrub is fixed at 6 tracks (below).
+Status: **not ready to merge**.
+
+- Fixed at 6 tracks: Play after a paused scrub is no slower than on the base.
+- At 30 tracks Play right after a paused scrub is **not instant** on either side (about 1.4 s).
+- At 30 tracks `scrub-playing` has a **worse** worst frame than the base (below), cause not established.
+- At 30 tracks playback stops by itself at 15.8 s, on the base too (below).
+- Not measured: memory, idle CPU, 57 tracks, the CPU profile.
 
 ## What changed
 
@@ -97,6 +103,56 @@ fc8302aa5 against 00518f884, production builds, `ladder-006`, M-series Mac, 120 
 - Long-animation-frame script sum: 0 ms in every run on both sides (only frames over 50 ms are recorded).
 - The two "better" rows have no known cause.
 
+## Measurements: 30 tracks
+
+fc8302aa5 against 00518f884, production builds, `ladder-030`, same machine and conditions as at 6 tracks, 3 runs per side, alternating, no clip drags. Median (min-max). The harness waits for the app's ready-to-play mark (about 37 s on both sides), which comes after the Stretch renders. Its sound check was skipped: it failed on both sides with no signal on 61 track readings around 232 s, not examined.
+
+### Worse
+
+| `scrub-playing` | Base | Branch |
+| --- | --- | --- |
+| Worst frame, ms | 116.6 (108.3-116.7) | **1600.0 (1234.2-1641.6)** |
+| Long-animation-frame script, ms | 390.3 (377.1-467.3) | **1632.0 (1628.8-2303.5)** |
+
+Every run of both sides has one long `MessagePort.onmessage` task in the playing interactions. The base takes it during `zoom-playing` (1661-1712 ms); the branch during `scrub-playing` (1062-1648 ms), with a second of about 750-790 ms in `zoom-playing` in two of its three runs. So `zoom-playing` reads **better** (worst 749.5 (225.1-791.7) against 1707.0 (1666.7-1716.7)). The build before the follow rule (53141816d) has it in `scrub-playing` too (one diagnostic run), so the follow rule did not move it. What the task does is not established.
+
+### Play
+
+| ms | Base | Branch | Verdict |
+| --- | --- | --- | --- |
+| Cold Play, first audio | 132.0 (131.3-135.7) | 138.8 (124.2-139.7) | within noise |
+| Cold Play, first playhead movement | 74.1 (73.9-77.6) | 70.2 (57.5-73.1) | within noise |
+| Play press, first audio | 146.7 (137.3-712.7) | 133.0 (129.7-135.6) | within noise |
+| Play press, first playhead movement | 149.0 (146.7-721.3) | 110.3 (71.8-141.0) | within noise |
+| Play at once after a paused scrub, first audio | 1545.1 (1501.6-1635.1) | 1389.6 (1177.3-1465.5) | within noise |
+| Play at once after a paused scrub, first playhead movement | 1546.8 (1465.7-1637.1) | 1396.3 (1103.4-1470.4) | within noise |
+| Play about 1 s after a paused scrub, first audio | 696.7 (635.8-775.1) | 400.6 (386.4-460.6) | better |
+| Play about 1 s after a paused scrub, first playhead movement | 698.6 (606.6-776.6) | 393.9 (329.7-469.6) | better |
+
+Play after a paused scrub is far slower than a normal press on both sides, also 1 s later. That the one preparation at release is what Play waits for is an inference; not profiled.
+
+### Frame times
+
+| Metric | Base | Branch | Verdict |
+| --- | --- | --- | --- |
+| Paused scrub p50, ms | 16.7 (16.7-16.7) | 8.3 (8.3-8.3) | better |
+| Paused scrub p95, ms | 58.3 (50.2-58.3) | 9.7 (9.4-9.8) | better |
+| Paused scrub worst, ms | 108.6 (83.6-118.1) | 33.8 (33.3-41.7) | better |
+| Paused scrub over budget, share | 0.585 (0.581-0.606) | 0.005 (0.003-0.005) | better |
+| Scrub while playing p95, ms | 49.9 (41.9-50.0) | 9.8 (9.7-9.8) | better |
+| Vertical scroll playing p95, ms | 16.5 (16.5-16.6) | 9.9 (9.5-9.9) | better |
+| Horizontal scroll paused p95, ms | 17.3 (16.9-17.6) | 17.5 (16.9-18.1) | within noise |
+| Horizontal scroll playing p95, ms | 18.3 (18.1-25.0) | 17.5 (17.3-17.7) | within noise |
+| Zoom paused p95, ms | 9.6 (9.6-9.7) | 9.7 (9.7-9.7) | within noise |
+| Zoom playing p95, ms | 10.1 (9.9-10.3) | 9.7 (9.5-9.9) | within noise |
+| Vertical scroll paused p95, ms | 9.5 (9.4-9.9) | 9.7 (9.5-9.8) | within noise |
+
+`playback-plain` has no comparison: see the next section.
+
+## Found on the base too: playback stops at 15.8 s at 30 tracks
+
+The app logs `[portable-playback] schedule refresh failed Portable playback sources-replaced was rejected.` and stops, with the playhead at 15.78 s. Seen on the base, on 53141816d and on the branch. Running only `playback-plain` it failed in all 3 passes of all 3 runs on both sides. In the full runs it failed in 2 of 3 branch runs and in no base run, because the playhead stood elsewhere. Not examined or fixed here. Logs: `scrub-v2/diag-stall/` and `scrub-v2/ladder-030-plain/`.
+
 ## Seen at 57 tracks (single exploratory runs, not results)
 
 `boundary-fit-057`: 63 rows, 206 devices, 43 lanes, 9689 points.
@@ -107,10 +163,10 @@ fc8302aa5 against 00518f884, production builds, `ladder-006`, M-series Mac, 120 
 ## Not done
 
 - Memory and idle CPU at any size.
-- Every metric at 30 and 57 tracks, including the paused scrub this change is meant to speed up.
-- The drag regression check at 6 tracks: not measured.
-- A CPU profile of the paused scrub at 57 tracks. The per-move analysis above is still from reading the code.
-- A full rerun of the `src/hooks`, `src/lib` and `src/components` suites since the last three fixes. The two affected test files pass (519 pass, 1 skip).
-- Desktop native playback: `setPlayhead` still seeks the native session at each locate. Unchanged and not examined.
+- 57 tracks: paused scrub, zoom and scroll.
+- The CPU profile of the paused scrub at 57 tracks and the share of the automation walk. The per-move analysis above is still from reading the code. The profiling builds waited two hours for the shared heavy-job lock and never started.
+- The drag regression check: not measured (no clip drags, as asked).
+- Windows: nothing measured.
+- Desktop native playback: unchanged and not examined.
 
 Raw data, logs, the harness patch and the run scripts: `~/perf-interactions-results/step1/scrub-v2/` (since the follow rule) and `.../scrub/` (before).
