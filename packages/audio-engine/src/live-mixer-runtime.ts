@@ -119,6 +119,18 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const trackChainInstances = new Map<string, AudioEffectRuntimeInstance[]>()
   const chainAdmissions = new Map<string, ReturnType<typeof createChainAdmission<EngineDisposition>>>()
   const trackFxInstanceRevisions = new Map<string, number>()
+  let lastRevision = 0
+
+  // Never reused, so work begun for a track that was removed cannot pass for that of a track added back under its id.
+  const bumpRevision = (trackId: string) => {
+    lastRevision += 1
+    trackFxInstanceRevisions.set(trackId, lastRevision)
+
+    return lastRevision
+  }
+
+  // Tracks with nodes whose chain is still being installed: fxInput leads nowhere, so nothing passes without its effects.
+  const waitingForChain = new Set<string>()
   const trackFx = new Map<string, MixerTrackFx>()
 
   const admissionFor = (trackId: string) => {
@@ -251,6 +263,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const rebuildTrackRouting = (
     trackId: string,
     nodes: TrackNodeGroup,
+    instances = trackFxInstances.get(trackId) ?? [],
   ) => {
     let wasUnfinished = false
 
@@ -259,7 +272,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       unfinishedGraphPublications.add(trackId)
       disconnectAudioNodes([nodes.fxInput, nodes.mute, nodes.gain])
       connectFxChain(nodes.fxInput, nodes.postFx, {
-        instances: stateFor(trackId).stageConfigs(trackFxInstances.get(trackId) ?? []),
+        instances: stateFor(trackId).stageConfigs(instances),
       })
       nodes.postFx.connect(nodes.mute)
       nodes.mute.connect(nodes.gain)
@@ -284,12 +297,19 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       routingTransitionOwners.set(trackId, transitionOwner)
     }
 
-    transitionOwner.request(
-      reconnect,
-      () => {
-        if (!wasUnfinished) unfinishedGraphPublications.delete(trackId)
-      },
-    )
+    const settle = () => {
+      if (!wasUnfinished) unfinishedGraphPublications.delete(trackId)
+    }
+
+    if (!waitingForChain.has(trackId)) {
+      transitionOwner.request(reconnect, settle)
+
+      return
+    }
+
+    transitionOwner.open(reconnect)
+    waitingForChain.delete(trackId)
+    settle()
   }
 
   const ensureTrackNodes = (trackId: string): TrackNodeGroup => {
@@ -373,14 +393,19 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       trackNodeReleases.get(trackId)?.push(observeResource(options.resourceObserver, 'audio-nodes', postFx))
     }
 
+    const nodes = { input, fxInput, postFx, mute, gain, pan, output }
+
     if (createdInput) {
-      fxInput.connect(postFx)
-      // The chain asked for before there was a context installs through the same path as any request. runTrackFxInstances
-      // has already reported a failure.
-      void chainAdmissions.get(trackId)?.replay((instances) => runTrackFxInstances(trackId, instances, ctx), 'dropped')?.catch(() => undefined)
+      waitingForChain.add(trackId)
+      // The chain asked for before there were nodes installs through the same path as any request, and opens the track
+      // when it is wired. runTrackFxInstances has already reported a failure.
+      const installing = chainAdmissions.get(trackId)?.replay((instances) => runTrackFxInstances(trackId, instances, ctx), 'dropped')
+
+      if (installing) void installing.catch(() => undefined)
+      else rebuildTrackRouting(trackId, nodes)
     }
 
-    return { input, fxInput, postFx, mute, gain, pan, output }
+    return nodes
   }
 
   const bypassStaticWorklet = (
@@ -389,7 +414,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     chain: StaticWorkletNodeChain,
   ) => {
     if (chainStates.get(trackId)?.resources.staticWorklets.get(instanceId) !== chain) return
-    trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
+    bumpRevision(trackId)
     stateFor(trackId).close(instanceId)
     const admission = chainAdmissions.get(trackId)
     const requested = admission?.intent()
@@ -433,6 +458,9 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     if (!inPlace) publishGraphLatency()
     const nodes = inputs.has(trackId) && gains.has(trackId) ? ensureTrackNodes(trackId) : null
 
+    // Before the routing, which may open the track: the first sound through new nodes already has its automated values.
+    if (!inPlace) options.onTrackNodesBuilt?.(trackId)
+
     if (rebuild && nodes) {
       rebuildTrackRouting(trackId, nodes)
     } else if (!routingTransitionOwners.get(trackId)?.pending()) {
@@ -440,7 +468,6 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     }
 
     if (inPlace) return { settled: true, inPlace }
-    options.onTrackNodesBuilt?.(trackId)
     applyAuxiliaryRoutes()
 
     if (instances.some((instance) => instance.kind === 'spectral')) refreshMixerRouting()
@@ -467,16 +494,14 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
       retire: stateFor(trackId).retire,
       liveParams: () => stateFor(trackId).liveParams,
       revision: () => trackFxInstanceRevisions.get(trackId),
-      bumpRevision: () => {
-        const revision = (trackFxInstanceRevisions.get(trackId) ?? 0) + 1
-        trackFxInstanceRevisions.set(trackId, revision)
-
-        return revision
-      },
-      publicationPending: () => unfinishedGraphPublications.has(trackId),
+      bumpRevision: () => bumpRevision(trackId),
+      publicationPending: () => unfinishedGraphPublications.has(trackId) || waitingForChain.has(trackId),
       beginPublication: () => { unfinishedGraphPublications.add(trackId) },
       finishPublication: () => { unfinishedGraphPublications.delete(trackId) },
       bypassStaticWorklet: (instanceId, chain) => bypassStaticWorklet(trackId, instanceId, chain),
+      passUnprocessed: () => {
+        if (waitingForChain.has(trackId)) rebuildTrackRouting(trackId, ensureTrackNodes(trackId), [])
+      },
       route: (commit) => settleTrackGraph(trackId, commit),
     }).apply(ctx, instances)
   ).disposition
@@ -487,7 +512,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
   const setTrackFxInstances = (trackId: string, instances: AudioEffectRuntimeInstance[]): Promise<EngineDisposition> => {
     const ctx = inputs.has(trackId) ? options.getAudioContext() : null
 
-    if (!ctx) trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
+    if (!ctx) bumpRevision(trackId)
 
     const admission = admissionFor(trackId)
     const previous = admission.intent() ?? []
@@ -544,9 +569,10 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     trackFxInstances.delete(trackId)
     trackChainInstances.delete(trackId)
     unfinishedGraphPublications.delete(trackId)
+    waitingForChain.delete(trackId)
     // The chain last asked for waits for the next nodes; work still installing it must not commit onto these.
     chainAdmissions.get(trackId)?.park()
-    trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
+    bumpRevision(trackId)
     trackFx.delete(trackId)
     options.workletBudget.releaseOwner(`track:${trackId}`)
     const chainState = chainStates.get(trackId)
@@ -831,7 +857,7 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
           try {
             state.setBpm(bpm)
           } catch (error) {
-            trackFxInstanceRevisions.set(trackId, (trackFxInstanceRevisions.get(trackId) ?? 0) + 1)
+            bumpRevision(trackId)
             chainState.liveParams.delete(instanceId)
             failure ??= error
           }

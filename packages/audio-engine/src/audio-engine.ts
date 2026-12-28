@@ -125,9 +125,12 @@ export class AudioEngine {
     onWorkletFault: (generation, kind, code, context) => {
       if (this.runtimeFaultCounter.report(generation, { kind, code, context })) this.publishRuntimeSnapshot()
     },
+    // The master gain outlives the chain, so only the chain's own lanes are replayed.
+    onNodesBuilt: () => this.replayAutomation((envelope) => envelope.target.kind === 'master' && envelope.parameterId !== 'volume'),
+    onOpen: () => { if (this.audioCtx) this.metronome.onOutputOpen(this.audioCtx) },
   })
   private clock = createTransportClock()
-  private metronome = createMetronomeRuntime(this.clock)
+  private metronome = createMetronomeRuntime(this.clock, () => this.masterFx.openAtSec())
   private runtimeFaultCounter = createRuntimeFaultCounter()
   private inferredApplicationStallCount = 0
   private stretchCache = createAudioStretchCache({
@@ -436,11 +439,7 @@ export class AudioEngine {
 
     // A mixer refresh while the chain installs reads it as empty, so the latency is published again once it settles.
     if (used) {
-      void this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination).then(() => {
-        this.mixer.publishGraphLatency()
-        // The master gain outlives the chain, so only the chain's own lanes are replayed.
-        this.replayAutomation((envelope) => envelope.target.kind === 'master' && envelope.parameterId !== 'volume')
-      })
+      void this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination).then(() => this.mixer.publishGraphLatency())
     } else this.masterFx.release()
   }
 

@@ -7,8 +7,8 @@ import {
   type AutomationTarget,
 } from '@daw-browser/shared'
 import { afterEach, expect, test } from 'bun:test'
-import { createFxTestAudio, queuedEvents } from '../test-support/fx-runtime-test-audio'
-import { AudioEngine } from './audio-engine'
+import { createEngineTestAudio } from '../test-support/engine-test-audio'
+import { queuedEvents } from '../test-support/fx-runtime-test-audio'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 
 // The Web Audio graph is built late, when something starts monitoring. Whatever it then holds must equal what a graph
@@ -21,41 +21,13 @@ afterEach(() => {
 })
 
 const harness = () => {
-  const audio = createFxTestAudio()
-  Object.assign(audio.context, {
-    state: 'running',
-    baseLatency: 0,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    close: async () => {},
-    createBuffer: (_channels: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
-  })
-  const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext')
-  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: class { constructor() { return audio.context } } })
-  const engine = new AudioEngine()
-  engine.ensureAudio()
-
-  restores.push(() => {
-    engine.close()
-    audio.restore()
-
-    if (original) Object.defineProperty(globalThis, 'AudioContext', original)
-    else Reflect.deleteProperty(globalThis, 'AudioContext')
-  })
-
-  const mixer = engine['mixer']
-  const masterGain = engine['masterGain']
-
-  if (!masterGain) throw new Error('No master input.')
+  const { close, ...created } = createEngineTestAudio()
+  restores.push(close)
 
   return {
-    audio,
-    engine,
-    mixer,
-    masterGain,
-    monitor: (trackId: string): (() => void) => mixer.connectRecordingMonitor(trackId, audio.context.createGain()),
-    trackVolume: (trackId: string) => mixer.resolveTrackAutomationBindings(trackId, 'volume')[0]?.param,
-    masterChainConnected: () => audio.connections().some((connection) => connection.source === masterGain),
+    ...created,
+    trackVolume: (trackId: string) => created.mixer.resolveTrackAutomationBindings(trackId, 'volume')[0]?.param,
+    masterChainConnected: () => created.audio.connections().some((connection) => connection.source === created.masterGain),
   }
 }
 

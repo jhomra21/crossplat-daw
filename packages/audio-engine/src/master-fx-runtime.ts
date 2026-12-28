@@ -1,5 +1,5 @@
 import { DEFAULT_BPM } from '@daw-browser/timeline-core/project-defaults'
-import { connectFxChain, createGainTransitionOwner, disconnectAudioNodes, type GainTransitionOwner, type GainTransitionScheduler } from './effects/chain'
+import { connectFxChain, createGainTransitionOwner, disconnectAudioNodes, ROUTING_FADE_SEC, type GainTransitionOwner, type GainTransitionScheduler } from './effects/chain'
 import type { AutomationAudioBinding } from './automation'
 import { normalizeAudioEffectRuntimeInstances, type AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import type { ResolveMixerGraphOptions } from './mixer/types'
@@ -18,7 +18,15 @@ type MasterFxRuntimeOptions = {
   transitionScheduler?: GainTransitionScheduler
   onWorkletFault?: (generation: number, kind: 'compressor' | 'owned-processor', code: string, context: string) => void
   resourceObserver?: ResourceObserver
+  // New effect nodes are about to be wired; what automation holds must reach them first.
+  onNodesBuilt?: () => void
+  // The master input now reaches the output.
+  onOpen?: () => void
 }
+
+// A processor is constructed on the audio thread after its node exists, and until then the node is silent. Sound that
+// must not lose its start is scheduled this much after the chain is wired.
+const PROCESSOR_START_SEC = 0.05
 
 type MasterFxOutcome = EffectChainOutcome
 
@@ -38,11 +46,15 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
   const instanceState = createChainInstanceState()
   let currentBpm = DEFAULT_BPM
   let graphPublicationPending = false
+  // From when a sound started on the master input is heard whole. Null while the chain asked for is still being
+  // installed: the input leads nowhere then, so nothing passes without its effects.
+  let openAtSec: number | null = null
 
   const rebuildRouting = (
     ctx: AudioContext,
     masterGain: GainNode,
     destination: AudioDestinationNode,
+    instances = masterChainInstances,
   ) => {
     let wasPending = false
     let nextRoutingGain = routingGain
@@ -67,18 +79,33 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
       graphPublicationPending = true
       disconnectAudioNodes([nextRoutingGain])
       connectFxChain(nextRoutingGain, destination, {
-        instances: instanceState.stageConfigs(masterChainInstances),
+        instances: instanceState.stageConfigs(instances),
       })
 
       instanceState.drainRetired()
     }
 
-    routingTransitionOwner?.request(
-      reconnect,
-      () => {
-        if (!wasPending) graphPublicationPending = false
-      },
-    )
+    const settle = () => {
+      if (!wasPending) graphPublicationPending = false
+    }
+
+    if (openAtSec !== null) {
+      routingTransitionOwner?.request(reconnect, settle)
+
+      return
+    }
+
+    if (ctx.state !== 'running') {
+      // Nothing sounds yet, and the first beat after Play starts at this very time.
+      reconnect()
+      openAtSec = ctx.currentTime
+    } else {
+      routingTransitionOwner?.open(reconnect)
+      openAtSec = ctx.currentTime + (instances.length > 0 ? PROCESSOR_START_SEC : ROUTING_FADE_SEC)
+    }
+
+    settle()
+    options.onOpen?.()
   }
 
   const bypassStaticWorklet = (
@@ -130,12 +157,17 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
     liveParams: () => instanceState.liveParams,
     revision: () => fxInstanceRevision,
     bumpRevision: () => ++fxInstanceRevision,
-    publicationPending: () => graphPublicationPending,
+    publicationPending: () => graphPublicationPending || openAtSec === null,
     beginPublication: () => { graphPublicationPending = true },
     finishPublication: () => { graphPublicationPending = false },
     bypassStaticWorklet: (instanceId, staticWorklet) => bypassStaticWorklet(ctx, masterGain, destination, instanceId, staticWorklet),
+    passUnprocessed: () => {
+      if (openAtSec === null) rebuildRouting(ctx, masterGain, destination, [])
+    },
     route: ({ previous, instances: installed, ownedIds, requiresRoutingRebuild, publicationPending }) => {
       const rebuild = requiresRoutingRebuild || publicationPending
+
+      if (ownedIds.size > 0) options.onNodesBuilt?.()
 
       if (rebuild) {
         rebuildRouting(ctx, masterGain, destination)
@@ -165,6 +197,7 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
     masterFxInstances = []
     masterChainInstances = []
     graphPublicationPending = false
+    openAtSec = null
     fxInstanceRevision += 1
     admission.park()
     instanceState.closeAll()
@@ -173,11 +206,12 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
   }
 
   return {
-    // The chain asked for before there was a context installs through the same path as any request. Resolves once it
-    // settled; installFxInstances has already reported a failure.
+    // The chain asked for before there was a context installs through the same path as any request, and opens the master
+    // when it is wired. Resolves once it settled; installFxInstances has already reported a failure.
     applyPending: (ctx: AudioContext, masterGain: GainNode, destination: AudioDestinationNode): Promise<void> => {
       const pending = admission.replay((instances) => installFxInstances(ctx, masterGain, destination, instances), noInstall)
-      rebuildRouting(ctx, masterGain, destination)
+
+      if (!pending && openAtSec === null) rebuildRouting(ctx, masterGain, destination)
 
       return Promise.resolve(pending).then(() => undefined, () => undefined)
     },
@@ -227,7 +261,7 @@ export function createMasterFxRuntime(options: MasterFxRuntimeOptions) {
 
       return instanceState.automationBindings(parameterId, effectInstanceId)
     },
-    rebuildRouting,
+    openAtSec: () => openAtSec,
     release,
     close: () => {
       release()

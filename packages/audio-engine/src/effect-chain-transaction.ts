@@ -100,6 +100,9 @@ type EffectChainHost = {
   beginPublication: () => void
   finishPublication: () => void
   bypassStaticWorklet: (instanceId: string, chain: StaticWorkletNodeChain) => void
+  // The install failed, which was reported. A path that has been waiting for its chain must now open without one: from
+  // here on its sound passes unprocessed rather than not at all.
+  passUnprocessed: () => void
   // Wires the committed chain. Settled false means the routing could not be published yet.
   route: (commit: ChainCommit) => { settled: boolean; inPlace: boolean }
 }
@@ -498,8 +501,12 @@ export const createEffectChainTransaction = (host: EffectChainHost) => {
 
   return {
     apply: async (ctx: AudioContext, instances: EffectInstance[]): Promise<EffectChainOutcome> => {
+      const installing = run(ctx, instances)
+      // run() took it synchronously. A newer request, a release or a close has moved it on, and then decides instead.
+      const revision = host.revision()
+
       try {
-        return await run(ctx, instances)
+        return await installing
       } catch (error) {
         host.reportFault(
           host.faultGeneration(),
@@ -507,6 +514,8 @@ export const createEffectChainTransaction = (host: EffectChainHost) => {
           'effect-chain-construction-failed',
           `${host.owner}:${error instanceof Error ? error.message : String(error)}`,
         )
+
+        if (host.revision() === revision) host.passUnprocessed()
         throw error
       }
     },

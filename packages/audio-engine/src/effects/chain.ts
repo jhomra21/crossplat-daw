@@ -68,7 +68,11 @@ const defaultGainTransitionScheduler: GainTransitionScheduler = {
   clear: (timer) => clearTimeout(timer),
 }
 
+export const ROUTING_FADE_SEC = 0.005
+
 export type GainTransitionOwner = {
+  // Connects a path that led nowhere until now: there is nothing to fade out, so it does not wait.
+  open: (connect: () => void) => void
   request: (reconnect: () => void, onSettled?: () => void) => void
   pending: () => boolean
   cancel: () => void
@@ -79,8 +83,8 @@ export function createGainTransitionOwner(
   node: GainTransitionNode,
   getCurrentTime: () => number,
   scheduler: GainTransitionScheduler = defaultGainTransitionScheduler,
-  fadeOutSec = 0.005,
-  fadeInSec = 0.005,
+  fadeOutSec = ROUTING_FADE_SEC,
+  fadeInSec = ROUTING_FADE_SEC,
 ): GainTransitionOwner {
   let disposed = false
   let transitionVersion = 0
@@ -103,6 +107,15 @@ export function createGainTransitionOwner(
   }
 
   return {
+    open: (connect) => {
+      if (disposed) return
+      invalidate()
+      const currentTime = getCurrentTime()
+      node.gain.cancelScheduledValues(currentTime)
+      node.gain.setValueAtTime(0, currentTime)
+      connect()
+      node.gain.linearRampToValueAtTime(1, currentTime + fadeInSec)
+    },
     request: (reconnect, onSettled) => {
       if (disposed) return
       invalidate()

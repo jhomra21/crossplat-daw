@@ -431,6 +431,7 @@ export const createFxTransitionHarness = (
   const mixer = monitorMixedTracks(track, audio.context)
 
   if (owner === 'track') mixer.updateTrackGains([{ id: 't', name: 't', volume: 1, clips: [] }])
+  else void master.applyPending(audio.context, audio.masterInput, audio.context.destination)
 
   return {
     timers,
