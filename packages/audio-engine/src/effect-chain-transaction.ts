@@ -137,6 +137,10 @@ export const createEffectChainTransaction = (host: EffectChainHost) => {
     edit: InPlaceEdit,
     stale: () => boolean,
   ): Promise<boolean> => {
+    // Turning either off takes its nodes out of the routing, so they are retired at the swap, after the fade.
+    if ((instance.kind === 'compressor' || instance.kind === 'reverb') && !instance.params.enabled &&
+      prior?.kind === instance.kind && prior.params.enabled) return false
+
     const forgetLive = () => host.liveParams().delete(instance.id)
 
     if (instance.kind === 'eq') {

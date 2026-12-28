@@ -8,7 +8,6 @@ import { finishWorkletNode, releaseWorkletNode, safeDisconnect } from '../safe-d
 
 export type ReverbNodeChain = {
   enabled: boolean
-  internalsConnected: boolean
   input: GainNode
   output: GainNode
   workletNode: AudioWorkletNode
@@ -193,7 +192,6 @@ export function createReverbNodeChain(
     return finishWorkletNode(workletNode, () => {
       const chain: ReverbNodeChain = {
         enabled: !!params.enabled,
-        internalsConnected: false,
         input: ctx.createGain(),
         output: ctx.createGain(),
         workletNode,
@@ -246,7 +244,6 @@ export function applyReverbNodeChainParams(
 export function disconnectReverbChain(chain: ReverbNodeChain) {
   disconnectAudioNodes([chain.input, chain.output])
   releaseWorkletNode(chain.workletNode)
-  chain.internalsConnected = false
 }
 
 export async function createCompressorNodeChain(
@@ -442,13 +439,6 @@ export function disconnectDelayChain(chain: DelayNodeChain) {
   releaseWorkletNode(chain.workletNode)
 }
 
-function connectReverbInternals(chain: ReverbNodeChain) {
-  if (chain.internalsConnected) return
-  chain.input.connect(chain.workletNode)
-  chain.workletNode.connect(chain.output)
-  chain.internalsConnected = true
-}
-
 export function connectFxChain(
   input: AudioNode,
   destination: AudioNode,
@@ -470,9 +460,6 @@ export function connectFxChain(
     const delay = stageConfig.delayChain ?? null
     const reverb = stageConfig.reverbChain?.enabled ? stageConfig.reverbChain : null
     const staticWorklet = stageConfig.staticWorkletChain?.state === 'active' ? stageConfig.staticWorkletChain : null
-
-    if (reverb) connectReverbInternals(reverb)
-    else if (stageConfig.reverbChain) disconnectReverbChain(stageConfig.reverbChain)
 
     if (stageConfig.kind === 'eq') {
       if (eqNodes.length === 0) return null
@@ -533,7 +520,9 @@ export function connectFxChain(
 
     if (stageConfig.kind === 'reverb') {
       if (!reverb) return null
-      disconnectAudioNodes([reverb.input, reverb.output])
+      disconnectAudioNodes([reverb.input, reverb.workletNode, reverb.output])
+      reverb.input.connect(reverb.workletNode)
+      reverb.workletNode.connect(reverb.output)
 
       return {
         connectInput: (source) => source.connect(reverb.input),
