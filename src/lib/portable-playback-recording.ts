@@ -31,6 +31,11 @@ export const createPlaybackRecording = ({ input, playback }: PortableControllerC
   const { releaseExpiredPreparations, compileSnapshot, failRecording, clearRecording } = lifecycle
 
 const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) => {
+    // A refresh in flight keeps the preparations of clips that have ended and changes the window this counts from.
+    while (playback.refreshPromise) await playback.refreshPromise
+
+    if (playback.active !== playbackSession || !playback.playing) throw new Error("Portable playback is not active for recording.")
+
     if (playback.activePreparations.length === 0) return
     const context = input.getAudioContext()
     const baselineSchedule = playback.activeFrameSchedule

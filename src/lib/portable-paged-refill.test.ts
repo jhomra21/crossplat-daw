@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { audioCoreContractVersion } from '@daw-browser/audio-core-contract'
 import { audioCoreWasmAbiVersion, audioCoreWasmArtifactVersion, audioCoreWasmPagedAbiVersion } from '@daw-browser/audio-core-wasm'
 import { assertPortableFrameSchedule, type PortableFrameSchedule } from '@daw-browser/audio-engine/portable-frame-scheduling'
@@ -18,15 +18,19 @@ import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 
 // The worklet's page table, as native/audio-core/src/audio_core_assets.cpp keeps it: a preparation pins every page of its
 // source range until it is released, a write evicts an unpinned page when the table is full and fails when all are pinned,
-// and a preparation is released only once its sources have stopped.
+// a preparation is released only once its sources have stopped and a source a table cut has faded over 6 ms, and a source table that names a released one is refused.
 const sampleRate = 48_000
 const sourceFrames = 90 * sampleRate
 const clipCount = 30
 
 const createPinningSession = () => {
   const pages = new Map<string, number>()
-  const preparations = new Map<number, { keys: string[]; stopFrame: number }>()
-  const scheduledStops: number[] = []
+  const preparations = new Map<number, { keys: string[] }>()
+  let sources: readonly PortableWasmPreparedSourceEvent[] = []
+  const fadeEnds = new Map<number, number>()
+  const refusedTables: number[] = []
+  const tableFailures: string[] = []
+  let gate: { entered: () => void; opened: Promise<void> } | undefined
   const writeFailures: string[] = []
   let publishFailures = 0
   let nextPreparationId = 1
@@ -41,11 +45,42 @@ const createPinningSession = () => {
     pages.set(key, pins + pinned)
   }
 
+  const applySources = (events: readonly PortableWasmPreparedSourceEvent[]) => {
+    const missing = events.find((event) => !preparations.has(event.preparationId))
+
+    if (tableFailures.length > 0) throw new Error(tableFailures.shift())
+
+    if (missing) {
+      refusedTables.push(missing.preparationId)
+      throw new Error('Portable playback sources-replaced was rejected (missing-preparation).')
+    }
+
+    const kept = new Set(events.map((event) => event.preparationId))
+
+    for (const source of sources) {
+      if (!kept.has(source.preparationId) && source.startFrame <= positionFrame && source.stopFrame > positionFrame) fadeEnds.set(source.preparationId, positionFrame + 288)
+    }
+
+    sources = events
+  }
+
   let transportPosition: ((message: Extract<PortableWasmStatusMessage, { type: 'transport-position' }>) => void) | undefined
 
   return {
-    scheduledStops,
     writeFailures,
+    refusedTables,
+    failNextTables: (...messages: readonly string[]) => { tableFailures.push(...messages) },
+    // How far the sources the worklet holds reach, and how many preparations it holds for sources that have stopped.
+    sourcesEnd: () => Math.max(...sources.map((source) => source.stopFrame)),
+    expiredPreparations: () => [...preparations.keys()].filter((id) => !sources.some((source) => source.preparationId === id && source.stopFrame > positionFrame)).length,
+    // Holds the next preparation a refresh asks for until it is opened: the refresh is then in flight for as long as a test needs.
+    holdNextPreparation: () => {
+      const opened = Promise.withResolvers<void>()
+      const held = { entered: false, open: () => opened.resolve() }
+      gate = { entered: () => { held.entered = true }, opened: opened.promise }
+
+      return held
+    },
     failNextPublish: () => { publishFailures += 1 },
     pagedCapabilities: {
       pagedAbi: audioCoreWasmPagedAbiVersion,
@@ -67,10 +102,13 @@ const createPinningSession = () => {
     },
     postRecordingControl: () => undefined,
     prepareGraph: async () => undefined,
-    publishGraph: async () => {
-      if (publishFailures === 0) return
-      publishFailures -= 1
-      throw new Error('publish refused')
+    publishGraph: async (_revision: number, options?: { sources?: { prepared: readonly PortableWasmPreparedSourceEvent[] } }) => {
+      if (publishFailures > 0) {
+        publishFailures -= 1
+        throw new Error('publish refused')
+      }
+
+      if (options?.sources) applySources(options.sources.prepared)
     },
     registerAsset: async () => ({ status: 'registered' as const, handle: { slot: 0, generation: 1 } }),
     installSchedule: async (schedule: PortableFrameSchedule) => { assertPortableFrameSchedule(schedule) },
@@ -96,6 +134,10 @@ const createPinningSession = () => {
       return { status: 'written' as const }
     },
     prepareAssetRange: async (assetId: string, _generation: number, sourceOffsetFrame: number, sourceFrameCount: number) => {
+      const held = gate
+      gate = undefined
+      held?.entered()
+      await held?.opened
       const first = Math.floor(sourceOffsetFrame / portableWasmPagedPageFrames)
       const last = Math.floor((sourceOffsetFrame + sourceFrameCount - 1) / portableWasmPagedPageFrames)
       const keys = Array.from({ length: last - first + 1 }, (_, index) => `${assetId}:${first + index}`)
@@ -108,24 +150,18 @@ const createPinningSession = () => {
       for (const key of keys) touch(key, 1)
       const id = nextPreparationId
       nextPreparationId += 1
-      preparations.set(id, { keys, stopFrame: 0 })
+      preparations.set(id, { keys })
 
       return { status: 'prepared' as const, preparationId: id }
     },
-    schedulePreparedSources: async (_revision: number, _epoch: number, events: readonly PortableWasmPreparedSourceEvent[]) => {
-      for (const event of events) {
-        const preparation = preparations.get(event.preparationId)
-
-        if (preparation) preparation.stopFrame = Math.max(preparation.stopFrame, event.stopFrame)
-        scheduledStops.push(event.stopFrame)
-      }
-    },
+    schedulePreparedSources: async () => undefined,
+    replaceSources: async (_revision: number, _epoch: number, _ordinary: readonly { sequence: number }[], prepared: readonly PortableWasmPreparedSourceEvent[]) => { applySources(prepared) },
     releaseAssetPreparation: async (preparationId: number) => {
       const preparation = preparations.get(preparationId)
 
       if (!preparation) return 'stale-preparation' as const
 
-      if (preparation.stopFrame > positionFrame) return 'asset-in-use' as const
+      if ((fadeEnds.get(preparationId) ?? 0) > positionFrame || sources.some((source) => source.preparationId === preparationId && source.stopFrame > positionFrame)) return 'asset-in-use' as const
 
       for (const key of preparation.keys) pages.set(key, (pages.get(key) ?? 1) - 1)
       preparations.delete(preparationId)
@@ -136,8 +172,8 @@ const createPinningSession = () => {
     setTransport: async (nextEpoch: number) => {
       if (nextEpoch === epoch) return
       epoch = nextEpoch
-
-      for (const preparation of preparations.values()) preparation.stopFrame = 0
+      sources = []
+      fadeEnds.clear()
     },
     emitPosition: (frame: number, sequence: number) => {
       positionFrame = frame
@@ -191,10 +227,10 @@ const selected: PortableWasmBackendSelection = {
 
 // The 30-track fixture: every clip plays a 90 s file for 60 s, clip n starting n seconds into the file. `fileCount` files are
 // shared round robin, each clip starting as far in as the clips before it on its file; the fixture itself has one.
-const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120) => {
+const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120, own?: readonly RuntimeTrack[]) => {
   const fileIds = Array.from({ length: fileCount }, (_, index) => `shared-file-${index}`)
 
-  const tracks: RuntimeTrack[] = Array.from({ length: clipCount }, (_, index) => ({
+  const tracks: readonly RuntimeTrack[] = own ?? Array.from({ length: clipCount }, (_, index) => ({
     id: `audio-${index}`,
     kind: 'audio',
     name: `Audio ${index}`,
@@ -231,7 +267,7 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1,
 const startTransport: LivePlaybackTransport = { state: 'playing', playheadSec: 0, loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 
-const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport } = {}) => {
+const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; audioContext?: AudioContext } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
   let compiles = 0
@@ -241,10 +277,10 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     compileSnapshot: async (transport) => {
       compiles += 1
 
-      return thirtyTrackCompilation(transport, input.fileCount, bpm)
+      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks)
     },
     fingerprintSnapshot: (snapshot) => String(snapshot.bpm),
-    getAudioContext: () => context,
+    getAudioContext: () => input.audioContext ?? context,
     scheduleHorizonSec: 30,
     resolveSource: async (clip) => descriptor(clip.sourceAssetKey ?? 'missing', []),
     backend: { createPlaybackSession: async () => session },
@@ -265,19 +301,59 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
       sequence += 1
       session.emitPosition(frame, sequence)
       await controller.refreshSchedule()
-      tightest = Math.min(tightest, Math.max(...session.scheduledStops) - frame)
+      tightest = Math.min(tightest, session.sourcesEnd() - frame)
     }
 
     return tightest
   }
 
+  // A seek starts a new epoch, whose reports count from one again.
+  const restartReports = () => { sequence = 0 }
+
   const seek = async (sec: number) => {
-    session.scheduledStops.length = 0
     await expect(controller.seek(sec, noLoop)).resolves.toBe('started')
-    sequence = 0
+    restartReports()
   }
 
-  return { session, faults, controller, play, seek, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
+  const report = async (frame: number) => {
+    sequence += 1
+    session.emitPosition(frame, sequence)
+    await Bun.sleep(0)
+  }
+
+  // Plays from `fromFrame` until a refresh is preparing its sources, and leaves it there. The reports go on as the worklet's
+  // do: nothing waits for the refresh.
+  const playIntoRefresh = async (fromFrame: number) => {
+    const held = session.holdNextPreparation()
+    let frame = fromFrame
+
+    while (!held.entered) {
+      expect(frame - fromFrame, 'no refresh began').toBeLessThan(60 * sampleRate)
+      frame += sampleRate / 20
+      await report(frame)
+    }
+
+    const windowEnd = session.sourcesEnd()
+
+    return {
+      held,
+      windowEnd,
+      frame: () => frame,
+      playOn: async (toFrame: number) => {
+        while (frame < toFrame) {
+          frame += sampleRate / 20
+          await report(frame)
+        }
+      },
+      finish: async () => {
+        held.open()
+
+        return controller.refreshSchedule()
+      },
+    }
+  }
+
+  return { session, faults, controller, play, playIntoRefresh, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -350,3 +426,188 @@ test('a loop much shorter than a window keeps playing through many wraps', async
 
   try { expectContinuous(playing, await playing.play(0, 100)) } finally { playing.controller.dispose() }
 }, 60_000)
+
+// Long clips beside a row of one-second clips of the same file: one of the short ones ends every second, so one always ends
+// while a refresh that takes longer than that is in flight.
+const endingClips: readonly RuntimeTrack[] = [
+  { id: 'long', kind: 'audio', name: 'Long', volume: 1, clips: Array.from({ length: 4 }, (_, index) => ({
+    id: `long-${index}`, name: 'Long', color: '#fff', startSec: index * 80, duration: 80, sourceAssetKey: 'shared-file-0',
+  })) },
+  { id: 'short', kind: 'audio', name: 'Short', volume: 1, clips: Array.from({ length: 320 }, (_, index) => ({
+    id: `short-${index}`, name: 'Short', color: '#fff', startSec: index, duration: 1, sourceAssetKey: 'shared-file-0',
+  })) },
+]
+
+const expectPlaying = (playing: Awaited<ReturnType<typeof startPlayback>>) => {
+  expect({ faults: playing.faults, refusedTables: playing.session.refusedTables, writeFailures: playing.session.writeFailures, active: playing.controller.isActive() })
+    .toEqual({ faults: [], refusedTables: [], writeFailures: [], active: true })
+}
+
+test('a clip that ends while a refresh is in flight leaves the refresh its preparation', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+    expect(refresh.frame()).toBeLessThan(refresh.windowEnd)
+    expect(await refresh.finish()).toBe('started')
+    expectPlaying(playing)
+    expect(playing.session.sourcesEnd()).toBeGreaterThan(refresh.windowEnd)
+    await playing.controller.refreshSchedule()
+    await refresh.playOn(refresh.frame() + sampleRate / 20)
+    expect(playing.session.expiredPreparations()).toBe(0)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('a refresh that outlasts its window refreshes again from the playhead and playback goes on', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    await refresh.playOn(refresh.windowEnd + sampleRate / 2)
+    expect(await refresh.finish()).toBe('started')
+    expectPlaying(playing)
+    expect(playing.session.sourcesEnd()).toBeGreaterThan(refresh.frame())
+    await refresh.playOn(refresh.frame() + sampleRate / 20)
+    expect(playing.session.expiredPreparations()).toBe(0)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('refreshes that are slow every time play a whole project and keep no preparation of a clip that ended', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    let frame = 0
+    let windows = 0
+
+    while (frame < 250 * sampleRate) {
+      const refresh = await playing.playIntoRefresh(frame)
+      await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+      expect(await refresh.finish()).toBe('started')
+      await refresh.playOn(refresh.frame() + sampleRate / 20)
+      expectPlaying(playing)
+      expect(playing.session.expiredPreparations()).toBe(0)
+      frame = refresh.frame()
+      windows += 1
+    }
+
+    expect(windows).toBeGreaterThan(8)
+  } finally { playing.controller.dispose() }
+}, 60_000)
+
+test('a pause during a refresh whose clip ended keeps the session, and Play goes on from it', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+    await playing.controller.pause(refresh.frame() / sampleRate)
+    await refresh.finish()
+    expect({ faults: playing.faults, refusedTables: playing.session.refusedTables, prepared: playing.controller.isPrepared() }).toEqual({ faults: [], refusedTables: [], prepared: true })
+    await expect(playing.controller.start({ ...startTransport, playheadSec: refresh.frame() / sampleRate })).resolves.toBe('started')
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('a seek during a refresh whose clip ended plays the target and frees the old window', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+    const seeking = playing.controller.seek(40, noLoop)
+    await refresh.finish()
+    expect(await seeking).toBe('started')
+    playing.restartReports()
+    expectPlaying(playing)
+    expect(playing.session.expiredPreparations()).toBe(0)
+    expectContinuous(playing, await playing.play(40, 20))
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('a loop that wraps during a refresh keeps playing', async () => {
+  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, loopEnabled: true, loopStartSec: 0, loopEndSec: 4 } })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    await refresh.playOn(refresh.frame() + 4.5 * sampleRate)
+    expect(await refresh.finish()).toBe('started')
+    await refresh.playOn(refresh.frame() + sampleRate / 20)
+    expectPlaying(playing)
+    expect(playing.session.sourcesEnd()).toBeGreaterThan(refresh.frame())
+    expect(playing.session.expiredPreparations()).toBe(0)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('an edit made during a refresh whose clip ended is adopted after it', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    playing.setBpm(121)
+    const adopting = playing.controller.adoptSchedule(noLoop)
+    await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+    // The edit stops this refresh from extending the graph that plays; the adoption brings the next window.
+    await refresh.finish()
+    expect(await adopting).toBe('adopted')
+    expectPlaying(playing)
+    await refresh.playOn(refresh.frame() + sampleRate / 2)
+    expect(playing.session.expiredPreparations()).toBe(0)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('a stop during a refresh whose clip ended reports nothing', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+  const refresh = await playing.playIntoRefresh(0)
+  await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+  playing.controller.dispose()
+  await refresh.finish()
+  await Bun.sleep(0)
+  expect({ faults: playing.faults, refusedTables: playing.session.refusedTables, active: playing.controller.isActive() }).toEqual({ faults: [], refusedTables: [], active: false })
+}, 30_000)
+
+test('a refresh whose rollback fails too logs both errors', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+  const logged = spyOn(console, 'error').mockImplementation(() => undefined)
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+    playing.session.failNextTables('first failure', 'rollback failure')
+    expect(await refresh.finish()).toBe('unavailable')
+    expect(logged.mock.calls.map((call) => call.map((part) => part instanceof Error ? part.message : part)))
+      .toEqual([['[portable-playback] schedule refresh failed', 'first failure', 'and its rollback failed', 'rollback failure']])
+    expect(playing.faults).toHaveLength(1)
+  } finally {
+    logged.mockRestore()
+    playing.controller.dispose()
+  }
+}, 30_000)
+
+test('a recording started during a refresh waits for it before it counts the free pages', async () => {
+  let inputsOpened = 0
+
+  const recordingContext: AudioContext = Object.assign(Object.create(null), {
+    sampleRate,
+    createMediaStreamSource: () => {
+      inputsOpened += 1
+      throw new Error('no input in this test')
+    },
+  })
+
+  const stream: MediaStream = Object.assign(Object.create(null), { getAudioTracks: () => [{ readyState: 'live', getSettings: () => ({ channelCount: 1 }) }] })
+  const playing = await startPlayback({ tracks: endingClips, audioContext: recordingContext })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0)
+
+    const recording = playing.controller.startRecording({
+      appSessionId: 'take', stream, layout: 'mono', inputChannel: 0, gain: 1, polarity: 1, monitoring: false, punchStartFrame: 0,
+    }).catch((error: Error) => error.message)
+
+    await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
+    expect(inputsOpened).toBe(0)
+    expect(await refresh.finish()).toBe('started')
+    expect({ recording: await recording, inputsOpened }).toEqual({ recording: 'no input in this test', inputsOpened: 1 })
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)

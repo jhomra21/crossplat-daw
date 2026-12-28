@@ -99,10 +99,12 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
     // The host's Pause settles a take and keeps the position the audio stopped at. It runs on its own: a seek queued behind
     // this refresh would make a Pause awaited here wait on the refresh that waits on it.
     // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught value is unknown by construction; this is where it is read
-    const fault = (error: unknown): Promise<void> => {
+    const fault = (error: unknown, rolledBackFrom?: unknown): Promise<void> => {
       if (!current() || isPlaybackCancellation(error, refreshAbortController.signal)) return Promise.resolve()
       playback.refreshFaultedIntent = intent
-      console.error("[portable-playback] schedule refresh failed", error)
+
+      if (rolledBackFrom === undefined) console.error("[portable-playback] schedule refresh failed", error)
+      else console.error("[portable-playback] schedule refresh failed", rolledBackFrom, "and its rollback failed", error)
       const message = plainEngineFaultText(error)
 
       if (!input.onRefreshFault) {
@@ -289,20 +291,21 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
         } catch (rollbackError) {
           if (!owned()) return "unavailable"
           // The fault's Pause settles a take on this session before the session goes.
-          void fault(rollbackError)
+          void fault(rollbackError, error)
             .then(() => owned() ? teardownSession() : undefined)
 
           return "unavailable"
         }
 
         if (paged) {
-          await Promise.all(paged.preparations.map(async (preparation) => {
-            if (!preparation.released) {
-              const result = await previousSession.releaseAssetPreparation?.(preparation.id, playback.assetGeneration)
+          await releasePreparations(previousSession, paged.preparations, playback.assetGeneration)
 
-              if (result === "released") preparation.released = true
-            }
-          }))
+          if (!owned()) return "unavailable"
+          // A source the rollback cut fades out on its preparation, which is still in use then: the position reports release it.
+          playback.activePreparations = [
+            ...playback.activePreparations,
+            ...paged.preparations.filter((preparation) => !preparation.released).map((preparation) => ({ ...preparation, stopFrame: playback.positionFrame })),
+          ]
         }
 
         if (error instanceof LateRefreshError && lateRetriesLeft > 0) return "late"

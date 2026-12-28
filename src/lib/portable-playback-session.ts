@@ -163,8 +163,13 @@ const releaseRuntime = async (runtime: PreparedRuntime | undefined) => {
     runtime.session.dispose()
   }
 
+// A refresh in flight names the preparations it began with in the source table it sends, and again when it rolls back: the
+// worklet refuses a table that names a released one. They stay until it settles. The refresh's own release runs before its
+// promise is set.
 const releaseExpiredPreparations = async (session: PortableSession, frame: number) => {
-    const expired = playback.activePreparations.filter((preparation) => !preparation.released && preparation.stopFrame <= frame)
+    const expired = playback.refreshPromise
+      ? []
+      : playback.activePreparations.filter((preparation) => !preparation.released && preparation.stopFrame <= frame)
 
     if (session.releaseAssetPreparation && expired.length > 0) {
       const results = await Promise.all(expired.map(async (preparation) => ({
