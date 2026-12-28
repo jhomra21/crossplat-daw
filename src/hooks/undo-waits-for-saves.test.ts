@@ -21,6 +21,7 @@ import type { MidiAccessContextValue } from '~/lib/midi/midi-access'
 import type { MidiInputEvent } from '~/lib/midi/midi-input'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
+import { createRecordingTargetLock, type RecordingTargetLock } from '~/lib/track-recording-target'
 import type { HistoryEntry } from '~/lib/undo/types'
 import { unusedHistoryActions } from '~/test-support/unused-history-actions'
 
@@ -104,7 +105,7 @@ test('automation commit', async () => {
   expect(world.undone.map((entry) => entry.type)).toEqual(['automation-envelope-change'])
 })
 
-const trackActions = async (world: World) => {
+const trackActions = async (world: World, keepGroup?: { lock: RecordingTargetLock; removal: () => void }) => {
   let tracks: Track[] = (await world.repository.loadSnapshot()).tracks.map(toLocalTimelineTrack)
 
   return createRoot((dispose) => {
@@ -120,13 +121,19 @@ const trackActions = async (world: World) => {
         removeLocalTrack: noop,
         replaceLocalClip: noop,
         updateLocalTrack: noop,
-        removeCreatedTrack: async () => true,
+        removeCreatedTrack: async () => {
+          keepGroup?.removal()
+
+          return !keepGroup
+        },
         grantTrackWrite: noop,
         pushHistory: world.history.pushHistory,
+        beginStep: world.history.beginStep,
         trackEdit: world.history.trackEdit,
         applyNewHistoryEntry: world.history.applyNewEntry,
       },
       canWriteTrack: () => true,
+      recordingTargetLock: keepGroup?.lock,
       readExternalDevices: async () => new Map(),
       automationEnvelopes: () => [],
       sidechainRoutes: () => [],
@@ -163,6 +170,35 @@ test('reorder tracks', async () => {
 
   await undoDuring(world, actions.reorderTracks([second.id], { trackId: first.id, zone: 'above' }))
   expect(world.undone.map((entry) => entry.type)).toEqual(['track-reorder'])
+})
+
+test('a group track kept because of an edit made during its creation has its step below that edit', async () => {
+  const world = await setup('Kept group')
+  const child = await world.repository.createTrack({ index: 0 })
+  const lock = createRecordingTargetLock(() => [toLocalTimelineTrack(child)])
+
+  const actions = await trackActions(world, {
+    lock,
+    removal: () => { world.history.pushHistory({ type: 'clips-move', projectId: world.projectId, data: { moves: [] } }) },
+  })
+
+  const grouped = actions.groupSelectedTracks([child.id])
+  lock.start(child.id)
+  await grouped
+  await world.history.handleUndo()
+  await world.history.handleUndo()
+
+  expect(world.undone.map((entry) => entry.type)).toEqual(['clips-move', 'track-create'])
+})
+
+test('a group that cannot be saved holds no place in the history', async () => {
+  const world = await setup('Unsaved group')
+  const child = await world.repository.createTrack({ index: 0 })
+  const actions = await trackActions(world)
+  await world.repository.deleteTrack(child.id)
+  await expect(actions.groupSelectedTracks([child.id])).rejects.toThrow()
+  await world.history.handleUndo()
+  expect(world.undone.map((entry) => entry.type)).toEqual(['clip-delete'])
 })
 
 test('group and ungroup tracks', async () => {

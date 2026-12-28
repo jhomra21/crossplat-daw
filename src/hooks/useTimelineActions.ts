@@ -16,11 +16,11 @@ import { assertAppliedSharedTimelineOperationResult, publishSharedTimelineOperat
 import { runWithConcurrency } from '~/lib/run-with-concurrency'
 import { buildTrackDuplicateEntries, trackDuplicateBlock } from '~/lib/undo/track-duplicate-entry'
 import type { readTrackExternalDevices } from '~/lib/undo/track-duplicate-devices'
-import { buildClipColorHistoryEntry, buildTrackColorCascadeHistoryEntry, buildTrackGroupHistoryEntry, buildTrackReorderHistoryEntry, buildTrackUngroupHistoryEntry } from '~/lib/undo/builders'
+import { buildClipColorHistoryEntry, buildTrackColorCascadeHistoryEntry, buildTrackCreateHistoryEntry, buildTrackGroupHistoryEntry, buildTrackReorderHistoryEntry, buildTrackUngroupHistoryEntry } from '~/lib/undo/builders'
 import { TIMELINE_DEFAULT_GROUP_COLOR, TIMELINE_DEFAULT_TRACK_COLOR } from '~/lib/preferences/app-preferences'
 import { createTimelineTrackIndex, type TimelineTrackIndex } from '@daw-browser/timeline-core/track-index'
 import { RECORDING_TARGET_LOCKED_BADGE, type RecordingTargetLock } from '~/lib/track-recording-target'
-import type { HistoryEntry } from '~/lib/undo/types'
+import type { BeginStep, HistoryEntry } from '~/lib/undo/types'
 import type { AutomationEnvelope } from '@daw-browser/shared'
 import type { ExternalSidechainRoute, Track, TrackChannelRole, TrackKind } from '@daw-browser/timeline-core/types'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
@@ -64,6 +64,7 @@ type UseTimelineActionsOptions = {
     removeCreatedTrack: RemoveCreatedTrack
     grantTrackWrite: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
     pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+    beginStep: BeginStep
     trackEdit: TrackEdit
     applyNewHistoryEntry: (prepare: () => Promise<HistoryEntry | undefined>) => Promise<boolean>
   }
@@ -155,6 +156,9 @@ export const projectLocalTrackCreation = (
 
   insertLocalTrack(createdTrack, creationIndex)
 }
+
+// Stands for the group track in a plan made before it exists.
+const pendingGroupTrackId = '__pending_group_track__'
 
 export function useTimelineActions(
   options: UseTimelineActionsOptions,
@@ -382,26 +386,34 @@ export function useTimelineActions(
 
     if (!projectId) return
     const tracks = options.tracks()
-    const pendingGroupTrackId = '__pending_group_track__'
     const plan = planGroupTracks({ tracks, selectedTrackIds: trackIds, groupTrackId: pendingGroupTrackId })
 
     if (!plan || refuseLockedTarget(options.recordingTargetLock?.refuseChange(plan.childUpdates))) return
+    const step = options.creation.beginStep(projectId)
 
+    try {
+      step.commit(await createGroup(projectId, tracks, plan))
+    } catch (error) {
+      step.cancel()
+      throw error
+    }
+  }
+
+  // Resolves what the undo step of the group is made of: nothing when no group track was left behind.
+  async function createGroup(projectId: string, tracks: Track[], plan: NonNullable<ReturnType<typeof planGroupTracks>>): Promise<HistoryEntry[]> {
     const groupTrack = await createTimelineTrack({
       channelRole: 'group',
       color: plan.groupTrack.color,
       index: plan.groupTrack.index,
     }, { pushHistory: false, select: false })
 
-    if (!groupTrack) return
+    if (!groupTrack) return []
 
     // A take can start while the group track is being created; it is discarded instead of rerouting the target.
     if (refuseLockedTarget(options.recordingTargetLock?.refuseChange(plan.childUpdates))) {
-      if (!await options.creation.removeCreatedTrack(projectId, groupTrack)) {
-        pushTrackCreateHistory(options.creation.pushHistory, projectId, groupTrack, plan.groupTrack.index)
-      }
+      if (await options.creation.removeCreatedTrack(projectId, groupTrack)) return []
 
-      return
+      return [buildTrackCreateHistoryEntry({ ...groupTrack, projectId, trackId: groupTrack.id, index: plan.groupTrack.index })]
     }
 
     const trackById = new Map(tracks.map((track) => [track.id, track]))
@@ -445,14 +457,14 @@ export function useTimelineActions(
       update.outputTargetId === pendingGroupTrackId ? groupTrack.id : update.outputTargetId,
     ]))
 
-    options.creation.pushHistory(buildTrackGroupHistoryEntry({
+    return [buildTrackGroupHistoryEntry({
       projectId,
       tracks,
       groupTrack,
       groupTrackIndex: plan.groupTrack.index,
       childTrackIds: plan.childUpdates.map((update) => update.trackId),
       nextOutputTargetIdsByTrackId,
-    }))
+    })]
   }
 
   // Each copy goes right below its original (a group takes its tracks along), with its own ids, and the copy of the last track given is selected.

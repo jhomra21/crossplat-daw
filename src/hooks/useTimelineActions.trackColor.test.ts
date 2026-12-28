@@ -27,6 +27,7 @@ const createdTracks = (projectId: string, defaultTrackColor?: string) => createR
       removeCreatedTrack: async () => true,
       grantTrackWrite: () => undefined,
       pushHistory: () => undefined,
+      beginStep: () => ({ commit: () => undefined, cancel: () => undefined }),
       trackEdit: (edit) => edit,
       applyNewHistoryEntry: async () => false,
     },

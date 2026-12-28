@@ -1269,6 +1269,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       removeCreatedTrack: rollBackCreatedTrack,
       grantTrackWrite,
       pushHistory,
+      beginStep,
       applyNewHistoryEntry: applyNewEntry,
     },
     canWriteTrack,

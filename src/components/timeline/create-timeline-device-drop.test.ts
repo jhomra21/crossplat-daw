@@ -129,7 +129,7 @@ const setup = async (instrument?: TrackInstrumentParams) => {
       room: { projectId, setProjectId: noop, userId: () => 'local' },
       creation: {
         selection, insertLocalTrack, removeLocalTrack, replaceLocalClip: noop, updateLocalTrack: noop,
-        removeCreatedTrack: rollBackCreatedTrack, grantTrackWrite: noop, pushHistory, trackEdit, applyNewHistoryEntry: history.applyNewEntry,
+        removeCreatedTrack: rollBackCreatedTrack, grantTrackWrite: noop, pushHistory, beginStep, trackEdit, applyNewHistoryEntry: history.applyNewEntry,
       },
       canWriteTrack: () => true,
       readExternalDevices: async () => new Map(),
