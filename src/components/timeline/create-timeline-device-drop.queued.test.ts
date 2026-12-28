@@ -147,6 +147,19 @@ for (const target of [{ kind: 'track', trackId: 'track-1', laneIndex: 0 }, { kin
   })
 }
 
+test('a step undone while an effect is queued can still be redone once the server has the effect', async () => {
+  const world = setup()
+  await world.drop(utility, { kind: 'track', trackId: 'track-1', laneIndex: 0 })
+  world.history.pushHistory({ type: 'clips-move', projectId: world.cloud, data: { moves: [] } })
+  await world.undo()
+  await world.settle(() => 200)
+  expect(world.history.canRedo()).toBe(true)
+  await world.history.handleRedo()
+  await world.undo()
+  await world.undo()
+  expect(world.undone.map((entry) => entry.type)).toEqual(['clips-move', 'clips-move', 'device-insert'])
+})
+
 test('a queued effect the server refuses leaves no step', async () => {
   const existing = setup()
   await existing.drop(utility, { kind: 'track', trackId: 'track-1', laneIndex: 0 })
