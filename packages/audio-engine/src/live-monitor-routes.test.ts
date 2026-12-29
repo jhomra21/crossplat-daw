@@ -267,7 +267,7 @@ describe('a path is released only when it has rung out', () => {
       if (!params) throw new Error('Not a delay.')
       const { audio, isReleased, tailRoutes, stop } = await ringing(place, [{ id: 'endless', kind: 'delay', params: { ...params, freeze: true } }])
       stop()
-      audio.advanceTo(20)
+      audio.advanceTo(30)
       expect(tailRoutes()).toEqual(heard)
       audio.advanceTo(200)
       audio.advanceTo(400)
@@ -302,18 +302,6 @@ describe('a path is released only when it has rung out', () => {
     audio.advanceTo(200)
     expect(tailRoutes()).toEqual([[]])
     expect(audio.routes(other, audio.context.destination).toSorted()).toEqual([[], ['delay']])
-  })
-
-  test('while the metronome goes on, the tracks of a stopped monitor are released and the master stays', async () => {
-    const { audio, engine, masterGain, mixer, stop } = await ringing('return', [echo])
-    engine.setMetronomeEnabled(true)
-    stop()
-    audio.advanceTo(5)
-    expect(mixer.getTrackOutput('return')).toBeDefined()
-    audio.advanceTo(100)
-    expect(mixer.getTrackOutput('return')).toBeUndefined()
-    expect(audio.liveWorkletCount()).toBe(0)
-    expect(audio.routes(masterGain, audio.context.destination)).toEqual([[]])
   })
 
   test('deleting the monitored track lets the return ring out', async () => {

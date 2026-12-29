@@ -172,7 +172,7 @@ test('each metronome toggle leaves no connection out of the master input', () =>
   engine.setMetronomeEnabled(true)
   expect(masterChainConnected()).toBe(true)
   engine.setMetronomeEnabled(false)
-  audio.advanceTo(100)
+  audio.advanceTo(1)
   expect(masterChainConnected()).toBe(false)
 })
 
@@ -185,7 +185,7 @@ test('deleting the last monitored track releases the master chain', () => {
   expect(masterChainConnected()).toBe(true)
 
   engine.updateTrackGains([track('b')])
-  audio.advanceTo(100)
+  audio.advanceTo(1)
   expect(masterChainConnected()).toBe(false)
 })
 

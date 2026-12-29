@@ -19,7 +19,8 @@ import type { Clip, ExternalSidechainRoute, Track } from '@daw-browser/timeline-
 import { applyAutomationEnvelopeAtTime, scheduleAutomationEnvelope } from './automation'
 import type { AudioEffectRuntimeInstance } from './effects/runtime-instance'
 import type { EngineDisposition } from './engine-disposition'
-import { createSilentSource, setAudioClockAlarm } from './audio-clock-alarm'
+import { createRingOut } from './ring-out'
+import { getEffectChainTiming } from './effects/timing'
 import { createRecordingRuntime, type StartRecordingCaptureOptions } from './recording/recording-runtime'
 import { analyzeCalibrationCapture, createCalibrationStimulus, type RecordingCalibrationAnalysis } from './recording/calibration'
 import { createRuntimeFaultCounter, type RuntimeFaultSnapshot } from './runtime-diagnostics'
@@ -58,10 +59,6 @@ export type AudioRuntimeSnapshot = {
   inferredApplicationStallCount: number
 }
 
-// How long the path of a stopped monitor or metronome stays. Longer than the longest reverb decay (12 s) and most echoes;
-// an echo that still sounds then, or that never ends, is cut.
-const RING_OUT_SEC = 30
-
 type SinkSelectableAudioContext = AudioContext & {
   setSinkId: (sinkId: string) => Promise<void>
 }
@@ -81,7 +78,7 @@ export class AudioEngine {
   private graphPdcLatencyFrames: number | null = null
   private metronomeEnabled = false
   private masterFxLive = false
-  private cancelRelease = () => {}
+  private masterRingOut = createRingOut()
   private faultGeneration = 0
   private automationEnvelopes: AutomationEnvelope[] = []
   // What automation last did to each lane, so Web Audio nodes built late hold what live ones would: from `ctxTime` the
@@ -110,7 +107,7 @@ export class AudioEngine {
     }),
     workletBudget: this.workletBudget,
     getFaultGeneration: () => this.faultGeneration,
-    onMonitoringChange: () => this.syncMonitorGraph(),
+    onSoundingChange: () => this.syncMasterFx(),
     onTrackNodesBuilt: (trackId) => this.replayAutomation((envelope) => (
       envelope.target.kind === 'track' && envelope.target.trackId === trackId
     )),
@@ -436,31 +433,26 @@ export class AudioEngine {
   }
 
   // Only the metronome and the recording monitor play into the master input, so the master chain exists only while one
-  // of them does. Playback runs its own master chain in the portable or native core. What is no longer used is released
-  // after a while instead of at once, so that its tails ring out, and until then is taken over by a new use.
-  private syncMonitorGraph() {
+  // of them does, and until what they last sent has come out of it. Playback runs its own master chain in the portable or native core.
+  private syncMasterFx() {
     if (!this.audioCtx || !this.masterGain || !this.destination) return
-    this.cancelRelease()
-    const monitoring = this.mixer.isMonitoring()
-    const used = this.metronomeEnabled || monitoring
 
-    if (used && !this.masterFxLive) {
+    if (this.metronomeEnabled || this.mixer.isSounding()) {
+      this.masterRingOut.cancel()
+
+      if (this.masterFxLive) return
       this.masterFxLive = true
 
       // A mixer refresh while the chain installs reads it as empty, so the latency is published again once it settles.
       void this.masterFx.applyPending(this.audioCtx, this.masterGain, this.destination).then(() => this.mixer.publishGraphLatency())
+
+      return
     }
 
-    const releasesTracks = !monitoring && this.mixer.hasNodes()
-    const releasesMaster = !used && this.masterFxLive
+    if (!this.masterFxLive || this.masterRingOut.active()) return
+    const timing = getEffectChainTiming(this.masterFx.getMixerFx().masterFxInstances ?? [], this.audioCtx.sampleRate, this.clock.getBpm())
 
-    if (!releasesTracks && !releasesMaster) return
-    const ctx = this.audioCtx
-
-    this.cancelRelease = setAudioClockAlarm(() => createSilentSource(ctx), ctx.currentTime, ctx.currentTime + RING_OUT_SEC, () => {
-      if (releasesTracks) this.mixer.releaseNodes()
-
-      if (!releasesMaster) return
+    this.masterRingOut.start(this.audioCtx, timing, () => {
       this.masterFxLive = false
       this.masterFx.release()
     })
@@ -477,7 +469,7 @@ export class AudioEngine {
       this.masterGain = this.runtime.masterGain
       this.masterGain.gain.value = this.masterVolume
       this.destination = this.runtime.destination
-      this.syncMonitorGraph()
+      this.syncMasterFx()
       this.mixer.publishGraphLatency()
 
       this.publishRuntimeSnapshot()
@@ -549,7 +541,7 @@ export class AudioEngine {
     this.metronomeEnabled = enabled
 
     if (enabled) this.ensureAudio()
-    this.syncMonitorGraph()
+    this.syncMasterFx()
 
     if (this.audioCtx && this.masterGain) this.metronome.setEnabled(enabled, this.audioCtx, this.masterGain)
   }
@@ -874,7 +866,7 @@ export class AudioEngine {
     this.automationEnvelopes = []
     this.automationWrites.clear()
     this.midiTimestampConverter.reset()
-    this.cancelRelease()
+    this.masterRingOut.cancel()
     this.masterFx.close()
     this.masterFxLive = false
     this.audioCtx?.removeEventListener('statechange', this.runtimeStateChangeListener)
