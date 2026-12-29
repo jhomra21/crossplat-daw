@@ -169,7 +169,8 @@ export type PortableBrowserPlaybackControllerInput = {
   getProjectGeneration?: () => number
   resolveSource?: AudioPcmSourceResolver
   createBuffer?: (channels: number, frames: number, sampleRate: number) => AudioBuffer
-  reportFault?: (message: string) => void
+  // `retainPlayback` is a notice about a session that plays on; without it the fault ended the session or its start.
+  reportFault?: (message: string, options?: { retainPlayback: true }) => void
   // The clips and instruments left out of the playback that just prepared (empty when none), with the reason for each.
   reportUnplayable?: (items: readonly UnplayableItem[]) => void
   // A schedule refresh that failed: the host reports it and ends playback through its own Pause. Settles when that Pause has.
@@ -218,12 +219,18 @@ export type PortablePlaybackState = {
   activePreparedSources: readonly PortablePreparedSource[]
   activePreparations: readonly PortablePagedPreparation[]
   adoptionCache: AdoptionCache | undefined
+  // Why the session last refused the newest edit; unset once it plays the project again. Until then the project is not
+  // what plays, so the schedule is extended from `activeSnapshot`.
+  adoptionRefusal: string | undefined
   // Assets and Stretch leases an adoption replaced: the old sources stop at the seam, so they go once the position has
   // reached it and the core no longer reads them.
   retiredAssets: readonly { assetId: string; seamFrame: number }[]
   retiredStretch: readonly { assets: readonly PortablePreparedStretch[]; seamFrame: number }[]
   nextLiveProcessorSequence: number
   adopting: boolean
+  // The adoption that runs carries another loop than the one that plays. A take keeps the loop it starts with, so none may
+  // start until the adoption has settled.
+  adoptionChangesLoop: boolean
   adoptionQueued: Promise<PortableAdoptionAttemptResult> | undefined
   // The newest loop an adoption was asked for: the waiting adoption compiles with it, and so does a resubmit.
   latestLoop: AdoptionLoop
@@ -286,10 +293,12 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   activePreparedSources: [],
   activePreparations: [],
   adoptionCache: undefined,
+  adoptionRefusal: undefined,
   retiredAssets: [],
   retiredStretch: [],
   nextLiveProcessorSequence: 0,
   adopting: false,
+  adoptionChangesLoop: false,
   adoptionQueued: undefined,
   latestLoop: { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 },
   adoptionTail: Promise.resolve(),

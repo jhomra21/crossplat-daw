@@ -1,4 +1,4 @@
-// The sentences a user may read when the audio engine stops. Each names what stopped and what to do. The engine's own
+// The sentences a user may read when the audio engine stops or cannot follow an edit. Each names what happened and what to do. The engine's own
 // message (ids, stages, exception text) is logged, never shown.
 export const playbackStoppedText = 'Playback stopped: the audio engine ran into a problem. Press Play to try again.'
 
@@ -6,7 +6,7 @@ export const engineDisconnectedText = 'Playback stopped: the audio engine was di
 
 export const sampleMemoryText = 'Playback stopped: the samples in this project need more memory than is available. Remove unused samples and press Play.'
 
-export const editNotAppliedText = 'Your last edit is not playing yet. Press Play again to hear it.'
+export const editNotAppliedText = 'Your last edit is not playing yet. Press Stop, then Play to hear it.'
 
 // An attempt that a newer one, a Pause or a project switch replaced ends with an abort. That is the user's own action, not a fault.
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a caught value is unknown by construction; this is where it is read

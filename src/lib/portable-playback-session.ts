@@ -86,6 +86,7 @@ const clearActiveSessionState = () => {
     playback.activeSnapshot = undefined
     playback.activeFrameSchedule = undefined
     playback.retries.clear()
+    playback.adoptionRefusal = undefined
 
     if (session?.releaseAssetPreparation) {
       for (const preparation of playback.activePreparations) {
@@ -139,6 +140,12 @@ const clearActiveSessionState = () => {
 
     return { ...compilation, snapshot: { ...next, revision: playback.activeRevision } }
   }
+
+// What continues the schedule that plays: the project, or the snapshot the session holds while it refuses the newest edit.
+  const compileContinuation = async (transport: LivePlaybackTransport): Promise<LivePlaybackSnapshotCompilation> =>
+    playback.adoptionRefusal !== undefined && playback.activeSnapshot && playback.activeRevision !== undefined
+      ? { supported: true, snapshot: { ...playback.activeSnapshot, revision: playback.activeRevision, transport } }
+      : compileSnapshot(transport)
 
 const releaseRuntime = async (runtime: PreparedRuntime | undefined) => {
     if (!runtime || runtime.released) return
@@ -281,7 +288,7 @@ const failRecording = (session: PortableRecordingSession, error: Error) => {
     }
   }
 
-  return { watchContext, releaseExpiredPreparations, teardownSession, compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releasePreparedStretchAssets, releaseRuntime, disposeAdoptionCache, prepareCandidateStretch, clearRecording, dispose, destroy }
+  return { watchContext, releaseExpiredPreparations, teardownSession, compileSnapshot, compileContinuation, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releasePreparedStretchAssets, releaseRuntime, disposeAdoptionCache, prepareCandidateStretch, clearRecording, dispose, destroy }
 }
 
 export type SessionLifecycle = ReturnType<typeof createSessionLifecycle>

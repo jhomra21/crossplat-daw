@@ -20,7 +20,7 @@ import { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
 import { instrumentLiveParameters } from '@daw-browser/audio-engine/instrument-live-state'
 import type { LiveProcessorEditIdentity } from '~/lib/live-processor-control'
 import { nativePlaybackFaultText, type NativePlaybackFault } from '~/lib/desktop/native-playback-controller'
-import { playbackStoppedText } from '~/lib/engine-fault-text'
+import { editNotAppliedText, playbackStoppedText } from '~/lib/engine-fault-text'
 import { addInstanceLimit, clearInstanceLimits, clearVstInstanceFailures, instanceLimit, vstInstanceFailed } from '~/lib/desktop/vst-instance-failures'
 import type { AudioEffectRuntimeInstance } from '@daw-browser/audio-engine/audio-engine'
 import type { Track } from '@daw-browser/timeline-core/types'
@@ -9117,6 +9117,88 @@ test('W-FB-2 a refused adopting publish while playing keeps the session and a la
         .toEqual({ refused: { adoptions: 0, closed: false, sessionsAfterMark: 0 }, adoptions: 1, closed: false, same: true, sessionsAfterMark: 0 })
     }, false)
   } finally { error.mockRestore() }
+})
+
+// The session still plays when an edit's retries run out: the user reads one notice and the transport goes on. A fault of
+// the session itself still stops it. `Stop, then Play` is what the notice promises, so it is checked with the next edit.
+const exhaustEdit = async (live: ReturnType<typeof mountB6f5>, world: B6f5World) => {
+  const session = live.liveSession()
+  world.refusals = 9
+  live.edit('structural')
+
+  for (let report = 1; report <= 400 && live.faults.length === 0; report += 1) {
+    for (let turn = 0; turn < 200; turn += 1) await Promise.resolve()
+    session?.report(48_000 + report * 128)
+  }
+
+  await live.settle()
+
+  return session
+}
+
+for (const recording of [false, true]) {
+  test(`an edit whose retries run out leaves the transport playing${recording ? ' and the take recording' : ''}, says so once, and the next edit carries it`, async () => {
+    const error = spyOn(console, 'error').mockImplementation(() => undefined)
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+    try {
+      await runB6f5(async (live, world) => {
+        const take = recording ? b6f5cRecording() : undefined
+
+        try {
+          await live.playFrom(1)
+
+          if (take) await live.playback.portableRecording.start(take.input)
+          const mark = live.mark()
+          const session = await exhaustEdit(live, world)
+          expect({ refusals: world.refusals, faults: live.faults, playing: live.playback.isPlaying(), portable: live.playback.isPortableBrowserPlayback(), closed: session?.closed, controls: take?.controls })
+            .toEqual({ refusals: 0, faults: [editNotAppliedText], playing: true, portable: true, closed: false, controls: take && ['recording-capture-configure'] })
+          live.edit('mixer')
+          await live.until(() => (session?.adoptions ?? 0) > 0)
+          await live.settle()
+          expect({ faults: live.faults.length, adoptions: session?.adoptions, playing: live.playback.isPlaying(), sessionsAfterMark: world.sessions.filter((entry) => entry.createdSeq > mark).length })
+            .toEqual({ faults: 1, adoptions: 1, playing: true, sessionsAfterMark: 0 })
+
+          if (take) await live.playback.portableRecording.stop()
+        } finally { take?.restore() }
+      }, false)
+    } finally { error.mockRestore(); warn.mockRestore() }
+  })
+}
+
+test('an edit whose retries ran out plays after Stop and Play', async () => {
+  const error = spyOn(console, 'error').mockImplementation(() => undefined)
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    await runB6f5(async (live, world) => {
+      await live.playFrom(1)
+      await exhaustEdit(live, world)
+      expect(live.playback.isPlaying()).toBeTrue()
+      live.faults.length = 0
+      await live.playback.handleStop()
+      await live.settle()
+      const mark = live.mark()
+      await live.playFrom(1)
+      await live.expectEnd(true, undefined, mark, 'structural', false)
+    }, false)
+  } finally { error.mockRestore(); warn.mockRestore() }
+})
+
+test('a session fault after an edit was refused still stops the transport', async () => {
+  const error = spyOn(console, 'error').mockImplementation(() => undefined)
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    await runB6f5(async (live, world) => {
+      await live.playFrom(1)
+      const session = await exhaustEdit(live, world)
+      expect(live.playback.isPlaying()).toBeTrue()
+      session?.fault()
+      await flushMicrotasks()
+      expect({ playing: live.playback.isPlaying(), portable: live.playback.isPortableBrowserPlayback(), faults: live.faults.length }).toEqual({ playing: false, portable: false, faults: 2 })
+    }, false)
+  } finally { error.mockRestore(); warn.mockRestore() }
 })
 
 test('W-FB-3 a structural edit while a session is kept paused reaches its adoption and rebuilds nothing', async () => {
