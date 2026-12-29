@@ -8,6 +8,7 @@ import {
   portableWasmPagedMaxChannels,
   portableWasmPagedPageFrames,
   portableWasmPagedSlotCount,
+  type PortableWasmControlMessage,
   type PortableWasmPreparedSourceEvent,
   type PortableWasmStatusMessage,
 } from '@daw-browser/audio-engine/portable-wasm-protocol'
@@ -23,6 +24,27 @@ const sampleRate = 48_000
 const sourceFrames = 90 * sampleRate
 const clipCount = 30
 
+// Holds the next call that passes until it is opened: the refresh that makes it is then in flight for as long as a test needs.
+const createGate = () => {
+  let armed: { entered: () => void; opened: Promise<void> } | undefined
+
+  return {
+    holdNext: () => {
+      const opened = Promise.withResolvers<void>()
+      const held = { entered: false, open: () => opened.resolve() }
+      armed = { entered: () => { held.entered = true }, opened: opened.promise }
+
+      return held
+    },
+    pass: async () => {
+      const held = armed
+      armed = undefined
+      held?.entered()
+      await held?.opened
+    },
+  }
+}
+
 const createPinningSession = () => {
   const pages = new Map<string, number>()
   const preparations = new Map<number, { keys: string[] }>()
@@ -30,7 +52,9 @@ const createPinningSession = () => {
   const fadeEnds = new Map<number, number>()
   const refusedTables: number[] = []
   const tableFailures: string[] = []
-  let gate: { entered: () => void; opened: Promise<void> } | undefined
+  const preparationGate = createGate()
+  let recordingStatus: ((message: PortableWasmStatusMessage) => void) | undefined
+  let inputsOpened = 0
   const writeFailures: string[] = []
   let publishFailures = 0
   let nextPreparationId = 1
@@ -73,14 +97,8 @@ const createPinningSession = () => {
     // How far the sources the worklet holds reach, and how many preparations it holds for sources that have stopped.
     sourcesEnd: () => Math.max(...sources.map((source) => source.stopFrame)),
     expiredPreparations: () => [...preparations.keys()].filter((id) => !sources.some((source) => source.preparationId === id && source.stopFrame > positionFrame)).length,
-    // Holds the next preparation a refresh asks for until it is opened: the refresh is then in flight for as long as a test needs.
-    holdNextPreparation: () => {
-      const opened = Promise.withResolvers<void>()
-      const held = { entered: false, open: () => opened.resolve() }
-      gate = { entered: () => { held.entered = true }, opened: opened.promise }
-
-      return held
-    },
+    holdNextPreparation: preparationGate.holdNext,
+    inputsOpened: () => inputsOpened,
     failNextPublish: () => { publishFailures += 1 },
     pagedCapabilities: {
       pagedAbi: audioCoreWasmPagedAbiVersion,
@@ -90,17 +108,29 @@ const createPinningSession = () => {
       preparationCount: portableWasmPagedPreparationCount,
     },
     residentPageCount: () => pages.size,
-    connectInput: () => () => undefined,
+    connectInput: () => {
+      inputsOpened += 1
+
+      return () => undefined
+    },
     dispose: () => undefined,
     markActive: () => undefined,
     onFault: () => () => true,
-    onRecordingStatus: () => () => true,
+    onRecordingStatus: (listener: typeof recordingStatus) => {
+      recordingStatus = listener
+
+      return () => true
+    },
     onTransportPosition: (listener: typeof transportPosition) => {
       transportPosition = listener
 
       return () => true
     },
-    postRecordingControl: () => undefined,
+    postRecordingControl: (message: PortableWasmControlMessage) => {
+      if (message.type === 'recording-capture-configure') {
+        recordingStatus?.({ version: 2, type: 'recording-capture-applied', generation: message.generation, sessionId: message.sessionId, action: 'configured', frame: positionFrame })
+      }
+    },
     prepareGraph: async () => undefined,
     publishGraph: async (_revision: number, options?: { sources?: { prepared: readonly PortableWasmPreparedSourceEvent[] } }) => {
       if (publishFailures > 0) {
@@ -134,10 +164,7 @@ const createPinningSession = () => {
       return { status: 'written' as const }
     },
     prepareAssetRange: async (assetId: string, _generation: number, sourceOffsetFrame: number, sourceFrameCount: number) => {
-      const held = gate
-      gate = undefined
-      held?.entered()
-      await held?.opened
+      await preparationGate.pass()
       const first = Math.floor(sourceOffsetFrame / portableWasmPagedPageFrames)
       const last = Math.floor((sourceOffsetFrame + sourceFrameCount - 1) / portableWasmPagedPageFrames)
       const keys = Array.from({ length: last - first + 1 }, (_, index) => `${assetId}:${first + index}`)
@@ -270,12 +297,14 @@ const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; audioContext?: AudioContext } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
+  const compileGate = createGate()
   let compiles = 0
   let bpm = 120
 
   const controller = createPortableBrowserPlaybackController({
     compileSnapshot: async (transport) => {
       compiles += 1
+      await compileGate.pass()
 
       return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks)
     },
@@ -284,6 +313,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     scheduleHorizonSec: 30,
     resolveSource: async (clip) => descriptor(clip.sourceAssetKey ?? 'missing', []),
     backend: { createPlaybackSession: async () => session },
+    createRecordingWriter: () => ({ ready: Promise.resolve(), write: () => undefined, finalize: async () => ({ capturedFrames: 0 }), abort: async () => undefined, terminate: () => undefined }),
     select: async () => selected,
     reportFault: (message) => faults.push(message),
   })
@@ -321,10 +351,10 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     await Bun.sleep(0)
   }
 
-  // Plays from `fromFrame` until a refresh is preparing its sources, and leaves it there. The reports go on as the worklet's
+  // Plays from `fromFrame` until a refresh is held (while it prepares its sources, unless said otherwise), and leaves it there. The reports go on as the worklet's
   // do: nothing waits for the refresh.
-  const playIntoRefresh = async (fromFrame: number) => {
-    const held = session.holdNextPreparation()
+  const playIntoRefresh = async (fromFrame: number, hold = session.holdNextPreparation) => {
+    const held = hold()
     let frame = fromFrame
 
     while (!held.entered) {
@@ -353,7 +383,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     }
   }
 
-  return { session, faults, controller, play, playIntoRefresh, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
+  return { session, faults, controller, play, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -583,31 +613,46 @@ test('a refresh whose rollback fails too logs both errors', async () => {
   }
 }, 30_000)
 
-test('a recording started during a refresh waits for it before it counts the free pages', async () => {
-  let inputsOpened = 0
+const recordingContext: AudioContext = Object.assign(Object.create(null), { sampleRate, createMediaStreamSource: () => ({ disconnect: () => undefined }) })
 
-  const recordingContext: AudioContext = Object.assign(Object.create(null), {
-    sampleRate,
-    createMediaStreamSource: () => {
-      inputsOpened += 1
-      throw new Error('no input in this test')
-    },
-  })
+const recordingStream: MediaStream = Object.assign(Object.create(null), {
+  getAudioTracks: () => [{ readyState: 'live', getSettings: () => ({ channelCount: 1 }), addEventListener: () => undefined, removeEventListener: () => undefined }],
+})
 
-  const stream: MediaStream = Object.assign(Object.create(null), { getAudioTracks: () => [{ readyState: 'live', getSettings: () => ({ channelCount: 1 }) }] })
-  const playing = await startPlayback({ tracks: endingClips, audioContext: recordingContext })
+const audioTrack = (id: string, clips: readonly { startSec: number; duration: number }[]): RuntimeTrack => ({
+  id, kind: 'audio', name: id, volume: 1,
+  clips: clips.map((clip, index) => ({ ...clip, id: `${id}-${index}`, name: id, color: '#fff', sourceAssetKey: 'shared-file-0' })),
+})
 
-  try {
-    const refresh = await playing.playIntoRefresh(0)
+// Forty clips that end while the refresh compiles, thirty of them followed by another: together more preparations than the
+// session holds.
+const crowdedClips = Array.from({ length: 40 }, (_, index) => audioTrack(`track-${index}`, [
+  { startSec: 0, duration: 26.5 }, ...index < 30 ? [{ startSec: 30, duration: 30 }] : [],
+]))
 
-    const recording = playing.controller.startRecording({
-      appSessionId: 'take', stream, layout: 'mono', inputChannel: 0, gain: 1, polarity: 1, monitoring: false, punchStartFrame: 0,
-    }).catch((error: Error) => error.message)
+for (const project of [
+  { name: 'clips read from pages', tracks: endingClips },
+  { name: 'no clips', tracks: [audioTrack('empty', [])] },
+  { name: 'more ended clips than the next window leaves room for', tracks: crowdedClips },
+]) {
+  test(`a recording started during a refresh opens its input at once and playback goes on, with ${project.name}`, async () => {
+    const playing = await startPlayback({ tracks: project.tracks, audioContext: recordingContext })
 
-    await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
-    expect(inputsOpened).toBe(0)
-    expect(await refresh.finish()).toBe('started')
-    expect({ recording: await recording, inputsOpened }).toEqual({ recording: 'no input in this test', inputsOpened: 1 })
-    expectPlaying(playing)
-  } finally { playing.controller.dispose() }
-}, 30_000)
+    try {
+      const refresh = await playing.playIntoRefresh(0, playing.holdNextCompile)
+      await refresh.playOn(refresh.frame() + 2 * sampleRate)
+
+      const recording = playing.controller.startRecording({
+        appSessionId: 'take', stream: recordingStream, layout: 'mono', inputChannel: 0, gain: 1, polarity: 1, monitoring: false, punchStartFrame: 0,
+      }).then(() => 'recording', (error: Error) => error.message)
+
+      await Bun.sleep(0)
+      const openedDuringRefresh = playing.session.inputsOpened()
+      await refresh.finish()
+      expect({ recording: await recording, openedDuringRefresh }).toEqual({ recording: 'recording', openedDuringRefresh: 1 })
+      await refresh.playOn(refresh.frame() + 4 * sampleRate)
+      expectPlaying(playing)
+      expect(playing.controller.isRecording()).toBe(true)
+    } finally { playing.controller.dispose() }
+  }, 30_000)
+}

@@ -31,11 +31,6 @@ export const createPlaybackRecording = ({ input, playback }: PortableControllerC
   const { releaseExpiredPreparations, compileSnapshot, failRecording, clearRecording } = lifecycle
 
 const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) => {
-    // A refresh in flight keeps the preparations of clips that have ended and changes the window this counts from.
-    while (playback.refreshPromise) await playback.refreshPromise
-
-    if (playback.active !== playbackSession || !playback.playing) throw new Error("Portable playback is not active for recording.")
-
     if (playback.activePreparations.length === 0) return
     const context = input.getAudioContext()
     const baselineSchedule = playback.activeFrameSchedule
@@ -99,15 +94,18 @@ const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) 
 
     if (!plan) throw new Error("Portable recording is unavailable because a continuation source range is invalid.")
 
+    // A refresh in flight keeps the preparations of clips that have ended until it settles; the next window has their room.
+    const held = playback.activePreparations.filter((preparation) => preparation.stopFrame > playback.positionFrame)
+
     const capacityError = pagedCapacityError({
       pageCount: new Set([
-        ...playback.activePreparations.flatMap((preparation) => preparation.pageKeys),
+        ...held.flatMap((preparation) => preparation.pageKeys),
         ...plan.pageKeys(),
       ]).size,
       pageCapacity: playbackSession.pagedCapabilities?.slotCount ?? portableWasmPagedSlotCount,
       preparationCount: plan.preparationCount,
       preparationCapacity: playbackSession.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
-      baselinePreparationCount: playback.activePreparations.length,
+      baselinePreparationCount: held.length,
     })
 
     if (capacityError) {
