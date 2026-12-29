@@ -815,7 +815,8 @@ for (const fileCount of [1, 2, 3, 4]) {
 // The search for a window that fits starts from the last one that did. How that can go wrong:
 // - it starts from the full horizon after all, and compiles the project many times for every refresh of a dense section;
 // - it never grows again, and a quiet section after a dense one is refreshed as often as the dense one;
-// - it starts at or below what is left of the old window, and the refresh finds no extension.
+// - it starts at or below what is left of the old window, and the refresh finds no extension;
+// - a report that comes long after the old window ended takes that time off the search, and its length goes below zero.
 test('a dense section is refreshed with few compiles, and the window grows again after it', async () => {
   const target: AutomationEnvelope['target'] = { kind: 'track', trackId: 'long' }
   // Every window compile asks once whether the lane is on.
@@ -848,6 +849,26 @@ test('a dense section is refreshed with few compiles, and the window grows again
     expect(playing.compiles() - quiet).toBeLessThan(6)
   } finally { playing.controller.dispose() }
 }, 60_000)
+
+test('a report long after a short window ended refreshes from there', async () => {
+  const target: AutomationEnvelope['target'] = { kind: 'track', trackId: 'long' }
+
+  const lane: AutomationEnvelope = {
+    id: 'lane', projectId: 'project', target, targetKey: automationTargetKey(target, 'volume'), parameterId: 'volume', updatedAt: 0, enabled: true,
+    points: Array.from({ length: 6_000 }, (_, index) => ({ id: `p${index}`, timeSec: index / 100, value: index % 2 === 0 ? 0.4 : 0.6, interpolation: 'linear' as const })),
+  }
+
+  const playing = await startPlayback({ tracks: endingClips, automationEnvelopes: [lane] })
+
+  try {
+    expectContinuous(playing, await playing.play(0, 5))
+    await playing.report(40 * sampleRate)
+    expect(await playing.controller.refreshSchedule()).toBe('started')
+    expectPlaying(playing)
+    expect(playing.session.sourcesEnd()).toBeGreaterThan(40 * sampleRate)
+    expectContinuous(playing, await playing.play(40, 5))
+  } finally { playing.controller.dispose() }
+}, 30_000)
 
 test('a stop during a refresh whose clip ended reports nothing', async () => {
   const playing = await startPlayback({ tracks: endingClips })

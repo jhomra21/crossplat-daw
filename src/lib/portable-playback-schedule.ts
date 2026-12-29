@@ -168,8 +168,9 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
       ) return "unavailable"
       const extensionStartFrame = baselineEndFrame
       const pageSec = portableWasmPagedPageFrames / context.sampleRate
-      // The old window's rest is compiled again, so the search starts far enough past it to extend it.
-      const requestedExtensionSec = (searchStartFrames(range, Math.round(horizonSec * context.sampleRate)) + extensionStartFrame - currentFrame) / context.sampleRate
+      // The old window's rest is compiled again, so the search starts far enough past it to extend it. A late report can come
+      // after that window ended, which leaves no rest.
+      const requestedExtensionSec = (searchStartFrames(range, Math.round(horizonSec * context.sampleRate)) + Math.max(0, extensionStartFrame - currentFrame)) / context.sampleRate
       // An adoption shortens the window its schedule covers, not the sources the session holds: those reach past
       // `extensionStartFrame`, and the compile from there lists them again.
       const held = new Set([...baselineOrdinarySources, ...baselinePreparedSources].map((source) => `${source.sourceNodeId}:${source.startFrame}`))
