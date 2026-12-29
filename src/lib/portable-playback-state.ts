@@ -219,6 +219,9 @@ export type PortablePlaybackState = {
   activePreparedSources: readonly PortablePreparedSource[]
   activePreparations: readonly PortablePagedPreparation[]
   adoptionCache: AdoptionCache | undefined
+  // Why the session last refused the newest edit; unset once it plays the project again. Until then the project is not
+  // what plays, so the schedule is extended from `activeSnapshot`.
+  adoptionRefusal: string | undefined
   // Assets and Stretch leases an adoption replaced: the old sources stop at the seam, so they go once the position has
   // reached it and the core no longer reads them.
   retiredAssets: readonly { assetId: string; seamFrame: number }[]
@@ -287,6 +290,7 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   activePreparedSources: [],
   activePreparations: [],
   adoptionCache: undefined,
+  adoptionRefusal: undefined,
   retiredAssets: [],
   retiredStretch: [],
   nextLiveProcessorSequence: 0,

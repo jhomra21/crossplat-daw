@@ -15,6 +15,7 @@ import {
 import { portableWasmPagedPreparationCount, type PortableWasmBackendSelection } from '@daw-browser/audio-engine/wasm-audio-worklet-backend'
 import type { LivePlaybackTransport } from '~/lib/live-playback-snapshot'
 import { createPortableBrowserPlaybackController } from '~/lib/portable-browser-playback-controller'
+import { editNotAppliedText } from '~/lib/engine-fault-text'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 
 // The worklet's page table, as native/audio-core/src/audio_core_assets.cpp keeps it: a preparation pins every page of its
@@ -297,6 +298,7 @@ const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; audioContext?: AudioContext } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
+  const notices: string[] = []
   const compileGate = createGate()
   let compiles = 0
   let bpm = 120
@@ -315,7 +317,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     backend: { createPlaybackSession: async () => session },
     createRecordingWriter: () => ({ ready: Promise.resolve(), write: () => undefined, finalize: async () => ({ capturedFrames: 0 }), abort: async () => undefined, terminate: () => undefined }),
     select: async () => selected,
-    reportFault: (message) => faults.push(message),
+    reportFault: (message, options) => (options?.retainPlayback ? notices : faults).push(message),
   })
 
   await expect(controller.start(input.transport ?? startTransport)).resolves.toBe('started')
@@ -383,7 +385,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     }
   }
 
-  return { session, faults, controller, play, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
+  return { session, faults, notices, controller, play, report, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -585,6 +587,75 @@ test('an edit made during a refresh whose clip ended is adopted after it', async
     expect(playing.session.expiredPreparations()).toBe(0)
   } finally { playing.controller.dispose() }
 }, 30_000)
+
+// How an edit the session refuses can fail the listener:
+// - the refresh compiles the edited project, finds a graph it does not play, and extends nothing: the music runs out;
+// - the same during a take, whose recording goes on over silence;
+// - the exhausted retries are reported as an engine fault, so the host stops a transport that still plays;
+// - the refusal's reason is lost, so the log cannot say what to fix;
+// - the edit stays out after the cause is gone, or the old content comes back after the edit went in.
+for (const recording of [false, true]) {
+  test(`an edit refused until its retries run out leaves the old content playing${recording ? ' under a take' : ''}, and the next adoption carries it`, async () => {
+    const playing = await startPlayback({ tracks: endingClips, audioContext: recordingContext })
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+    const error = spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      if (recording) await playing.controller.startRecording({ appSessionId: 'take', stream: recordingStream, layout: 'mono', inputChannel: 0, gain: 1, polarity: 1, monitoring: false, punchStartFrame: 0 })
+
+      for (let refusal = 0; refusal < 9; refusal += 1) playing.session.failNextPublish()
+      playing.setBpm(121)
+      expect(await playing.controller.adoptSchedule(noLoop)).toBe('failed')
+      let tightest = Number.POSITIVE_INFINITY
+
+      // A task between reports lets each attempt end within the wait of the next, as it does in a browser.
+      for (let step = 1; step <= 60 * 20; step += 1) {
+        await playing.report(step * sampleRate / 20)
+        tightest = Math.min(tightest, playing.session.sourcesEnd() - step * sampleRate / 20)
+      }
+
+      expect({ ranOut: tightest <= 0, active: playing.controller.isActive(), recording: playing.controller.isRecording(), notices: playing.notices, faults: playing.faults })
+        .toEqual({ ranOut: false, active: true, recording, notices: [editNotAppliedText], faults: [] })
+      expect(warn).toHaveBeenCalledTimes(8)
+      expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[portable-playback\] defect: .*publish refused/)]])
+      expect(await playing.controller.adoptSchedule(noLoop)).toBe('adopted')
+      expectContinuous(playing, await playing.play(60, 20))
+    } finally {
+      warn.mockRestore()
+      error.mockRestore()
+      playing.controller.dispose()
+    }
+  }, 60_000)
+}
+
+// The attempt a refused edit keeps for its resubmit holds pages the refresh does not count: with a table this full the
+// refresh would write into pinned pages, fault, and end the playback the refusal was meant to keep.
+for (const fileCount of [1, 2, 3, 4]) {
+  test(`a refused edit leaves the page table to the refresh of the old content, with 30 clips of ${fileCount} files`, async () => {
+    const playing = await startPlayback({ fileCount })
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+    const error = spyOn(console, 'error').mockImplementation(() => undefined)
+
+    try {
+      for (let refusal = 0; refusal < 9; refusal += 1) playing.session.failNextPublish()
+      playing.setBpm(121)
+      await playing.controller.adoptSchedule(noLoop)
+      let tightest = Number.POSITIVE_INFINITY
+
+      for (let step = 1; step <= 40 * 20; step += 1) {
+        await playing.report(step * sampleRate / 20)
+        tightest = Math.min(tightest, playing.session.sourcesEnd() - step * sampleRate / 20)
+      }
+
+      expect({ ranOut: tightest <= 0, active: playing.controller.isActive(), faults: playing.faults, writeFailures: playing.session.writeFailures })
+        .toEqual({ ranOut: false, active: true, faults: [], writeFailures: [] })
+    } finally {
+      warn.mockRestore()
+      error.mockRestore()
+      playing.controller.dispose()
+    }
+  }, 60_000)
+}
 
 test('a stop during a refresh whose clip ended reports nothing', async () => {
   const playing = await startPlayback({ tracks: endingClips })

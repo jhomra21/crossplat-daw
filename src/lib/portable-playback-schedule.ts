@@ -63,7 +63,7 @@ const adoptionSeamLeadFrames = (sampleRate: number, roundTripsMs: readonly numbe
 }
 
 export const createPlaybackSchedule = ({ input, stretchRepository, playback }: PortableControllerContext, lifecycle: SessionLifecycle) => {
-  const { releaseExpiredPreparations, compileSnapshot, teardownSession, disposeAdoptionCache, prepareCandidateStretch, releasePreparedStretchAssets } = lifecycle
+  const { releaseExpiredPreparations, compileSnapshot, compileContinuation, teardownSession, disposeAdoptionCache, prepareCandidateStretch, releasePreparedStretchAssets } = lifecycle
 
 const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
     // An adoption in flight owns the session's revision and schedule; the next tick refreshes after it.
@@ -137,6 +137,15 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
     const request: Promise<PortableStartResult | "late"> = (async (): Promise<PortableStartResult | "late"> => {
       const nextEpoch = playback.epoch
       await releaseExpiredPreparations(previousSession, currentFrame)
+
+      // What a refused edit prepared pins pages this window may need, and what plays comes first: the resubmit prepares its
+      // sources again, from pages that are mostly still resident.
+      if (playback.adoptionCache) {
+        const { preparations } = playback.adoptionCache
+        playback.adoptionCache = { ...playback.adoptionCache, preparations: [] }
+        await releasePreparations(previousSession, preparations, playback.assetGeneration)
+      }
+
       playback.activeOrdinarySources = playback.activeOrdinarySources.filter((source) => source.stopFrame > currentFrame)
       playback.activePreparedSources = playback.activePreparedSources.filter((source) => !source.preparation.released)
       const baselineOrdinarySources = playback.activeOrdinarySources
@@ -145,7 +154,7 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
       const baselineScheduleRange = playback.activeScheduleRange
       const baselinePreparations = playback.activePreparations
       const baselineEndFrame = playback.activeScheduleRange?.endFrame ?? currentFrame
-      const compilation = await compileSnapshot(transport)
+      const compilation = await compileContinuation(transport)
 
       if (
         !current()
@@ -374,8 +383,12 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
     // A compile that throws has changed nothing, and an edit that cannot be installed leaves the old graph playing for
     // the next adoption to retry; a rebuild would end the take and gap the audio for an edit the user expects to hear
     // without either.
-    const failed = (result: "failed" | "unsupported" = "failed"): PortableAdoptionAttemptResult =>
-      current() ? result : "unavailable"
+    const failed = (reason: string, result: "failed" | "unsupported" = "failed"): PortableAdoptionAttemptResult => {
+      if (!current()) return "unavailable"
+      playback.adoptionRefusal = reason
+
+      return result
+    }
 
     const sampleRate = audioContext.sampleRate
     const projectGeneration = safeProjectGeneration(playback.activeProjectGeneration ?? 0)
@@ -396,13 +409,18 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
       if (!current()) return "unavailable"
 
-      if (!compilation.supported) return failed("unsupported")
+      if (!compilation.supported) return failed(compilation.reasons.join(" "), "unsupported")
       const next = compilation.snapshot
       const desired = fingerprint(next)
 
       if (playback.adoptionCache && playback.adoptionCache.fingerprint !== desired) await disposeAdoptionCache(session)
 
-      if (desired === fingerprint(previous)) return "unchanged"
+      if (desired === fingerprint(previous)) {
+        playback.adoptionRefusal = undefined
+
+        return "unchanged"
+      }
+
       // This attempt owns what the failed one kept; a failed attempt hands it on again.
       const owned: AdoptionCache = { fingerprint: desired, preparations: playback.adoptionCache?.preparations ?? [], assets: playback.adoptionCache?.assets ?? [], stretch: playback.adoptionCache?.stretch }
       playback.adoptionCache = undefined
@@ -439,7 +457,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       // window is compiled for it: the seam decides which sources play.
       const provisional = compileFrom(playback.positionFrame, arrangementNow, folded.transport, range.endFrame - playback.positionFrame, true)
 
-      if (!provisional.supported) return failed("unsupported")
+      if (!provisional.supported) return failed(provisional.reasons.join(" "), "unsupported")
       await session.prepareGraph(provisional.graph)
 
       if (!current()) return "unavailable"
@@ -489,7 +507,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       const scheduleLoop: AdoptionLoop = shiftLoopByFrames(runLoop, deltaFrames, sampleRate)
 
       // The recording refresh reads raw frames as arrangement frames.
-      if (playback.recording && deltaFrames !== 0) return failed()
+      if (playback.recording && deltaFrames !== 0) return failed("A take cannot adopt past a loop jump.")
       // The window shrinks until the schedule fits what the worklet installs and its paged sources fit the pages and
       // preparations the session holds beside the active ones; the next refresh extends it. It starts at the old end, or
       // at a full horizon when the seam is within the lead of it: that is where an edit the refresh refused lands, and
@@ -499,6 +517,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       const oldWindowFrames = range.endFrame - seamFrame
       const startWindowFrames = oldWindowFrames > leadFrames ? oldWindowFrames : Math.round((input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC) * sampleRate)
       let unsupported = false
+      let misfit = "No schedule window is left to try."
 
       const fitted = await (async () => {
         for (let horizonFrames = startWindowFrames; horizonFrames > minWindowFrames; horizonFrames = Math.floor(horizonFrames / 2)) {
@@ -506,14 +525,23 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
           if (!compiled.supported) {
             unsupported = true
+            misfit = compiled.reasons.join(" ")
 
             return undefined
           }
 
-          if (JSON.stringify(compiled.graph) !== JSON.stringify(provisional.graph)) return undefined
+          if (JSON.stringify(compiled.graph) !== JSON.stringify(provisional.graph)) {
+            misfit = "The graph compiled at the seam differs from the prepared one."
+
+            return undefined
+          }
+
           const reconciled = reconcileAtSeam({ previous: schedule, next: compiled.schedule, seamFrame, keepsVoices, hasTrack, knobs: (trackId) => knobsOf(compiled.graph, trackId) })
 
-          if (reconciled.events.length > maxScheduleEvents) continue
+          if (reconciled.events.length > maxScheduleEvents) {
+            misfit = `The schedule holds ${reconciled.events.length} events in ${(horizonFrames / sampleRate).toFixed(2)} s, more than ${maxScheduleEvents}.`
+            continue
+          }
 
           try {
             const paged = await preparePagedSources({
@@ -531,13 +559,14 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
             return { candidate: compiled, adopted: reconciled, paged }
           } catch (error) {
             if (!(error instanceof Error) || !error.message.includes("requires ")) throw error
+            misfit = error.message
           }
         }
 
         return undefined
       })()
 
-      if (!fitted) return failed(unsupported ? "unsupported" : "failed")
+      if (!fitted) return failed(misfit, unsupported ? "unsupported" : "failed")
       const { candidate, adopted, paged } = fitted
       // The commit keeps these preparations; a failed attempt leaves them to the resubmit.
       owned.preparations = paged.preparations
@@ -593,10 +622,11 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         playback.activePreparedStretchAssets = resources.preparedStretchAssets
         playback.activeOrdinaryDescriptors = resources.ordinaryDescriptors
         committed = true
+        playback.adoptionRefusal = undefined
         void releaseExpiredPreparations(session, playback.positionFrame).catch(() => undefined)
 
         return "adopted"
-      }, (): PortableAdoptionAttemptResult => {
+      }, (cause: Error): PortableAdoptionAttemptResult => {
         // A refusal, or a publication that came too late, leaves the worklet on the revision it plays; so does the session.
         // A late answer arrives after the seam: the time it took is what the seam had to cover, so the resubmit's seam
         // is chosen with it.
@@ -607,14 +637,14 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
           playback.activeGraph = graph
         }
 
-        return failed()
+        return failed(cause.message)
       })
 
       publishing.resolve(published)
 
       return await published
     } catch (error) {
-      return isPlaybackCancellation(error) ? "unavailable" : failed()
+      return isPlaybackCancellation(error) ? "unavailable" : failed(error instanceof Error ? error.message : String(error))
     } finally {
       if (attempt && !committed) {
         if (playback.active === session) playback.adoptionCache = attempt
@@ -651,7 +681,7 @@ const settleAdoption = (result: PortableAdoptionAttemptResult, resubmits: number
     if (result !== "failed") return
 
     if (resubmits >= maxAdoptionResubmits) {
-      const message = `instrument adoption failed after ${maxAdoptionResubmits} resubmits; the edit applies on the next successful publication`
+      const message = `instrument adoption failed after ${maxAdoptionResubmits} resubmits; the edit applies on the next successful publication. Last refusal: ${playback.adoptionRefusal ?? "unknown"}`
       console.error(`[portable-playback] defect: ${message}`)
       input.reportFault?.(editNotAppliedText, { retainPlayback: true })
       void disposeAdoptionCache(playback.active)
