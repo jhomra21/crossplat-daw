@@ -107,7 +107,17 @@ Also fixed: a send taken before the effects was lost whenever the chain behind i
 that was turned off was dismantled before the routing had faded; and a worklet node was leaked when its setup threw or a
 recording was cancelled.
 
-Limits that remain:
+### Known limits
+
+- The first monitor after opening a project is silent for 32 to 304 ms (as recorded) while its effects load.
+- The metronome skips a beat that comes less than about 50 ms after it is switched on, if the master has effects.
+- A monitor or click that starts again while its old path still rings uses the old chain until a newly added effect has
+  loaded.
+- If you monitor another track while the old one still rings, the old track's nodes stay until all monitoring has ended.
+  An endless delay or a freeze can be heard for that long.
+- The wait for a tail runs on the audio clock. While the audio context is suspended it stands still, so the nodes stay.
+- The length of a tail comes from the stored settings. If automation raises a mix that is stored as 0, the tail can be cut
+  after 250 ms.
 
 - Endless feedback and frozen effects are cut after two minutes, without a fade. A track and the master each have their
   own two minutes.
@@ -271,7 +281,27 @@ runs. Inconclusive; repeat. Raw data: `s1l/audio/`.
 The old probe `s1l-dry.ts` was wrong, not the app: it put `gainDb` beside the effect's `state` instead of inside it, so
 its marker effect ran at 0 dB. `s1r/tools/s1r-record.ts` replaces it.
 
+### Acceptance test for moving the monitor and the metronome into the portable core
+
+`tools/performance/monitor-output.browser.test.ts` plays each scenario through the engine of `fc8302aa5` and through this
+checkout and compares what reaches the speakers. **It has never run in a browser**: the lid was closed. So it is not known
+yet whether its tolerance fits real recordings.
+
+```
+AGENT_BROWSER_EXECUTABLE_PATH=/Applications/Helium.app/Contents/MacOS/Helium bun --conditions=browser test tools/performance/monitor-output.browser.test.ts
+```
+
+- **Sample for sample** (largest difference below 0.001): effects, a send, a send before the effects, a group, the master,
+  latency on another track, monitoring under volume automation, and the metronome. All but the latency case have an echo
+  that must ring out.
+- **At the start:** no sound louder than the processed level when a track, group, return, master or the metronome starts.
+  The time to the first sound is printed, not judged.
+- Not in it: reverb (silent on the base), sidechains, live notes and sample preview.
+- `MONITOR_OUTPUT_SOURCE=<checkout>` tests another checkout. On `135eb3aa8` it should fail, which shows that it can.
+
 ## Not done
+
+- Run the acceptance test here and on `135eb3aa8`.
 
 - 6 tracks on the final code: two more load runs per side and the third branch open/close run.
   `sh /tmp/s1r/one.sh rounds:s1r:3 audio:s1r:2 audio:base:3 audio:s1r:3 audio:base:1` runs what is missing (copy in
