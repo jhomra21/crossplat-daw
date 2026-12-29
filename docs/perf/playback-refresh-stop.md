@@ -52,6 +52,7 @@ The engine position does not lag behind the audio clock: both are slow by the sa
 - `ladder-030` from the start: the base stops at 2.18 to 2.28 s in 3 of 3 passes. The fixed build reached 65 s in 3 of 3. That build was made before the last two changes (recording no longer waits, unknown reasons are accepted) and before the merge of master; the pass on the final build is still missing.
 - A refresh that ends after its window: a scratch build forced this 10 times in one 65 s run. Each time the refresh ran again from the playhead and playback went on.
 - The tests in `src/lib/portable-paged-refill.test.ts` use a fake session that refuses a table naming a released preparation, as the worklet does. They cover a clip end, a window end, a pause, a seek, a loop wrap, an edit, a stop and a recording during a refresh, and 250 s of refreshes that are all slow.
+- The playback model test on master (`tools/tear/playback.tear.ts`) had found both faults independently and skipped them as known bugs (`released-preparation-sent`, `loaded-page-evicted`). Without those two skips master fails and this branch passes 600 of 600 runs. The skips are removed. Its fake audio thread now marks a page that is written again as recently used, as the engine does.
 
 ## Performance
 
