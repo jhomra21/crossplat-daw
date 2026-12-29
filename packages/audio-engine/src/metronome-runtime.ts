@@ -23,7 +23,9 @@ const createMetronomeBuffer = (ctx: AudioContext) => {
   return buffer
 }
 
-export function createMetronomeRuntime(clock: TransportClock) {
+// `openAtSec` is when its output can first be heard whole, or null while it cannot be heard yet. A beat before that is
+// skipped, not played late or cut.
+export function createMetronomeRuntime(clock: TransportClock, openAtSec: () => number | null) {
   let enabled = false
   let gain: GainNode | null = null
   let buffer: AudioBuffer | null = null
@@ -64,7 +66,9 @@ export function createMetronomeRuntime(clock: TransportClock) {
   }
 
   const scheduleTicks = (ctx: AudioContext) => {
-    if (!enabled || !clock.isRunning() || !gain || !buffer) return
+    const openAt = openAtSec()
+
+    if (!enabled || !clock.isRunning() || !gain || !buffer || openAt === null) return
     const nowCtx = ctx.currentTime
     const scheduleUntil = nowCtx + lookaheadSec
     const spb = clock.secondsPerBeat()
@@ -74,8 +78,7 @@ export function createMetronomeRuntime(clock: TransportClock) {
     let nextTimelineBeat = nextBeatTimelineSec
 
     if (nextTimelineBeat === null) {
-      const nowTimeline = clock.ctxTimeToTimeline(nowCtx)
-      nextTimelineBeat = computeNextBeatTimelineSec(nowTimeline)
+      nextTimelineBeat = computeNextBeatTimelineSec(clock.ctxTimeToTimeline(Math.max(nowCtx, openAt)))
     }
 
     let iterations = 0
@@ -154,6 +157,7 @@ export function createMetronomeRuntime(clock: TransportClock) {
         setIntervalHandle(ctx)
       }
     },
+    onOutputOpen: (ctx: AudioContext) => scheduleTicks(ctx),
     onTransportPause: () => {
       reset()
       clearIntervalHandle()

@@ -2,11 +2,24 @@ import { describe, expect, test } from 'bun:test'
 import { computeCompressorStaticCurveDb, normalizeCompressorParams } from '@daw-browser/shared'
 import { createRecorderSabRingBuffers, createRecorderSabRingConsumer } from './recording/sab-ring-buffer'
 import { evaluateAsset } from '../test-support/worklet-evaluate'
-import { compressorWorklet, gateWorklet, limiterWorklet, modulationWorklet, recorderWorklet, spectralWorklet, trackMeterWorklet, utilityWorklet } from './worklet-manifest'
+import { autoFilterWorklet, compressorWorklet, delayWorklet, gateWorklet, limiterWorklet, loFiWorklet, modulationWorklet, recorderWorklet, reverbWorklet, saturatorWorklet, spectralWorklet, utilityWorklet } from './worklet-manifest'
 
 const publicRoot = new URL('../../../public/', import.meta.url)
 
 describe('checked-in worklet assets', () => {
+  // Chromium keeps a worklet node, its processor and its context until process() returns false.
+  test.each([
+    autoFilterWorklet, compressorWorklet, delayWorklet, gateWorklet, limiterWorklet, loFiWorklet,
+    modulationWorklet, recorderWorklet, reverbWorklet, saturatorWorklet, spectralWorklet, utilityWorklet,
+  ])('$processorName ends once its owner releases it', async (worklet) => {
+    const evaluated = await evaluateAsset(worklet.modulePath)
+    const Processor = evaluated.registered.get(worklet.processorName)
+
+    if (!Processor) throw new Error('Processor was not registered.')
+    const processor = new Processor({ processorOptions: { processorKind: 'tremolo', fftSize: 512, overlap: 4 } })
+    processor.port.onmessage?.({ data: { type: 'release', version: 1 } })
+    expect(processor.process([[]], [[]], {})).toBe(false)
+  })
   test('registers spectral with two inputs, fixed-latency bypass, and allocation-free process body', async () => {
     const source = await Bun.file(new URL(spectralWorklet.modulePath, publicRoot)).text()
     const processBody = source.slice(source.indexOf('process(inputs'), source.indexOf('\n  }\n}', source.indexOf('process(inputs')))
@@ -173,33 +186,6 @@ describe('checked-in worklet assets', () => {
         )
       }
     }
-  })
-
-  test('registers and emits bounded levels from the exact meter asset', async () => {
-    const evaluated = await evaluateAsset(trackMeterWorklet.modulePath)
-    const Processor = evaluated.registered.get(trackMeterWorklet.processorName)
-    expect(Processor).toBeFunction()
-
-    if (!Processor) throw new Error('Meter processor was not registered.')
-    const processor = new Processor()
-    const onmessage = processor.port.onmessage
-
-    if (!onmessage) throw new Error('Meter processor did not bind its message handler.')
-    onmessage({ data: { active: true } })
-    const left = new Float32Array(2048).fill(0.25)
-    const right = new Float32Array(2048).fill(-0.25)
-    left[0] = 1
-    expect(processor.process([[left, right]])).toBe(true)
-    expect(processor.port.messages).toHaveLength(2)
-    expect(processor.port.messages[1]).toMatchObject({
-      type: 'meter-frame',
-      frameCount: 2048,
-      correlation: expect.any(Number),
-      channels: [
-        { samplePeak: 1, clipping: true, truePeak: null },
-        { samplePeak: 0.25, clipping: false, truePeak: null },
-      ],
-    })
   })
 
   test('registers and flushes transformed PCM from the exact recorder asset', async () => {

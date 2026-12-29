@@ -11,7 +11,7 @@ import {
 } from '@daw-browser/shared'
 import { loadWorkletModule } from '../worklet-loader'
 import { autoFilterWorklet, gateWorklet, limiterWorklet, loFiWorklet, modulationWorklet, resolveWorkletModuleUrl, spectralWorklet, utilityWorklet } from '../worklet-manifest'
-import { disconnectAudioNodes } from './chain'
+import { releaseWorkletNode } from '../safe-disconnect'
 import { normalizeOwnedProcessorAudioState, ownedProcessorAudioParamValuesFromState } from './owned-processor-audio-descriptors'
 
 export type StaticWorkletKind = OwnedProcessorKind
@@ -36,6 +36,24 @@ type NormalizedOwnedState = ReturnType<typeof normalizeOwnedProcessorAudioState>
 const isSpectralState = (state: NormalizedOwnedState): state is NormalizedOwnedState & SpectralParams =>
   'fftSize' in state && 'overlap' in state
 
+const spectralTopologyOf = (kind: StaticWorkletKind, state: NormalizedOwnedState) => (
+  kind === 'spectral' && isSpectralState(state) ? { fftSize: state.fftSize, overlap: state.overlap } : undefined
+)
+
+const configureMessage = (kind: StaticWorkletKind, state: NormalizedOwnedState, revision: number) => ({
+  type: 'configure',
+  version: 1,
+  revision,
+  processorKind: isModulationGroupKind(kind) ? kind : undefined,
+  state,
+})
+
+const parameterValues = (kind: StaticWorkletKind, state: NormalizedOwnedState) => (
+  ownedProcessorAudioParamValuesFromState(kind, state).flatMap(({ parameterId, value }): Array<[string, number]> => (
+    isJsonNumber(value) ? [[parameterId, value]] : []
+  ))
+)
+
 export async function createStaticWorkletNodeChain(
   ctx: BaseAudioContext,
   kind: StaticWorkletKind,
@@ -45,9 +63,7 @@ export async function createStaticWorkletNodeChain(
   const asset = manifest(kind)
   await loadWorkletModule(ctx, resolveWorkletModuleUrl(asset.modulePath))
   const normalizedState = normalizeOwnedProcessorAudioState(kind, params)
-  const spectralState = kind === 'spectral' && isSpectralState(normalizedState) ? normalizedState : undefined
-  const fftSize = spectralState?.fftSize
-  const overlap = spectralState?.overlap
+  const topology = spectralTopologyOf(kind, normalizedState)
 
   const node = new AudioWorkletNode(ctx, asset.processorName, {
     numberOfInputs: isSidechainCapableKind(kind) ? 2 : 1,
@@ -56,14 +72,13 @@ export async function createStaticWorkletNodeChain(
     channelCount: 2,
     channelCountMode: 'explicit',
     channelInterpretation: 'speakers',
-    processorOptions: isModulationGroupKind(kind)
-      ? { processorKind: kind }
-      : kind === 'spectral'
-        ? {
-            fftSize,
-            overlap,
-          }
-        : undefined,
+    // The processor renders this from its first quantum, where a posted message could arrive after sound has passed.
+    parameterData: Object.fromEntries(parameterValues(kind, normalizedState)),
+    processorOptions: {
+      initial: configureMessage(kind, normalizedState, 0),
+      processorKind: isModulationGroupKind(kind) ? kind : undefined,
+      ...topology,
+    },
   })
 
   const chain: StaticWorkletNodeChain = {
@@ -72,6 +87,9 @@ export async function createStaticWorkletNodeChain(
     node,
     fault: null,
     revision: 0,
+    normalizedState,
+    normalizedStateKey: JSON.stringify(normalizedState),
+    spectralTopology: topology,
   }
 
   node.port.onmessage = (event) => {
@@ -91,8 +109,6 @@ export async function createStaticWorkletNodeChain(
     onFault?.('processor-error')
   }
 
-  applyStaticWorkletNodeParams(chain, params)
-
   return chain
 }
 
@@ -107,29 +123,20 @@ export function applyStaticWorkletNodeParams(
   chain.normalizedState = undefined
   chain.normalizedStateKey = undefined
 
-  if (chain.kind === 'spectral' && isSpectralState(normalizedState)) {
-    const fftSize = normalizedState.fftSize
-    const overlap = normalizedState.overlap
+  const topology = spectralTopologyOf(chain.kind, normalizedState)
 
-    if (chain.spectralTopology?.fftSize !== fftSize || chain.spectralTopology?.overlap !== overlap) {
-      chain.node.port.postMessage({ type: 'reconfigure', version: 1, fftSize, overlap })
-      chain.spectralTopology = { fftSize, overlap }
-    }
+  if (topology && (chain.spectralTopology?.fftSize !== topology.fftSize || chain.spectralTopology.overlap !== topology.overlap)) {
+    chain.node.port.postMessage({ type: 'reconfigure', version: 1, ...topology })
+    chain.spectralTopology = topology
   }
 
   chain.revision += 1
-  chain.node.port.postMessage({
-    type: 'configure',
-    version: 1,
-    revision: chain.revision,
-    processorKind: isModulationGroupKind(chain.kind) ? chain.kind : undefined,
-    state: normalizedState,
-  })
+  chain.node.port.postMessage(configureMessage(chain.kind, normalizedState, chain.revision))
 
-  for (const { parameterId, value } of ownedProcessorAudioParamValuesFromState(chain.kind, normalizedState)) {
+  for (const [parameterId, value] of parameterValues(chain.kind, normalizedState)) {
     const param = chain.node.parameters.get(parameterId)
 
-    if (param && isJsonNumber(value)) param.value = value
+    if (param) param.value = value
   }
 
   chain.normalizedState = normalizedState
@@ -144,12 +151,7 @@ export function disconnectStaticWorkletNodeChain(chain: StaticWorkletNodeChain) 
   chain.spectralTopology = undefined
   chain.node.port.onmessage = null
   chain.node.onprocessorerror = null
-
-  try { chain.node.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.node.port.close() } catch {}
-
-  disconnectAudioNodes([chain.node])
+  releaseWorkletNode(chain.node)
 }
 
 function readStaticWorkletFault(data: JsonValue): string | null {

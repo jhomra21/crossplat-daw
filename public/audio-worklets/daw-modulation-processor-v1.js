@@ -826,6 +826,12 @@ class DawModulationProcessor extends AudioWorkletProcessor {
 
     if (!this.processorKind) this.fault('invalid-processor-kind')
     this.port.postMessage({ type: 'ready', version: 1, processorKind: this.processorKind })
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.onMessage(options.processorOptions.initial)
+      this.bypass = this.enabled ? 0 : 1
+    }
   }
 
   get phase() { return this.kernel ? this.kernel.phase : 0 }
@@ -833,7 +839,11 @@ class DawModulationProcessor extends AudioWorkletProcessor {
   onMessage(message) {
     if (!isModulationMessage(message)) return this.fault('malformed-message')
 
-    if (message.type === 'dispose') return this.port.close()
+    if (message.type === 'release' || message.type === 'dispose') {
+      this.released = true
+
+      return this.port.close()
+    }
 
     if (message.type === 'reset') {
       if (this.processorKind) this.kernel = new KERNELS[this.processorKind](sampleRate)
@@ -862,6 +872,9 @@ class DawModulationProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs, parameters = {}) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     const input = inputs[0] || []
     const output = outputs[0] || []
     const outL = output[0]

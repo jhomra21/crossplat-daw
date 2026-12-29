@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
-import { decodeAudioData } from './audio-runtime'
+import { createFxTestAudio } from '../test-support/fx-runtime-test-audio'
+import { closeAudioRuntime, createAudioRuntime, decodeAudioData } from './audio-runtime'
 
 const originalOfflineAudioContext = globalThis.OfflineAudioContext
 
@@ -98,4 +99,80 @@ test('uses canonical 44.1 kHz when no persisted target exists', async () => {
   const decoded = await decodeAudioData(null, createFloatStereoWav(48_000, 5_857))
   expect(decoded.sampleRate).toBe(44_100)
   expect(decoded.length).toBe(5_381)
+})
+
+const closingRuntime = (state: AudioContextState | 'interrupted') => {
+  const audio = createFxTestAudio()
+  const events = new EventTarget()
+  let closes = 0
+  Object.assign(audio.context, {
+    state,
+    addEventListener: events.addEventListener.bind(events),
+    removeEventListener: events.removeEventListener.bind(events),
+    close: async () => {
+      closes += 1
+      audio.context.state = 'closed'
+      events.dispatchEvent(new Event('statechange'))
+    },
+  })
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext')
+  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: class { constructor() { return audio.context } } })
+  const runtime = createAudioRuntime({ latencyHint: 'interactive' })
+  audio.restore()
+
+  if (original) Object.defineProperty(globalThis, 'AudioContext', original)
+  else Reflect.deleteProperty(globalThis, 'AudioContext')
+
+  return {
+    audio,
+    runtime,
+    closes: () => closes,
+    changeState: (next: AudioContextState | 'interrupted') => {
+      audio.context.state = next
+      events.dispatchEvent(new Event('statechange'))
+    },
+  }
+}
+
+// Released effect processors only end while the context still renders; otherwise they keep their nodes alive.
+test('a running context renders a short tail before it closes', () => {
+  const { audio, runtime, closes } = closingRuntime('running')
+  closeAudioRuntime(runtime)
+  expect(closes()).toBe(0)
+  audio.advanceTo(1)
+  expect(closes()).toBe(1)
+})
+
+for (const state of ['suspended', 'interrupted'] as const) {
+  test(`a context that is ${state} renders nothing, so it closes at once`, () => {
+    const { runtime, closes } = closingRuntime(state)
+    closeAudioRuntime(runtime)
+    expect(closes()).toBe(1)
+  })
+
+  test(`a context that becomes ${state} during its tail closes then, and only once`, () => {
+    const { audio, runtime, closes, changeState } = closingRuntime('running')
+    closeAudioRuntime(runtime)
+    changeState(state)
+    expect(closes()).toBe(1)
+    audio.advanceTo(1)
+    expect(closes()).toBe(1)
+  })
+}
+
+test('a context that is already closed is left alone', () => {
+  const { audio, runtime, closes } = closingRuntime('closed')
+  closeAudioRuntime(runtime)
+  audio.advanceTo(1)
+  expect(closes()).toBe(0)
+})
+
+test('closing twice closes the context once', () => {
+  const { audio, runtime, closes } = closingRuntime('running')
+  closeAudioRuntime(runtime)
+  closeAudioRuntime(runtime)
+  expect(audio.scheduledSourceCount()).toBe(1)
+  audio.advanceTo(1)
+  closeAudioRuntime(runtime)
+  expect(closes()).toBe(1)
 })

@@ -1,6 +1,6 @@
 import { createEffect, createSignal, onCleanup, untrack, createTrackedEffect } from 'solid-js'
 
-import type { AudioEngine, SpectrumFrame } from '@daw-browser/audio-engine/audio-engine'
+import type { MasterStereoLevelsListener, SpectrumFrame, TrackStereoLevelsListener } from '@daw-browser/audio-engine/audio-engine'
 import type { SpectrumSettings } from '@daw-browser/shared'
 import type { Track } from '@daw-browser/timeline-core/types'
 import { nativeControllerObserver } from '~/lib/desktop/acceptance-observer'
@@ -435,7 +435,7 @@ export function useTimelinePlayback(
     return final ? portableBrowserPlayback.destroy() : portableBrowserPlayback.dispose()
   }
 
-  const subscribeTrackLevels = (listener: Parameters<AudioEngine["subscribeTrackStereoLevels"]>[0]) => {
+  const subscribeTrackLevels = (listener: TrackStereoLevelsListener) => {
     const unsubscribeNative = nativePlayback.subscribeTrackMeters((levels) => {
       if (nativePlayback.isPrepared()) listener(levels)
     })
@@ -452,7 +452,7 @@ export function useTimelinePlayback(
     }
   }
 
-  const subscribeMasterLevels = (listener: Parameters<AudioEngine["subscribeMasterStereoLevels"]>[0]) => {
+  const subscribeMasterLevels = (listener: MasterStereoLevelsListener) => {
     const unsubscribeNative = nativePlayback.subscribeMasterMeter((levels) => {
       if (nativePlayback.isPrepared()) listener(levels)
     })
@@ -848,7 +848,7 @@ export function useTimelinePlayback(
           state: 'prepared',
         }
         // Create/resume the browser context before selecting and preparing a portable AudioWorklet.
-        audioEngine.ensureAudio({ applyCachedTrackGains: false })
+        audioEngine.ensureAudio()
         await audioEngine.resume()
 
         if (!isCurrentPlayAttempt(token)) {
@@ -885,7 +885,7 @@ export function useTimelinePlayback(
           backend: 'fallback',
           state: 'startup',
         }
-        audioEngine.ensureAudio({ applyCachedTrackGains: false })
+        audioEngine.ensureAudio()
         await audioEngine.resume()
 
         if (!isCurrentPlayAttempt(token)) {
@@ -1809,7 +1809,7 @@ export function useTimelinePlayback(
 
       setActiveBackend("native")
     } else if (!requiresNativeAudio && portableBrowserPlayback.isPrepared()) {
-      audioEngine.ensureAudio({ applyCachedTrackGains: false })
+      audioEngine.ensureAudio()
       await audioEngine.resume()
 
       if (!isCurrentPausedIntent()) {
@@ -1832,7 +1832,7 @@ export function useTimelinePlayback(
       }
       else setActiveBackend("portable-browser")
     } else if (portableBrowserOptions) {
-      audioEngine.ensureAudio({ applyCachedTrackGains: false })
+      audioEngine.ensureAudio()
       await audioEngine.resume()
 
       if (!isCurrentPausedIntent()) {
@@ -2100,7 +2100,7 @@ export function useTimelinePlayback(
   // milliseconds. Make it when the editor opens (a click already opened the project) or on the first gesture, so the
   // paused session is prepared before Play and Play only starts the transport.
   if (!requiresNativeAudio && portableBrowserOptions) {
-    const primeAudio = () => audioEngine.ensureAudio({ applyCachedTrackGains: false })
+    const primeAudio = () => audioEngine.ensureAudio()
 
     if (globalThis.navigator?.userActivation?.hasBeenActive) primeAudio()
     else if (globalThis.addEventListener) {

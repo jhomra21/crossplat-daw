@@ -162,6 +162,12 @@ class DawSpectralProcessor extends AudioWorkletProcessor {
     this.bypassFrames = Math.floor((sampleRate + 50) / 100)
     this.reconfigure(options?.processorOptions?.fftSize, options?.processorOptions?.overlap)
     this.port.onmessage = (event) => this.onMessage(event.data)
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.onMessage(options.processorOptions.initial)
+      this.bypass = this.enabled ? 0 : 1
+    }
   }
 
   onMessage(message) {

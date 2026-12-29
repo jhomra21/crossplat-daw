@@ -151,7 +151,6 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
             createRetirementSource: () => context.createConstantSource(),
             currentTime,
             sampleRate,
-            reconnectTrackMeters: () => {},
           });
         apply(graph(false), 0, true, true);
         let unchangedGainEvents = 0;
@@ -233,8 +232,6 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
           getAudioContext: () => audioClock,
           getMasterInput: () => masterInput,
           getDestination: () => context.destination,
-          reconnectTrackMeters: () => {},
-          disposeTrackMeters: () => {},
           disposeSynthTrack: () => {},
           getMasterFx: () => ({ masterVolume: 1 }),
           getFaultGeneration: () => 0,
@@ -272,7 +269,7 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
         ];
         const tone = context.createConstantSource();
         tone.offset.value = 1;
-        tone.connect(runtime.ensureTrackInput('source'));
+        runtime.connectRecordingMonitor('source', tone);
         tone.start();
         const renderedPromise = context.startRendering();
         const firstSendFade = context.suspend(0.3);
@@ -327,6 +324,7 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
         const countAfterStripRemoval = acquired.size;
         runtime.clear();
         runtime.updateTrackGains(tracks());
+        runtime.connectRecordingMonitor('source', tone);
         const countAfterProjectRecreate = acquired.size;
         runtime.clear();
         return {
@@ -423,7 +421,6 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
           createRetirementSource: () => context.createConstantSource(),
           currentTime,
           sampleRate,
-          reconnectTrackMeters: () => {},
         });
         apply('all', 0);
         const initialEdgeCount = edgeRuntimes.size;
@@ -522,7 +519,6 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
             createRetirementSource: () => context.createConstantSource(),
             currentTime,
             sampleRate,
-            reconnectTrackMeters: () => {},
           });
           apply(false, 0);
           const renderedPromise = context.startRendering();
@@ -589,7 +585,6 @@ Object.assign(window, { gainRamp: ramp, applyLiveMixerGraph, createLiveMixerRunt
           createRetirementSource: () => context.createConstantSource(),
           currentTime,
           sampleRate,
-          reconnectTrackMeters: () => {},
         });
         apply(false, 0);
         const renderedPromise = context.startRendering();

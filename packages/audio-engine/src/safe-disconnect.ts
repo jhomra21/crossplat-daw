@@ -5,3 +5,13 @@ export const safeDisconnect = (node: AudioNode | null | undefined, target?: Audi
     else node?.disconnect()
   } catch {}
 }
+
+// Chromium keeps a worklet node, its processor and its context until process() returns false, which every processor does
+// once it is told to release.
+export const releaseWorkletNode = (node: AudioNode & { port: MessagePort }) => {
+  safeDisconnect(node)
+
+  try { node.port.postMessage({ type: 'release', version: 1 }) } catch {}
+
+  try { node.port.close() } catch {}
+}

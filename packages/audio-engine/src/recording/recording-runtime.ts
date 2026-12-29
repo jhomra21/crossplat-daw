@@ -7,7 +7,7 @@ import {
   type RecorderReturnMessage,
 } from './recording-protocol'
 import { observeResource, type ResourceObserver } from '../runtime-diagnostics'
-import { safeDisconnect } from '../safe-disconnect'
+import { releaseWorkletNode, safeDisconnect } from '../safe-disconnect'
 import { bestEffort } from '@daw-browser/shared'
 
 export type RecordingMonitorMode = 'off' | 'auto' | 'on'
@@ -173,7 +173,7 @@ export const createRecordingRuntime = (options: RecordingRuntimeOptions) => {
 
     safeDisconnect(session.monitorGain)
     safeDisconnect(session.source)
-    safeDisconnect(session.worklet)
+    releaseWorkletNode(session.worklet)
 
     session.releaseResources()
   }
@@ -500,7 +500,8 @@ export const createRecordingRuntime = (options: RecordingRuntimeOptions) => {
 
       safeDisconnect(monitorGain)
       safeDisconnect(source)
-      safeDisconnect(worklet)
+
+      if (worklet) releaseWorkletNode(worklet)
 
       releaseResources()
 

@@ -3,6 +3,7 @@ import type { ResolvedMixerGraph } from './types'
 import { createMixerRoutingPlan } from './graph-contract'
 import { MASTER_ROUTE_TARGET, mixerRouteKey, resolveMixerTiming } from './resolve-timing'
 import { LIVE_GAIN_RAMP_SEC, rampAudioParam, setAudioParamValue } from '../audio-param-ramp'
+import { setAudioClockAlarm } from '../audio-clock-alarm'
 import { safeDisconnect } from '../safe-disconnect'
 import { getNativePanGains } from './native-pan-gains'
 
@@ -21,19 +22,14 @@ export type LiveMixerEdgeRuntime = {
   delay: DelayNode
   gain?: GainNode
   fadeEndTime?: number
-  retirementSource?: EdgeRetirementSource
+  cancelRetirement?: () => void
   releaseResources?: Array<() => void>
-}
-
-type EdgeRetirementSource = {
-  onended: ((event: Event) => void) | null
-  start: (when: number) => void
-  stop: (when?: number) => void
-  disconnect: () => void
 }
 
 type ApplyLiveMixerGraphOptions = {
   graph: ResolvedMixerGraph
+  // Route delays come from this graph when `graph` holds only the channels that have nodes.
+  timingGraph?: ResolvedMixerGraph
   masterInput: GainNode
   trackNodes: Map<string, LiveTrackNodes>
   edgeRuntimes: Map<string, LiveMixerEdgeRuntime>
@@ -41,22 +37,16 @@ type ApplyLiveMixerGraphOptions = {
   automatedVolumeTargets?: ReadonlySet<string>
   createGain: () => GainNode
   createDelay: () => DelayNode
-  createRetirementSource: () => EdgeRetirementSource
+  createRetirementSource: Parameters<typeof setAudioClockAlarm>[0]
   observeEdgeResource?: (node: AudioNode) => () => void
   currentTime: number
   sampleRate: number
   bpm?: number
-  reconnectTrackMeters: (trackId: string, output: GainNode) => void
 }
 
 const cancelEdgeRetirement = (edge: LiveMixerEdgeRuntime) => {
-  const source = edge.retirementSource
-
-  if (!source) return
-  edge.retirementSource = undefined
-  source.onended = null
-  source.stop()
-  source.disconnect()
+  edge.cancelRetirement?.()
+  edge.cancelRetirement = undefined
 }
 
 export const disconnectEdgeNodes = (edge: LiveMixerEdgeRuntime) => {
@@ -85,7 +75,7 @@ const updateDelay = (delay: DelayNode, seconds: number, currentTime: number) => 
 
 export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
   const plan = createMixerRoutingPlan(options.graph)
-  const timing = resolveMixerTiming(options.graph, options.sampleRate, options.bpm)
+  const timing = resolveMixerTiming(options.timingGraph ?? options.graph, options.sampleRate, options.bpm)
 
   if (initializedMasterInputs.has(options.masterInput)) {
     if (!options.automatedVolumeTargets?.has('master')) {
@@ -124,10 +114,9 @@ export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
       setAudioParamValue(nodes.gain.gain, channelGain)
       setAudioParamValue(nodes.output.gain, channel.outputGain)
     } else if (staticGainSync?.gain) {
-      if (!options.automatedVolumeTargets?.has(channelId)) {
-        if (staticGainSync.created) setAudioParamValue(nodes.gain.gain, channelGain)
-        else rampAudioParam(nodes.gain.gain, channelGain, options.currentTime)
-      }
+      // New nodes start at the fader even under automation, which then writes over it.
+      if (staticGainSync.created) setAudioParamValue(nodes.gain.gain, channelGain)
+      else if (!options.automatedVolumeTargets?.has(channelId)) rampAudioParam(nodes.gain.gain, channelGain, options.currentTime)
     }
 
     if (options.staticGainSync && staticGainSync?.outputGain) {
@@ -223,8 +212,6 @@ export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
         })
       }
     }
-
-    options.reconnectTrackMeters(channelId, nodes.output)
   }
 
   for (const [edgeId, edge] of Array.from(options.edgeRuntimes.entries())) {
@@ -234,20 +221,11 @@ export function applyLiveMixerGraph(options: ApplyLiveMixerGraphOptions) {
       if (edge.fadeEndTime === undefined) {
         rampAudioParam(edge.gain.gain, 0, options.currentTime)
         edge.fadeEndTime = options.currentTime + LIVE_GAIN_RAMP_SEC
-        const retirementSource = options.createRetirementSource()
-        edge.retirementSource = retirementSource
-        retirementSource.onended = (_event) => {
-          if (edge.retirementSource !== retirementSource) return
-          edge.retirementSource = undefined
-          retirementSource.disconnect()
-
+        edge.cancelRetirement = setAudioClockAlarm(options.createRetirementSource, options.currentTime, edge.fadeEndTime, () => {
           if (options.edgeRuntimes.get(edgeId) !== edge) return
           disconnectEdge(edge)
           options.edgeRuntimes.delete(edgeId)
-        }
-
-        retirementSource.start(options.currentTime)
-        retirementSource.stop(edge.fadeEndTime)
+        })
       }
 
       // A routing pass after the fade retires the edge even if `ended` has not been delivered yet.
