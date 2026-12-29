@@ -136,7 +136,7 @@ export type PortableWasmControlMessage =
 // Why the worklet refused a source table. Codes only: they go to the log, and must carry nothing of the project.
 export const portableWasmSourceRejections = [
   'not-ready', 'stale-revision', 'stale-epoch', 'too-many-sources', 'invalid-source', 'missing-asset', 'missing-preparation',
-  'out-of-memory', 'engine-capacity', 'engine-refused',
+  'out-of-memory', 'engine-capacity', 'engine-refused', 'unspecified',
 ] as const
 
 export type PortableWasmSourceRejection = typeof portableWasmSourceRejections[number]

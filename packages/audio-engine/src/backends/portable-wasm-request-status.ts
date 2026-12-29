@@ -211,18 +211,29 @@ export const readPortableRequestStatus = (value: PortableWireValue): PortableReq
   if (value.type === 'sources-replaced'
     && isPositiveInteger(value.revision)
     && isPositiveInteger(value.epoch)) {
-    const reply = {
-      version: portableWasmProtocolVersion,
-      type: value.type,
-      requestId: value.requestId,
-      revision: value.revision,
-      epoch: value.epoch,
+    if (value.result === 'replaced') {
+      return {
+        version: portableWasmProtocolVersion,
+        type: value.type,
+        requestId: value.requestId,
+        revision: value.revision,
+        epoch: value.epoch,
+        result: value.result,
+      }
     }
 
-    if (value.result === 'replaced') return { ...reply, result: value.result }
-    const reason = portableWasmSourceRejections.find((candidate) => candidate === value.reason)
-
-    if (value.result === 'rejected' && reason) return { ...reply, result: value.result, reason }
+    if (value.result === 'rejected') {
+      return {
+        version: portableWasmProtocolVersion,
+        type: value.type,
+        requestId: value.requestId,
+        revision: value.revision,
+        epoch: value.epoch,
+        result: value.result,
+        // A worklet of another version may give no reason or one this page does not know: the refusal still has to arrive.
+        reason: portableWasmSourceRejections.find((candidate) => candidate === value.reason) ?? 'unspecified',
+      }
+    }
   }
 
   if (value.type === 'sources-reset'
