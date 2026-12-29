@@ -929,10 +929,10 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   getPlaybackCompileInputs = createPlaybackCompileInputs({
     projectId,
-    // Everything `compilePlaybackSnapshot` reads from memory.
+    tracks: renderTracks,
+    // Everything else `compilePlaybackSnapshot` reads. The effect and automation rows it takes from storage show here too.
     read: () => ({
       userId: userId(),
-      tracks: renderTracks(),
       bpm: bpm(),
       timeSignature: timeSignature(),
       masterVolume: masterVolume.volume(),
@@ -941,8 +941,8 @@ const Timeline: Component<TimelineProps> = (props) => {
       cloudAutomation: fullView.data?.automationEnvelopes,
       automation: automation.envelopes(),
       // Not `midiMapping.heldValues`: it is bound further down, so a memo that reads it here would never follow it.
-      heldValues: automation.heldLaneValues(),
-      silenced: browserVst3Tracks(),
+      heldValues: [...automation.heldLaneValues()],
+      silenced: [...browserVst3Tracks().silenced],
     }),
   });
 
