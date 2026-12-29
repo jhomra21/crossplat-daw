@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
 
+import { splitRefusals } from "@daw-browser/timeline-core/split-clip";
+
 import { api } from "./_generated/api";
 import schema from "./schema";
 
@@ -134,4 +136,23 @@ test("on a frozen track the trim keeps the fade-out the clip had and the right h
   expect(rows.map((row) => [row.startSec, row.duration])).toEqual([[2, 3], [5, 5]]);
   expect(rows[0]?.fades?.fadeOutSec).toBe(1);
   expect(freeze?.clipWindows?.find((entry) => entry.clipKey === String(ids[0]))?.windowId).toBe("w1");
+});
+
+test("says the clip is gone when another client deleted it first", async () => {
+  const world = await seed();
+  await world.t.run((ctx) => ctx.db.delete(world.clipId));
+
+  await expect(world.t.withIdentity({ subject: owner }).mutation(api.clips.serverSplit, splitArgs(world))).rejects.toThrow(splitRefusals.gone);
+});
+
+test("says the clip is gone when it belongs to another project", async () => {
+  const world = await seed();
+  const requestedProjectId = "project-2";
+
+  await world.t.withIdentity({ subject: owner }).mutation(api.projects.createOwnedRoom, { projectId: requestedProjectId });
+
+  await expect(world.t.withIdentity({ subject: owner }).mutation(api.clips.serverSplit, {
+    ...splitArgs(world),
+    projectId: requestedProjectId,
+  })).rejects.toThrow(splitRefusals.gone);
 });

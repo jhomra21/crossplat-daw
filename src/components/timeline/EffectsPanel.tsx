@@ -14,7 +14,7 @@ import TimelineBottomPanelShell, { type TimelineBottomPanelShellControls } from 
 import TimelineBottomPanelFooter from "~/components/timeline/TimelineBottomPanelFooter";
 import type { Clip, ExternalSidechainRoute, Track } from "@daw-browser/timeline-core/types";
 import { BOTTOM_PANEL_EDGE_PADDING_PX } from "~/lib/bottom-panel-layout";
-import type { TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
+import type { CreatedMidiClip, TimelineDeviceInsertActions } from "~/lib/timeline-device-insert-actions";
 import type { TimelineEditIntent } from "~/hooks/timeline-playback-types";
 import { createEffectsPanelController, type EffectsPanelAudioEffects, type EffectsPanelInstrumentDevice } from "~/components/timeline/create-effects-panel-controller";
 import { createEffectCardReorderDrag, type EffectCardReorderPreview } from "~/components/timeline/create-effect-card-reorder-drag";
@@ -40,6 +40,7 @@ import { EffectsPanelAudioEffectCard, createAudioEffectContextMenuControls, crea
 import { EffectsPanelInstrumentSection } from "~/components/timeline/EffectsPanelInstrumentSection";
 import { ChainMeter } from "~/components/effects/device-meters";
 import { createDeviceSignal, DeviceSignalContext, type DeviceRef as ChainDeviceRef, type DeviceTapSource } from "~/components/effects/device-signal";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 type EffectsPanelProps = {
   acceptance?: PlaybackAcceptanceObserver;
@@ -66,6 +67,7 @@ type EffectsPanelProps = {
   playheadSec?: Accessor<number>;
   onSelectClip?: (trackId: Track["id"], clipId: string, startSec: number) => void;
   insertLocalClip?: (trackId: Track["id"], clip: Clip) => void;
+  onClipCreated?: (created: CreatedMidiClip) => void;
   onEffectParamsCommitted?: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void;
   onStructuralPlaybackChange?: (targetId: Track["id"], next: TrackInstrumentParams | undefined, edit?: LiveProcessorEditIdentity) => Promise<void>;
   usesLegacyAudioEngine: () => boolean;
@@ -80,6 +82,7 @@ type EffectsPanelProps = {
   onEffectError?: (title: string, message: string) => void;
   onDeleteDevice?: (targetId: Track["id"] | "master", device: DeviceRef) => Promise<boolean>;
   onDevicesInserted?: (targetId: Track["id"] | "master", devices: DeviceRef[]) => void;
+  trackEdit?: TrackEdit;
   // Deletes a VST3 and records the step that restores it with its saved state.
   onDeleteExternalDevice?: (instanceId: string) => Promise<void>;
   onDeviceInsertActionsChange?: (actions: TimelineDeviceInsertActions) => void;
@@ -681,6 +684,7 @@ const EffectsPanel: Component<EffectsPanelProps> = (props) => {
     onClose: () => props.onClose(),
     onSelectClip: (trackId, clipId, startSec) => props.onSelectClip?.(trackId, clipId, startSec),
     insertLocalClip: (trackId, clip) => props.insertLocalClip?.(trackId, clip),
+    onClipCreated: (created) => props.onClipCreated?.(created),
     onEffectParamsCommitted: (payload, projectId, options) => props.onEffectParamsCommitted?.(payload, projectId, options),
     onStructuralPlaybackChange: async (targetId, next, edit) => props.onStructuralPlaybackChange?.(targetId, next, edit),
     usesLegacyAudioEngine: () => props.usesLegacyAudioEngine(),
@@ -695,6 +699,7 @@ const EffectsPanel: Component<EffectsPanelProps> = (props) => {
     onEffectError: (title, message) => props.onEffectError?.(title, message),
     deleteDevice: async (targetId, device) => await props.onDeleteDevice?.(targetId, device) ?? false,
     onDevicesInserted: (targetId, devices) => props.onDevicesInserted?.(targetId, devices),
+    trackEdit: (edit) => props.trackEdit?.(edit) ?? edit,
     onDeviceInsertActionsChange: (actions) => props.onDeviceInsertActionsChange?.(actions),
     onExportSnapshotChange: (snapshot) => props.onExportSnapshotChange?.(snapshot),
     spectrumProvider: () => props.spectrumProvider,

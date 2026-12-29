@@ -167,7 +167,9 @@ export function createTimelineMixerRouting({ options, getTrack, trackIndex, isLo
     // A gesture's history covers its own send only, so a collaborator's change to the others is not part of it.
     const previous = gesture ? withSend(current, gesture.targetId, gesture.start) : current
     pendingSendGesture.delete(trackId)
-    const normalized = normalizeTrackRouting(track, next, options.tracks())
+    // The entry names tracks from this list: the save can finish after another project opened.
+    const tracks = options.tracks()
+    const normalized = normalizeTrackRouting(track, next, tracks)
 
     if (isTrackRoutingEqual(previous, normalized)) return
 
@@ -216,7 +218,7 @@ export function createTimelineMixerRouting({ options, getTrack, trackIndex, isLo
       const entry = buildTrackRoutingHistoryEntry({
         projectId,
         track,
-        tracks: options.tracks(),
+        tracks,
         from,
         to: normalized,
       })

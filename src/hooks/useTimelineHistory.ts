@@ -12,7 +12,7 @@ import {
 } from '~/lib/optimistic-grant-scope'
 import { loadHistory, saveHistory, type LocalMixPatch } from '~/lib/timeline-storage'
 import { createUndoManager, type UndoManager } from '~/lib/undo/manager'
-import type { HistoryEntry, PersistedHistory } from '~/lib/undo/types'
+import type { BeginStep, HistoryEntry, PersistedHistory, TrackEdit } from '~/lib/undo/types'
 import { execRedo, execUndo } from '~/lib/undo/exec'
 import { undoFailureReason } from '~/lib/undo/failure-reason'
 import { RECORDING_TARGET_LOCKED_BADGE, type RecordingTargetLock } from '~/lib/track-recording-target'
@@ -73,13 +73,19 @@ type UseTimelineHistoryOptions = {
   onExternalDevicesChanged?: () => void
 }
 
-export type TrackEdit = <T>(edit: Promise<T>) => Promise<T>
+export type { TrackEdit }
+
+// An action that saves before it pushes its history step must hold undo back until it has.
+export const tracked = <Args extends unknown[], Result>(trackEdit: TrackEdit, run: (...args: Args) => Promise<Result>) => (
+  (...args: Args) => trackEdit(run(...args))
+)
 
 type UseTimelineHistoryReturn = {
   pushHistory: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
-  groupHistory: <T>(projectId: string, run: () => Promise<T>) => Promise<T>
+  beginStep: BeginStep
   // Applies an entry that nothing has done yet, as a redo would, and pushes it when it applied. Resolves whether it did.
-  applyNewEntry: (entry: HistoryEntry) => Promise<boolean>
+  // `prepare` runs in this call's place in the history queue, so an Undo pressed meanwhile takes back this entry.
+  applyNewEntry: (prepare: () => Promise<HistoryEntry | undefined>) => Promise<boolean>
   // Registers an edit whose history entry is pushed once it has saved: Undo and Redo wait for it, however it ends.
   trackEdit: TrackEdit
   handleUndo: () => Promise<void>
@@ -90,6 +96,8 @@ type UseTimelineHistoryReturn = {
 
 type HistoryScopeContext = {
   manager: UndoManager
+  // Saves whose step is not in history yet. Per project: the timeline stays mounted when another project opens.
+  pendingEdits: Set<Promise<unknown>>
   tracks: Track[]
   pendingRun: Promise<void>
   pendingLocalHistorySave: Promise<void>
@@ -124,23 +132,29 @@ const mergeLocalHistoryState = (
   }
 }
 
+// The mount that opened each project last. The stored history is its own from then on: a save that an earlier mount left
+// running can still finish, and that mount knows nothing of the steps made since.
+const historyOwners = new Map<string, symbol>()
+
 export function useTimelineHistory(
   options: UseTimelineHistoryOptions,
 ): UseTimelineHistoryReturn {
+  const mount = Symbol('timeline history')
   const scopeContexts = new Map<string, HistoryScopeContext>()
   const [historyCanUndo, setHistoryCanUndo] = createSignal(false)
   const [canRedo, setCanRedo] = createSignal(false)
-  const [pendingEditCount, setPendingEditCount] = createSignal(0)
 
-  const publishAvailability = (manager?: UndoManager) => {
-    setHistoryCanUndo(manager?.canUndo() ?? false)
+  const publishAvailability = (manager?: UndoManager, pendingEdits?: ReadonlySet<unknown>) => {
+    setHistoryCanUndo((manager?.canUndo() ?? false) || (pendingEdits?.size ?? 0) > 0)
     setCanRedo(manager?.canRedo() ?? false)
   }
 
-  const readCurrentScope = () => readOptimisticGrantScope({
-    projectId: options.projectId(),
-    userId: isLocalId('project', options.projectId()) ? 'local' : options.userId(),
+  const readScope = (projectId: string) => readOptimisticGrantScope({
+    projectId,
+    userId: isLocalId('project', projectId) ? 'local' : options.userId(),
   })
+
+  const readCurrentScope = () => readScope(options.projectId())
 
   const readCurrentScopeKey = () => {
     const scope = readCurrentScope()
@@ -162,13 +176,15 @@ export function useTimelineHistory(
     if (existing) return existing
 
     const localProject = isLocalId('project', scope.projectId)
+    historyOwners.set(scopeKey, mount)
     let hydrating = false
+    const pendingEdits = new Set<Promise<unknown>>()
 
     const manager = createUndoManager({
       onChange: (state) => {
-        if (scopeKey === readCurrentScopeKey()) publishAvailability(manager)
+        if (scopeKey === readCurrentScopeKey()) publishAvailability(manager, pendingEdits)
 
-        if (hydrating) return
+        if (hydrating || historyOwners.get(scopeKey) !== mount) return
 
         if (localProject) {
           const context = scopeContexts.get(scopeKey)
@@ -205,6 +221,7 @@ export function useTimelineHistory(
 
     const context: HistoryScopeContext = {
       manager,
+      pendingEdits,
       tracks: [],
       pendingRun: Promise.resolve(),
       pendingLocalHistorySave: Promise.resolve(),
@@ -259,56 +276,67 @@ export function useTimelineHistory(
     callback()
   }
 
-  let groupedEntries: HistoryEntry[] | undefined
+  // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest, and it is
+  // the open project's, so it says nothing about another one. A local project needs no stamp.
+  const stamped = (entry: HistoryEntry): HistoryEntry => {
+    const basisTempoBpm = isLocalId('project', entry.projectId)
+      ? undefined
+      : entry.basisTempoBpm ?? (entry.projectId === options.projectId() ? options.bpm?.() : undefined)
+
+    return basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }
+  }
 
   const pushHistory = (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => {
-    if (groupedEntries) {
-      // A section cannot hold a section.
-      groupedEntries.push(...(entry.type === 'section-edit' ? entry.data.entries : [entry]))
+    // A save can finish after another project opened; its step still belongs to the project the entry names.
+    const scope = readScope(entry.projectId)
 
-      return
-    }
-
-    const scope = readCurrentScope()
-
-    if (!scope || scope.projectId !== entry.projectId) return
-    // A writer that sent a basis stamps its entry with it; the tempo now is only the fallback for the rest. A local project needs no stamp.
-    const basisTempoBpm = isLocalId('project', scope.projectId) ? undefined : entry.basisTempoBpm ?? options.bpm?.()
-    getScopeContext(scope).manager.push(basisTempoBpm === entry.basisTempoBpm ? entry : { ...entry, basisTempoBpm }, mergeKey, mergeWindowMs)
+    if (!scope) return
+    getScopeContext(scope).manager.push(stamped(entry), mergeKey, mergeWindowMs)
     flushPendingSharedOutboxHistoryUpdates()
   }
 
-  // One user action that writes through several devices is one undo step: every entry pushed while `run` is pending joins a single section.
-  const groupHistory = async <T>(projectId: string, run: () => Promise<T>): Promise<T> => {
-    if (groupedEntries) return run()
-    const entries: HistoryEntry[] = []
-    groupedEntries = entries
+  const beginStep: BeginStep = (projectId) => {
+    const scope = readScope(projectId)
+    const place = scope && getScopeContext(scope).manager.reservePlace()
 
-    try {
-      return await run()
-    } finally {
-      groupedEntries = undefined
-      const [only] = entries
+    return {
+      commit: (entries, basisTempoBpm) => {
+        // A section cannot hold a section.
+        const [first, ...rest] = entries.flatMap((entry) => entry.type === 'section-edit' ? entry.data.entries : [entry])
 
-      if (only) pushHistory(entries.length === 1 ? only : { type: 'section-edit', projectId, data: { entries } })
+        if (!first) {
+          place?.release()
+
+          return
+        }
+
+        const entry: HistoryEntry = rest.length === 0 ? first : { type: 'section-edit', projectId, data: { entries: [first, ...rest] } }
+        place?.fill(stamped(basisTempoBpm === undefined ? entry : { ...entry, basisTempoBpm }))
+        flushPendingSharedOutboxHistoryUpdates()
+      },
+      cancel: () => place?.release(),
     }
   }
 
-  const pendingEdits = new Set<Promise<unknown>>()
-
   const trackEdit: TrackEdit = (edit) => {
+    const scope = readCurrentScope()
+
+    if (!scope) return edit
+    const { manager, pendingEdits } = getScopeContext(scope)
+    const scopeKey = buildOptimisticGrantScopeKey(scope)
+
+    const publish = () => {
+      if (scopeKey === readCurrentScopeKey()) publishAvailability(manager, pendingEdits)
+    }
+
     pendingEdits.add(edit)
-    setPendingEditCount((count) => count + 1)
+    publish()
     void edit.finally(() => {
       pendingEdits.delete(edit)
-      setPendingEditCount((count) => count - 1)
+      publish()
     }).catch(() => undefined)
 
     return edit
-  }
-
-  const settlePendingEdits = async () => {
-    while (pendingEdits.size > 0) await Promise.allSettled(pendingEdits)
   }
 
   const unregisterSharedOutboxHistory = registerSharedOutboxHistoryHandler((update) => {
@@ -335,11 +363,11 @@ export function useTimelineHistory(
 
   onCleanup(unregisterSharedOutboxHistory)
 
-  // `fresh` is a new entry applied now and pushed once it has applied, instead of one taken from the stacks. Resolves whether it applied.
+  // `prepare` builds a new entry that is applied and then pushed, instead of one taken from the stacks. Resolves whether it applied.
   const runHistoryAction = (
     mode: 'undo' | 'redo',
     executor: typeof execUndo | typeof execRedo,
-    fresh?: HistoryEntry,
+    prepare?: () => Promise<HistoryEntry | undefined>,
   ): Promise<boolean> => {
     const scope = readCurrentScope()
 
@@ -347,10 +375,16 @@ export function useTimelineHistory(
     const context = getScopeContext(scope)
     const scopeKey = buildOptimisticGrantScopeKey(scope)
     options.acceptance?.ui(mode === 'undo' ? 'ui-undo' : 'ui-redo', () => scopeKey)
+    // Only the edits under way at the press: one started afterwards is not what the user asked to take back. A save that
+    // an edit starts while finishing is covered because that edit awaits it.
+    const pressedDuring = [...context.pendingEdits]
 
     const run = async () => {
-      await settlePendingEdits()
+      await Promise.allSettled(pressedDuring)
       const manager = context.manager
+      const fresh = await prepare?.()
+
+      if (prepare && !fresh) return false
 
       if (!fresh && mode === 'undo' && !manager.canUndo()) return false
 
@@ -599,7 +633,7 @@ export function useTimelineHistory(
 
   const handleRedo = () => runHistoryAction('redo', options.replay?.redo ?? execRedo).then(() => undefined)
 
-  const applyNewEntry = (entry: HistoryEntry) => runHistoryAction('redo', options.replay?.redo ?? execRedo, entry)
+  const applyNewEntry = (prepare: () => Promise<HistoryEntry | undefined>) => runHistoryAction('redo', options.replay?.redo ?? execRedo, prepare)
 
   createEffect(
     () => {
@@ -617,7 +651,7 @@ export function useTimelineHistory(
 
       const context = getScopeContext(scope)
       context.tracks = cloneHistoryTracks(tracks)
-      publishAvailability(context.manager)
+      publishAvailability(context.manager, context.pendingEdits)
     },
   )
 
@@ -629,12 +663,12 @@ export function useTimelineHistory(
 
   return {
     pushHistory,
-    groupHistory,
+    beginStep,
     applyNewEntry,
     trackEdit,
     handleUndo,
     handleRedo,
-    canUndo: () => historyCanUndo() || pendingEditCount() > 0,
+    canUndo: historyCanUndo,
     canRedo,
   }
 }

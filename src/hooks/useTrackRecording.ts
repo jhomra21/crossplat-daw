@@ -66,6 +66,7 @@ import type { NativeRecordingDiagnostics } from '~/lib/desktop/native-recording-
 import type { NativeRecordingImportedTake } from '~/types/desktop-bridge'
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import { desktopBridge } from '~/lib/runtime'
+import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type ConvexClientType = typeof convexClient
 
@@ -153,6 +154,7 @@ type UseTrackRecordingOptions = {
   notify: (message: string) => void
   onLocalSaveFailed: (projectId: string, message: string) => void
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  trackEdit: TrackEdit
   grantClipWrite?: (clipId: string, scope?: OptimisticGrantScope | null) => void
   audioPreferences: Accessor<AudioPreferences>
   recordingPreferences: Accessor<RecordingPreferences>
@@ -1374,7 +1376,7 @@ export function useTrackRecording(options: UseTrackRecordingOptions): UseTrackRe
       haltLivePreview()
     })
 
-    saves.set(ctx, save)
+    saves.set(ctx, options.trackEdit(save))
 
     return save
   }

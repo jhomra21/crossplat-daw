@@ -35,6 +35,7 @@ import type { TimelineEditIntent } from "./timeline-playback-types";
 import { desktopBridge } from "~/lib/runtime";
 import { resolveDefaultSampleReference } from "~/lib/default-sample-cache";
 import { createEngineSamplePreview, type PreviewEngine } from "~/lib/timeline-browser/browser-sample-preview";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 type Options = {
   acceptance?: PlaybackAcceptanceObserver;
@@ -60,6 +61,7 @@ type Options = {
   captureStructuralPlaybackIntent?: () => TimelineEditIntent;
   onExternalPluginInserted?: (processor: ExternalProcessor, intent?: TimelineEditIntent) => void | Promise<void>;
   enableNativePlayback?: () => void;
+  trackEdit: TrackEdit;
   samplePreview: {
     audioEngine: PreviewEngine;
     enabled: Accessor<boolean>;
@@ -703,7 +705,7 @@ export function useTimelineBrowserController(options: Options): Accessor<Timelin
     return undefined;
   };
 
-  const addExternalPlugin = async (itemId: string, selection: NativeVst3CatalogSelection) => {
+  const insertExternalPlugin = async (itemId: string, selection: NativeVst3CatalogSelection) => {
     const projectId = options.projectId();
     const targetId = options.currentEffectsTargetId();
     const playbackIntent = options.captureStructuralPlaybackIntent?.();
@@ -777,6 +779,10 @@ export function useTimelineBrowserController(options: Options): Accessor<Timelin
       setInsertingExternalPluginId(undefined);
     }
   };
+
+  const addExternalPlugin = (itemId: string, selection: NativeVst3CatalogSelection) => (
+    options.trackEdit(insertExternalPlugin(itemId, selection))
+  );
 
   const addBrowserEffect = (itemId: string) => {
     const externalPlugin = desktopPluginSelectionById().get(itemId);

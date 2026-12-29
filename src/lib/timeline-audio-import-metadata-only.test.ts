@@ -9,6 +9,8 @@ import { createLocalProject } from './local-project-db'
 import { createLocalTimelineRepository } from './timeline-repository/local-timeline-repository'
 import { createAudioImportTransaction } from './timeline-audio-import'
 
+const unusedStep = { commit: () => undefined, cancel: () => undefined }
+
 const createAssetStorage = () => {
   const files = new Map<string, File>()
 
@@ -84,16 +86,13 @@ test('creates a local audio clip from persisted metadata without an AudioBuffer'
         },
         insertLocalClip: (_trackId, clip) => inserted.push(clip),
         selectClip: () => undefined,
-        pushTrackClipCreateHistory: () => undefined,
       },
       cloud: { uploadToR2: async () => null },
-      rollback: {
-        removeLocalTrack: async () => undefined,
-        removeCloudTrack: async () => undefined,
-      },
+      removeCreatedTrack: async () => true,
     })
 
     const result = await transaction.createUploadedFileClip({
+      step: unusedStep,
       file: new File(['project-owned-source'], 'long-source.wav', { type: 'audio/wav' }),
       source: {
         durationSec: 6 * 60 * 60,
@@ -188,15 +187,15 @@ test('C0F a local import during native playback is decoded, staged and installed
         },
         insertLocalClip: (_trackId, clip) => setInserted((current) => [...current, clip]),
         selectClip: () => undefined,
-        pushTrackClipCreateHistory: () => undefined,
       },
       cloud: { uploadToR2: async () => null },
-      rollback: { removeLocalTrack: async () => undefined, removeCloudTrack: async () => undefined },
+      removeCreatedTrack: async () => true,
     })
 
     const edit = f.mark()
 
     const result = await transaction.createUploadedFileClip({
+      step: unusedStep,
       file: new File(['project-owned-source'], 'changed.wav', { type: 'audio/wav' }),
       source: { durationSec: 0.25, sampleRate: 48_000, channelCount: 2 },
       track: target,

@@ -73,6 +73,12 @@ history and recovery readers are unaffected. `actionKinds` and `recovery.support
 lists (`z.array(z.string())`), so listing the new action kind does not break an older reader. Cloud and desktop project control
 list the action. A track locked by another user or a track that is being frozen refuses it.
 
+A `timeline.range.delete` recovery stores, per envelope, only the points the edit removed (with their positions) and the
+positions of the points it added, so its size does not grow with the envelope. A restore rebuilds the envelope from the
+current one after `expectedAfterDigest` matches. The recovery automation point limit counts the removed points.
+Rows that store the whole envelope as `before.points` still restore. A build from before this shape cannot read the new
+rows, so a rollback makes the recoveries captured meanwhile unrestorable.
+
 `track.mix.set` accepts optional linear volume (`0..2`), stereo pan (`-1..1`),
 mute, and solo fields. V2 snapshots expose pan on each track, defaulting to
 `0` when older project data has no stored pan. The V1 mutation and snapshot

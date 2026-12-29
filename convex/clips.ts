@@ -22,6 +22,7 @@ import { fail } from './errors'
 import { audioWarpValidator, clipFadesValidator, midiValidator } from './validators'
 import { recoveryRetention } from './retention'
 import { normalizeClipFades, type ClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { splitRefusals } from '@daw-browser/timeline-core/split-clip';
 import { retempoClip, retempoSeconds } from '@daw-browser/timeline-core/retempo'
 import { projectTempoBpm, restoredTimingAtProjectTempo, secondsAtProjectTempo, tempoToConvertTo } from './tempoBasis'
 import { hashCanonicalJsonSyncV1, hashMidiClipSyncV1 } from '@daw-browser/control'
@@ -147,6 +148,7 @@ export function requireSingleProjectId(
 type ClipCreatePatch = {
   projectId: string
   trackId: Id<'tracks'>
+  historyRef?: string
   startSec: number
   duration: number
   name?: string
@@ -664,6 +666,7 @@ const clipDeletionRecoveryPayload = (
     projectId: clip.projectId,
     trackId: String(clip.trackId),
     trackHistoryRef,
+    historyRef: clip.historyRef,
     freezeWindowId,
     startSec: clip.startSec,
     duration: clip.duration,
@@ -1594,9 +1597,14 @@ export const serverSplit = mutation({
             const clipId = ctx.db.normalizeId('clips', timing.clipId)
 
             if (!clipId) fail('not-found', `Clip split target was not found: ${timing.clipId}.`)
-            const access = await getClipWriteAccess(ctx, clipId, userId)
 
-            if (!access || access.clip.projectId !== projectId) fail('forbidden', 'Actor cannot split this clip.')
+            const access = await getClipOwnership(ctx, clipId)
+
+            if (!access || access.clip.projectId !== projectId) fail('not-found', splitRefusals.gone)
+
+            if (access.owner.ownerUserId !== userId && !canWriteProject(await getProjectRole(ctx, access.clip.projectId, userId))) {
+              fail('forbidden', 'Actor cannot split this clip.')
+            }
 
             if (await isTrackLockedByOther(ctx, access.clip.trackId, userId)) fail('forbidden', 'Actor cannot split clips on a locked track.')
 
@@ -1609,7 +1617,7 @@ export const serverSplit = mutation({
             })
 
             if (access.clip.startSec !== adjustedExpected.startSec || access.clip.duration !== adjustedExpected.duration) {
-              fail('validation', 'The clip changed since the split was planned.')
+              fail('validation', splitRefusals.changed)
             }
 
             for (const item of creates) {
@@ -1994,6 +2002,8 @@ export const restoreDeletedForUser = async (ctx: MutationCtx, userId: string, re
   const restoredId = await insertOwnedClipRow(ctx, {
     projectId: clip.projectId,
     trackId,
+    // The history and older recoveries name the clip by this once its id changes.
+    historyRef: isJsonString(clip.historyRef) ? clip.historyRef : recovery.sourceClipId,
     startSec: clip.startSec,
     duration: clip.duration,
     ...audioSourceFields,
