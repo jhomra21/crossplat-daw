@@ -653,7 +653,7 @@ const settleAdoption = (result: PortableAdoptionAttemptResult, resubmits: number
     if (resubmits >= maxAdoptionResubmits) {
       const message = `instrument adoption failed after ${maxAdoptionResubmits} resubmits; the edit applies on the next successful publication`
       console.error(`[portable-playback] defect: ${message}`)
-      input.reportFault?.(editNotAppliedText)
+      input.reportFault?.(editNotAppliedText, { retainPlayback: true })
       void disposeAdoptionCache(playback.active)
 
       return

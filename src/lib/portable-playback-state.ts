@@ -169,7 +169,8 @@ export type PortableBrowserPlaybackControllerInput = {
   getProjectGeneration?: () => number
   resolveSource?: AudioPcmSourceResolver
   createBuffer?: (channels: number, frames: number, sampleRate: number) => AudioBuffer
-  reportFault?: (message: string) => void
+  // `retainPlayback` is a notice about a session that plays on; without it the fault ended the session or its start.
+  reportFault?: (message: string, options?: { retainPlayback: true }) => void
   // The clips and instruments left out of the playback that just prepared (empty when none), with the reason for each.
   reportUnplayable?: (items: readonly UnplayableItem[]) => void
   // A schedule refresh that failed: the host reports it and ends playback through its own Pause. Settles when that Pause has.
