@@ -2,9 +2,10 @@
 
 Date: 2026-12-24. Base: `fc8302aa5`.
 
-**Status: not ready to merge.** The 10-round close acceptance passed (2026-12-27) after a leak fix. The 6-track audio
-and memory runs are one short of three per side. The 30-track runs, the dry-sound window, the recorded-output comparison
-and the frame times are **not measured**: the machine's run lock was taken by other work for hours, then the lid closed.
+**Status: not ready to merge.** The audio defects found in review are fixed and proven in recordings (2026-12-28). On
+the final code, the 6-track load has one valid run per side instead of three, and the open/close check has three base runs
+and two branch runs: the lid was closed before the rest could run. The 30-track runs and the frame times are **not
+measured**.
 
 ## Part 1: closed projects stayed in memory
 
@@ -64,20 +65,104 @@ until the project closes. That drops the release, park and keep-until-monitoring
 automation replay, and a project that has monitored once pays the full cost again. The larger simplification is to
 monitor through the portable core and delete this second graph.
 
-### Not verified, could be user-visible
+### What is heard when monitoring or the metronome starts and stops
 
-On the base, effects were already installed when monitoring started. Now their worklets install when the monitor
-connects, and by code reading `ensureTrackNodes` connects the input straight to post-FX until the chain installs
-(`createdInput` branch in `live-mixer-runtime.ts`); `applyPending` in `master-fx-runtime.ts` likewise connects the master
-input to the output before the master chain installs. So the first moments of monitoring can pass **without effects**,
-and the first metronome click without the master chain. **The length of that window is still not measured.**
+Because the graph is now built late and released early, these rules hold (changed 2026-12-28):
 
-A recording probe exists (`s1l/tools/s1l-dry.ts`) but is not yet trustworthy: its three pilot runs on the branch read the
-source at full level (0.5) for the whole 1.2 s, so the Utility effect meant to mark processed sound never applied. The
-cause (probe or app) was not found. Do not read its zero "dry" times as a result. Next: run it on base and branch and
-check that the effect node is created.
+- **Nothing passes before its effects.** A track, group, return or master with a chain leads nowhere until that chain is
+  created, configured and wired. Without a chain it connects at once. No timer is involved, and recording itself never
+  waits. Processors are constructed with their settings, so their first block already uses them.
+- **A failed install is reported, then left out.** The usual fault notice appears and the sound then passes without the
+  chain (`passUnprocessed`), rather than not at all. A newer chain, a stop or closing the project overrules an older
+  install, whether that one succeeds or fails.
+- **The metronome skips a beat it cannot play whole.** Clicks are scheduled only from 50 ms after the master chain is
+  wired, because a processor is silent until the audio thread has built it. The next beat plays on time.
+- **Tails ring out.** After the last monitor stops or the metronome goes off, the path stays for its own latency and
+  tail, by the audio clock (`ring-out.ts`): first the tracks, then the master. A monitor that starts meanwhile takes the
+  same nodes over. Closing the project releases everything at once.
 
-## Measured on 2026-12-27
+Recorded in Helium from what reaches the speakers, three fresh browsers per side. The effect was a Utility at -36 dB, so
+sound that missed it is 63 times louder. "Before" is `135eb3aa8`.
+
+| Recorded | Base | Branch before | Branch now |
+| --- | --- | --- | --- |
+| Sound without the track's effect, first use | 0 ms | 37, 37, 347 ms | 0 ms |
+| ... the group's | 0 ms | 37, 53, 267 ms | 0 ms |
+| ... the master's | 0 ms | 37, 59, 661 ms | 0 ms |
+| ... later uses | 0 ms | 0 to 2.7 ms | 0 ms |
+| First metronome click | processed | without the effect | processed, one beat later |
+| Click on the first beat after Play in a suspended context | missing on first use, 3 of 3 | cut or missing | whole, 3 of 3 |
+| Delay heard after the monitor stops | 2.7 s | cut at the stop | 2.7 s |
+| Delay heard after the metronome goes off | 2.3 s | cut at the stop | 2.3 s |
+| Reverb heard after the monitor stops | no sound at all | cut or no sound | 1.7 to 1.8 s |
+
+**The price, compared with the base:** the first monitor after opening a project is silent until its effects have loaded:
+32 to 304 ms in these runs, against 0 on the base, which had loaded them when the project opened. Later monitors start
+within 5.3 ms. A click less than 50 ms after the metronome is switched on is skipped; the base plays it.
+
+The reverb row is an older defect, also on the base (since `bfaf87213`): `connectFxChain` disconnected the reverb's input
+right after wiring it, so any Web Audio chain with an enabled reverb was silent. It is fixed here.
+
+Also fixed: a send taken before the effects was lost whenever the chain behind it was rebuilt; a compressor or reverb
+that was turned off was dismantled before the routing had faded; and a worklet node was leaked when its setup threw or a
+recording was cancelled.
+
+Limits that remain:
+
+- Endless feedback and frozen effects are cut after two minutes, without a fade. A track and the master each have their
+  own two minutes.
+- The tail length comes from `effects/timing.ts`, which gives filters no tail. They get a fixed 0.25 s, so a very
+  resonant low filter can still be cut.
+- Lengthening a tail while it already rings out does not extend the wait.
+- Worklet files keep fixed names (`-v1.js`). A browser that still has an old copy cached would ignore the new start
+  settings and begin with defaults. How the hosting caches these files was not checked.
+
+### Closing the audio context
+
+`closeAudioRuntime` closes exactly once, from any state. A running context first renders 50 ms so that released
+processors can end. If it is not running, or stops during that time, it closes at once.
+
+Chromium drops an `AudioWorkletNode` only after its processor has ended on the audio thread, and makes no exception for a
+closed context (`AudioWorkletNode::HasPendingActivity`). So for a context that is suspended or interrupted when the
+project closes, the guarantee is that it closes, **not** that its worklet nodes are freed: they can stay until the page
+goes. Resuming it first is no way out, because `resume()` may wait for a user gesture for ever.
+
+## Measured on 2026-12-28, final code (`ce4c71f9b`)
+
+Production builds, Helium, lid open, AC power, no sleep, other processes under half a core.
+
+Render load at 6 tracks, **one valid run per side**, so without a spread:
+
+| Measure | Base | Branch |
+| --- | --- | --- |
+| Render capacity before the first edit | 0.236 | 0.230 |
+| Render capacity after the first edit (median) | 0.492 | 0.221 |
+| 60 s playback render capacity (median) | 0.486 | 0.236 |
+| Underruns at the first edit / in 60 s of playback | 1 / 0 | 0 / 0 |
+| Playing CPU, % of a core | 78.0 | 67.0 |
+| Memory open / playing / after use, MB | 1124 / 1163 / 695 | 1122 / 1040 / 688 |
+| First Play: sound / playhead / worst frame, ms | 63.7 / 45.8 / 10.3 | 56.4 / 39.8 / 10.3 |
+| AudioWorklet nodes created | 29 | 1 |
+
+These agree with the earlier build's runs below. The metronome and monitoring are off in this test, so it does not show
+what an active monitor or a path that is ringing out costs.
+
+Ten open/close rounds, 6 tracks, median (min-max) of three base runs and **two branch runs**:
+
+| After round 10 | Base | Branch |
+| --- | --- | --- |
+| JS heap, MB | 75.3 (63.1-75.3) | 27.7 and 39.6 |
+| DOM nodes | 14738 (12046-14738) | 1649 and 4288 |
+| Canvases | 21 | 1 |
+| AudioContexts still held | 11 | 0 |
+| AudioWorkletNodes still held | 311 (310-312) | 0 |
+
+In one run on each side about 2,700 DOM nodes and 11 to 12 MB of heap were freed at round 3; the cause was not looked for.
+
+Raw data and tools: `~/perf-interactions-results/step1/leak/s1r/` (`record/`, `audio/`, `cycles/`, `tools/`, `dist-s1r`).
+Files with `void` in their name do not count: two runs had no test project, one ran beside another benchmark.
+
+## Measured on 2026-12-27, earlier build
 
 Production builds with a fixture Convex URL, Helium, lid open, AC power, no sleep, 1-minute load under the harness limit
 when each run started, other processes under 100% of a core during it. `base` is `fc8302aa5`.
@@ -173,27 +258,28 @@ runs. Inconclusive; repeat. Raw data: `s1l/audio/`.
 
 ## Checks
 
-- Engine suite after the fix (`packages/audio-engine/src`, browser tests excluded): 982 pass, 0 fail, 104 files.
+- On the code of `6a4f97c1f`, browser tests excluded: `packages/audio-engine/src` 1051 pass, `src/hooks` 929 (2 skip),
+  `src/lib` 3066 (1 skip), `src/components` 217 (3 skip), 0 failures. `ce4c71f9b` then only corrected types in two test
+  files; the tests that use them passed again.
 - `bun run lint`: 0 warnings, 0 errors. `bun run typecheck`: no new errors (96 known).
-- The new processor and close-tail tests failed before their fixes (10 of 11 processors; the running-context close).
-- **Not run after the fix:** `audio-engine-late-monitor.browser.test.ts` and `audio-param-ramp.browser.test.ts`.
-- Earlier, on `acc8c9c3b`: non-browser suites of `src/hooks` 929 pass (2 skip), `src/components/timeline` 184 (3 skip),
-  `src/lib` 3066 (1 skip), 0 failures; 15 of 16 affected browser test files passed, and
-  `recording-lifecycle.browser.test.ts` failed on base and branch alike ("Inspected target navigated or closed").
+  `bun run validate:portable-wasm` passes.
+- Each audio fix has tests that failed before it. They follow the path from source to speakers
+  (`live-monitor-routes.test.ts`) or run the real processors (`effects/worklet-initial-state.test.ts`).
+- **Not run after these fixes:** all browser test files, including `audio-engine-late-monitor.browser.test.ts` and
+  `audio-param-ramp.browser.test.ts`.
+
+The old probe `s1l-dry.ts` was wrong, not the app: it put `gainDb` beside the effect's `state` instead of inside it, so
+its marker effect ran at 0 dB. `s1r/tools/s1r-record.ts` replaces it.
 
 ## Not done
 
-- Item 2: the third 6-track branch run; all 30-track runs.
-- Item 3: the length of the dry window on base and branch.
-- Item 4: recorded output, base against branch (effects, sends, group, sidechain; monitoring with automation; metronome
-  through master volume; live note; sample preview). Nothing recorded. The processor fix also needs this check: it
-  changes all ten processors' teardown.
-- Item 5: frame times for paused scrub, scroll and zoom at 6 and 30 tracks.
+- 6 tracks on the final code: two more load runs per side and the third branch open/close run.
+  `sh /tmp/s1r/one.sh rounds:s1r:3 audio:s1r:2 audio:base:3 audio:s1r:3 audio:base:1` runs what is missing (copy in
+  `s1r/tools/`).
+- All 30-track runs; frame times for paused scrub, scroll and zoom at 6 and 30 tracks.
+- Recordings of a return, a sidechain, monitoring under automation, a live note and a sample preview. The return is
+  covered by tests only.
 - Heard or captured meters and spectrum; close and reopen of a cloud-style editor.
-
-To resume, lid open: `sh /tmp/s1l/queue2.sh` (also copied to `~/perf-interactions-results/step1/leak/s1l/tools/`, with the
-harness in `s1l/harness` and builds `s1l/dist-base`, `s1l/dist-branch3`, the branch with the fix). Copy the tools back
-into the harness's `tools/performance/` first if `/tmp` was cleared.
 
 ## Certification records that will change (not edited here)
 
@@ -202,12 +288,16 @@ into the harness's `tools/performance/` first if `/tmp` was cleared.
 | Entry under `packages/audio-engine/src/` | Now | Becomes |
 | --- | --- | --- |
 | `metering-runtime.test.ts` (lines 2317, 3286) | 8 pass | remove |
-| `worklet-assets.test.ts` (lines 2497, 3466) | 13 pass | 23 pass |
-| `audio-runtime.test.ts` (lines 2427, 3396) | 2 pass | 4 pass |
+| `worklet-assets.test.ts` (lines 2497, 3466) | 13 pass | 24 pass |
+| `audio-runtime.test.ts` (lines 2427, 3396) | 2 pass | 9 pass |
 | `audio-engine-monitor.test.ts` | absent | add, 14 pass |
 | `live-mixer-monitor-graph.test.ts` | absent | add, 10 pass |
+| `live-monitor-routes.test.ts` | absent | add, 42 pass |
+| `effects/worklet-initial-state.test.ts` | absent | add, 8 pass |
+| `effects/worklet-release.test.ts` | absent | add, 10 pass |
+| `recording/recording-runtime.test.ts` | 10 pass | 13 pass |
 
-`judge.files` goes from 103 to 104 in both gates (one removed, two added).
+`judge.files` goes from 103 to 107 in both gates (one removed, five added).
 
 Other records that name changed files:
 
@@ -217,7 +307,7 @@ Other records that name changed files:
 - `tools/certification/manifest-7a.json`: `create-persisted-effect-state.test.ts` (line 34) and `useTimelinePlayback.ts`
   (line 4).
 - A test removal record is needed for the 8 `metering-runtime.test.ts` tests and the meter asset test in
-  `worklet-assets.test.ts` (that file also gains 11 tests), as `tools/certification/removals/` does for earlier removals.
+  `worklet-assets.test.ts` (that file also gains 12 tests), as `tools/certification/removals/` does for earlier removals.
 - `src/hooks/closed-project-release.integration.test.ts` and the two browser tests are not in those two gates.
 
 The certification run itself was not executed, so this list comes from reading the records, not from a gate result.
