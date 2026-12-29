@@ -879,6 +879,7 @@ test('a report long after a short window ended refreshes from there', async () =
   const lane: AutomationEnvelope = {
     id: 'lane', projectId: 'project', target, targetKey: automationTargetKey(target, 'volume'), parameterId: 'volume', updatedAt: 0, enabled: true,
     points: Array.from({ length: 6_000 }, (_, index) => ({ id: `p${index}`, timeSec: index / 100, value: index % 2 === 0 ? 0.4 : 0.6, interpolation: 'linear' as const })),
+// - the window that plays is a few milliseconds up to a loop's end: twice that is too short to try, or runs out at once;
   }
 
   const playing = await startPlayback({ tracks: endingClips, automationEnvelopes: [lane] })
@@ -914,6 +915,40 @@ test('a refresh whose rollback fails too logs both errors', async () => {
     expect(logged.mock.calls.map((call) => call.map((part) => part instanceof Error ? part.message : part)))
       .toEqual([['[portable-playback] schedule refresh failed', 'first failure', 'and its rollback failed', 'rollback failure']])
     expect(playing.faults).toHaveLength(1)
+test('an edit on a transport paused just before the end of its loop is adopted', async () => {
+  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }
+  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, ...loop, state: 'paused' } })
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    await expect(playing.controller.seek(59.96, loop)).resolves.toBe('started')
+    playing.restartReports()
+    playing.setBpm(121)
+    expect(await playing.adopt(loop)).toBe('adopted')
+    expect(playing.session.sourcesEnd() - 59.96 * sampleRate).toBeGreaterThanOrEqual(sampleRate)
+  } finally {
+    warn.mockRestore()
+    playing.controller.dispose()
+  }
+}, 30_000)
+
+test('a refresh just before the end of a loop reaches well past the jump, and the next ones reach further', async () => {
+  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }
+  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, ...loop } })
+
+  try {
+    await expect(playing.controller.seek(59.96, loop)).resolves.toBe('started')
+    playing.restartReports()
+    expect(playing.session.sourcesEnd()).toBe(60 * sampleRate)
+    await playing.controller.refreshSchedule()
+    await playing.report(59.985 * sampleRate)
+    await playing.controller.refreshSchedule()
+    expect(playing.session.sourcesEnd() - 60 * sampleRate).toBeGreaterThanOrEqual(sampleRate)
+    expectContinuous(playing, await playing.play(60, 10))
+    expect(playing.session.sourcesEnd() - 70 * sampleRate).toBeGreaterThan(5 * sampleRate)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
   } finally {
     logged.mockRestore()
     playing.controller.dispose()

@@ -63,9 +63,12 @@ const adoptionSeamLeadFrames = (sampleRate: number, roundTripsMs: readonly numbe
 }
 
 // A search for a window that fits starts at twice the one that plays, which did: a dense section is not measured from the full
-// horizon every time, and after it the window doubles back up to the horizon. A start or a seek sets the range it plays.
-const searchStartFrames = (range: { startFrame: number; endFrame: number }, horizonFrames: number) =>
-  Math.min(horizonFrames, 2 * (range.endFrame - range.startFrame))
+// horizon every time, and after it the window doubles back up to the horizon. A start or a seek sets the range it plays, and
+// ends it at a loop's end however near that is, so a window of a few milliseconds says nothing about what fits.
+const minSearchStartSec = 1
+
+const searchStartFrames = (range: { startFrame: number; endFrame: number }, horizonFrames: number, sampleRate: number) =>
+  Math.min(horizonFrames, Math.max(minSearchStartSec * sampleRate, 2 * (range.endFrame - range.startFrame)))
 
 export const createPlaybackSchedule = ({ input, stretchRepository, playback }: PortableControllerContext, lifecycle: SessionLifecycle) => {
   const { releaseExpiredPreparations, compileSnapshot, compileContinuation, teardownSession, disposeAdoptionCache, prepareCandidateStretch, releasePreparedStretchAssets } = lifecycle
@@ -170,7 +173,7 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
       const pageSec = portableWasmPagedPageFrames / context.sampleRate
       // The old window's rest is compiled again, so the search starts far enough past it to extend it. A late report can come
       // after that window ended, which leaves no rest.
-      const requestedExtensionSec = (searchStartFrames(range, Math.round(horizonSec * context.sampleRate)) + Math.max(0, extensionStartFrame - currentFrame)) / context.sampleRate
+      const requestedExtensionSec = (searchStartFrames(range, Math.round(horizonSec * context.sampleRate), context.sampleRate) + Math.max(0, extensionStartFrame - currentFrame)) / context.sampleRate
       // An adoption shortens the window its schedule covers, not the sources the session holds: those reach past
       // `extensionStartFrame`, and the compile from there lists them again.
       const held = new Set([...baselineOrdinarySources, ...baselinePreparedSources].map((source) => `${source.sourceNodeId}:${source.startFrame}`))
@@ -553,7 +556,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       const expectedLeadFrames = seamLeadFrames()
       const horizonSec = input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC
       const oldWindowFrames = range.endFrame - originFrame - expectedLeadFrames
-      const startWindowFrames = searchStartFrames(range, oldWindowFrames > Math.round(scheduleLeadSec(horizonSec) * sampleRate) ? oldWindowFrames : Math.round(horizonSec * sampleRate))
+      const startWindowFrames = searchStartFrames(range, oldWindowFrames > Math.round(scheduleLeadSec(horizonSec) * sampleRate) ? oldWindowFrames : Math.round(horizonSec * sampleRate), sampleRate)
       let misfit = "No schedule window is left to try."
       let windowFrames = 0
 
