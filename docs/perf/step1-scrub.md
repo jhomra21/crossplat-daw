@@ -2,6 +2,7 @@
 
 Status: measured on the final app code (d273d8c7a). No measured number is worse than the base beyond noise. Open:
 
+- Scrubbing while playing at 30 tracks is slow again (p95 33-41 ms) when this branch is combined with the audio fixes, unless `fix-edit-while-playing` (8d36733a6) is in too. See "Combined with the audio fixes".
 - Playback stops by itself on the 30-track project, on the base too (below). `playback-plain` therefore has no comparison.
 - At 30 tracks Play right after a paused scrub is **not instant** on either side (about 1.4 s on the branch, 1.6 s on the base).
 - At 30 tracks the branch logs a seek retry while scrubbing during playback that the base does not (it succeeds; not examined).
@@ -219,6 +220,44 @@ Before d273d8c7a `scrub-playing` had a worst frame of 1600.0 ms (1234.2-1641.6) 
 CPU profiles at 30 tracks (`scrub-v2/profile-030/`) show one task inside `followPortableEdits`: about 1.6 s, on the base in `zoom-playing` and on the branch in `scrub-playing`. Nearly all of it is in `readDesiredScheduleFingerprint` and `readNativePreviewTrackFingerprint` (`playback-session-reconciliation.ts`), which serialize every track and clip with `JSON.stringify`. Every locate while playing called the follow when it settled, so locates queued behind a slow one each paid for it in the same task.
 
 d273d8c7a lets only the newest locate follow. The profiles of that build show no `followPortableEdits` stretch, and the table above shows no long task in `scrub-playing` or `zoom-playing`. The fingerprint itself is unchanged, so each follow still serializes the whole project once.
+
+## Combined with the audio fixes: 30 tracks
+
+This branch alone scrubs smoothly while playing partly because the slow audio engine answers few seeks. Combined with `fix-playback-refresh-stop` (f382c39cd) and `perf-leak-and-effects` (2615e8a5c), the audio thread keeps up, every seek completes, and the next one starts at once.
+
+Seek counters in readable builds, one run per build, three passes each, the whole `scrub-playing` interaction:
+
+| Build | Seeks started per pass | Time per seek, ms | Compile per seek, ms | p95 / worst frame, ms |
+| --- | --- | --- | --- | --- |
+| This branch alone | 2 | about 1450 | 60-62 | 10.2 / 43.6 |
+| All three | 25-27 | 88-102 | 61-62 | 40.0 / 43.0 |
+| All three, plus only the early return of 8d36733a6 | 51-57 | 38-44 | 17-18 | 10.2 / 10.4 |
+| This branch, `perf-leak-and-effects` and `fix-edit-while-playing` (c33abdca4) | 53-58 | 38-43 | 17 | 10.2 / 10.4 |
+
+- **Cause.** `seekAttempt` compiles the schedule window about seven times: it halves the window from 30 s to 3.75 s until it fits, compiles that size again, and once more for the page fit. In the CPU profile of the three branches, the 40-49 busy stretches over 14 ms per pass average 40-44 ms, of which `seekAttempt` is 33-35 and `normalizeLegacyMidiClip` 20-23. `compileClipInstrumentExpression` parsed the notes of every MIDI clip in the project, also of clips outside the window.
+- **Fix.** 8d36733a6 on `fix-edit-while-playing` returns before parsing a clip that has nothing in the window. The third row shows that this change alone is enough. No app code changed on this branch for it.
+- **Merge order.** `perf-leak-and-effects` and this branch need that change to land with them or before them. Merging c33abdca4 or 0445f737f into this branch conflicts in one line, the `return` of `portable-playback-session.ts`: keep both `releaseSession` and `compileContinuation`.
+- **Sound during a drag.** While the pointer keeps moving, each seek is replaced before it may run the transport, so the transport stays stopped until the pointer rests or is released. In every pass of the last three rows only the last seek ran it. This rule is in `portable-playback-seek.ts`, which this branch does not change. It was read from the counters, not listened to.
+- Left as it is: the repeated compile of the size that fits. With 8d36733a6 each compile takes about 2.4 ms.
+
+Production builds, `ladder-030`, two passes per run, lid open, AC power, 120 Hz. "Before" is the three branches, 4 runs, median (min-max). "After" is this branch, `perf-leak-and-effects` and c33abdca4, **one run**, so differences other than `scrub-playing` are not established.
+
+| ms unless a share | Before | After |
+| --- | --- | --- |
+| Scrub while playing p95 | 33.5 (33.4-41.3) | 9.4 |
+| Scrub while playing worst | 42.7 (42.3-43.5) | 10.3 |
+| Scrub while playing over budget | 0.166 (0.149-0.192) | 0.000 |
+| Paused scrub p95 | 9.9 (9.3-10.2) | 10.0 |
+| Paused scrub worst | 33.8 (33.4-35.0) | 10.4 |
+| Zoom playing p95 | 9.6 (9.0-9.7) | 10.0 |
+| Zoom playing worst | 121.0 (116.7-125.1) | 75.0 |
+| Zoom playing over budget | 0.011 (0.010-0.017) | 0.024 |
+| Playback p95 | 8.7 (8.5-9.2) | 9.6 |
+| Playback worst | 100.8 (100.1-108.4) | 58.8 |
+| Play at once after a paused scrub, first audio | 82.4 (79.0-85.8) | 81.5 |
+| Play about 1 s after a paused scrub, first audio | 81.9 (77.1-86.9) | 80.5 |
+
+Checks on the combined tree of the last row: the five test files of the transport hook, the portable controller, the paged refill and the MIDI expression 583 pass, 1 skip, 0 fail; `bun run lint` 0 warnings, 0 errors; `bun run typecheck` no new errors (96 known). Raw data, profiles and scripts: `~/perf-interactions-results/step1/s1y/`; the first three "before" runs are in `.../combined/`.
 
 ## Playback stops by itself at 30 tracks, on the base too
 
