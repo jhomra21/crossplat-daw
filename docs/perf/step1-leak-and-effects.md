@@ -280,31 +280,17 @@ runs. Inconclusive; repeat. Raw data: `s1l/audio/`.
 The old probe `s1l-dry.ts` was wrong, not the app: it put `gainDb` beside the effect's `state` instead of inside it, so
 its marker effect ran at 0 dB. `s1r/tools/s1r-record.ts` replaces it.
 
-### Acceptance test for moving the monitor and the metronome into the portable core
-
-`tools/performance/monitor-output.browser.test.ts` plays each scenario through the engine of `fc8302aa5` and through this
-checkout and compares what reaches the speakers. **It has never run in a browser**: the lid was closed. So it is not known
-yet whether its tolerance fits real recordings.
-
-```
-AGENT_BROWSER_EXECUTABLE_PATH=/Applications/Helium.app/Contents/MacOS/Helium bun --conditions=browser test tools/performance/monitor-output.browser.test.ts
-```
-
-- **Sample for sample** (largest difference below 0.001): effects, a send, a send before the effects, a group, the master,
-  latency on another track, monitoring under volume automation, and the metronome. All but the latency case have an echo
-  that must ring out.
-- **At the start:** no sound louder than the processed level when a track, group, return, master or the metronome starts.
-  The time to the first sound is printed, not judged.
-- Not in it: reverb (silent on the base), sidechains, live notes and sample preview.
-- `MONITOR_OUTPUT_SOURCE=<checkout>` tests another checkout. On `135eb3aa8` it should fail, which shows that it can.
+After merging `origin/master` (`f1412521c`), which changed no audio engine code outside tests: lint 0 warnings and 0
+errors, typecheck no new errors, `bun run ci wasm test` passes.
 
 ## Not done
 
-- Run the acceptance test here and on `135eb3aa8`.
+- A sample-for-sample comparison of the output with `fc8302aa5`, as the acceptance test for moving the monitor and the
+  metronome into the portable core. It is written but has never run in a browser, so it is not in the repository:
+  `~/perf-interactions-results/step1/leak/s1r/tools/monitor-output.browser.test.ts` (belongs in `tools/performance/`).
 
 - 6 tracks on the final code: two more load runs per side and the third branch open/close run.
-  `sh /tmp/s1r/one.sh rounds:s1r:3 audio:s1r:2 audio:base:3 audio:s1r:3 audio:base:1` runs what is missing (copy in
-  `s1r/tools/`).
+  `~/perf-interactions-results/step1/leak/s1r/tools/missing.sh` runs what is missing.
 - All 30-track runs; frame times for paused scrub, scroll and zoom at 6 and 30 tracks.
 - Recordings of a return, a sidechain, monitoring under automation, a live note and a sample preview. The return is
   covered by tests only.
