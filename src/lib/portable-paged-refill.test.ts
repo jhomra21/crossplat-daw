@@ -53,6 +53,7 @@ const createPinningSession = () => {
   const refusedTables: number[] = []
   const tableFailures: string[] = []
   const preparationGate = createGate()
+  const sourceGate = createGate()
   let recordingStatus: ((message: PortableWasmStatusMessage) => void) | undefined
   let inputsOpened = 0
   const writeFailures: string[] = []
@@ -97,7 +98,10 @@ const createPinningSession = () => {
     // How far the sources the worklet holds reach, and how many preparations it holds for sources that have stopped.
     sourcesEnd: () => Math.max(...sources.map((source) => source.stopFrame)),
     expiredPreparations: () => [...preparations.keys()].filter((id) => !sources.some((source) => source.preparationId === id && source.stopFrame > positionFrame)).length,
+    // Preparations no source of the table plays from.
+    unusedPreparations: () => [...preparations.keys()].filter((id) => !sources.some((source) => source.preparationId === id)).length,
     holdNextPreparation: preparationGate.holdNext,
+    holdNextSource: sourceGate.holdNext,
     inputsOpened: () => inputsOpened,
     failNextPublish: () => { publishFailures += 1 },
     pagedCapabilities: {
@@ -165,6 +169,9 @@ const createPinningSession = () => {
     },
     prepareAssetRange: async (assetId: string, _generation: number, sourceOffsetFrame: number, sourceFrameCount: number) => {
       await preparationGate.pass()
+
+      // A request for more than a page is a source's range; the others ask whether one page is resident.
+      if (sourceFrameCount > portableWasmPagedPageFrames) await sourceGate.pass()
       const first = Math.floor(sourceOffsetFrame / portableWasmPagedPageFrames)
       const last = Math.floor((sourceOffsetFrame + sourceFrameCount - 1) / portableWasmPagedPageFrames)
       const keys = Array.from({ length: last - first + 1 }, (_, index) => `${assetId}:${first + index}`)
@@ -468,6 +475,11 @@ const endingClips: readonly RuntimeTrack[] = [
   })) },
 ]
 
+const audioTrack = (id: string, clips: readonly { startSec: number; duration: number }[]): RuntimeTrack => ({
+  id, kind: 'audio', name: id, volume: 1,
+  clips: clips.map((clip, index) => ({ ...clip, id: `${id}-${index}`, name: id, color: '#fff', sourceAssetKey: 'shared-file-0' })),
+})
+
 const expectPlaying = (playing: Awaited<ReturnType<typeof startPlayback>>) => {
   expect({ faults: playing.faults, refusedTables: playing.session.refusedTables, writeFailures: playing.session.writeFailures, active: playing.controller.isActive() })
     .toEqual({ faults: [], refusedTables: [], writeFailures: [], active: true })
@@ -535,6 +547,24 @@ test('a pause during a refresh whose clip ended keeps the session, and Play goes
     await refresh.finish()
     expect({ faults: playing.faults, refusedTables: playing.session.refusedTables, prepared: playing.controller.isPrepared() }).toEqual({ faults: [], refusedTables: [], prepared: true })
     await expect(playing.controller.start({ ...startTransport, playheadSec: refresh.frame() / sampleRate })).resolves.toBe('started')
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+// The audio thread grants the range whatever the page did meanwhile, and pins its pages until it is released. A grant the page
+// drops is counted by no later window: that window then writes over pages it needs itself, or cannot be written at all.
+test('a pause while a refresh waits for the range of a source leaves nothing pinned, and Play goes on', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    const refresh = await playing.playIntoRefresh(0, playing.session.holdNextSource)
+    await playing.controller.pause(refresh.frame() / sampleRate)
+    await refresh.finish()
+    await playing.seek(0)
+    expect(playing.session.unusedPreparations()).toBe(0)
+    await expect(playing.controller.start(startTransport)).resolves.toBe('started')
+    playing.restartReports()
+    expectContinuous(playing, await playing.play(0, 55))
     expectPlaying(playing)
   } finally { playing.controller.dispose() }
 }, 30_000)
@@ -617,11 +647,6 @@ const recordingContext: AudioContext = Object.assign(Object.create(null), { samp
 
 const recordingStream: MediaStream = Object.assign(Object.create(null), {
   getAudioTracks: () => [{ readyState: 'live', getSettings: () => ({ channelCount: 1 }), addEventListener: () => undefined, removeEventListener: () => undefined }],
-})
-
-const audioTrack = (id: string, clips: readonly { startSec: number; duration: number }[]): RuntimeTrack => ({
-  id, kind: 'audio', name: id, volume: 1,
-  clips: clips.map((clip, index) => ({ ...clip, id: `${id}-${index}`, name: id, color: '#fff', sourceAssetKey: 'shared-file-0' })),
 })
 
 // Forty clips that end while the refresh compiles, thirty of them followed by another: together more preparations than the
