@@ -2,10 +2,9 @@
 
 Date: 2026-12-24. Base: `fc8302aa5`.
 
-**Status: not ready to merge.** The audio defects found in review are fixed and proven in recordings (2026-12-28). On
-the final code, the 6-track load has one valid run per side instead of three, and the open/close check has three base runs
-and two branch runs: the lid was closed before the rest could run. The 30-track runs and the frame times are **not
-measured**.
+**Status: ready, but it merges after `fix-playback-refresh-stop`.** The audio defects found in review are fixed and proven in
+recordings (2026-12-28). The 6-track runs and the 30-track memory runs are complete. Without the playback fix, a 30-track
+project still stops by itself, and sooner than on the base (see "30 tracks").
 
 ## Part 1: closed projects stayed in memory
 
@@ -138,35 +137,95 @@ goes. Resuming it first is no way out, because `resume()` may wait for a user ge
 
 ## Measured on 2026-12-28, final code (`ce4c71f9b`)
 
-Production builds, Helium, lid open, AC power, no sleep, other processes under half a core.
+Production builds, Helium, lid open, AC power, no sleep, other processes under one core. Finished on 2026-12-29: three
+valid runs per side, median (min-max).
 
-Render load at 6 tracks, **one valid run per side**, so without a spread:
+Render load at 6 tracks:
 
 | Measure | Base | Branch |
 | --- | --- | --- |
-| Render capacity before the first edit | 0.236 | 0.230 |
-| Render capacity after the first edit (median) | 0.492 | 0.221 |
-| 60 s playback render capacity (median) | 0.486 | 0.236 |
-| Underruns at the first edit / in 60 s of playback | 1 / 0 | 0 / 0 |
-| Playing CPU, % of a core | 78.0 | 67.0 |
-| Memory open / playing / after use, MB | 1124 / 1163 / 695 | 1122 / 1040 / 688 |
-| First Play: sound / playhead / worst frame, ms | 63.7 / 45.8 / 10.3 | 56.4 / 39.8 / 10.3 |
+| Render capacity before the first edit | 0.236 (0.225-0.285) | 0.250 (0.230-0.262) |
+| Render capacity after the first edit (median) | 0.492 (0.490-0.492) | 0.236 (0.221-0.241) |
+| Render capacity after the first edit (max) | 0.529 (0.508-0.563) | 0.294 (0.285-0.295) |
+| 60 s playback render capacity (median) | 0.498 (0.486-0.509) | 0.242 (0.236-0.249) |
+| 60 s playback render capacity (max) | 0.558 (0.535-0.577) | 0.362 (0.283-0.432) |
+| Underruns at the first edit, events | 2 (1-3) | 0 (0-0) |
+| Underruns in 60 s of playback | 0 | 0 |
+| Playing CPU, % of a core | 80.5 (78.0-81.0) | 67.0 (52.2-70.1) |
+| Memory open, MB | 1116 (1095-1124) | 1122 (1121-1124) |
+| Memory playing, MB | 1144 (979-1163) | 1062 (1040-1064) |
+| Memory after use, MB | 695 (610-715) | 687 (685-688) |
+| JS heap open / after use, MB | 36.3 / 48.3 (35.6-48.3) | 35.5 / 42.8 (42.8-42.8) |
+| First Play: first sound, ms | 68.4 (63.7-69.8) | 61.0 (56.4-61.7) |
+| First Play: playhead moves, ms | 44.9 (43.5-45.8) | 41.7 (39.8-44.4) |
+| First Play: worst frame, ms | 10.3 (10.2-16.7) | 10.3 (9.6-10.3) |
 | AudioWorklet nodes created | 29 | 1 |
 
-These agree with the earlier build's runs below. The metronome and monitoring are off in this test, so it does not show
-what an active monitor or a path that is ringing out costs.
+The render load, the underruns at the first edit and the playing CPU are clearly lower. The memory ranges overlap, so
+these runs show no saving at 6 tracks. The metronome and monitoring are off in this test, so it does not show what an
+active monitor or a path that is ringing out costs.
 
-Ten open/close rounds, 6 tracks, median (min-max) of three base runs and **two branch runs**:
+Ten open/close rounds, 6 tracks:
 
 | After round 10 | Base | Branch |
 | --- | --- | --- |
-| JS heap, MB | 75.3 (63.1-75.3) | 27.7 and 39.6 |
-| DOM nodes | 14738 (12046-14738) | 1649 and 4288 |
+| JS heap, MB | 75.3 (63.1-75.3) | 39.6 (27.7-39.7) |
+| DOM nodes | 14738 (12046-14738) | 4288 (1649-4288) |
 | Canvases | 21 | 1 |
 | AudioContexts still held | 11 | 0 |
 | AudioWorkletNodes still held | 311 (310-312) | 0 |
 
 In one run on each side about 2,700 DOM nodes and 11 to 12 MB of heap were freed at round 3; the cause was not looked for.
+
+### 30 tracks, with the playback fix (2026-12-29)
+
+On this branch alone, as on the base, `ladder-030` stops by itself after about 2 s when played from the start. So both sides
+below contain the playback fix (`fix-playback-refresh-stop`, `f382c39cd`), and only one contains this branch. Same project
+file, three alternating runs per side. Each run plays from the start to 60 s twice, with a 20 s pause after each. Memory in
+MB, median (min-max):
+
+| | Playback fix alone | With this branch |
+| --- | --- | --- |
+| Project open | 990 (983-1050) | 995 (973-1000) |
+| Playing, first time at 60 s | 1568 (1491-1569) | 1523 (1508-1567) |
+| Paused for 20 s, first time | 1064 (1061-1067) | 1011 (985-1017) |
+| Playing, second time at 60 s | 1555 (1500-1600) | 1585 (1542-1604) |
+| Paused for 20 s, second time | 1087 (1067-1097) | 1006 (996-1026) |
+| JS heap after the second pause and a forced GC | 96 (92-96) | 89 (89-89) |
+| Audio clock against real time | 0.53 to 0.55 | 1.00 |
+| New underruns in one play to 60 s | about 20,000 | 0 |
+| Play to first sound, first / second time, ms | 142 / 145 | 79 / 82 |
+| Plays that stopped by themselves | 1 of 6 | 0 of 6 |
+
+Memory while playing is the same within the spread, and 5 to 7% lower after a pause. An earlier comparison that showed more
+memory with this branch had used two different copies of the project. The one stop came at 14.5 s ("missing-page"), so that
+run's second "playing" value was read just after it. That fault belongs to the playback fix and is being looked at there; six
+plays do not prove that this branch is free of it.
+
+Raw data: `~/perf-interactions-results/step1/combined/memory/`.
+
+Frame times at 30 tracks, **one run per side** (several passes in each), same project file:
+
+| | Base | Playback fix alone | Playback fix and this branch |
+| --- | --- | --- | --- |
+| Scrub while paused, p95, ms | 58.3 | 49.9 | 50.0 |
+| Scrub while playing, p95, ms / frames over budget | 41.7 / 49% | 41.3 / 42% | 50.1 / 68% |
+| Zoom while playing | 9.7 / 3% | 9.6 / 3% | 16.8 / 15% |
+| Horizontal scroll while playing | 17.2 / 46% | 16.9 / 46% | 25.0 / 68% |
+| Vertical scroll while playing | 16.6 / 7% | 16.4 / 6% | 16.7 / 17% |
+| Plain playback | 9.8 / 4% | 10.3 / 4% | 16.6 / 6% |
+| Play after a scrub: first sound, ms | 1720 | 1634 | 97 |
+
+**With this branch the frames are slower while playing.** The music now runs at full speed instead of about half, so in the
+same time the page moves the playhead further and prepares about twice as much music. That is the likely reason, not a
+proven one. With `perf-scrub` added, zoom, scroll and plain playback are back at 9 to 17 ms and 0 to 1% over budget
+(horizontal scroll 43 to 47%, as on the base); scrubbing while playing stays at 33 to 41 ms, against 9.7 ms for `perf-scrub`
+alone. That is being looked at.
+
+**This branch alone** did not complete a 30-track run. Playback stopped at 1.7 to 1.9 s of the arrangement, as on the base
+(2.2 s), but at full speed that is about 2 s after Play instead of about 4.
+
+Raw data: `~/perf-interactions-results/step1/combined/split-030/`.
 
 Raw data and tools: `~/perf-interactions-results/step1/leak/s1r/` (`record/`, `audio/`, `cycles/`, `tools/`, `dist-s1r`).
 Files with `void` in their name do not count: two runs had no test project, one ran beside another benchmark.
@@ -289,9 +348,7 @@ errors, typecheck no new errors, `bun run ci wasm test` passes.
   metronome into the portable core. It is written but has never run in a browser, so it is not in the repository:
   `~/perf-interactions-results/step1/leak/s1r/tools/monitor-output.browser.test.ts` (belongs in `tools/performance/`).
 
-- 6 tracks on the final code: two more load runs per side and the third branch open/close run.
-  `~/perf-interactions-results/step1/leak/s1r/tools/missing.sh` runs what is missing.
-- All 30-track runs; frame times for paused scrub, scroll and zoom at 6 and 30 tracks.
+- Three runs per side of the frame times at 30 tracks; frame times at 6 tracks.
 - Recordings of a return, a sidechain, monitoring under automation, a live note and a sample preview. The return is
   covered by tests only.
 - Heard or captured meters and spectrum; close and reopen of a cloud-style editor.
