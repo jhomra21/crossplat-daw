@@ -455,9 +455,9 @@ export class PortableWasmPlaybackSession {
   ) {
     const response = await this.request({ type: 'replace-sources', revision, epoch, ordinary, prepared })
 
-    if (response.type !== 'sources-replaced' || response.result !== 'replaced') {
-      throw new Error('Portable playback sources-replaced was rejected.')
-    }
+    if (response.type !== 'sources-replaced') throw new Error('Portable playback sources-replaced was rejected.')
+
+    if (response.result === 'rejected') throw new Error(`Portable playback sources-replaced was rejected (${response.reason}).`)
   }
 
   async resetSources(revision: number, epoch: number) {

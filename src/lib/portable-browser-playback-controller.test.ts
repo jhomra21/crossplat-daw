@@ -6048,7 +6048,7 @@ const playThrough = async (f: ReturnType<typeof budgetFixture>, seconds: number)
   let refills = 0
 
   for (let step = 1; step <= seconds * 20; step++) {
-    const frame = step * 0.05 * context.sampleRate
+    const frame = step * context.sampleRate / 20
     f.session.emitPosition(frame, step)
     const before = f.installed.length
     expect(await f.controller.refreshSchedule(), f.faults.join('\n')).toBe('started')

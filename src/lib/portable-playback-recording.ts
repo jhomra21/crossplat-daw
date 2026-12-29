@@ -28,7 +28,7 @@ const boundedControl = <T>(promise: Promise<T>, message: string) => new Promise<
 })
 
 export const createPlaybackRecording = ({ input, playback }: PortableControllerContext, lifecycle: SessionLifecycle) => {
-  const { releaseExpiredPreparations, compileSnapshot, failRecording, clearRecording } = lifecycle
+  const { releaseExpiredPreparations, compileContinuation, failRecording, clearRecording } = lifecycle
 
 const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) => {
     if (playback.activePreparations.length === 0) return
@@ -55,7 +55,7 @@ const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) 
       playheadSec: playback.positionFrame / context.sampleRate,
     }
 
-    const compilation = await compileSnapshot(transport)
+    const compilation = await compileContinuation(transport)
 
     if (
       !compilation.supported
@@ -94,15 +94,18 @@ const ensureRecordingRefreshCapacity = async (playbackSession: PortableSession) 
 
     if (!plan) throw new Error("Portable recording is unavailable because a continuation source range is invalid.")
 
+    // A refresh in flight keeps the preparations of clips that have ended until it settles; the next window has their room.
+    const held = playback.activePreparations.filter((preparation) => preparation.stopFrame > playback.positionFrame)
+
     const capacityError = pagedCapacityError({
       pageCount: new Set([
-        ...playback.activePreparations.flatMap((preparation) => preparation.pageKeys),
+        ...held.flatMap((preparation) => preparation.pageKeys),
         ...plan.pageKeys(),
       ]).size,
       pageCapacity: playbackSession.pagedCapabilities?.slotCount ?? portableWasmPagedSlotCount,
       preparationCount: plan.preparationCount,
       preparationCapacity: playbackSession.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
-      baselinePreparationCount: playback.activePreparations.length,
+      baselinePreparationCount: held.length,
     })
 
     if (capacityError) {
@@ -143,6 +146,9 @@ const startRecording = async (recordingInput: {
     }
 
     await ensureRecordingRefreshCapacity(playbackSession)
+
+    // Nothing is awaited from here until `playback.recording` is set, which an adoption reads before it takes a loop.
+    if (playback.adoptionChangesLoop) throw new Error("Portable recording is unavailable while the loop changes.")
     const numericSessionId = playback.nextRecordingSessionId
     playback.nextRecordingSessionId += 1
     let latestDiagnostics: PortableRecordingDiagnostics | undefined

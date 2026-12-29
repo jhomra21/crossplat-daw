@@ -86,6 +86,7 @@ const clearActiveSessionState = () => {
     playback.activeSnapshot = undefined
     playback.activeFrameSchedule = undefined
     playback.retries.clear()
+    playback.adoptionRefusal = undefined
 
     if (session?.releaseAssetPreparation) {
       for (const preparation of playback.activePreparations) {
@@ -140,6 +141,12 @@ const clearActiveSessionState = () => {
     return { ...compilation, snapshot: { ...next, revision: playback.activeRevision } }
   }
 
+// What continues the schedule that plays: the project, or the snapshot the session holds while it refuses the newest edit.
+  const compileContinuation = async (transport: LivePlaybackTransport): Promise<LivePlaybackSnapshotCompilation> =>
+    playback.adoptionRefusal !== undefined && playback.activeSnapshot && playback.activeRevision !== undefined
+      ? { supported: true, snapshot: { ...playback.activeSnapshot, revision: playback.activeRevision, transport } }
+      : compileSnapshot(transport)
+
 const releaseRuntime = async (runtime: PreparedRuntime | undefined) => {
     if (!runtime || runtime.released) return
     runtime.released = true
@@ -163,8 +170,13 @@ const releaseRuntime = async (runtime: PreparedRuntime | undefined) => {
     runtime.session.dispose()
   }
 
+// A refresh in flight names the preparations it began with in the source table it sends, and again when it rolls back: the
+// worklet refuses a table that names a released one. They stay until it settles. The refresh's own release runs before its
+// promise is set.
 const releaseExpiredPreparations = async (session: PortableSession, frame: number) => {
-    const expired = playback.activePreparations.filter((preparation) => !preparation.released && preparation.stopFrame <= frame)
+    const expired = playback.refreshPromise
+      ? []
+      : playback.activePreparations.filter((preparation) => !preparation.released && preparation.stopFrame <= frame)
 
     if (session.releaseAssetPreparation && expired.length > 0) {
       const results = await Promise.all(expired.map(async (preparation) => ({
@@ -281,7 +293,7 @@ const failRecording = (session: PortableRecordingSession, error: Error) => {
     }
   }
 
-  return { watchContext, releaseExpiredPreparations, releaseSession, teardownSession, compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releasePreparedStretchAssets, releaseRuntime, disposeAdoptionCache, prepareCandidateStretch, clearRecording, dispose, destroy }
+  return { watchContext, releaseExpiredPreparations, releaseSession, teardownSession, compileSnapshot, compileContinuation, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releasePreparedStretchAssets, releaseRuntime, disposeAdoptionCache, prepareCandidateStretch, clearRecording, dispose, destroy }
 }
 
 export type SessionLifecycle = ReturnType<typeof createSessionLifecycle>

@@ -409,7 +409,13 @@ export function useTimelinePlayback(
       portableBrowserOptions?.reportFault?.(message)
       await (portableBrowserOptions?.pauseTransport ?? handlePause)()
     },
-    reportFault: (message) => {
+    reportFault: (message, options) => {
+      if (options?.retainPlayback) {
+        portableBrowserOptions?.reportFault?.(message)
+
+        return
+      }
+
       audioEngine.onTransportPause()
       setActiveBackend('idle')
 

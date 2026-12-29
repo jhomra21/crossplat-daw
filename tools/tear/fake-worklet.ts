@@ -86,12 +86,18 @@ class Engine {
     return { result: "prepared", preparationId: id }
   }
 
-  // core: daw_audio_core_write_paged_asset_page and select_paged_page_slot. A duplicate write answers OK and keeps the
-  // old stamp; otherwise a free slot, else the least recently stamped unpinned page.
+  // core: daw_audio_core_write_paged_asset_page and select_paged_page_slot. A duplicate write answers OK and
+  // stamps the page anew; otherwise a free slot, else the least recently stamped unpinned page.
   private write(assetId: string, pageIndex: number): "written" | "capacity-exceeded" {
     const key = `${assetId}:${pageIndex}`
 
-    if (this.pages.has(key)) return "written"
+    const resident = this.pages.get(key)
+
+    if (resident) {
+      resident.touched = ++this.touches
+
+      return "written"
+    }
 
     if (this.pages.size >= portableWasmPagedSlotCount) {
       let oldest: [string, Page] | undefined
@@ -293,7 +299,7 @@ class Engine {
 
         if (table) this.sources = table
         this.post({ version, type: "sources-replaced", requestId: message.requestId, revision: message.revision, epoch: message.epoch,
-          result: table ? "replaced" : "rejected" })
+          ...(table ? { result: "replaced" } : { result: "rejected", reason: "unspecified" }) })
 
         return
       }

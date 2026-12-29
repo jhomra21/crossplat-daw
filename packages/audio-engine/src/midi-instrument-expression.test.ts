@@ -101,3 +101,36 @@ test('a note cut by the range starts at the range start with the value its chann
     { timeSec: 4, expression: 'pitch-bend', noteId: 7, value: 0.5 },
   ])
 })
+
+// A window compiles every clip of the project, and reading a clip's MIDI parses all of its notes. How skipping one can go wrong:
+// a clip that ends on the window's start still owes its rest there, and one that starts on the window's end must stay out.
+test('a clip that has nothing in the window is not read', () => {
+  let reads = 0
+
+  const clip = {
+    startSec: 10, duration: 5,
+    midi: {
+      wave: 'sine' as const,
+      notes: [],
+      get cc() {
+        reads += 1
+
+        return [{ beat: 0, controller: 1, value: 0.5 }]
+      },
+    },
+  }
+
+  const compiled = (rangeStartSec: number, rangeEndSec: number) => {
+    reads = 0
+    const events = compileClipInstrumentExpression({ clip, bpm: 60, notes: [], rangeStartSec, rangeEndSec })
+
+    return { read: reads > 0, events: events.map((event) => [event.timeSec, event.value]) }
+  }
+
+  expect({ before: compiled(0, 10), after: compiled(15.1, 20), onItsStart: compiled(10, 11), onItsEnd: compiled(15, 20) }).toEqual({
+    before: { read: false, events: [] },
+    after: { read: false, events: [] },
+    onItsStart: { read: true, events: [[10, 0.5]] },
+    onItsEnd: { read: true, events: [[15, 0]] },
+  })
+})
