@@ -62,6 +62,7 @@ const createPinningSession = () => {
   let mostPreparations = 0
   let positionFrame = 0
   let epoch = 1
+  let publication: { frame: number; swap: () => void } | undefined
 
   // The map is in least recently used order, as the table's access sequence is.
   const touch = (key: string, pinned: number) => {
@@ -153,8 +154,24 @@ const createPinningSession = () => {
         throw new Error('publish refused')
       }
 
-      if (options?.sources) applySources(options.sources.prepared)
+      const { publicationFrame, sources: published } = options ?? {}
+
+      if (!published) return
+
+      if (publicationFrame === undefined) return applySources(published.prepared)
+      // The worklet swaps the graph and its sources at the seam and answers then.
+      const swapped = Promise.withResolvers<void>()
+      publication = { frame: publicationFrame, swap: () => {
+        try {
+          applySources(published.prepared)
+          swapped.resolve()
+        } catch (error) { swapped.reject(error) }
+      } }
+
+      return swapped.promise
     },
+    positionFrame: () => positionFrame,
+    awaitsSeam: () => publication !== undefined,
     registerAsset: async () => ({ status: 'registered' as const, handle: { slot: 0, generation: 1 } }),
     installSchedule: async (schedule: PortableFrameSchedule) => { assertPortableFrameSchedule(schedule) },
     scheduleSources: async () => undefined,
@@ -220,6 +237,12 @@ const createPinningSession = () => {
     },
     emitPosition: (frame: number, sequence: number) => {
       positionFrame = frame
+
+      if (publication && publication.frame <= frame) {
+        publication.swap()
+        publication = undefined
+      }
+
       transportPosition?.({ version: 2, type: 'transport-position', sessionId: 1, epoch, sequence, running: true, frame })
     },
   }
@@ -400,7 +423,7 @@ const startPlayback = async (input: { fileCount?: number; fileRate?: number; tra
     }
   }
 
-  return { session, faults, notices, controller, loop: input.transport ?? startTransport, play, report, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
+  return { session, faults, notices, controller, loop: input.transport ?? startTransport, play, report, throughSeam, adopt, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -596,7 +619,7 @@ test('an edit made during a refresh whose clip ended is adopted after it', async
     await refresh.playOn(refresh.frame() + 1.2 * sampleRate)
     // The edit stops this refresh from extending the graph that plays; the adoption brings the next window.
     await refresh.finish()
-    expect(await adopting).toBe('adopted')
+    expect(await playing.throughSeam(adopting)).toBe('adopted')
     expectPlaying(playing)
     await refresh.playOn(refresh.frame() + sampleRate / 2)
     expect(playing.session.expiredPreparations()).toBe(0)
@@ -628,7 +651,7 @@ test('an edit adopted after the old window has played out is heard, with a volum
     }
 
     expect(playing.session.sourcesEnd()).toBe(windowEnd)
-    expect(await playing.controller.adoptSchedule(noLoop)).toBe('adopted')
+    expect(await playing.adopt()).toBe('adopted')
     expect(playing.session.sourcesEnd() - frame).toBeGreaterThan(5 * sampleRate)
     expectPlaying(playing)
   } finally { playing.controller.dispose() }
@@ -651,7 +674,7 @@ for (const recording of [false, true]) {
 
       for (let refusal = 0; refusal < 9; refusal += 1) playing.session.failNextPublish()
       playing.setBpm(121)
-      expect(await playing.controller.adoptSchedule(noLoop)).toBe('failed')
+      expect(await playing.adopt()).toBe('failed')
       let tightest = Number.POSITIVE_INFINITY
 
       // A task between reports lets each attempt end within the wait of the next, as it does in a browser.
@@ -664,7 +687,7 @@ for (const recording of [false, true]) {
         .toEqual({ ranOut: false, active: true, recording, notices: [editNotAppliedText], faults: [] })
       expect(warn).toHaveBeenCalledTimes(8)
       expect(error.mock.calls).toEqual([[expect.stringMatching(/^\[portable-playback\] defect: .*publish refused/)]])
-      expect(await playing.controller.adoptSchedule(noLoop)).toBe('adopted')
+      expect(await playing.adopt()).toBe('adopted')
       expectContinuous(playing, await playing.play(60, 20))
     } finally {
       warn.mockRestore()
@@ -692,7 +715,7 @@ const adoptAcrossReads = async (playing: Awaited<ReturnType<typeof startPlayback
   for (let step = 1; step <= readSec * 20; step += 1) await playing.report((fromSec + step / 20) * sampleRate)
   held.open()
 
-  return adopting
+  return playing.throughSeam(adopting)
 }
 
 test('page reads that take longer than the seam lead do not make the edit late', async () => {
@@ -774,7 +797,7 @@ test('edits in quick succession do not wear the window down', async () => {
       // Past the seam of the edit before, whose old sources hold their ranges until then.
       await playing.report(edit * sampleRate / 5)
       playing.setBpm(120 + edit)
-      expect(await playing.controller.adoptSchedule(noLoop)).toBe('adopted')
+      expect(await playing.adopt()).toBe('adopted')
       windows.push((playing.session.sourcesEnd() - edit * sampleRate / 5) / sampleRate)
     }
 
@@ -794,7 +817,7 @@ for (const fileCount of [1, 2, 3, 4]) {
     try {
       for (let refusal = 0; refusal < 9; refusal += 1) playing.session.failNextPublish()
       playing.setBpm(121)
-      await playing.controller.adoptSchedule(noLoop)
+      await playing.adopt()
       let tightest = Number.POSITIVE_INFINITY
 
       for (let step = 1; step <= 40 * 20; step += 1) {
