@@ -425,6 +425,8 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       const loopKey = (candidate: AdoptionLoop) => JSON.stringify(loopFramesForTransport(candidate, sampleRate))
       playback.adoptionChangesLoop = loopKey(adoptedLoop) !== loopKey(effectiveLoopForStart(previous.transport, arrangementNow, sampleRate))
 
+      const inputs = input.compileInputs?.()
+
       const compilation = await compileSnapshot({
         ...transport, ...adoptedLoop, state: wasPlaying ? "playing" : "paused", playheadSec: arrangementNow / sampleRate,
       }, { liveAdoption: true })
@@ -639,6 +641,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
           revision: candidate.graph.revision,
           transport: { ...folded.transport, loopEnabled: runLoop.loopEnabled },
         }
+        playback.continuation = inputs && { inputs, snapshot: playback.activeSnapshot }
         playback.activeTransport = { ...transport, loopEnabled: runLoop.loopEnabled, loopStartSec: runLoop.loopStartSec, loopEndSec: runLoop.loopEndSec }
         playback.positionSegments = [
           ...playback.positionSegments.slice(positionSegmentIndex(playback.positionSegments, playback.positionFrame)),

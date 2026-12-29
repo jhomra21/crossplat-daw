@@ -43,6 +43,8 @@ export type NativePlaybackOptions = {
 
 export type PortableBrowserPlaybackOptions = {
   projectGeneration?: Accessor<number>
+  // One object until something `compileSnapshot` reads changes.
+  compileInputs?: Accessor<object>
   compileSnapshot: (transport: LivePlaybackTransport, context?: LivePlaybackCompileContext) => Promise<LivePlaybackSnapshotCompilation>
   reportFault?: (message: string) => void
   reportUnplayable?: (items: readonly UnplayableItem[]) => void

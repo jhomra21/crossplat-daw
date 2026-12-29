@@ -64,6 +64,7 @@ import createTimelineDeviceDelete from "~/components/timeline/create-timeline-de
 import { createTimelineDeviceHistory } from "~/components/timeline/create-timeline-device-history";
 import { createProcessorEditRegistry } from "~/components/timeline/create-processor-edit-registry";
 import { createBrowserVst3DisabledTracks } from "~/components/timeline/create-browser-vst3-disabled-tracks";
+import { createPlaybackCompileInputs } from "~/components/timeline/create-playback-compile-inputs";
 import { createPlaybackSnapshotCompiler } from "~/components/timeline/create-playback-snapshot-compiler";
 import { createNativeOfflineExternalAttachments } from "~/components/timeline/native-offline-external-attachments";
 import { pickNativePlaybackInputs } from "~/components/timeline/native-playback-inputs";
@@ -462,6 +463,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   let getAutomationPatches: () => ExportAutomationPatch[] = () => [];
   let getPlaybackAutomationPatches: () => ExportAutomationPatch[] = () => [];
+  let getPlaybackCompileInputs: () => object = () => ({});
   const midiMapping = createTimelineMidiMapping({ projectId, userId, notify, cloudView: () => fullView.data });
   const processorEdits = createProcessorEditRegistry(bpm);
 
@@ -809,6 +811,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     portableBrowserPlayback: requiresNativeAudio ? undefined : {
       projectGeneration: mountedProjectGeneration,
       compileSnapshot: (transport, context) => compilePlaybackSnapshot(transport, context, getAutomationPatches),
+      compileInputs: () => getPlaybackCompileInputs(),
       reportFault: historyNotice.show,
       reportUnplayable: unplayableClips.report,
       pauseTransport: () => pauseTransport(),
@@ -923,6 +926,25 @@ const Timeline: Component<TimelineProps> = (props) => {
   onCleanup(() => vstParameterFeedback?.dispose());
   getAutomationPatches = () => automation.snapshotExportPatches();
   getPlaybackAutomationPatches = () => automation.snapshotPlaybackPatches();
+
+  getPlaybackCompileInputs = createPlaybackCompileInputs({
+    projectId,
+    // Everything `compilePlaybackSnapshot` reads from memory.
+    read: () => ({
+      userId: userId(),
+      tracks: renderTracks(),
+      bpm: bpm(),
+      timeSignature: timeSignature(),
+      masterVolume: masterVolume.volume(),
+      sidechains: effectsExportSnapshot()?.snapshotSidechainRoutes() ?? sidechainRoutes(),
+      fx: desiredFx(),
+      cloudAutomation: fullView.data?.automationEnvelopes,
+      automation: automation.envelopes(),
+      // Not `midiMapping.heldValues`: it is bound further down, so a memo that reads it here would never follow it.
+      heldValues: automation.heldLaneValues(),
+      silenced: browserVst3Tracks(),
+    }),
+  });
 
   const {
     pendingSharedTrackVolumes,

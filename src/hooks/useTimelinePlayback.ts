@@ -398,6 +398,7 @@ export function useTimelinePlayback(
         ? portableBrowserOptions.compileSnapshot(transport, context)
         : { supported: false, reasons: ['Portable browser playback is not configured.'] }
     },
+    compileInputs: portableBrowserOptions?.compileInputs,
     fingerprintSnapshot: loopOptions?.getTracks ? (snapshot) => readScheduleSnapshotFingerprint(snapshot) : undefined,
     onAdoptionResubmitted: () => followPortableEdits(),
     getAudioContext: () => audioEngine.getAudioContext?.() ?? null,
