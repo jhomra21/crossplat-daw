@@ -6,7 +6,7 @@ Measured on the Mac (Helium, 48 kHz, 120 Hz display) on 2026-12-28 with the stre
 
 ## What was wrong
 
-Playback of `ladder-030` stopped at 2.28 s when played from the start, and at 15.78 s in the interaction run. There were two faults. The first hid the second.
+Playback of `ladder-030` stopped at 2.28 s when played from the start, and at 15.78 s in the interaction run. There were three faults. The first hid the second, and the third only shows after a Pause.
 
 **1. A clip that ended during a schedule refresh.** While a project plays, the page extends the schedule every few seconds (a refresh). A refresh sends the audio thread a full table of sources, including the clips that already play. At 30 tracks it takes 0.5 to 1.5 s. Meanwhile, every position report released the prepared pages of clips that had ended. If a clip ended during the refresh, the table still named its preparation, the audio thread refused the table, refused the rollback for the same reason, and the session was torn down.
 
@@ -25,11 +25,16 @@ The playhead had not reached the end of the window in either case. The analysis 
 
 **2. A page that was needed was thrown out.** With the first fault fixed, playback stopped at 46 s with `missing-page`. A refresh writes a run of audio pages, and a run can contain pages that are already in memory. The engine accepted such a write without marking the page as recently used, so a later write of the same refresh could evict it. In the project the missing page had been written by the same refresh, 60 steps earlier, while the refresh needed 108 of the 128 page slots.
 
+**3. A Pause that came during a refresh left pages pinned.** With the first two faults fixed, `ladder-030` still stopped by itself once in 6 passes to 60 s: the second pass of one run, after Play, Pause, Home and Play, stopped at 14.5 s with `missing-page`. A refresh asks the audio thread for each source's range, and the audio thread pins the pages of a range it grants. The page checked for a Pause between getting the grant and writing it down. A Pause in that moment dropped the grant, so nothing released it. Seeking did not free it either; it lasted until the session ended. Later refreshes did not count those pages. The refresh that starts at 14.1 s is the tightest of the project (124 of 128 slots pinned once it is done), so a few uncounted pages are enough to make it evict a page it still needs.
+
+That run had no instrumentation, so nobody saw its Pause land in that moment. The experiments under "Proof" press Pause there on purpose, and playback then stops at the same place. Master has the same code. The fault does not depend on how fast the audio runs.
+
 ## The fix
 
 - `releaseExpiredPreparations` (`src/lib/portable-playback-session.ts`) releases no preparation while a refresh is in flight. The first report after the refresh releases them. Retired assets and Stretch leases are still released during a refresh. The refresh already counted those pages as taken, so its page budget does not change. An adoption needs no such rule: its table names only preparations it made itself.
 - When a late refresh is rolled back, a source it had started fades out for 6 ms and its preparation cannot be released yet. It is now kept on the list and released by a later report. Before, it was lost and its pages stayed taken.
 - `daw_audio_core_write_paged_asset_page` marks a page that is written again as recently used. This changes the committed wasm.
+- `preparePagedSources` (`src/lib/portable-paged-sources.ts`) writes a granted range down before it checks for a Pause, so the refresh releases it with the others. This is page code only: the wasm and the worklet file do not change.
 - The recording check leaves out preparations of clips that have ended, because a refresh in flight may still hold them. Recording does not wait for a refresh.
 - The audio thread says why it refused a source table (`missing-preparation`, `stale-epoch` and so on; codes only, no project data). A missing or unknown reason, from a worklet file of another version, is read as `unspecified`.
 - When a rollback fails, both errors are logged.
@@ -51,11 +56,28 @@ The engine position does not lag behind the audio clock: both are slow by the sa
 
 **The certification hash is still open.** `tools/certification/expectations.json` holds the hash of the worklet host file from before this change, so a certification run will report a mismatch. The file is to be updated in one certification run after all the playback branches are merged.
 
+## Where `missing-page` can come from
+
+A refresh first loads its pages, unpinned, and then asks for each source's range, which pins them. The engine only evicts the least recently used unpinned page, and a refresh does not start when the pages it needs and the pinned pages it knows of are more than 128. So a page it needs can only be lost when the engine does not count it as recently used, or when something is pinned that the refresh does not know of.
+
+| Way | Possible now |
+|---|---|
+| a resident page written again counts as old | no, fault 2 |
+| a grant dropped by a Pause | no, fault 3 |
+| two loads at the same time | no: a refresh, an edit and a seek wait for each other |
+| a position report or a seek releases a page the refresh needs | no: nothing is released during a refresh, and a seek waits for it |
+| a range reads a page the refresh did not load | no: both use the same first and last page |
+| a failed edit keeps its ranges for the next attempt, and a refresh in between does not count them | yes, from reading the code. A test that failed an edit, with and without undoing it, did not stop playback. The branch `fix-edit-while-playing` releases these ranges before a refresh |
+
+Only a Pause caused the leak. Edits and seeks do not cancel a refresh. They could meet the leaked pages afterwards: an edit would then fail and be tried again, and so would a seek.
+
 ## Proof
 
-- `ladder-030` from the start: the base stops at 2.18 to 2.28 s in 3 of 3 passes. The fixed build reached 65 s in 3 of 3. That build was made before the last two changes (recording no longer waits, unknown reasons are accepted) and before the merge of master; the pass on the final build is still missing.
+- `ladder-030` from the start: the base stops at 2.18 to 2.28 s in 3 of 3 passes. The fixed build reached 65 s in 3 of 3. The build after that (`d4ffdea9a`), with a Pause and Home between two passes, reached 60 s in 5 of 6 passes and stopped once at 14.5 s (fault 3).
+- Fault 3 in the browser, one run per build, Pause pressed right after a refresh asked for a source's range at 40 s, then Home and Play: the build before the fix stopped at 14.49 s with `missing-page`; the fixed build (`afa489331`) played to 62 s with no console errors.
+- Fault 3 outside the browser: the real controller, worklet file and wasm with the clips, effects and automation of `ladder-030` (without instruments, with constant test audio, and with Stretch clips as Re-Pitch). Pause was pressed at 15 moments of a refresh near 60 s, then Home and Play to 62 s. Before the fix, 5 of the 5 moments in which a source's range was being granted stopped the second pass. The 10 moments while pages were still loading did not. After the fix, none of the 15 did. The stops were at 6.1 and 40.3 s, not 14.5 s, because the replay cuts its windows differently.
 - A refresh that ends after its window: a scratch build forced this 10 times in one 65 s run. Each time the refresh ran again from the playhead and playback went on.
-- The tests in `src/lib/portable-paged-refill.test.ts` use a fake session that refuses a table naming a released preparation, as the worklet does. They cover a clip end, a window end, a pause, a seek, a loop wrap, an edit, a stop and a recording during a refresh, and 250 s of refreshes that are all slow.
+- The tests in `src/lib/portable-paged-refill.test.ts` use a fake session that refuses a table naming a released preparation, as the worklet does. They cover a clip end, a window end, a pause (also while a source's range is being granted), a seek, a loop wrap, an edit, a stop and a recording during a refresh, and 250 s of refreshes that are all slow.
 - The playback model test on master (`tools/tear/playback.tear.ts`) had found both faults independently and skipped them as known bugs (`released-preparation-sent`, `loaded-page-evicted`). Without those two skips master fails and this branch passes 600 of 600 runs. The skips are removed. Its fake audio thread now marks a page that is written again as recently used, as the engine does.
 
 ## Performance

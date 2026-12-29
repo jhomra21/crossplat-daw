@@ -679,8 +679,6 @@ export const preparePagedSources = async (input: {
         0,
       )
 
-      input.signal?.throwIfAborted()
-
       if (range.status !== "prepared") {
         throw new Error(`Portable Stretch source range for "${source.sourceIdentity}" was rejected (${range.status}).`)
       }
@@ -702,6 +700,8 @@ export const preparePagedSources = async (input: {
 
       preparations.push(preparation)
       created.push(preparation)
+      // Only now: an abort while the worklet answered must find the preparation it granted, or its pages stay pinned.
+      input.signal?.throwIfAborted()
     }
 
     return { events, preparations }
