@@ -62,6 +62,11 @@ const adoptionSeamLeadFrames = (sampleRate: number, roundTripsMs: readonly numbe
   )
 }
 
+// A search for a window that fits starts at twice the one that plays, which did: a dense section is not measured from the full
+// horizon every time, and after it the window doubles back up to the horizon. A start or a seek sets the range it plays.
+const searchStartFrames = (range: { startFrame: number; endFrame: number }, horizonFrames: number) =>
+  Math.min(horizonFrames, 2 * (range.endFrame - range.startFrame))
+
 export const createPlaybackSchedule = ({ input, stretchRepository, playback }: PortableControllerContext, lifecycle: SessionLifecycle) => {
   const { releaseExpiredPreparations, compileSnapshot, compileContinuation, teardownSession, disposeAdoptionCache, prepareCandidateStretch, releasePreparedStretchAssets } = lifecycle
 
@@ -163,7 +168,8 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
       ) return "unavailable"
       const extensionStartFrame = baselineEndFrame
       const pageSec = portableWasmPagedPageFrames / context.sampleRate
-      const requestedExtensionSec = horizonSec + (extensionStartFrame - currentFrame) / context.sampleRate
+      // The old window's rest is compiled again, so the search starts far enough past it to extend it.
+      const requestedExtensionSec = (searchStartFrames(range, Math.round(horizonSec * context.sampleRate)) + extensionStartFrame - currentFrame) / context.sampleRate
       // An adoption shortens the window its schedule covers, not the sources the session holds: those reach past
       // `extensionStartFrame`, and the compile from there lists them again.
       const held = new Set([...baselineOrdinarySources, ...baselinePreparedSources].map((source) => `${source.sourceNodeId}:${source.startFrame}`))
@@ -185,20 +191,29 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
       let extensionSources: Extract<PreparedPortableSession, { supported: true }>["sources"] = []
 
       try {
-        const compileWindow = (candidateHorizonSec: number) => preparedSession(
-          { ...compilation.snapshot, transport: windowTransport },
-          context.sampleRate,
-          nextEpoch,
-          safeProjectGeneration(projectGeneration),
-          candidateHorizonSec,
-          playback.activeSourceSequence + 1,
-          playback.activePreparedStretchAssets,
-          undefined,
-          playback.activeOrdinaryDescriptors,
-          currentFrame,
-          // A clip or loop slice the old window cut goes on past its end: the rest is listed from there.
-          { emitFromFrame: extensionStartFrame },
-        )
+        // The search for a window that fits and the page fit after it compile the same lengths.
+        const compiledWindows = new Map<number, PreparedPortableSession>()
+
+        const compileWindow = (candidateHorizonSec: number) => {
+          const compiled = compiledWindows.get(candidateHorizonSec) ?? preparedSession(
+            { ...compilation.snapshot, transport: windowTransport },
+            context.sampleRate,
+            nextEpoch,
+            safeProjectGeneration(projectGeneration),
+            candidateHorizonSec,
+            playback.activeSourceSequence + 1,
+            playback.activePreparedStretchAssets,
+            undefined,
+            playback.activeOrdinaryDescriptors,
+            currentFrame,
+            // A clip or loop slice the old window cut goes on past its end: the rest is listed from there.
+            { emitFromFrame: extensionStartFrame },
+          )
+
+          compiledWindows.set(candidateHorizonSec, compiled)
+
+          return compiled
+        }
 
         const fitted = fitScheduleWindow(requestedExtensionSec, compileWindow, scheduleEventsTooLarge)
 
@@ -530,14 +545,14 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       // Finding a window that fits and reading its pages takes longer than a seam may lead, so both are done from the
       // position before the seam is chosen. The window shrinks until the schedule fits what the worklet installs and its
       // paged sources fit the pages and preparations the session holds beside the active ones; the next refresh extends it.
-      // It starts at the old end, or at a full horizon when that is within the refresh's lead: that is where an edit the
+      // It reaches for the old end, or for a full horizon when that is within the refresh's lead: that is where an edit the
       // refresh refused lands, and no refresh can extend the schedule until this adoption has carried the edit.
       const originFrame = playback.positionFrame
       const seamLeadFrames = () => wasPlaying ? adoptionSeamLeadFrames(sampleRate, playback.seamRoundTripsMs) : 0
       const expectedLeadFrames = seamLeadFrames()
       const horizonSec = input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC
       const oldWindowFrames = range.endFrame - originFrame - expectedLeadFrames
-      const startWindowFrames = oldWindowFrames > Math.round(scheduleLeadSec(horizonSec) * sampleRate) ? oldWindowFrames : Math.round(horizonSec * sampleRate)
+      const startWindowFrames = searchStartFrames(range, oldWindowFrames > Math.round(scheduleLeadSec(horizonSec) * sampleRate) ? oldWindowFrames : Math.round(horizonSec * sampleRate))
       let misfit = "No schedule window is left to try."
       let windowFrames = 0
 

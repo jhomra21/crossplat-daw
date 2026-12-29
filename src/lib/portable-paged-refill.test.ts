@@ -812,6 +812,43 @@ for (const fileCount of [1, 2, 3, 4]) {
   }, 60_000)
 }
 
+// The search for a window that fits starts from the last one that did. How that can go wrong:
+// - it starts from the full horizon after all, and compiles the project many times for every refresh of a dense section;
+// - it never grows again, and a quiet section after a dense one is refreshed as often as the dense one;
+// - it starts at or below what is left of the old window, and the refresh finds no extension.
+test('a dense section is refreshed with few compiles, and the window grows again after it', async () => {
+  const target: AutomationEnvelope['target'] = { kind: 'track', trackId: 'long' }
+  // Every window compile asks once whether the lane is on.
+  let compiles = 0
+
+  const lane: AutomationEnvelope = {
+    id: 'lane', projectId: 'project', target, targetKey: automationTargetKey(target, 'volume'), parameterId: 'volume', updatedAt: 0,
+    get enabled() {
+      compiles += 1
+
+      return true
+    },
+    points: Array.from({ length: 2_000 }, (_, index) => ({ id: `p${index}`, timeSec: index / 100, value: index % 2 === 0 ? 0.4 : 0.6, interpolation: 'linear' as const })),
+  }
+
+  const playing = await startPlayback({ tracks: endingClips, automationEnvelopes: [lane] })
+
+  try {
+    await playing.report(sampleRate / 20)
+    compiles = 0
+    const snapshots = playing.compiles()
+    expectContinuous(playing, await playing.play(0.05, 15))
+    const refreshes = playing.compiles() - snapshots
+    expect(refreshes).toBeGreaterThan(5)
+    expect(compiles / refreshes).toBeLessThan(5)
+    expectContinuous(playing, await playing.play(15.05, 45))
+    expect(playing.session.sourcesEnd() - 60.05 * sampleRate).toBeGreaterThan(5 * sampleRate)
+    const quiet = playing.compiles()
+    expectContinuous(playing, await playing.play(60.05, 60))
+    expect(playing.compiles() - quiet).toBeLessThan(6)
+  } finally { playing.controller.dispose() }
+}, 60_000)
+
 test('a stop during a refresh whose clip ended reports nothing', async () => {
   const playing = await startPlayback({ tracks: endingClips })
   const refresh = await playing.playIntoRefresh(0)
