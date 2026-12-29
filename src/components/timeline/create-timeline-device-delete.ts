@@ -23,13 +23,15 @@ export default function createTimelineDeviceDelete(input: {
     const projectId = input.projectId();
 
     if (!projectId) return false;
+    // Another project may be open by the time the delete commits.
+    const tracks = input.tracks();
 
     try {
       const control = createProjectControlClient({ projectId, userId: input.userId(), convexClient: input.convexClient, convexApi: input.convexApi });
       const recoveryId = await removeDevice(control, projectId, { trackId: targetId === "master" ? undefined : targetId, device });
 
       if (!recoveryId) return false;
-      input.pushHistory(buildDeviceDeleteHistoryEntry({ projectId, tracks: input.tracks(), targetId, device, recoveryId }));
+      input.pushHistory(buildDeviceDeleteHistoryEntry({ projectId, tracks, targetId, device, recoveryId }));
 
       return true;
     } catch (error) {

@@ -8,6 +8,7 @@ import {
   type MidiEditorOperation,
 } from '~/lib/midi/editor-persistence'
 import { z } from 'zod'
+import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type MidiClipData = NonNullable<Clip['midi']>
 
@@ -18,6 +19,7 @@ type MidiEditorPersistenceOptions = {
   canWrite: () => boolean
   onLocalMidiSaved?: (clipId: string, midi: MidiClipData) => void
   onCannotPersist?: () => void
+  trackEdit?: TrackEdit
 }
 
 const midiEditorPersistenceErrorSchema = z.object({
@@ -35,6 +37,8 @@ export const canPersistMidiEditor = (
 export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) {
   let saveTimer: number | null = null
   let adapter: ReturnType<typeof createMidiEditorPersistence> | undefined
+  // The note edit is in history as soon as it is made, so Undo waits for the save still to come.
+  let settleUnsaved: (() => void) | undefined
   const [error, setError] = createSignal<MidiEditorPersistenceError>()
   const [pendingVersion, setPendingVersion] = createSignal(0)
 
@@ -102,6 +106,9 @@ export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) 
       saveTimer = null
     }
 
+    const settle = settleUnsaved
+    settleUnsaved = undefined
+
     try {
       await adapter?.flush()
 
@@ -110,6 +117,8 @@ export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) 
     } catch (reason) {
       retainError(reason)
       throw reason
+    } finally {
+      settle?.()
     }
   }
 
@@ -121,6 +130,8 @@ export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) 
     }
 
     adapter.enqueue(operation)
+
+    if (!settleUnsaved) void options.trackEdit?.(new Promise<void>((resolve) => { settleUnsaved = resolve }))
     setError()
     setPendingVersion((version) => version + 1)
 

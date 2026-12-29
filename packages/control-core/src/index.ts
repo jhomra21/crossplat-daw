@@ -29,7 +29,9 @@ export {
   timelineRangeEditBoundsV1,
 } from './timeline-range-move'
 
-export { rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
+export { captureRangeRecoveryAutomation, restoredRangeRecoveryPoints } from './range-recovery-automation'
+
+export { rangePieceName, rangeRecoveryAtTempo, rangeRecoveryAutomationDigest, rangeRecoveryClipDigest } from './range-recovery-tempo'
 
 export { classifyFrozenEdit, frozenEditRefusalMessages } from './frozen-edit-guard'
 

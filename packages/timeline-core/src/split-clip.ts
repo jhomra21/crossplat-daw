@@ -95,3 +95,9 @@ export const splitClip = (
     },
   }
 }
+
+// Why a split planned against one state of a clip is not applied to another, worded once for the store, the server and the UI.
+export const splitRefusals = {
+  gone: 'The clip to split no longer exists.',
+  changed: 'The clip changed since the split was planned.',
+}

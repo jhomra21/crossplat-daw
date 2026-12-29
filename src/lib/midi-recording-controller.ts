@@ -20,7 +20,7 @@ import type { MidiAccessContextValue } from '~/lib/midi/midi-access'
 import type { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
 import type { Track } from '@daw-browser/timeline-core/types'
 import { buildTrackClipCreateHistoryEntry } from '~/lib/undo/builders'
-import type { HistoryEntry } from '~/lib/undo/types'
+import type { HistoryEntry, TrackEdit } from '~/lib/undo/types'
 import { z } from 'zod'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
@@ -49,6 +49,8 @@ export type MidiTrackRecordingControllerOptions = {
   notify: (message: string) => void
   onLocalSaveFailed?: (projectId: string, message: string) => void
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  // Undo waits for a take that is being saved, however it ended.
+  trackEdit: TrackEdit
   setActiveRecordingTarget: (trackId: string | null) => void
   setProvisionalClipId: (clipId: string | null) => void
   isRecording: Accessor<boolean>
@@ -360,10 +362,10 @@ export const createMidiTrackRecordingController = (
 
   const settleWith = (settlement: Promise<void>): Promise<void> => {
     setIsSettling(true)
-    settlingPromise = settlement.finally(() => {
+    settlingPromise = options.trackEdit(settlement.finally(() => {
       settlingPromise = null
       setIsSettling(false)
-    })
+    }))
 
     return settlingPromise
   }

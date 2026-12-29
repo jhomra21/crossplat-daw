@@ -1,10 +1,10 @@
-import { isLocalId, nextTrackColor } from "@daw-browser/shared";
+import { defaultTrackName, isLocalId, nextTrackColor } from "@daw-browser/shared";
 import type { convexApi, convexClient } from "~/lib/convex";
 import type { OptimisticGrantScope } from "~/lib/optimistic-grant-scope";
 import { createLocalTimelineRepository } from "~/lib/timeline-repository/local-timeline-repository";
 import { toLocalTimelineTrack } from "~/lib/timeline-repository/track-row-adapter";
 import { buildClipMoveMutationInput } from "~/lib/clip-mutation-args";
-import { buildTrackDeleteMutationInput } from "~/lib/track-mutation-args";
+import { removeCreatedTrack } from "~/lib/timeline-track-creation-rollback";
 import { createOptimisticTrack } from "~/lib/tracks";
 import type { Track } from "@daw-browser/timeline-core/types";
 
@@ -29,25 +29,21 @@ type Input = {
 export const createClipDragPersistence = (input: Input) => {
   const isLocalProject = () => isLocalId("project", input.projectId());
 
-  const deleteEmptyTrack = async (
-    trackId: Track["id"],
-    scope: { projectId: string; userId: string },
-  ) => {
-    if (isLocalId("project", scope.projectId)) {
-      await createLocalTimelineRepository(scope.projectId).deleteTrack(trackId);
-      input.removeLocalTrack(trackId);
+  // What each creation returned: a track that is no longer that is the user's.
+  const createdTracks = new Map<Track["id"], Track>();
 
-      return;
-    }
+  const discardTrack = (track: Track, scope: { projectId: string; userId: string }) => removeCreatedTrack({
+    ...scope,
+    track,
+    convexClient: input.convexClient,
+    convexApi: input.convexApi,
+    removeLocalTrack: (trackId) => { if (input.projectId() === scope.projectId) input.removeLocalTrack(trackId); },
+  });
 
-    if (!scope.userId) return;
+  const deleteEmptyTrack = async (trackId: Track["id"], scope: { projectId: string; userId: string }) => {
+    const track = createdTracks.get(trackId);
 
-    const result = await input.convexClient.mutation(
-      input.convexApi.tracks.remove,
-      buildTrackDeleteMutationInput({ trackId }),
-    );
-
-    if (result?.status === "deleted") input.removeLocalTrack(trackId);
+    if (track) await discardTrack(track, scope);
   };
 
   // `isCurrent` reports whether the requesting gesture still owns the result;
@@ -61,15 +57,15 @@ export const createClipDragPersistence = (input: Input) => {
 
     if (isLocalId("project", projectId)) {
       const repository = createLocalTimelineRepository(projectId);
-      const row = await repository.createTrack({ index, kind, color });
+      const track = toLocalTimelineTrack(await repository.createTrack({ index, kind, color }));
 
       if (!isCurrent()) {
-        await repository.deleteTrack(row.id).catch(() => null);
+        await discardTrack(track, { projectId, userId }).catch(() => false);
 
         return null;
       }
 
-      const track = toLocalTimelineTrack(row);
+      createdTracks.set(track.id, track);
       input.insertLocalTrack(track, index);
 
       return track.id;
@@ -79,6 +75,7 @@ export const createClipDragPersistence = (input: Input) => {
 
     const track = await createOptimisticTrack({
       projectId,
+      name: defaultTrackName(tracks.map((track) => track.name), "track", index),
       insertLocalTrack: (track, trackIndex) => {
         if (!isCurrent()) return;
         inserted = true;
@@ -93,16 +90,17 @@ export const createClipDragPersistence = (input: Input) => {
       color,
     });
 
-    if (track && !inserted) {
-      await input.convexClient.mutation(
-        input.convexApi.tracks.remove,
-        buildTrackDeleteMutationInput({ trackId: track.id }),
-      ).catch(() => null);
+    if (!track) return null;
+
+    if (!inserted) {
+      await discardTrack(track, { projectId, userId }).catch(() => false);
 
       return null;
     }
 
-    return track?.id ?? null;
+    createdTracks.set(track.id, track);
+
+    return track.id;
   };
 
   const moveLocalClips = async (moves: ClipMove[]) => {

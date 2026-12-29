@@ -37,6 +37,7 @@ export function createTimelineDeviceHistory(input: {
     const projectId = input.projectId();
 
     if (!projectId) return;
+    const tracks = input.tracks();
 
     try {
       // A plug-in whose live state cannot be read is deleted with the state last saved.
@@ -45,7 +46,7 @@ export function createTimelineDeviceHistory(input: {
 
       if (!before) return;
       await deleteLocalExternalProcessor(projectId, instanceId);
-      const entry = buildExternalDeviceHistoryEntry({ projectId, tracks: input.tracks(), before, after: null });
+      const entry = buildExternalDeviceHistoryEntry({ projectId, tracks, before, after: null });
 
       if (entry) input.pushHistory(entry);
     } catch (error) {

@@ -5,12 +5,14 @@ import { createBpmDetectionService } from '~/lib/bpm-detection-service'
 import { createTimelineClipWriteAdapter } from '~/lib/timeline-clip-write-adapter'
 import { getClipHistoryRef } from '~/lib/undo/refs'
 import type { HistoryEntry } from '~/lib/undo/types'
+import { tracked, type TrackEdit } from '~/hooks/useTimelineHistory'
 
 type TimelineProjectionAudioWarp = {
   commitClipAudioWarp: (clipId: string, audioWarp: AudioWarp) => void
 }
 
 type UseTimelineAudioWarpOptions = {
+  trackEdit: TrackEdit
   projectId: Accessor<string>
   userId: Accessor<string | undefined>
   bpm: Accessor<number>
@@ -39,7 +41,7 @@ export function useTimelineAudioWarp(options: UseTimelineAudioWarpOptions) {
     audioWarp: normalizeAudioWarp(clip.audioWarp) ?? createDefaultAudioWarp(options.bpm()),
   })
 
-  const changeAudioWarp = async (clip: Clip, audioWarp: AudioWarp) => {
+  const changeAudioWarp = tracked(options.trackEdit, async (clip: Clip, audioWarp: AudioWarp) => {
     const projectId = options.projectId()
     const userId = options.userId()
 
@@ -69,7 +71,7 @@ export function useTimelineAudioWarp(options: UseTimelineAudioWarpOptions) {
     })
 
     return true
-  }
+  })
 
   return {
     bpmDetection,

@@ -61,7 +61,10 @@ export const applyExternalDeviceEntry = async (entry: ExternalDeviceHistoryEntry
   const present = direction === 'undo' ? before : after
 
   if (present) {
-    const targetId = resolveDeviceTrackId(deps, entry.data.trackRef) ?? 'master'
+    const targetId = entry.data.trackRef === undefined ? 'master' : resolveDeviceTrackId(deps, entry.data.trackRef)
+
+    if (!targetId) throw new Error('Track not found for VST3 history entry')
+
     const sha256 = (present.processor.state ?? present.processor.launchReference?.state)?.sha256
     const state = present.state && sha256 ? { bytes: fromBase64(present.state), sha256 } : undefined
     const restored = await restoreLocalExternalProcessor(deps.projectId, { ...present.processor, targetId }, state)

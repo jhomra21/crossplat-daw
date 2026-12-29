@@ -4,7 +4,8 @@ import {
   type LocalProjectEntityRow,
   type LocalProjectStoredValue,
 } from '~/lib/local-project-db'
-import { audioWarpEqual, canonicalTrackCreation, createLocalClipId, createLocalTrackId, defaultTrackName, hasTrackGroupCycle, hasValidReturnTrackPartition, isLocalProjectAssetKey, isSidechainCapableKind, midiClipEquals, normalizeAudioWarp, normalizeLegacyMidiClip, normalizeMidiClip, normalizeMixerPan, normalizeTrackRouting, sanitizeAudioSourceKind, bestEffort } from '@daw-browser/shared'
+import { canonicalJson } from '@daw-browser/control'
+import { arpeggiatorParamsSchema, audioWarpEqual, canonicalTrackCreation, createLocalClipId, createLocalTrackId, defaultTrackName, hasTrackGroupCycle, hasValidReturnTrackPartition, isLocalProjectAssetKey, isSidechainCapableKind, midiClipEquals, normalizeArpeggiatorParams, normalizeAudioWarp, normalizeLegacyMidiClip, normalizeMidiClip, normalizeMixerPan, normalizeTrackInstrumentParams, normalizeTrackRouting, sanitizeAudioSourceKind, bestEffort, type ArpeggiatorParams, type JsonValue, type TrackInstrumentParams } from '@daw-browser/shared'
 import { notifyLocalProjectChanged } from '~/lib/local-project-changes'
 import { flushRegisteredLocalProjectWrites } from '~/lib/local-project-write-flushers'
 import {
@@ -17,6 +18,7 @@ import type {
   CreateClipInput,
   RestoreHistoryClipInput,
   CreateTrackInput,
+  InsertedTrackDevices,
   UpdateTrackInput,
   UpdateClipInput,
   TimelineClipRow,
@@ -31,7 +33,8 @@ import type {
   TimelineTrackId,
   TimelineTrackRow,
 } from '~/lib/timeline-repository/types'
-import type { ExternalSidechainRoute } from '@daw-browser/timeline-core/types'
+import type { ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
+import { toLocalTimelineTrack } from './track-row-adapter'
 import { buildTimelineTrackRow } from './track-row-builder'
 import { localAutomationRowValue } from '~/lib/local-automation'
 import { localEffectParamsVersionStamp, localSidechainRouteRowId } from '~/lib/local-effects'
@@ -120,6 +123,32 @@ const isEffectForTrack = (value: LocalProjectStoredValue, trackId: TimelineTrack
 // The mixed-order rewrite after a track goes puts back every row it is given, so the track's own rows must not be among them.
 const effectRowsKept = (rows: readonly LocalProjectEntityRow[], trackId: TimelineTrackId) => (
   rows.filter((row) => !isEffectForTrack(row.value, trackId))
+)
+
+const sameInstrument = (stored: JsonValue, inserted: TrackInstrumentParams | undefined) => (
+  inserted !== undefined && canonicalJson(normalizeTrackInstrumentParams(stored)) === canonicalJson(normalizeTrackInstrumentParams(inserted))
+)
+
+const sameArpeggiator = (stored: JsonValue, inserted: ArpeggiatorParams | undefined) => {
+  const params = arpeggiatorParamsSchema.safeParse(stored)
+
+  return inserted !== undefined && params.success
+    && canonicalJson(normalizeArpeggiatorParams(params.data)) === canonicalJson(normalizeArpeggiatorParams(inserted))
+}
+
+const isInsertedDevice = (value: LocalProjectStoredValue, inserted: InsertedTrackDevices) => {
+  if (!isLocalProjectStoredObject(value)) return false
+  const params = z.json().safeParse(value.params)
+
+  if (!params.success) return false
+
+  return value.effect === 'arp' ? sameArpeggiator(params.data, inserted.arpeggiator)
+    : value.effect === 'instrument' && sameInstrument(params.data, inserted.instrument)
+}
+
+// Everything of a row but its place among the other tracks, which their edits move.
+const isTrackAsCreated = (row: TimelineTrackRow, created: Track) => (
+  canonicalJson(toLocalTimelineTrack(row)) === canonicalJson({ ...created, clips: [] })
 )
 
 const isSidechainRoute = (value: LocalProjectStoredValue): value is ExternalSidechainRoute => {
@@ -687,21 +716,43 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     return track
   }
 
-  const deleteTrack = async (trackId: TimelineTrackId): Promise<void> => {
+  // With `unlessUsed`, only a track nobody has changed or put anything on goes: the check and the delete share one transaction.
+  // Resolves whether the track is gone.
+  const deleteTrack = async (trackId: TimelineTrackId, unlessUsed?: { created: Track; inserted: InsertedTrackDevices }): Promise<boolean> => {
     await flushScheduledLocalTimelineWrites(projectId)
     const db = await openLocalProjectDb(projectId)
     const tx = db.transaction(['entities', 'externalPluginArtifacts'], 'readwrite')
     const entities = tx.objectStore('entities')
 
     try {
-      const [trackRows, clipRows, effectRows, externalPluginRows, automationRows, sidechainRows] = await Promise.all([
+      const [trackRows, clipRows, effectRows, externalPluginRows, automationRows, sidechainRows, freezeRow] = await Promise.all([
         entities.index('by-kind').getAll(TRACK_ROW_KIND),
         entities.index('by-kind').getAll(CLIP_ROW_KIND),
         entities.index('by-kind').getAll(EFFECT_ROW_KIND),
         entities.index('by-kind').getAll(externalPluginEntityKind),
         entities.index('by-kind').getAll(AUTOMATION_ROW_KIND),
         entities.index('by-kind').getAll(SIDECHAIN_ROW_KIND),
+        entities.get([TRACK_FREEZE_ROW_KIND, trackId]),
       ])
+
+      if (unlessUsed) {
+        const { created, inserted } = unlessUsed
+
+        const used = freezeRow !== undefined
+          || trackRows.some((row) => row.id === trackId && isTrackRow(row.value) && !isTrackAsCreated(row.value, created))
+          || trackValues(trackRows).some((row) => row.groupId === trackId || row.outputTargetId === trackId || row.sends.some((send) => send.targetId === trackId))
+          || clipRows.some((row) => isClipRow(row.value) && row.value.trackId === trackId)
+          || effectRows.some((row) => isEffectForTrack(row.value, trackId) && !isInsertedDevice(row.value, inserted))
+          || externalPluginRows.some((row) => isEffectForTrack(row.value, trackId))
+          || automationRows.some((row) => isAutomationEnvelopeForTrack(row.value, trackId))
+          || sidechainRows.some((row) => isSidechainRoute(row.value) && (row.value.sourceTrackId === trackId || row.value.targetTrackId === trackId))
+
+        if (used) {
+          await tx.done
+
+          return false
+        }
+      }
 
       const trackRow = trackRows.find((row) => row.id === trackId && isTrackRow(row.value))
       const deletedIndex = trackRow && isTrackRow(trackRow.value) ? trackRow.value.index : null
@@ -763,6 +814,8 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
       })
       await tx.done
       markChanged()
+
+      return true
     } catch (error) {
       abortLocalTimelineTransaction(tx)
       throw error
@@ -780,6 +833,12 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     for (const clipId of clipIds) queue.scheduleDelete(CLIP_ROW_KIND, clipId)
     markChanged()
     await flushEntityWriteQueues(projectId)
+  }
+
+  const hasClips = async (clipIds: TimelineClipId[]) => {
+    await flushScheduledLocalTimelineWrites(projectId)
+
+    return (await Promise.all(clipIds.map((clipId) => readEntityRow(projectId, CLIP_ROW_KIND, clipId)))).every(Boolean)
   }
 
   const moveClips = async (moves: MoveClipInput[]): Promise<void> => {
@@ -1249,8 +1308,10 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     ungroupTrack: (groupId) => trackRepositoryWrite(projectId, () => ungroupTrack(groupId)),
     restoreUngroup: (input) => trackRepositoryWrite(projectId, () => restoreUngroup(input)),
     applyColorBatch: (updates) => trackRepositoryWrite(projectId, () => applyColorBatch(updates)),
-    deleteTrack: (trackId) => trackRepositoryWrite(projectId, () => deleteTrack(trackId)),
+    deleteTrack: (trackId) => trackRepositoryWrite(projectId, async () => { await deleteTrack(trackId) }),
+    deleteUnusedTrack: (created, inserted = {}) => trackRepositoryWrite(projectId, () => deleteTrack(created.id, { created, inserted })),
     deleteClip: (clipId) => trackRepositoryWrite(projectId, () => deleteClip(clipId)),
+    hasClips,
     deleteClips: (clipIds) => trackRepositoryWrite(projectId, () => deleteClips(clipIds)),
     setSidechainRoute: (route) => trackRepositoryWrite(projectId, () => setSidechainRoute(route)),
     removeSidechainRoute: (targetTrackId, effectInstanceId) => trackRepositoryWrite(projectId, () => removeSidechainRoute(targetTrackId, effectInstanceId)),

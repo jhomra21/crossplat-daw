@@ -118,7 +118,6 @@ recording was cancelled.
 - The wait for a tail runs on the audio clock. While the audio context is suspended it stands still, so the nodes stay.
 - The length of a tail comes from the stored settings. If automation raises a mix that is stored as 0, the tail can be cut
   after 250 ms.
-
 - Endless feedback and frozen effects are cut after two minutes, without a fade. A track and the master each have their
   own two minutes.
 - The tail length comes from `effects/timing.ts`, which gives filters no tail. They get a fixed 0.25 s, so a very

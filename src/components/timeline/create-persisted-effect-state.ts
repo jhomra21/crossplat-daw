@@ -1,16 +1,18 @@
+import type { SavedDevice } from '~/lib/timeline-device-insert-actions'
 import { createEffect, createMemo, createSignal, onCleanup, untrack, type Accessor } from 'solid-js'
 import type { PlaybackAcceptanceObserver } from "~/lib/desktop/acceptance-observer"
 import { registerPendingLocalProjectWriteFlusher } from '~/lib/local-project-pending-writes'
 import { isAbortError } from '~/lib/dom-errors'
 import type { AudioEngine, EngineDisposition } from '@daw-browser/audio-engine/audio-engine'
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery } from '~/lib/live-processor-control'
-import { effectAdmission, type ParameterSaveResult } from '~/components/timeline/effect-publication-result'
+import { effectAdmission, settledEffectWrite, type ParameterSaveResult } from '~/components/timeline/effect-publication-result'
 import {
   createParameterGestureOwner,
   type GestureLifetime,
   type ParameterDrain,
   type ParameterGestureHandle,
 } from '~/components/timeline/parameter-gesture-owner'
+import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type PersistedEffectContext = {
   projectId?: string
@@ -38,6 +40,7 @@ type PersistedEffectStateOptions<TRow, TParams> = {
   allocateEdit?: (targetId: string, from: TParams | undefined, to: TParams) => LiveProcessorEditIdentity | undefined
   registerDelivery?: (targetId: string, params: TParams, edit: LiveProcessorEditIdentity | undefined, gesture: ProcessorDelivery["gesture"], lifetime: GestureLifetime) => DeliveryRegistration | undefined
   history?: (targetId: string, previous: TParams | undefined, next: TParams, edit: LiveProcessorEditIdentity | undefined, context: PersistedEffectContext) => void
+  trackEdit?: TrackEdit
   // The newest release of a target reached its row: playback learns the structural change.
   announce?: (targetId: string, next: TParams, edit: LiveProcessorEditIdentity | undefined) => void | Promise<void>
   // The row the engine held was removed remotely and the engine was cleared: playback learns the structural change.
@@ -64,6 +67,8 @@ type PersistedEffectState<TParams> = {
   readProvisionalForTarget: (targetId: string) => TParams | undefined
   reset: () => void
   setForTarget: (targetId: string, params: TParams) => void
+  // Part of a step the caller makes. Resolves with nothing when it was not saved.
+  saveForTarget: (targetId: string, params: TParams) => Promise<SavedDevice<TParams> | undefined>
   syncRemoteForTarget: (targetId: string, params: TParams | undefined, through?: number) => void
   update: (updater: (prev: TParams) => TParams) => void
   updateForTarget: (targetId: string, updater: (prev: TParams) => TParams) => void
@@ -129,6 +134,7 @@ export function createPersistedEffectState<TRow, TParams>(
     rowRemoved: (targetId) => options.announceRemoved?.(targetId),
     persist: async (record) => options.persistParams(record.target, record.latest, persistContext(record.lifetime)),
     admission: effectAdmission,
+    trackEdit: options.trackEdit,
     history: (record) => options.history?.(record.target, record.baseline, record.latest, record.edit, persistContext(record.lifetime)),
     announce: (record) => options.announce?.(record.target, record.latest, record.edit),
     allocateEdit: (targetId, from, to) => {
@@ -208,6 +214,17 @@ export function createPersistedEffectState<TRow, TParams>(
     if (initial) owner.set(targetId, initial)
   }
 
+  const saveForTarget = async (targetId: string, next: TParams) => {
+    const { projectId, userId } = currentContext()
+    const save = await owner.save(targetId, next)
+
+    return save && {
+      from: save.from,
+      to: save.to,
+      queued: save.entryId && projectId && userId ? settledEffectWrite(projectId, userId, save.entryId) : undefined,
+    }
+  }
+
   return {
     add: () => {
       const targetId = options.targetId()
@@ -229,6 +246,7 @@ export function createPersistedEffectState<TRow, TParams>(
       if (initial) owner.set(targetId, initial)
     },
     setForTarget: owner.set,
+    saveForTarget,
     syncRemoteForTarget: syncRemote,
     update: (updater) => {
       const targetId = options.targetId()

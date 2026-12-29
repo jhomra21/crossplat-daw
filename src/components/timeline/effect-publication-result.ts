@@ -58,4 +58,22 @@ export const effectAdmission = {
   consume: consumeSharedOutboxCompletion,
 };
 
+// Whether a queued write was applied in the end. It is followed apart from the panel, which forgets a write when another project opens.
+export const settledEffectWrite = (projectId: string, userId: string, entryId: string): Promise<boolean> => new Promise((resolve) => {
+  const settle = (applied: boolean) => {
+    unsubscribe();
+    resolve(applied);
+  };
+
+  const check = () => {
+    effectAdmission.read(projectId, userId, entryId).then(
+      (result) => { if (result) settle(result.kind !== "rejected"); },
+      () => settle(false),
+    );
+  };
+
+  const unsubscribe = effectAdmission.subscribe(projectId, userId, check);
+  check();
+});
+
 export type EffectAdmission = typeof effectAdmission;
