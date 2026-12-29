@@ -600,3 +600,40 @@ describe('waveform request planning', () => {
     }
   })
 })
+
+test('every backing pixel is the smallest and largest value whose time overlaps it, in each channel and encoding', () => {
+  const wave = (count: number, phase: number) => Array.from({ length: count }, (_, index) => Math.sin(index * 0.7 + phase))
+  const base = { firstFrame: 100, sampleRate: 48_000, sourceFrameCount: 100_000 }
+  const peaks = { ...base, kind: 'intervals' as const, framesPerInterval: 4, intervalCount: 60 }
+
+  const sources: { data: WaveformSourceData; pair: boolean; framesPerValue: number; decode: (value: number) => number }[] = [
+    { data: { ...base, kind: 'samples', channels: [Float32Array.from(wave(240, 0)), Float32Array.from(wave(240, 1))] }, pair: false, framesPerValue: 1, decode: (value) => value },
+    { data: { ...peaks, encoding: 'float32', channels: [Float32Array.from(wave(120, 0)), Float32Array.from(wave(120, 1))] }, pair: true, framesPerValue: 4, decode: (value) => value },
+    { data: { ...peaks, encoding: 'signed-u8', channels: [Uint8Array.from(wave(120, 0), encodePeakByte), Uint8Array.from(wave(120, 1), encodePeakByte)] }, pair: true, framesPerValue: 4, decode: decodePeakByte },
+  ]
+
+  for (const { data, pair, framesPerValue, decode } of sources) {
+    const sourceStartFrame = 132
+    const sourceEndFrame = 292
+    const width = 20
+    const drawn = aggregateWaveformDataToBackingPixels({ data, sourceStartFrame, sourceEndFrame, cssWidthPx: width, backingPixelsPerCssPixel: 1 })
+    const framesPerPixel = (sourceEndFrame - sourceStartFrame) / width
+
+    for (const [channel, values] of data.channels.entries()) {
+      const expected = Array.from({ length: width }, (_, pixel) => {
+        const from = sourceStartFrame + pixel * framesPerPixel
+
+        const covered = Array.from({ length: 240 / framesPerValue }, (_, index) => index).filter((index) => (
+          base.firstFrame + index * framesPerValue < from + framesPerPixel && base.firstFrame + (index + 1) * framesPerValue > from
+        ))
+
+        return [
+          Math.min(...covered.map((index) => decode(values[pair ? index * 2 : index] ?? 0))),
+          Math.max(...covered.map((index) => decode(values[pair ? index * 2 + 1 : index] ?? 0))),
+        ]
+      }).flat()
+
+      expect(Array.from(drawn.channels[channel] ?? [])).toEqual(Array.from(Float32Array.from(expected)))
+    }
+  }
+})
