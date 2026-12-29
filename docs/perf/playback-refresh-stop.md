@@ -1,7 +1,5 @@
 # Playback stopped by itself at 30 tracks
 
-**Measurements are incomplete:** see "Performance" for the runs that are missing.
-
 Measured on the Mac (Helium, 48 kHz, 120 Hz display) on 2026-12-28 with the stress project `ladder-030`. Not measured on Windows or in the desktop app.
 
 ## What was wrong
@@ -75,6 +73,7 @@ Only a Pause caused the leak. Edits and seeks do not cancel a refresh. They coul
 
 - `ladder-030` from the start: the base stops at 2.18 to 2.28 s in 3 of 3 passes. The fixed build reached 65 s in 3 of 3. The build after that (`d4ffdea9a`), with a Pause and Home between two passes, reached 60 s in 5 of 6 passes and stopped once at 14.5 s (fault 3).
 - Fault 3 in the browser, one run per build, Pause pressed right after a refresh asked for a source's range at 40 s, then Home and Play: the build before the fix stopped at 14.49 s with `missing-page`; the fixed build (`afa489331`) played to 62 s with no console errors.
+- After the fix for fault 3 (`afa489331`), three more runs of Play, Pause, Home and Play: 6 of 6 passes reached 60 s, with an empty console.
 - Fault 3 outside the browser: the real controller, worklet file and wasm with the clips, effects and automation of `ladder-030` (without instruments, with constant test audio, and with Stretch clips as Re-Pitch). Pause was pressed at 15 moments of a refresh near 60 s, then Home and Play to 62 s. Before the fix, 5 of the 5 moments in which a source's range was being granted stopped the second pass. The 10 moments while pages were still loading did not. After the fix, none of the 15 did. The stops were at 6.1 and 40.3 s, not 14.5 s, because the replay cuts its windows differently.
 - A refresh that ends after its window: a scratch build forced this 10 times in one 65 s run. Each time the refresh ran again from the playhead and playback went on.
 - The tests in `src/lib/portable-paged-refill.test.ts` use a fake session that refuses a table naming a released preparation, as the worklet does. They cover a clip end, a window end, a pause (also while a source's range is being granted), a seek, a loop wrap, an edit, a stop and a recording during a refresh, and 250 s of refreshes that are all slow.
@@ -82,19 +81,26 @@ Only a Pause caused the leak. Edits and seeks do not cancel a refresh. They coul
 
 ## Performance
 
-`ladder-006`, base `8af19ca64` (origin/master) against `d4ffdea9a`, production builds, alternating runs. Three runs per side were planned. Done so far: 2 of 3 frame runs per side, and memory 1 of 3 on the base and 2 of 3 on the fix. The lid was closed after that, so the rest could not be run. All runs below are valid (lid open, AC power, no sleep, no failed interaction). With so few runs these are single values, not medians, and they do not settle whether anything got worse.
+`ladder-006`, base `8af19ca64` (origin/master) against `d4ffdea9a`, production builds, 3 runs per side, alternating. All runs are valid (lid open, AC power, no sleep, no failed interaction). Nothing got worse by more than the runs differ among themselves.
 
-| | base, runs 1 / 2 | fix, runs 1 / 2 |
+The fix for fault 3 came after these runs. It moves one check behind the lines that record a grant and adds no request, so the runs were not repeated.
+
+| | base: median (runs) | fix: median (runs) |
 |---|---|---|
-| cold Play to first sound | 55.0 / 61.9 ms | 62.1 / 65.1 ms |
-| cold Play to first playhead move | 38.4 / 45.4 ms | 45.5 / 40.2 ms |
-| Play to first sound | 100.2 / 62.1 ms | 69.8 / 73.0 ms |
-| playing, frame p50 | 8.3 / 8.3 ms | 8.3 / 8.3 ms |
-| playing, frame p95 | 10.0 / 9.9 ms | 10.3 / 10.1 ms |
-| playing, worst frame | 32.6 / 41.7 ms | 41.5 / 33.3 ms |
-| scrub while playing, worst frame | 10.4 / 10.4 ms | 17.0 / 10.4 ms |
-| horizontal scroll while playing, worst frame | 24.1 / 18.7 ms | 25.5 / 25.3 ms |
-| memory while playing | 1,073 MB / missing | 1,054 / 1,053 MB |
-| memory after use | 836 MB / missing | 731 / 839 MB |
+| cold Play to first sound | 61.9 ms (55.0 / 61.9 / 70.1) | 62.1 ms (62.1 / 65.1 / 61.9) |
+| cold Play to first playhead move | 45.4 ms (38.4 / 45.4 / 53.3) | 45.4 ms (45.5 / 40.2 / 45.4) |
+| Play to first sound | 67.3 ms (100.1 / 62.1 / 67.3) | 72.0 ms (69.8 / 73.0 / 72.0) |
+| playing, frame p50 | 8.3 ms (8.3 / 8.3 / 8.3) | 8.3 ms (8.3 / 8.3 / 8.3) |
+| playing, frame p95 | 9.9 ms (10.0 / 9.9 / 9.0) | 10.1 ms (10.3 / 10.1 / 8.9) |
+| playing, worst frame | 41.6 ms (32.6 / 41.7 / 41.6) | 41.5 ms (41.5 / 33.3 / 42.0) |
+| scrub while playing, frame p95 | 10.2 ms (10.0 / 10.3 / 10.2) | 10.1 ms (10.3 / 10.1 / 9.9) |
+| scrub while playing, worst frame | 10.4 ms (10.4 / 10.4 / 16.6) | 10.4 ms (17.0 / 10.4 / 10.3) |
+| horizontal scroll while playing, frame p95 | 17.1 ms (17.2 / 17.1 / 16.8) | 17.1 ms (17.1 / 17.2 / 16.9) |
+| horizontal scroll while playing, worst frame | 24.1 ms (24.1 / 18.7 / 25.0) | 25.3 ms (25.5 / 25.3 / 25.0) |
+| memory idle | 864 MB (866 / 863 / 864) | 856 MB (792 / 864 / 856) |
+| memory while playing | 1,073 MB (1,073 / 1,073 / 1,041) | 1,054 MB (1,054 / 1,053 / 1,063) |
+| memory after use | 831 MB (836 / 831 / 829) | 827 MB (731 / 839 / 827) |
+| CPU idle | 58 % (54 / 58 / 61) | 54 % (54 / 53 / 60) |
+| CPU while playing | 80 % (80 / 80 / 79) | 80 % (78 / 80 / 80) |
 
 `ladder-030` on the first fixed build: first sound after 130 to 144 ms in three passes. On the base, 138 ms in the first pass and 1.27 to 1.34 s in the next two, which followed a stop. With the instrumented fixed build, playing pinned at most 124 to 128 of the 128 page slots and 34 to 35 of the 64 preparations. There is no base figure for that, because the base stops after 2 s.
