@@ -349,9 +349,9 @@ const refresh = (lateRetriesLeft: number): Promise<PortableStartResult> => {
 
 const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
-// Native adoption on the portable session: compile the newest desired state from a seam a quarter second ahead of the
-  // rendered position, reconcile the notes sounding at the seam against the schedule they started in, then prepare,
-  // install and publish at exactly that frame on the same core. A refused or late publication is retryable; content the
+// Native adoption on the portable session: prepare the window of the newest desired state, then choose a seam at most a
+  // quarter second ahead of the rendered position, compile from it, reconcile the notes sounding there against the schedule
+  // they started in, and install and publish at exactly that frame on the same core. A refused or late publication is retryable; content the
   // session cannot carry is unsupported. A paused session adopts the same way at the frame it stands on.
   const adoptLive = async (loop: AdoptionLoop): Promise<PortableAdoptionAttemptResult> => {
     // A locate rebuilds the schedule the adoption would reconcile against; the follow adopts again after it.
@@ -476,18 +476,6 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         if (!current()) return "unavailable"
       }
 
-      const leadFrames = Math.round(scheduleLeadSec(input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC) * sampleRate)
-      // A stopped transport has no publish race: the seam is where it stands and the publish below is immediate.
-      const seamLeadFrames = adoptionSeamLeadFrames(sampleRate, playback.seamRoundTripsMs)
-      const seamChosenAt = performance.now()
-      const seamFrame = wasPlaying ? playback.positionFrame + seamLeadFrames : playback.positionFrame
-
-      const recordSeamRoundTrip = () => {
-        playback.seamRoundTripsMs = [...playback.seamRoundTripsMs, performance.now() - seamChosenAt].slice(-recentSeamRoundTripCount)
-      }
-
-      if (wasPlaying) console.debug(`[portable-playback] adoption seam ${seamLeadFrames} frames ahead of the last report (clamp ${Math.round(maxAdoptionSeamLeadSec * sampleRate)})`)
-
       const keepsVoices = (trackId: string) =>
         keepsInstrumentVoices(previous.mixer.fx.trackFx?.[trackId]?.instrument, folded.mixer.fx.trackFx?.[trackId]?.instrument)
 
@@ -499,80 +487,116 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
       const candidateTrackIds = new Set(folded.tracks.map((track) => track.id))
       const hasTrack = (trackId: string) => candidateTrackIds.has(trackId)
-      // Raw frames run on through a loop, so the seam's arrangement position is rarely its raw frame. The schedule is
-      // compiled in raw frames: its loop is shifted by the difference, and the loop is off for the run when the
-      // arrangement position at the seam is at or past the loop's end.
-      const seamArrangement = arrangementFrameAt(playback.positionSegments, seamFrame)
-      const deltaFrames = seamFrame - seamArrangement
-      const runLoop = effectiveLoopForStart(folded.transport, seamArrangement, sampleRate)
-      const scheduleLoop: AdoptionLoop = shiftLoopByFrames(runLoop, deltaFrames, sampleRate)
+      const provisionalGraph = JSON.stringify(provisional.graph)
 
-      // The recording refresh reads raw frames as arrangement frames.
-      if (playback.recording && deltaFrames !== 0) return failed("A take cannot adopt past a loop jump.")
-      // The window shrinks until the schedule fits what the worklet installs and its paged sources fit the pages and
-      // preparations the session holds beside the active ones; the next refresh extends it. It starts at the old end, or
-      // at a full horizon when the seam is within the lead of it: that is where an edit the refresh refused lands, and
-      // no refresh can extend the schedule until this adoption has carried the edit. A graph that depends on the origin
-      // leaves nothing to publish.
-      const reusable = owned.preparations
-      const oldWindowFrames = range.endFrame - seamFrame
-      const startWindowFrames = oldWindowFrames > leadFrames ? oldWindowFrames : Math.round((input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC) * sampleRate)
-      let unsupported = false
+      // What the session would play from raw frame `fromFrame` on. Raw frames run on through a loop, so the arrangement position
+      // there is rarely the raw frame. The schedule is compiled in raw frames: its loop is shifted by the difference, and the
+      // loop is off for the run when the arrangement position is at or past the loop's end.
+      const windowFrom = (fromFrame: number, horizonFrames: number) => {
+        const arrangement = arrangementFrameAt(playback.positionSegments, fromFrame)
+        const deltaFrames = fromFrame - arrangement
+
+        // The recording refresh reads raw frames as arrangement frames.
+        if (playback.recording && deltaFrames !== 0) return { refusal: failed("A take cannot adopt past a loop jump.") }
+        const runLoop = effectiveLoopForStart(folded.transport, arrangement, sampleRate)
+        const scheduleLoop: AdoptionLoop = shiftLoopByFrames(runLoop, deltaFrames, sampleRate)
+        const candidate = compileFrom(fromFrame, arrangement, scheduleLoop, horizonFrames)
+
+        if (!candidate.supported) return { refusal: failed(candidate.reasons.join(" "), "unsupported") }
+
+        // A graph that depends on the origin leaves nothing to publish.
+        if (JSON.stringify(candidate.graph) !== provisionalGraph) return { refusal: failed("The graph compiled at the seam differs from the prepared one.") }
+        const adopted = reconcileAtSeam({ previous: schedule, next: candidate.schedule, seamFrame: fromFrame, keepsVoices, hasTrack, knobs: (trackId) => knobsOf(candidate.graph, trackId) })
+
+        const misfit = adopted.events.length > maxScheduleEvents
+          ? `The schedule holds ${adopted.events.length} events in ${(horizonFrames / sampleRate).toFixed(2)} s, more than ${maxScheduleEvents}.`
+          : undefined
+
+        return { candidate, adopted, misfit, deltaFrames, runLoop, scheduleLoop }
+      }
+
+      const preparePages = (sources: Parameters<typeof preparePagedSources>[0]["sources"], reusable: AdoptionCache["preparations"]) => preparePagedSources({
+        session,
+        sources,
+        ...resources,
+        repository: stretchRepository,
+        generation: playback.assetGeneration,
+        preparationCapacity: session.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
+        baselinePreparationCount: playback.activePreparations.length,
+        pinnedPageKeys: new Set(playback.activePreparations.flatMap((preparation) => preparation.pageKeys)),
+        reusable,
+      })
+
+      // Finding a window that fits and reading its pages takes longer than a seam may lead, so both are done from the
+      // position before the seam is chosen. The window shrinks until the schedule fits what the worklet installs and its
+      // paged sources fit the pages and preparations the session holds beside the active ones; the next refresh extends it.
+      // It starts at the old end, or at a full horizon when that is within the refresh's lead: that is where an edit the
+      // refresh refused lands, and no refresh can extend the schedule until this adoption has carried the edit.
+      const originFrame = playback.positionFrame
+      const seamLeadFrames = () => wasPlaying ? adoptionSeamLeadFrames(sampleRate, playback.seamRoundTripsMs) : 0
+      const expectedLeadFrames = seamLeadFrames()
+      const horizonSec = input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC
+      const oldWindowFrames = range.endFrame - originFrame - expectedLeadFrames
+      const startWindowFrames = oldWindowFrames > Math.round(scheduleLeadSec(horizonSec) * sampleRate) ? oldWindowFrames : Math.round(horizonSec * sampleRate)
       let misfit = "No schedule window is left to try."
+      let windowFrames = 0
 
-      const fitted = await (async () => {
-        for (let horizonFrames = startWindowFrames; horizonFrames > minWindowFrames; horizonFrames = Math.floor(horizonFrames / 2)) {
-          const compiled = compileFrom(seamFrame, seamArrangement, scheduleLoop, horizonFrames)
+      for (let frames = startWindowFrames; windowFrames === 0 && frames > minWindowFrames; frames = Math.floor(frames / 2)) {
+        const window = windowFrom(originFrame, expectedLeadFrames + frames)
 
-          if (!compiled.supported) {
-            unsupported = true
-            misfit = compiled.reasons.join(" ")
+        if (window.refusal) return window.refusal
 
-            return undefined
-          }
-
-          if (JSON.stringify(compiled.graph) !== JSON.stringify(provisional.graph)) {
-            misfit = "The graph compiled at the seam differs from the prepared one."
-
-            return undefined
-          }
-
-          const reconciled = reconcileAtSeam({ previous: schedule, next: compiled.schedule, seamFrame, keepsVoices, hasTrack, knobs: (trackId) => knobsOf(compiled.graph, trackId) })
-
-          if (reconciled.events.length > maxScheduleEvents) {
-            misfit = `The schedule holds ${reconciled.events.length} events in ${(horizonFrames / sampleRate).toFixed(2)} s, more than ${maxScheduleEvents}.`
-            continue
-          }
-
-          try {
-            const paged = await preparePagedSources({
-              session,
-              sources: compiled.sources,
-              ...resources,
-              repository: stretchRepository,
-              generation: playback.assetGeneration,
-              preparationCapacity: session.pagedCapabilities?.preparationCount ?? portablePagedPreparationCapacity,
-              baselinePreparationCount: playback.activePreparations.length,
-              pinnedPageKeys: new Set(playback.activePreparations.flatMap((preparation) => preparation.pageKeys)),
-              reusable,
-            })
-
-            return { candidate: compiled, adopted: reconciled, paged }
-          } catch (error) {
-            if (!(error instanceof Error) || !error.message.includes("requires ")) throw error
-            misfit = error.message
-          }
+        if (window.misfit) {
+          misfit = window.misfit
+          continue
         }
 
-        return undefined
-      })()
+        try {
+          const { preparations } = await preparePages(window.candidate.sources, owned.preparations)
+          const usedIds = new Set(preparations.map((preparation) => preparation.id))
+          const unused = owned.preparations.filter((preparation) => !usedIds.has(preparation.id))
+          owned.preparations = preparations
+          await releasePreparations(session, unused, playback.assetGeneration)
+          windowFrames = frames
+        } catch (error) {
+          if (!(error instanceof Error) || !error.message.includes("requires ")) throw error
+          misfit = error.message
+        }
+      }
 
-      if (!fitted) return failed(misfit, unsupported ? "unsupported" : "failed")
-      const { candidate, adopted, paged } = fitted
-      // The commit keeps these preparations; a failed attempt leaves them to the resubmit.
-      owned.preparations = paged.preparations
-      const reusedIds = new Set(paged.preparations.map((preparation) => preparation.id))
-      await releasePreparations(session, reusable.filter((preparation) => !reusedIds.has(preparation.id)), playback.assetGeneration)
+      if (!current()) return "unavailable"
+
+      if (windowFrames === 0) return failed(misfit)
+
+      // From here the lead covers one compile, the install and the publish. A stopped transport has no publish race: the seam
+      // is where it stands and the publish below is immediate.
+      const leadFrames = seamLeadFrames()
+      const seamChosenAt = performance.now()
+      const seamFrame = playback.positionFrame + leadFrames
+      const remainingFrames = originFrame + expectedLeadFrames + windowFrames - seamFrame
+
+      const recordSeamRoundTrip = () => {
+        playback.seamRoundTripsMs = [...playback.seamRoundTripsMs, performance.now() - seamChosenAt].slice(-recentSeamRoundTripCount)
+      }
+
+      if (wasPlaying) console.debug(`[portable-playback] adoption seam ${leadFrames} frames ahead of the last report (clamp ${Math.round(maxAdoptionSeamLeadSec * sampleRate)})`)
+
+      // What is left would end before a refresh could extend it. The resubmit finds the pages resident.
+      if (remainingFrames < windowFrames / 2) return failed("Preparing the window took more than half of it.")
+      let atSeam = windowFrom(seamFrame, remainingFrames)
+
+      // The notes and values that sound at the seam are listed again there, which can take a full schedule past the limit.
+      for (let frames = Math.floor(remainingFrames / 2); atSeam.misfit && frames > minWindowFrames; frames = Math.floor(frames / 2)) atSeam = windowFrom(seamFrame, frames)
+
+      if (atSeam.refusal) return atSeam.refusal
+
+      if (atSeam.misfit) return failed(atSeam.misfit)
+      const { candidate, adopted, deltaFrames, runLoop, scheduleLoop } = atSeam
+      const paged = await preparePages(candidate.sources, owned.preparations)
+      // The commit keeps the preparations the sources play from; a failed attempt leaves all of them to the resubmit.
+      const playedIds = new Set(paged.preparations.map((preparation) => preparation.id))
+      const ended = owned.preparations.filter((preparation) => !playedIds.has(preparation.id))
+      owned.preparations = [...paged.preparations, ...ended]
       await session.installSchedule(adopted)
 
       if (!current()) return "unavailable"
@@ -624,6 +648,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         playback.activeOrdinaryDescriptors = resources.ordinaryDescriptors
         committed = true
         playback.adoptionRefusal = undefined
+        void releasePreparations(session, ended, playback.assetGeneration)
         void releaseExpiredPreparations(session, playback.positionFrame).catch(() => undefined)
 
         return "adopted"

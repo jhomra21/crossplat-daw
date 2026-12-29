@@ -23,7 +23,6 @@ import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 // source range until it is released, a write evicts an unpinned page when the table is full and fails when all are pinned,
 // a preparation is released only once its sources have stopped and a source a table cut has faded over 6 ms, and a source table that names a released one is refused.
 const sampleRate = 48_000
-const sourceFrames = 90 * sampleRate
 const clipCount = 30
 
 // Holds the next call that passes until it is opened: the refresh that makes it is then in flight for as long as a test needs.
@@ -49,7 +48,7 @@ const createGate = () => {
 
 const createPinningSession = () => {
   const pages = new Map<string, number>()
-  const preparations = new Map<number, { keys: string[] }>()
+  const preparations = new Map<number, { keys: string[]; start: number; end: number }>()
   let sources: readonly PortableWasmPreparedSourceEvent[] = []
   const fadeEnds = new Map<number, number>()
   const refusedTables: number[] = []
@@ -60,6 +59,7 @@ const createPinningSession = () => {
   const writeFailures: string[] = []
   let publishFailures = 0
   let nextPreparationId = 1
+  let mostPreparations = 0
   let positionFrame = 0
   let epoch = 1
 
@@ -81,6 +81,14 @@ const createPinningSession = () => {
       throw new Error('Portable playback sources-replaced was rejected (missing-preparation).')
     }
 
+    const outside = events.find((event) => {
+      const range = preparations.get(event.preparationId)
+
+      return !range || event.sourceOffsetFrame < range.start || event.sourceOffsetFrame + event.sourceFrameCount > range.end
+    })
+
+    if (outside) throw new Error(`Source at ${outside.sourceOffsetFrame} is outside its prepared range.`)
+
     const kept = new Set(events.map((event) => event.preparationId))
 
     for (const source of sources) {
@@ -97,6 +105,9 @@ const createPinningSession = () => {
     refusedTables,
     failNextTables: (...messages: readonly string[]) => { tableFailures.push(...messages) },
     // How far the sources the worklet holds reach, and how many preparations it holds for sources that have stopped.
+    sources: () => sources,
+    preparationCount: () => preparations.size,
+    mostPreparations: () => mostPreparations,
     sourcesEnd: () => Math.max(...sources.map((source) => source.stopFrame)),
     expiredPreparations: () => [...preparations.keys()].filter((id) => !sources.some((source) => source.preparationId === id && source.stopFrame > positionFrame)).length,
     holdNextPreparation: preparationGate.holdNext,
@@ -134,7 +145,9 @@ const createPinningSession = () => {
       }
     },
     prepareGraph: async () => undefined,
-    publishGraph: async (_revision: number, options?: { sources?: { prepared: readonly PortableWasmPreparedSourceEvent[] } }) => {
+    publishGraph: async (_revision: number, options?: { publicationFrame?: number; sources?: { prepared: readonly PortableWasmPreparedSourceEvent[] } }) => {
+      if (options?.publicationFrame !== undefined && options.publicationFrame < positionFrame) throw new Error('Portable playback graph-published was late.')
+
       if (publishFailures > 0) {
         publishFailures -= 1
         throw new Error('publish refused')
@@ -179,7 +192,8 @@ const createPinningSession = () => {
       for (const key of keys) touch(key, 1)
       const id = nextPreparationId
       nextPreparationId += 1
-      preparations.set(id, { keys })
+      preparations.set(id, { keys, start: sourceOffsetFrame, end: sourceOffsetFrame + sourceFrameCount })
+      mostPreparations = Math.max(mostPreparations, preparations.size)
 
       return { status: 'prepared' as const, preparationId: id }
     },
@@ -211,20 +225,20 @@ const createPinningSession = () => {
   }
 }
 
-const descriptor = (assetId: string, readPageStarts: number[]) => ({
+const descriptor = (assetId: string, readPageStarts: number[], fileRate = sampleRate) => ({
   identity: `descriptor:${assetId}`,
-  durationSec: sourceFrames / sampleRate,
-  frameCount: sourceFrames,
-  sampleRate,
+  durationSec: 90,
+  frameCount: 90 * fileRate,
+  sampleRate: fileRate,
   channelCount: 1,
   readPages: async function* (options: { startFrame?: number; endFrame?: number } = {}) {
     const startFrame = options.startFrame ?? 0
-    const endFrame = options.endFrame ?? sourceFrames
+    const endFrame = options.endFrame ?? 90 * fileRate
 
     for (let frame = startFrame; frame < endFrame; frame += portableWasmPagedPageFrames) {
       const frameCount = Math.min(portableWasmPagedPageFrames, endFrame - frame)
       readPageStarts.push(frame)
-      yield { startFrame: frame, frameCount, sampleRate, channelCount: 1, planes: [new Float32Array(frameCount)] }
+      yield { startFrame: frame, frameCount, sampleRate: fileRate, channelCount: 1, planes: [new Float32Array(frameCount)] }
     }
   },
 })
@@ -256,7 +270,7 @@ const selected: PortableWasmBackendSelection = {
 
 // The 30-track fixture: every clip plays a 90 s file for 60 s, clip n starting n seconds into the file. `fileCount` files are
 // shared round robin, each clip starting as far in as the clips before it on its file; the fixture itself has one.
-const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120, own?: readonly RuntimeTrack[], automationEnvelopes: readonly AutomationEnvelope[] = []) => {
+const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120, own?: readonly RuntimeTrack[], automationEnvelopes: readonly AutomationEnvelope[] = [], fileRate = sampleRate) => {
   const fileIds = Array.from({ length: fileCount }, (_, index) => `shared-file-${index}`)
 
   const tracks: readonly RuntimeTrack[] = own ?? Array.from({ length: clipCount }, (_, index) => ({
@@ -282,7 +296,7 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1,
       bpm,
       transport,
       tracks,
-      assets: fileIds.map((assetId) => ({ assetId, source: { durationSec: 90, sampleRate, channelCount: 1 } })),
+      assets: fileIds.map((assetId) => ({ assetId, source: { durationSec: 90, sampleRate: fileRate, channelCount: 1 } })),
       mixer: {
         graph: resolveLiveMixerGraph(tracks, {}),
         fx: { masterFxInstances: [], trackFx: {} },
@@ -296,7 +310,7 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1,
 const startTransport: LivePlaybackTransport = { state: 'playing', playheadSec: 0, loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 
-const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; automationEnvelopes?: readonly AutomationEnvelope[]; audioContext?: AudioContext } = {}) => {
+const startPlayback = async (input: { fileCount?: number; fileRate?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; automationEnvelopes?: readonly AutomationEnvelope[]; audioContext?: AudioContext } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
   const notices: string[] = []
@@ -309,12 +323,12 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
       compiles += 1
       await compileGate.pass()
 
-      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks, input.automationEnvelopes)
+      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks, input.automationEnvelopes, input.fileRate)
     },
     fingerprintSnapshot: (snapshot) => String(snapshot.bpm),
     getAudioContext: () => input.audioContext ?? context,
     scheduleHorizonSec: 30,
-    resolveSource: async (clip) => descriptor(clip.sourceAssetKey ?? 'missing', []),
+    resolveSource: async (clip) => descriptor(clip.sourceAssetKey ?? 'missing', [], input.fileRate),
     backend: { createPlaybackSession: async () => session },
     createRecordingWriter: () => ({ ready: Promise.resolve(), write: () => undefined, finalize: async () => ({ capturedFrames: 0 }), abort: async () => undefined, terminate: () => undefined }),
     select: async () => selected,
@@ -386,7 +400,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
     }
   }
 
-  return { session, faults, notices, controller, play, report, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
+  return { session, faults, notices, controller, loop: input.transport ?? startTransport, play, report, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -659,6 +673,115 @@ for (const recording of [false, true]) {
     }
   }, 60_000)
 }
+
+// How an edit can miss its seam or arrive wrong when the window is prepared before the seam is chosen:
+// - the seam is chosen first, and page reads longer than its lead make every publication late;
+// - the window is prepared from one frame and plays from another: a source reads outside its prepared range, or starts
+//   before the seam, or at the wrong place in its file after a loop jump in between;
+// - the ranges are prepared twice, as when a resampled file's end moves by a frame with its start, or those of clips that ended in between are never released;
+// - the reads outlast the window they cover, and the edit installs a stub that runs out before a refresh can extend it;
+// - the window starts from the last one that fit and shrinks a little with every edit until nothing fits.
+const adoptAcrossReads = async (playing: Awaited<ReturnType<typeof startPlayback>>, fromSec: number, readSec: number) => {
+  const held = playing.session.holdNextPreparation()
+  playing.setBpm(121)
+  const adopting = playing.controller.adoptSchedule(playing.loop)
+
+  for (let turn = 0; turn < 50 && !held.entered; turn += 1) await Bun.sleep(0)
+  expect(held.entered).toBe(true)
+
+  for (let step = 1; step <= readSec * 20; step += 1) await playing.report((fromSec + step / 20) * sampleRate)
+  held.open()
+
+  return adopting
+}
+
+test('page reads that take longer than the seam lead do not make the edit late', async () => {
+  const playing = await startPlayback({ tracks: endingClips })
+
+  try {
+    await playing.report(0.5 * sampleRate)
+    expect(await adoptAcrossReads(playing, 0.5, 1.2)).toBe('adopted')
+    const seam = Math.min(...playing.session.sources().map((source) => source.startFrame))
+    const position = 1.7 * sampleRate
+    // The seam covers the publish alone: the lead of a session's first adoption, 80 ms.
+    expect({ early: seam <= position, lead: seam - position }).toEqual({ early: false, lead: 3_856 })
+    // Every clip reads on from where it is at the seam.
+    expect(playing.session.sources().filter((source) => source.startFrame === seam).map((source) => source.sourceOffsetFrame).toSorted((a, b) => a - b))
+      .toEqual([seam - sampleRate, seam])
+    await playing.report(seam + sampleRate / 10)
+    expect({ expired: playing.session.expiredPreparations(), held: playing.session.preparationCount() }).toEqual({ expired: 0, held: playing.session.sources().length })
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+// The end of a resampled source moves by a frame with its start: ranges prepared to the exact end would be prepared again.
+test('ranges prepared before the seam serve files at another sample rate', async () => {
+  const tracks: readonly RuntimeTrack[] = Array.from({ length: 20 }, (_, index) => ({
+    id: `resampled-${index}`, kind: 'audio', name: 'Resampled', volume: 1,
+    clips: [{ id: `resampled-clip-${index}`, name: 'Resampled', color: '#fff', startSec: 0, duration: 60, bufferOffsetSec: index * 0.100_007, sourceAssetKey: `shared-file-${index}` }],
+  }))
+
+  const playing = await startPlayback({ tracks, fileCount: tracks.length, fileRate: 44_100 })
+
+  try {
+    // From this frame the ends of three clips round up at the seam.
+    await playing.report(0.5 * sampleRate + 5)
+    const before = playing.session.preparationCount()
+    expect(await adoptAcrossReads(playing, 0.5, 0.35)).toBe('adopted')
+    expect(playing.session.mostPreparations() - before).toBe(tracks.length)
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('an edit whose page reads span a loop jump plays on at the right place in the loop', async () => {
+  const loop = { loopEnabled: true, loopStartSec: 1, loopEndSec: 3 }
+  const playing = await startPlayback({ tracks: endingClips.slice(0, 1), transport: { ...startTransport, ...loop } })
+
+  try {
+    await playing.report(2.5 * sampleRate)
+    expect(await adoptAcrossReads(playing, 2.5, 1)).toBe('adopted')
+    const [first, second] = playing.session.sources()
+    const seam = 3.5 * sampleRate + 3_856
+    expect({ start: first?.startFrame, offset: first?.sourceOffsetFrame, stop: first?.stopFrame, nextStart: second?.startFrame, nextOffset: second?.sourceOffsetFrame })
+      .toEqual({ start: seam, offset: seam - 2 * sampleRate, stop: 5 * sampleRate, nextStart: 5 * sampleRate, nextOffset: sampleRate })
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('page reads that outlast half their window refuse the edit instead of installing a stub', async () => {
+  const playing = await startPlayback({ fileCount: 30 })
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    const before = playing.session.sources()
+    playing.setBpm(121)
+    expect(await adoptAcrossReads(playing, 0, 2)).toBe('failed')
+    expect(playing.session.sources()).toEqual(before)
+    expect(playing.faults).toEqual([])
+  } finally {
+    warn.mockRestore()
+    playing.controller.dispose()
+  }
+}, 30_000)
+
+test('edits in quick succession do not wear the window down', async () => {
+  const playing = await startPlayback({ fileCount: 15 })
+
+  try {
+    const windows: number[] = []
+
+    for (let edit = 1; edit <= 25; edit += 1) {
+      // Past the seam of the edit before, whose old sources hold their ranges until then.
+      await playing.report(edit * sampleRate / 5)
+      playing.setBpm(120 + edit)
+      expect(await playing.controller.adoptSchedule(noLoop)).toBe('adopted')
+      windows.push((playing.session.sourcesEnd() - edit * sampleRate / 5) / sampleRate)
+    }
+
+    expect(Math.min(...windows)).toBeGreaterThan((windows[0] ?? 0) / 2)
+    expectPlaying(playing)
+  } finally { playing.controller.dispose() }
+}, 30_000)
 
 // The attempt a refused edit keeps for its resubmit holds pages the refresh does not count: with a table this full the
 // refresh would write into pinned pages, fault, and end the playback the refusal was meant to keep.

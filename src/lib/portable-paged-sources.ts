@@ -39,7 +39,7 @@ export type PortableSession = Pick<
 export type PortablePagedPreparation = {
   id: number
   assetId: string
-  // The range it prepared: a source with the same offset and coverage can play from it.
+  // The range it prepared: a source whose own range lies within it can play from it.
   sourceOffsetFrame: number
   coverageEnd: number
   pageKeys: readonly string[]
@@ -64,7 +64,9 @@ const pagedSourceCoverage = (
   const lastPosition = sourceOffset + source.sourceFrameCount - 1
   // The kernel reads real asset frames on both sides of the region.
   const coverageStart = Math.max(0, source.sourceOffsetFrame - audioCoreResamplerMarginFrames)
-  const coverageEnd = Math.min(asset.asset.frameCount, Math.floor(lastPosition) + 2 + audioCoreResamplerMarginFrames)
+  const requiredEnd = Math.min(asset.asset.frameCount, Math.floor(lastPosition) + 2 + audioCoreResamplerMarginFrames)
+  // The frame count is rounded up from the start, so the end of a resampled source moves by up to a frame when it starts later.
+  const coverageEnd = Math.min(asset.asset.frameCount, requiredEnd + 1)
 
   if (
     !Number.isFinite(sourceOffset)
@@ -80,7 +82,7 @@ const pagedSourceCoverage = (
   const lastPage = Math.floor((coverageEnd - 1) / asset.pageFrames)
 
 
-  return { firstPage, lastPage, coverageStart, coverageEnd }
+  return { firstPage, lastPage, coverageStart, requiredEnd, coverageEnd }
 }
 
 const pageKeysOfRun = (assetId: string, run: readonly [number, number]) =>
@@ -452,9 +454,6 @@ export const registerGraphAsset = async (
   if (result.status !== "registered") throw new Error(`Portable audio asset "${asset.assetId}" was rejected.`)
 }
 
-const preparedRangeKey = (assetId: string, sourceOffsetFrame: number, coverageEnd: number) =>
-  `${assetId}:${sourceOffsetFrame}:${coverageEnd}`
-
 export const releasePreparations = async (session: PortableSession, preparations: readonly PortablePagedPreparation[], generation: number) => {
   await Promise.all(preparations.map(async (preparation) => {
     if (preparation.released) return
@@ -525,8 +524,7 @@ export const preparePagedSources = async (input: {
   const spare = new Map<string, PortablePagedPreparation[]>()
 
   for (const preparation of input.reusable ?? []) {
-    const key = preparedRangeKey(preparation.assetId, preparation.sourceOffsetFrame, preparation.coverageEnd)
-    spare.set(key, [...spare.get(key) ?? [], preparation])
+    spare.set(preparation.assetId, [...spare.get(preparation.assetId) ?? [], preparation])
   }
 
   const reused = new Map<typeof input.sources[number], PortablePagedPreparation>()
@@ -538,9 +536,17 @@ export const preparePagedSources = async (input: {
     const coverage = pagedSourceCoverage(asset, source)
 
     if (!coverage) throw new Error(`Portable Stretch source range for "${source.sourceIdentity}" is invalid.`)
-    const held = spare.get(preparedRangeKey(source.assetId, source.sourceOffsetFrame, coverage.coverageEnd))?.pop()
+    const spares = spare.get(source.assetId) ?? []
+
+    // A source that starts later than its range was prepared for plays from the rest of it. The shortest range that holds it
+    // leaves the longer ones to the sources that need them.
+    const held = spares
+      .filter((preparation) => preparation.sourceOffsetFrame <= source.sourceOffsetFrame && preparation.coverageEnd >= coverage.requiredEnd)
+      .reduce<PortablePagedPreparation | undefined>((shortest, preparation) => shortest
+        && shortest.coverageEnd - shortest.sourceOffsetFrame <= preparation.coverageEnd - preparation.sourceOffsetFrame ? shortest : preparation, undefined)
 
     if (held) {
+      spares.splice(spares.indexOf(held), 1)
       reused.set(source, held)
       continue
     }
