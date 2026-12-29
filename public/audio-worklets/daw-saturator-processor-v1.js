@@ -621,7 +621,7 @@ class DawSaturatorProcessor extends AudioWorkletProcessor {
     ]
   }
 
-  constructor() {
+  constructor(options) {
     super()
     this.kernel = new SaturatorKernel(sampleRate)
     this.enabled = true
@@ -650,7 +650,16 @@ class DawSaturatorProcessor extends AudioWorkletProcessor {
         return
       }
 
-      if (message.type === 'release') this.port.close()
+      if (message.type === 'release') {
+        this.released = true
+        this.port.close()
+      }
+    }
+
+    // What the node was created with holds from the first quantum; a posted message can arrive after it.
+    if (options?.processorOptions?.initial) {
+      this.configure(options.processorOptions.initial.state)
+      this.bypass = this.enabled ? 0 : 1
     }
   }
 
@@ -665,6 +674,9 @@ class DawSaturatorProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs, parameters) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     const input = inputs[0] ?? []
     const output = outputs[0] ?? []
     const outputLeft = output[0]

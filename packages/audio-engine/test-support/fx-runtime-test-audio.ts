@@ -1,4 +1,5 @@
 import { AUDIO_EFFECT_CONTRACTS, type CompressorParams, type EqParams } from '@daw-browser/shared'
+import type { AutomationAudioBinding } from '../src/automation'
 import { createLiveWorkletBudget } from '../src/effects/live-worklet-budget'
 import { createLiveMixerRuntime } from '../src/live-mixer-runtime'
 import { createMasterFxRuntime } from '../src/master-fx-runtime'
@@ -10,6 +11,8 @@ import type { AudioEffectRuntimeInstance } from '../src/effects/runtime-instance
 type PostedMessage = { type: string; params?: { thresholdDb: number }; bpm?: number; state?: { enabled?: boolean } }
 
 type ConnectionTarget = AudioNode | AudioParam
+
+type GraphNode = ConnectionTarget | FakeWorkletNode
 
 type FakeWorkletPort = {
   postMessage: (message: PostedMessage) => void
@@ -60,39 +63,60 @@ let gainRampCount = 0
 let failNextConnection = false
 let failRampValue: number | undefined
 
-const createParam = (value = 0) => ({
-  get value() { return value },
-  set value(next: number) { value = next },
-  cancelScheduledValues: (_time: number) => {},
-  setValueAtTime: (next: number, _time: number) => {
-    value = next
-  },
-  linearRampToValueAtTime: (target: number, _endTime: number) => {
-    gainRampCount += 1
+type QueuedEvent = ['set' | 'ramp', number, number]
 
-    if (failRampValue === target) {
-      failRampValue = undefined
-      throw new Error(`Audio ramp to ${target} failed.`)
-    }
+const queued = new WeakMap<AutomationAudioBinding['param'], () => QueuedEvent[]>()
 
-    value = target
-  },
-  setTargetAtTime: () => {},
-})
+// The timed events still queued on a fake parameter, as [kind, value, time].
+export const queuedEvents = (param: AutomationAudioBinding['param']) => queued.get(param)?.()
 
-const connections: Array<{ source: object; target: object }> = []
+const createParam = (value = 0) => {
+  let events: QueuedEvent[] = []
+
+  const param = {
+    get value() { return value },
+    set value(next: number) { value = next },
+    cancelScheduledValues: (time: number) => {
+      events = events.filter((event) => event[2] < time)
+    },
+    setValueAtTime: (next: number, time: number) => {
+      events.push(['set', next, time])
+      value = next
+    },
+    linearRampToValueAtTime: (target: number, endTime: number) => {
+      gainRampCount += 1
+
+      if (failRampValue === target) {
+        failRampValue = undefined
+        throw new Error(`Audio ramp to ${target} failed.`)
+      }
+
+      events.push(['ramp', target, endTime])
+      value = target
+    },
+    setTargetAtTime: () => {},
+  }
+
+  queued.set(param, () => [...events])
+
+  return param
+}
+
+const connections: Array<{ source: GraphNode; target: GraphNode; input: number }> = []
+const gainNodes = new Map<GraphNode, { value: number }>()
+const filterNodes = new Set<GraphNode>()
 
 const createNode = () => {
   const node = Object.create(null)
 
   return Object.assign(node, {
-    connect: (target: ConnectionTarget) => {
+    connect: (target: ConnectionTarget, _output = 0, input = 0) => {
       if (failNextConnection) {
         failNextConnection = false
         throw new Error('Audio connection failed.')
       }
 
-      connections.push({ source: node, target })
+      connections.push({ source: node, target, input })
     },
     disconnect: (target?: ConnectionTarget) => {
       for (let index = connections.length - 1; index >= 0; index -= 1) {
@@ -104,7 +128,13 @@ const createNode = () => {
   })
 }
 
-const createGain = () => Object.assign(createNode(), { gain: createParam(1) })
+const createGain = () => {
+  const node = Object.assign(createNode(), { gain: createParam(1) })
+  gainNodes.set(node, node.gain)
+
+  return node
+}
+
 const createStereoPanner = () => Object.assign(createNode(), { pan: createParam(0) })
 
 const createBiquad = () => Object.assign(createNode(), {
@@ -116,6 +146,7 @@ const createBiquad = () => Object.assign(createNode(), {
 
 const WORKLET_PARAMETER_IDS = [
   'gate.thresholdDb', 'gate.ratio',
+  'limiter.gainDb', 'limiter.ceiling', 'limiter.release', 'limiter.link',
   ...['timeMs', 'timeRightMs', 'offsetLeftPercent', 'offsetRightPercent', 'feedback', 'dryWet', 'filterHz', 'filterWidth'].map((id) => `delay.${id}`),
   ...['driveDb', 'outputDb', 'dryWet', 'colorFrequencyHz', 'colorWidth', 'colorLowDb', 'colorHighDb', 'bassThresholdDb', 'warpDepth', 'warpPeriod'].map((id) => `saturator.${id}`),
   ...['wet', 'decaySec', 'preDelayMs', 'reflections', 'reflectionModAmountMs', 'reflectionModRateHz', 'reflectionShape', 'diffuse', 'size', 'diffusion', 'lowCutHz', 'highCutHz', 'lowShelfHz', 'highShelfHz', 'lowShelfDb', 'highShelfDb', 'chorusAmountMs', 'chorusRateHz', 'stereoWidth'].map((id) => `reverb.${id}`),
@@ -138,6 +169,11 @@ class FakeWorkletNode {
         throw new Error('Worklet parameter post failed.')
       }
 
+      if (failNextConfigurePost && message.type === 'configure') {
+        failNextConfigurePost = false
+        throw new Error('Worklet configure post failed.')
+      }
+
       this.posted.push(message)
     },
     close: () => {
@@ -147,13 +183,13 @@ class FakeWorkletNode {
     onmessage: null,
   }
   onprocessorerror: (() => void) | null = null
-  connect = (target: ConnectionTarget) => {
+  connect = (target: ConnectionTarget, _output = 0, input = 0) => {
     if (failNextConnection) {
       failNextConnection = false
       throw new Error('Audio connection failed.')
     }
 
-    connections.push({ source: this, target })
+    connections.push({ source: this, target, input })
   }
   disconnect = (target?: ConnectionTarget) => {
     for (let index = connections.length - 1; index >= 0; index -= 1) {
@@ -162,10 +198,19 @@ class FakeWorkletNode {
       if (connection?.source === this && (!target || connection.target === target)) connections.splice(index, 1)
     }
   }
-  constructor() {
+  constructor(_context: BaseAudioContext, readonly processorName: string, options: AudioWorkletNodeOptions = {}) {
     if (failNextConstruction) {
       failNextConstruction = false
       throw new Error('Worklet node construction failed.')
+    }
+
+    // What the processor is constructed with counts as posted: it holds it before its first quantum.
+    if (options.processorOptions?.initial) this.posted.push(options.processorOptions.initial)
+
+    for (const [id, value] of Object.entries(options.parameterData ?? {})) {
+      const parameter = this.parameters.get(id)
+
+      if (parameter) parameter.value = value
     }
 
     created.push(this)
@@ -175,22 +220,55 @@ class FakeWorkletNode {
 const created: FakeWorkletNode[] = []
 let failNextParamsPost = false
 let failNextTempoPost = false
+let failNextConfigurePost = false
 let failNextConstruction = false
+
+// Every way a signal can go from one node to another right now, as the effects it passes in order. A gain at zero lets
+// nothing through, and a second worklet input is a sidechain, which is listened to but not heard.
+const audibleRoutes = (source: GraphNode, destination: GraphNode): string[][] => {
+  const routes = new Map<string, string[]>()
+
+  const visit = (node: GraphNode, passed: string[], seen: ReadonlySet<GraphNode>) => {
+    if (node === destination) {
+      routes.set(passed.join('>'), passed)
+
+      return
+    }
+
+    if (gainNodes.get(node)?.value === 0) return
+    const effect = node instanceof FakeWorkletNode ? node.processorName.replace(/^daw-|-processor$/g, '') : filterNodes.has(node) ? 'eq' : undefined
+    const through = effect && passed.at(-1) !== effect ? [...passed, effect] : passed
+
+    for (const connection of connections) {
+      if (connection.source !== node || connection.input !== 0 || seen.has(connection.target)) continue
+      visit(connection.target, through, new Set([...seen, connection.target]))
+    }
+  }
+
+  visit(source, [], new Set([source]))
+
+  return [...routes.values()]
+}
 
 export const createFxTestAudio = () => {
   gainRampCount = 0
   created.length = 0
   connections.length = 0
+  gainNodes.clear()
+  filterNodes.clear()
   failNextParamsPost = false
   failNextTempoPost = false
+  failNextConfigurePost = false
   failNextConstruction = false
   failNextConnection = false
   failRampValue = undefined
   const original = Object.getOwnPropertyDescriptor(globalThis, 'AudioWorkletNode')
   Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: FakeWorkletNode })
   let failNextModuleLoad = false
+  let moduleGate: Promise<void> | undefined
+  const scheduledSources: Array<{ onended: (() => void) | null; stopAt?: number }> = []
   const biquads: ReturnType<typeof createBiquad>[] = []
-  const delays: Array<{ delayTime: ReturnType<typeof createParam> }> = []
+  const delays: Array<ConnectionTarget & { delayTime: ReturnType<typeof createParam> }> = []
 
   const context = Object.assign(Object.create(null), {
     currentTime: 0,
@@ -198,6 +276,8 @@ export const createFxTestAudio = () => {
     destination: Object.assign(createNode(), { maxChannelCount: 2 }),
     audioWorklet: {
       addModule: async () => {
+        await moduleGate
+
         if (!failNextModuleLoad) return
         failNextModuleLoad = false
         throw new Error('Worklet module failed to load.')
@@ -205,6 +285,20 @@ export const createFxTestAudio = () => {
     },
     createGain,
     createStereoPanner,
+    // Ends only when advanceTo reaches its stop time.
+    createConstantSource: () => {
+      const source = Object.assign(createNode(), {
+        offset: { value: 1 },
+        onended: null,
+        stopAt: undefined,
+        start: () => {},
+        stop: (when = 0) => { source.stopAt = when },
+      })
+
+      scheduledSources.push(source)
+
+      return source
+    },
     createDelay: () => {
       const delay = Object.assign(createNode(), { delayTime: createParam() })
       delays.push(delay)
@@ -216,6 +310,7 @@ export const createFxTestAudio = () => {
     createBiquadFilter: () => {
       const filter = createBiquad()
       biquads.push(filter)
+      filterNodes.add(filter)
 
       return filter
     },
@@ -225,6 +320,29 @@ export const createFxTestAudio = () => {
     context,
     masterInput: createGain(),
     connections: () => [...connections],
+    routes: audibleRoutes,
+    // Moves the audio clock and ends every source scheduled to stop by then.
+    advanceTo: (time: number) => {
+      context.currentTime = time
+
+      for (const source of scheduledSources) {
+        if (source.stopAt === undefined || source.stopAt > time) continue
+        source.stopAt = undefined
+        source.onended?.()
+      }
+    },
+    scheduledSourceCount: () => scheduledSources.filter((source) => source.stopAt !== undefined && source.onended).length,
+    // Worklet modules asked for from now on finish loading only after the returned function is called.
+    holdModuleLoads: () => {
+      const gate = Promise.withResolvers<void>()
+      moduleGate = gate.promise
+
+      return async () => {
+        moduleGate = undefined
+        gate.resolve()
+        await Bun.sleep(0)
+      }
+    },
     gainRampCount: () => gainRampCount,
     workletNode: (index: number) => created[index],
     biquads,
@@ -232,6 +350,7 @@ export const createFxTestAudio = () => {
     failNextModuleLoad: () => { failNextModuleLoad = true },
     // The next parameter message to a worklet throws after the runtime decided to send it: a write that may not have landed.
     failNextParamsPost: () => { failNextParamsPost = true },
+    failNextConfigurePost: () => { failNextConfigurePost = true },
     failNextConstruction: () => { failNextConstruction = true },
     // The next tempo message to a delay worklet throws: the write that tells a synced delay the project tempo.
     failNextTempoPost: () => { failNextTempoPost = true },
@@ -264,6 +383,23 @@ export const createFxTestAudio = () => {
   }
 }
 
+// Track nodes exist only for a monitored track. Returns the node the monitored signal enters them through.
+export const monitorTrack = (runtime: ReturnType<typeof createLiveMixerRuntime>, context: AudioContext, trackId: string) => {
+  const source = context.createGain()
+  runtime.connectRecordingMonitor(trackId, source)
+
+  return source
+}
+
+// Track effects are built only for a monitored track, so every track a test mixes is monitored first.
+export const monitorMixedTracks = (runtime: ReturnType<typeof createLiveMixerRuntime>, context: AudioContext) => ({
+  ...runtime,
+  updateTrackGains: (tracks: Parameters<typeof runtime.updateTrackGains>[0]) => {
+    for (const { id } of tracks) if (!runtime.getTrackOutput(id)) runtime.connectRecordingMonitor(id, context.createGain())
+    runtime.updateTrackGains(tracks)
+  },
+})
+
 export const createFxTransitionHarness = (
   owner: 'track' | 'master',
   onGraphLatencyChange: () => void = () => {},
@@ -278,8 +414,6 @@ export const createFxTransitionHarness = (
     getAudioContext: () => hasContext ? audio.context : null,
     getMasterInput: () => audio.masterInput,
     getDestination: () => null,
-    reconnectTrackMeters: () => {},
-    disposeTrackMeters: () => {},
     disposeSynthTrack: () => {},
     getMasterFx: () => ({}),
     getFaultGeneration: () => 0,
@@ -294,12 +428,15 @@ export const createFxTransitionHarness = (
     transitionScheduler: timers.scheduler,
   })
 
-  if (owner === 'track') track.updateTrackGains([{ id: 't', name: 't', volume: 1, clips: [] }])
+  const mixer = monitorMixedTracks(track, audio.context)
+
+  if (owner === 'track') mixer.updateTrackGains([{ id: 't', name: 't', volume: 1, clips: [] }])
+  else void master.applyPending(audio.context, audio.masterInput, audio.context.destination)
 
   return {
     timers,
     audio,
-    track,
+    track: mixer,
     master,
     setContext: (value: boolean) => { hasContext = value },
     set: async (instances: AudioEffectRuntimeInstance[]) => owner === 'track'
@@ -349,13 +486,13 @@ export const reverbInstance = (enabled: boolean, wet: number, stereoWidth = 1, i
   params: { ...AUDIO_EFFECT_CONTRACTS.reverb.createDefaultParams(), enabled, wet, stereoWidth },
 })
 
-const saturatorInstance = (driveDb: number, id = 'saturator-1'): AudioEffectRuntimeInstance => ({
+export const saturatorInstance = (driveDb: number, id = 'saturator-1'): AudioEffectRuntimeInstance => ({
   id,
   kind: 'saturator',
   params: { ...AUDIO_EFFECT_CONTRACTS.saturator.createDefaultParams(), enabled: true, driveDb },
 })
 
-const delayInstance = (timeMs: number, feedback: number, id = 'delay-1'): AudioEffectRuntimeInstance => ({
+export const delayInstance = (timeMs: number, feedback: number, id = 'delay-1'): AudioEffectRuntimeInstance => ({
   id,
   kind: 'delay',
   params: { ...AUDIO_EFFECT_CONTRACTS.delay.createDefaultParams(), enabled: true, syncLeft: false, timeLeftMs: timeMs, feedback },

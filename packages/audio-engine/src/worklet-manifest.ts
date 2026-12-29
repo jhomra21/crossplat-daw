@@ -18,11 +18,6 @@ export const reverbWorklet = {
   modulePath: 'audio-worklets/daw-reverb-processor-v1.js',
 }
 
-export const trackMeterWorklet = {
-  processorName: 'track-meter-processor-v2',
-  modulePath: 'audio-worklets/track-meter-processor-v2.js',
-}
-
 export const recorderWorklet = {
   processorName: 'daw-recorder-processor',
   modulePath: 'audio-worklets/daw-recorder-processor-v1.js',

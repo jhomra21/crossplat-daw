@@ -31,6 +31,12 @@ class DawRecorderProcessor extends AudioWorkletProcessor {
   handleMessage(message) {
     if (!isRecorderMessage(message)) return this.fail('malformed-message')
 
+    if (message.type === 'release') {
+      this.released = true
+
+      return this.port.close()
+    }
+
     if (message.type === 'initialize-sab') {
       if (
         this.session ||
@@ -274,6 +280,9 @@ class DawRecorderProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs, outputs = []) {
+    // Chromium keeps a released node and its context until process() returns false.
+    if (this.released) return false
+
     if (!this.session) return true
 
     if (this.fatal || this.completed) return false

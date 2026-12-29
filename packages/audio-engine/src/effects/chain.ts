@@ -1,14 +1,13 @@
 import { normalizeCompressorParams, normalizeDelayParams, normalizeReverbParams, normalizeSaturatorParams, isOwnedProcessorKind, type AudioEffectKind, type CompressorParamsLite, type DelayParamsLite, type ReverbParamsLite, type SaturatorParamsLite } from '@daw-browser/shared'
 import { scheduleAudioParamRamp } from '../audio-param-ramp'
-import { ensureCompressorWorklet, postCompressorParams } from './compressor-worklet'
+import { compressorParamsMessage, ensureCompressorWorklet } from './compressor-worklet'
 import { compressorWorklet, delayWorklet, reverbWorklet, saturatorWorklet, resolveWorkletModuleUrl } from '../worklet-manifest'
 import type { StaticWorkletNodeChain } from './static-worklet-chain'
 import { loadWorkletModule } from '../worklet-loader'
-import { safeDisconnect } from '../safe-disconnect'
+import { releaseWorkletNode, safeDisconnect } from '../safe-disconnect'
 
 export type ReverbNodeChain = {
   enabled: boolean
-  internalsConnected: boolean
   input: GainNode
   output: GainNode
   workletNode: AudioWorkletNode
@@ -26,7 +25,7 @@ export type CompressorNodeChain = {
   fault: Error | null
 }
 
-export type CompressorProcessorLifecyclePhase = 'registration' | 'construction' | 'protocol' | 'runtime'
+export type CompressorProcessorLifecyclePhase = 'registration' | 'construction' | 'runtime'
 
 export class CompressorProcessorError extends Error {
   readonly processor = 'daw-compressor-processor'
@@ -69,7 +68,11 @@ const defaultGainTransitionScheduler: GainTransitionScheduler = {
   clear: (timer) => clearTimeout(timer),
 }
 
+export const ROUTING_FADE_SEC = 0.005
+
 export type GainTransitionOwner = {
+  // Connects a path that led nowhere until now: there is nothing to fade out, so it does not wait.
+  open: (connect: () => void) => void
   request: (reconnect: () => void, onSettled?: () => void) => void
   pending: () => boolean
   cancel: () => void
@@ -80,8 +83,8 @@ export function createGainTransitionOwner(
   node: GainTransitionNode,
   getCurrentTime: () => number,
   scheduler: GainTransitionScheduler = defaultGainTransitionScheduler,
-  fadeOutSec = 0.005,
-  fadeInSec = 0.005,
+  fadeOutSec = ROUTING_FADE_SEC,
+  fadeInSec = ROUTING_FADE_SEC,
 ): GainTransitionOwner {
   let disposed = false
   let transitionVersion = 0
@@ -104,6 +107,15 @@ export function createGainTransitionOwner(
   }
 
   return {
+    open: (connect) => {
+      if (disposed) return
+      invalidate()
+      const currentTime = getCurrentTime()
+      node.gain.cancelScheduledValues(currentTime)
+      node.gain.setValueAtTime(0, currentTime)
+      connect()
+      node.gain.linearRampToValueAtTime(1, currentTime + fadeInSec)
+    },
     request: (reconnect, onSettled) => {
       if (disposed) return
       invalidate()
@@ -176,33 +188,75 @@ export function disconnectAudioNodes(nodes: Array<AudioNode | null | undefined>)
   }
 }
 
-export function createReverbNodeChain(
+type EffectWorkletState = {
+  message: { type: 'configure'; version: 1; revision: number; state: object }
+  parameters: Record<string, number>
+}
+
+// A worklet's state at construction: its processor renders it from the first quantum, where a posted message could
+// arrive after sound has already passed.
+const initialWorkletState = ({ message, parameters }: EffectWorkletState) => ({
+  parameterData: parameters,
+  processorOptions: { initial: message },
+})
+
+const writeWorkletState = (node: AudioWorkletNode, { message, parameters }: EffectWorkletState) => {
+  node.port.postMessage(message)
+
+  for (const [parameterId, value] of Object.entries(parameters)) {
+    const parameter = node.parameters.get(parameterId)
+
+    if (parameter) parameter.value = value
+  }
+}
+
+const reverbWorkletState = (state: ReverbParamsLite, revision: number): EffectWorkletState => ({
+  message: { type: 'configure', version: 1, revision, state },
+  parameters: {
+    'reverb.wet': state.wet,
+    'reverb.decaySec': state.decaySec,
+    'reverb.preDelayMs': state.preDelayMs,
+    'reverb.reflections': state.reflections,
+    'reverb.reflectionModAmountMs': state.reflectionModAmountMs,
+    'reverb.reflectionModRateHz': state.reflectionModRateHz,
+    'reverb.reflectionShape': state.reflectionShape,
+    'reverb.diffuse': state.diffuse,
+    'reverb.size': state.size,
+    'reverb.diffusion': state.diffusion,
+    'reverb.lowCutHz': state.lowCutHz,
+    'reverb.highCutHz': state.highCutHz,
+    'reverb.lowShelfHz': state.lowShelfHz,
+    'reverb.highShelfHz': state.highShelfHz,
+    'reverb.lowShelfDb': state.lowShelfDb,
+    'reverb.highShelfDb': state.highShelfDb,
+    'reverb.chorusAmountMs': state.chorusAmountMs,
+    'reverb.chorusRateHz': state.chorusRateHz,
+    'reverb.stereoWidth': state.stereoWidth,
+  },
+})
+
+export async function createReverbNodeChain(
   ctx: BaseAudioContext,
   params: ReverbParamsLite,
 ): Promise<ReverbNodeChain> {
-  return loadWorkletModule(ctx, resolveWorkletModuleUrl(reverbWorklet.modulePath)).then(() => {
-    const workletNode = new AudioWorkletNode(ctx, reverbWorklet.processorName, {
+  await loadWorkletModule(ctx, resolveWorkletModuleUrl(reverbWorklet.modulePath))
+  const normalized = normalizeReverbParams(params)
+
+  return {
+    enabled: normalized.enabled,
+    input: ctx.createGain(),
+    output: ctx.createGain(),
+    workletNode: new AudioWorkletNode(ctx, reverbWorklet.processorName, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
       outputChannelCount: [2],
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers',
-    })
-
-    const chain: ReverbNodeChain = {
-      enabled: !!params.enabled,
-      internalsConnected: false,
-      input: ctx.createGain(),
-      output: ctx.createGain(),
-      workletNode,
-      revision: 0,
-    }
-
-    applyReverbNodeChainParams(chain, params)
-
-    return chain
-  })
+      ...initialWorkletState(reverbWorkletState(normalized, 0)),
+    }),
+    revision: 0,
+  }
 }
 
 export function applyReverbNodeChainParams(
@@ -212,47 +266,12 @@ export function applyReverbNodeChainParams(
   const normalized = normalizeReverbParams(params)
   chain.enabled = normalized.enabled
   chain.revision += 1
-  chain.workletNode.port.postMessage({ type: 'configure', version: 1, revision: chain.revision, state: normalized })
-
-  for (const [parameterId, value] of [
-    ['reverb.wet', normalized.wet],
-    ['reverb.decaySec', normalized.decaySec],
-    ['reverb.preDelayMs', normalized.preDelayMs],
-    ['reverb.reflections', normalized.reflections],
-    ['reverb.reflectionModAmountMs', normalized.reflectionModAmountMs],
-    ['reverb.reflectionModRateHz', normalized.reflectionModRateHz],
-    ['reverb.reflectionShape', normalized.reflectionShape],
-    ['reverb.diffuse', normalized.diffuse],
-    ['reverb.size', normalized.size],
-    ['reverb.diffusion', normalized.diffusion],
-    ['reverb.lowCutHz', normalized.lowCutHz],
-    ['reverb.highCutHz', normalized.highCutHz],
-    ['reverb.lowShelfHz', normalized.lowShelfHz],
-    ['reverb.highShelfHz', normalized.highShelfHz],
-    ['reverb.lowShelfDb', normalized.lowShelfDb],
-    ['reverb.highShelfDb', normalized.highShelfDb],
-    ['reverb.chorusAmountMs', normalized.chorusAmountMs],
-    ['reverb.chorusRateHz', normalized.chorusRateHz],
-    ['reverb.stereoWidth', normalized.stereoWidth],
-  ] as const) {
-    const parameter = chain.workletNode.parameters.get(parameterId)
-
-    if (parameter) parameter.value = value
-  }
+  writeWorkletState(chain.workletNode, reverbWorkletState(normalized, chain.revision))
 }
 
 export function disconnectReverbChain(chain: ReverbNodeChain) {
-  disconnectAudioNodes([
-    chain.input,
-    chain.output,
-    chain.workletNode,
-  ])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
-
-  chain.internalsConnected = false
+  disconnectAudioNodes([chain.input, chain.output])
+  releaseWorkletNode(chain.workletNode)
 }
 
 export async function createCompressorNodeChain(
@@ -282,6 +301,7 @@ export async function createCompressorNodeChain(
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers',
+      processorOptions: { initial: compressorParamsMessage(normalized) },
     })
   } catch (error) {
     disconnectAudioNodes([input, output, dryGain, processedGain])
@@ -316,35 +336,44 @@ export async function createCompressorNodeChain(
     throw new CompressorProcessorError('construction', 'Failed to connect compressor processor.', error)
   }
 
-  try {
-    postCompressorParams(chain.workletNode, normalized)
-  } catch (error) {
-    disconnectCompressorChain(chain)
-    throw new CompressorProcessorError('protocol', 'Failed to initialize compressor processor protocol.', error)
-  }
-
   return chain
 }
 
 export function applyCompressorNodeChainParams(chain: CompressorNodeChain, params: CompressorParamsLite) {
   const normalized = normalizeCompressorParams(params)
   chain.enabled = normalized.enabled
-  postCompressorParams(chain.workletNode, normalized)
+  chain.workletNode.port.postMessage(compressorParamsMessage(normalized))
 }
 
 export function disconnectCompressorChain(chain: CompressorNodeChain) {
   chain.state = 'closed'
   chain.workletNode.onprocessorerror = null
-  disconnectAudioNodes([chain.input, chain.output, chain.dryGain, chain.processedGain, chain.workletNode])
-
-  try { chain.workletNode.port.close() } catch {}
+  disconnectAudioNodes([chain.input, chain.output, chain.dryGain, chain.processedGain])
+  releaseWorkletNode(chain.workletNode)
 }
+
+const saturatorWorkletState = (state: SaturatorParamsLite, revision: number): EffectWorkletState => ({
+  message: { type: 'configure', version: 1, revision, state },
+  parameters: {
+    'saturator.driveDb': state.driveDb,
+    'saturator.outputDb': state.outputDb,
+    'saturator.dryWet': state.dryWet,
+    'saturator.colorFrequencyHz': state.colorFrequencyHz,
+    'saturator.colorWidth': state.colorWidth,
+    'saturator.colorLowDb': state.colorLowDb,
+    'saturator.colorHighDb': state.colorHighDb,
+    'saturator.bassThresholdDb': state.bassThresholdDb,
+    'saturator.warpDepth': state.warpDepth,
+    'saturator.warpPeriod': state.warpPeriod,
+  },
+})
 
 export async function createSaturatorNodeChain(ctx: BaseAudioContext, params: SaturatorParamsLite): Promise<SaturatorNodeChain> {
   await loadWorkletModule(ctx, resolveWorkletModuleUrl(saturatorWorklet.modulePath))
+  const normalized = normalizeSaturatorParams(params)
 
-  const chain: SaturatorNodeChain = {
-    enabled: !!params.enabled,
+  return {
+    enabled: normalized.enabled,
     workletNode: new AudioWorkletNode(ctx, saturatorWorklet.processorName, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
@@ -352,52 +381,44 @@ export async function createSaturatorNodeChain(ctx: BaseAudioContext, params: Sa
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers',
+      ...initialWorkletState(saturatorWorkletState(normalized, 0)),
     }),
     revision: 0,
   }
-
-  applySaturatorNodeChainParams(chain, params)
-
-  return chain
 }
 
 export function applySaturatorNodeChainParams(chain: SaturatorNodeChain, params: SaturatorParamsLite) {
   const normalized = normalizeSaturatorParams(params)
   chain.enabled = normalized.enabled
   chain.revision += 1
-  chain.workletNode.port.postMessage({ type: 'configure', version: 1, revision: chain.revision, state: normalized })
-
-  for (const [parameterId, value] of [
-    ['saturator.driveDb', normalized.driveDb],
-    ['saturator.outputDb', normalized.outputDb],
-    ['saturator.dryWet', normalized.dryWet],
-    ['saturator.colorFrequencyHz', normalized.colorFrequencyHz],
-    ['saturator.colorWidth', normalized.colorWidth],
-    ['saturator.colorLowDb', normalized.colorLowDb],
-    ['saturator.colorHighDb', normalized.colorHighDb],
-    ['saturator.bassThresholdDb', normalized.bassThresholdDb],
-    ['saturator.warpDepth', normalized.warpDepth],
-    ['saturator.warpPeriod', normalized.warpPeriod],
-  ] as const) {
-    const parameter = chain.workletNode.parameters.get(parameterId)
-
-    if (parameter) parameter.value = value
-  }
+  writeWorkletState(chain.workletNode, saturatorWorkletState(normalized, chain.revision))
 }
 
 export function disconnectSaturatorChain(chain: SaturatorNodeChain) {
-  disconnectAudioNodes([chain.workletNode])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
+  releaseWorkletNode(chain.workletNode)
 }
+
+const delayWorkletState = (state: DelayParamsLite, revision: number): EffectWorkletState => ({
+  message: { type: 'configure', version: 1, revision, state },
+  parameters: {
+    'delay.timeMs': state.timeLeftMs,
+    'delay.timeRightMs': state.timeRightMs,
+    'delay.offsetLeftPercent': state.offsetLeftPercent,
+    'delay.offsetRightPercent': state.offsetRightPercent,
+    'delay.feedback': state.feedback,
+    'delay.dryWet': state.dryWet,
+    'delay.filterHz': state.filterHz,
+    'delay.filterWidth': state.filterWidth,
+  },
+})
 
 export async function createDelayNodeChain(ctx: BaseAudioContext, params: DelayParamsLite, bpm: number): Promise<DelayNodeChain> {
   await loadWorkletModule(ctx, resolveWorkletModuleUrl(delayWorklet.modulePath))
+  const normalized = normalizeDelayParams(params)
+  const { parameterData, processorOptions } = initialWorkletState(delayWorkletState(normalized, 0))
 
-  const chain: DelayNodeChain = {
-    enabled: params.enabled,
+  return {
+    enabled: normalized.enabled,
     workletNode: new AudioWorkletNode(ctx, delayWorklet.processorName, {
       numberOfInputs: 1,
       numberOfOutputs: 1,
@@ -405,15 +426,12 @@ export async function createDelayNodeChain(ctx: BaseAudioContext, params: DelayP
       channelCount: 2,
       channelCountMode: 'explicit',
       channelInterpretation: 'speakers',
+      parameterData,
+      processorOptions: { ...processorOptions, tempoBpm: bpm },
     }),
     revision: 0,
-    bpm: 0,
+    bpm,
   }
-
-  setDelayChainTempo(chain, bpm)
-  applyDelayNodeChainParams(chain, params)
-
-  return chain
 }
 
 // A worklet knows no project tempo, so the one a synced time resolves against is posted to it.
@@ -427,37 +445,11 @@ export function applyDelayNodeChainParams(chain: DelayNodeChain, params: DelayPa
   const normalized = normalizeDelayParams(params)
   chain.enabled = normalized.enabled
   chain.revision += 1
-  chain.workletNode.port.postMessage({ type: 'configure', version: 1, revision: chain.revision, state: normalized })
-
-  for (const [parameterId, value] of [
-    ['delay.timeMs', normalized.timeLeftMs],
-    ['delay.timeRightMs', normalized.timeRightMs],
-    ['delay.offsetLeftPercent', normalized.offsetLeftPercent],
-    ['delay.offsetRightPercent', normalized.offsetRightPercent],
-    ['delay.feedback', normalized.feedback],
-    ['delay.dryWet', normalized.dryWet],
-    ['delay.filterHz', normalized.filterHz],
-    ['delay.filterWidth', normalized.filterWidth],
-  ] as const) {
-    const parameter = chain.workletNode.parameters.get(parameterId)
-
-    if (parameter) parameter.value = value
-  }
+  writeWorkletState(chain.workletNode, delayWorkletState(normalized, chain.revision))
 }
 
 export function disconnectDelayChain(chain: DelayNodeChain) {
-  disconnectAudioNodes([chain.workletNode])
-
-  try { chain.workletNode.port.postMessage({ type: 'release', version: 1 }) } catch {}
-
-  try { chain.workletNode.port.close() } catch {}
-}
-
-function connectReverbInternals(chain: ReverbNodeChain) {
-  if (chain.internalsConnected) return
-  chain.input.connect(chain.workletNode)
-  chain.workletNode.connect(chain.output)
-  chain.internalsConnected = true
+  releaseWorkletNode(chain.workletNode)
 }
 
 export function connectFxChain(
@@ -481,9 +473,6 @@ export function connectFxChain(
     const delay = stageConfig.delayChain ?? null
     const reverb = stageConfig.reverbChain?.enabled ? stageConfig.reverbChain : null
     const staticWorklet = stageConfig.staticWorkletChain?.state === 'active' ? stageConfig.staticWorkletChain : null
-
-    if (reverb) connectReverbInternals(reverb)
-    else if (stageConfig.reverbChain) disconnectReverbChain(stageConfig.reverbChain)
 
     if (stageConfig.kind === 'eq') {
       if (eqNodes.length === 0) return null
@@ -544,7 +533,9 @@ export function connectFxChain(
 
     if (stageConfig.kind === 'reverb') {
       if (!reverb) return null
-      disconnectAudioNodes([reverb.input, reverb.output])
+      disconnectAudioNodes([reverb.input, reverb.workletNode, reverb.output])
+      reverb.input.connect(reverb.workletNode)
+      reverb.workletNode.connect(reverb.output)
 
       return {
         connectInput: (source) => source.connect(reverb.input),

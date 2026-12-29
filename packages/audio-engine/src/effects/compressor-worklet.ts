@@ -6,6 +6,4 @@ export async function ensureCompressorWorklet(ctx: BaseAudioContext): Promise<vo
   await loadWorkletModule(ctx, resolveWorkletModuleUrl(compressorWorklet.modulePath))
 }
 
-export function postCompressorParams(node: AudioWorkletNode, params: CompressorParamsLite) {
-  node.port.postMessage({ type: 'params', params: normalizeCompressorParams(params) })
-}
+export const compressorParamsMessage = (params: CompressorParamsLite) => ({ type: 'params', params: normalizeCompressorParams(params) })

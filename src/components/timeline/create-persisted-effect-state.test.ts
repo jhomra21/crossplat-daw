@@ -18,7 +18,7 @@ import { createParameterGestureOwner, ParameterGestureHolder, ParameterReleaseFa
 import type { EngineDisposition } from "@daw-browser/audio-engine/audio-engine";
 import { AudioEngine } from "@daw-browser/audio-engine/audio-engine";
 import { createLiveMixerRuntime } from "@daw-browser/audio-engine/live-mixer-runtime";
-import { compressorInstance, createCountingBudget, createFxTestAudio } from "../../../packages/audio-engine/test-support/fx-runtime-test-audio";
+import { compressorInstance, createCountingBudget, createFxTestAudio, monitorTrack } from "../../../packages/audio-engine/test-support/fx-runtime-test-audio";
 import type { DeliveryRegistration, ProcessorDeliveryOutcome } from "~/lib/live-processor-control";
 
 test("INDEPENDENT native row reconcile and reinstall publish once", async () => {
@@ -1331,13 +1331,13 @@ test("after the engine did not install a value, an equal request to the previous
     getAudioContext: () => audio.context,
     getMasterInput: () => audio.masterInput,
     getDestination: () => null,
-    reconnectTrackMeters: () => {},
-    disposeTrackMeters: () => {},
     disposeSynthTrack: () => {},
     getMasterFx: () => ({}),
     getFaultGeneration: () => 0,
     workletBudget: createCountingBudget().budget,
   });
+
+  monitorTrack(runtime, audio.context, "track-1");
 
   try {
     await createRoot(async (dispose) => {

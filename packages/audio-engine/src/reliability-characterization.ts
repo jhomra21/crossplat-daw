@@ -179,7 +179,7 @@ export const createReliabilityCharacterizationReport = (): ReliabilityCharacteri
   ownership: {
     testInstrumentation: 'production-owner-ledgers',
     productionGlobalMonkeypatch: false,
-    resources: ['recording-runtime', 'metering-runtime', 'live-mixer-track-nodes', 'master-meter-node', 'offline-export-context'],
+    resources: ['recording-runtime', 'live-mixer-track-nodes', 'offline-export-context'],
     closeContract: 'idempotent',
     staleMapsAllowed: false,
     pollingLoopsAllowed: false,

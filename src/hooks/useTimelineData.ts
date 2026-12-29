@@ -1,9 +1,8 @@
 import { createEffect, createMemo, createSignal, onSettled, type Accessor, createTrackedEffect, untrack } from 'solid-js'
 import type { FunctionReturnType } from 'convex/server'
-import type { SettledQueryResult } from '~/lib/settled-query'
 
 import { acceptShareInvite, createCloudProject, deleteCloudProject, revokeCloudProjectAccess } from '~/lib/cloud-projects-api'
-import { useConvexQuery, convexClient, convexApi } from '~/lib/convex'
+import { useConvexQuery, convexClient, convexApi, type ConvexQueryResult } from '~/lib/convex'
 import { readControlErrorV1 } from '@daw-browser/control'
 import { isLocalId, isProjectRole, type ProjectRole } from '@daw-browser/shared'
 import {
@@ -149,7 +148,7 @@ type UseTimelineDataReturn = {
   userId: () => string
   projects: Accessor<TimelineProject[]>
   currentProjectRole: Accessor<ProjectRole | null>
-  fullView: SettledQueryResult<FunctionReturnType<typeof convexApi.timeline.fullViewAuthed>, Error>
+  fullView: ConvexQueryResult<FunctionReturnType<typeof convexApi.timeline.fullViewAuthed>>
   navigateToRoom: (projectId: string) => Promise<void>
   setProjectTransitionSettlement: (settle: (() => Promise<void>) | undefined) => void
   createProject: (request?: { kind: 'local' | 'cloud'; name: string }) => Promise<ProjectMutationOutcome>

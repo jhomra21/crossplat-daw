@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { loadWorkletModule } from './worklet-loader'
-import { compressorWorklet, recorderWorklet, resolveWorkletModuleUrl, trackMeterWorklet } from './worklet-manifest'
+import { compressorWorklet, recorderWorklet, resolveWorkletModuleUrl } from './worklet-manifest'
 
 describe('worklet loader', () => {
   test('deduplicates in-flight and completed registration per context', async () => {
@@ -53,8 +53,8 @@ describe('worklet manifest', () => {
     expect(resolveWorkletModuleUrl(compressorWorklet.modulePath, '/studio/')).toBe(
       '/studio/audio-worklets/daw-compressor-processor-v1.js',
     )
-    expect(resolveWorkletModuleUrl(trackMeterWorklet.modulePath, '/studio')).toBe(
-      '/studio/audio-worklets/track-meter-processor-v2.js',
+    expect(resolveWorkletModuleUrl(recorderWorklet.modulePath, '/studio')).toBe(
+      '/studio/audio-worklets/daw-recorder-processor-v1.js',
     )
     expect(resolveWorkletModuleUrl(recorderWorklet.modulePath, '/studio/')).toBe(
       '/studio/audio-worklets/daw-recorder-processor-v1.js',

@@ -220,7 +220,7 @@ export const createAudioLifecycle = (input: AudioLifecycleInput) => {
       let prepared = false
 
       if (!requiresNativeAudio && portableBrowserOptions) {
-        audioEngine.ensureAudio({ applyCachedTrackGains: false })
+        audioEngine.ensureAudio()
         await audioEngine.resume()
 
         if (!isCurrent()) {
