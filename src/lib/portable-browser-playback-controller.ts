@@ -70,6 +70,7 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
     preparedInstrument: (targetId: string) => playback.activeSnapshot?.mixer.fx.trackFx?.[targetId]?.instrument,
     rememberInstrumentParameters,
     isPreparing: () => playback.pendingStart !== undefined,
+    pendingPreparation: () => playback.pendingStart,
     liveProcessorControl,
     reenableProcessorAutomation,
     isRecording: () => playback.recording !== undefined,

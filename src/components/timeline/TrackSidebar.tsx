@@ -17,6 +17,7 @@ import {
   createAutomationTarget,
   normalizeMixerVolume,
   type AutomationEnvelope,
+  type AutomationParameterSelection,
 } from "@daw-browser/shared";
 import { getTrackChannelRole } from "@daw-browser/timeline-core/track-routing";
 import { TIMELINE_SIDEBAR_MIN_WIDTH } from "~/lib/timeline-layout";
@@ -391,6 +392,25 @@ const TrackSidebar: Component<TrackSidebarProps> = (props) => {
 
     return meta;
   });
+
+  // Getters, not values: an object rebuilt per read subscribes the reader of any field to all of them.
+  const masterAutomation = {
+    get visible() { return props.automation.lanes.masterVisible; },
+    get heightPx() { return props.automation.lanes.masterHeight; },
+    get selected() {
+      return props.automation.lanes.selectedTargetsByOwnerKey.master ?? { parameterId: "volume" };
+    },
+    get effects() { return props.automation.lanes.effectInstancesByOwnerKey.master ?? []; },
+    get automatedTargetKeys() { return masterAutomationMeta().automatedTargetKeys; },
+    get selectedEnvelope() { return masterAutomationMeta().selectedEnvelope; },
+    get evaluatedValuesByTargetKey() { return props.automation.evaluatedValuesByTargetKey(); },
+    onToggleVisibility: () => props.automation.actions.toggleMasterVisibility(),
+    onResizeLane: (heightPx: number) => props.automation.actions.resizeMasterLane(heightPx),
+    onSelectParameter: (selection: AutomationParameterSelection) =>
+      props.automation.actions.selectParameter("master", selection),
+    onManualAutomationOverride: () =>
+      props.automation.actions.overrideTarget(automationTargetKey({ kind: "master" }, "volume")),
+  };
 
   const returnAreaHeight = () => {
     return sidebar().trackLayout.returnHeightPx;
@@ -888,32 +908,7 @@ const TrackSidebar: Component<TrackSidebarProps> = (props) => {
                   watchMeter={watchMaster}
                   clipped={masterClipped()}
                   onResetClip={resetMasterClip}
-                  automation={{
-                    visible: props.automation.lanes.masterVisible,
-                    heightPx: props.automation.lanes.masterHeight,
-                    selected: props.automation.lanes.selectedTargetsByOwnerKey
-                      .master ?? { parameterId: "volume" },
-                    effects:
-                      props.automation.lanes.effectInstancesByOwnerKey.master ??
-                      [],
-                    automatedTargetKeys:
-                      masterAutomationMeta().automatedTargetKeys,
-                    selectedEnvelope: masterAutomationMeta().selectedEnvelope,
-                    evaluatedValuesByTargetKey:
-                      props.automation.evaluatedValuesByTargetKey(),
-                    onToggleVisibility:
-                      props.automation.actions.toggleMasterVisibility,
-                    onResizeLane: props.automation.actions.resizeMasterLane,
-                    onSelectParameter: (selection) =>
-                      props.automation.actions.selectParameter(
-                        "master",
-                        selection,
-                      ),
-                    onManualAutomationOverride: () =>
-                      props.automation.actions.overrideTarget(
-                        automationTargetKey({ kind: "master" }, "volume"),
-                      ),
-                  }}
+                  automation={masterAutomation}
                 />
               </div>
             </>

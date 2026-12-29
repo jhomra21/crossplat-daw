@@ -1,6 +1,6 @@
 // Page side of the playhead churn check (driver: playhead-churn.browser.test.ts). The real Timeline plays a local project of one 8 s
-// clip zoomed in. The transport and panels models must not be rebuilt by the playhead, and Follow must still turn the page
-// when the playhead reaches the right edge of the view.
+// clip zoomed in. The transport model must not be rebuilt by the playhead, and Follow must still turn the page when the
+// playhead reaches the right edge of the view.
 import '~/index.css'
 import { render } from '@solidjs/web'
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/solid-router'
@@ -33,7 +33,7 @@ const silentWav = () => {
   return new File([bytes.buffer], 'silence.wav', { type: 'audio/wav' })
 }
 
-// The counters the product reports for the benchmark harness: how often each derived props model was evaluated.
+// The counters the product reports for the benchmark harness: how often a derived props model was evaluated.
 const counters = new Map<string, number>()
 
 Object.assign(globalThis, {

@@ -215,10 +215,7 @@ const releaseExpiredPreparations = async (session: PortableSession, frame: numbe
     await releasePreparedStretchAssets(expiredStretch.flatMap((retired) => retired.assets))
   }
 
-const teardownSession = () => {
-    // The session's voices go with it; a note still waiting for its turn must not start on the next session.
-    for (const note of playback.liveNotes.values()) note.cancelled = true
-    playback.liveNotes.clear()
+const releaseSession = () => {
     playback.unsubscribeFault?.()
     playback.unsubscribeFault = undefined
     const session = playback.active
@@ -226,6 +223,14 @@ const teardownSession = () => {
     session?.dispose()
 
     return cleanup
+  }
+
+const teardownSession = () => {
+    // The session's voices go with it; a note still waiting for its turn must not start on the next session.
+    for (const note of playback.liveNotes.values()) note.cancelled = true
+    playback.liveNotes.clear()
+
+    return releaseSession()
   }
 
 const clearRecording = (session: PortableRecordingSession) => {
@@ -288,7 +293,7 @@ const failRecording = (session: PortableRecordingSession, error: Error) => {
     }
   }
 
-  return { watchContext, releaseExpiredPreparations, teardownSession, compileSnapshot, compileContinuation, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releasePreparedStretchAssets, releaseRuntime, disposeAdoptionCache, prepareCandidateStretch, clearRecording, dispose, destroy }
+  return { watchContext, releaseExpiredPreparations, releaseSession, teardownSession, compileSnapshot, compileContinuation, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releasePreparedStretchAssets, releaseRuntime, disposeAdoptionCache, prepareCandidateStretch, clearRecording, dispose, destroy }
 }
 
 export type SessionLifecycle = ReturnType<typeof createSessionLifecycle>

@@ -31,7 +31,7 @@ import { perfMark } from "~/lib/perf-marks"
 const audioOutputNotReady = "Playback is unavailable: the browser audio output is not ready."
 
 export const createPlaybackStart = ({ input, stretchRepository, playback, deviceTap, meters, spectrum, position: positionEvents }: PortableControllerContext, lifecycle: SessionLifecycle, seeking: PlaybackSeek, refreshSchedule: () => Promise<PortableStartResult>) => {
-  const { watchContext, compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, teardownSession, releaseRuntime } = lifecycle
+  const { watchContext, compileSnapshot, reportFault, reportUnavailable, prepareStretch, failRecording, clearActiveSessionState, releaseExpiredPreparations, releasePreparedStretchAssets, releaseSession, teardownSession, releaseRuntime } = lifecycle
   const { seek } = seeking
 
 const backend = input.backend ?? new WasmAudioWorkletBackend()
@@ -386,6 +386,9 @@ const startAttempt = async (
 
         return "unavailable"
       }
+
+      // Replaced for the same project: a live note waiting for its turn plays on the replacement.
+      void releaseSession()
     }
 
     if (playback.active) {
@@ -454,22 +457,29 @@ const start = (transport: LivePlaybackTransport, compileContext?: LivePlaybackCo
     return request
   }
 
+// "started" means a session stood at `transport`'s playhead, or is playing, which this never moves. A request behind a
+  // pending one asks again for its own playhead once that settles, so each caller starts at most one preparation.
 const ensurePrepared = (transport: LivePlaybackTransport, compileContext?: LivePlaybackCompileContext): Promise<PortableStartResult> => {
-    if (playback.pendingStart) return playback.pendingStart
-    // A paused session is prepared only where it stands: another playhead seeks it in place.
-    const context = input.getAudioContext()
-    const keptPaused = playback.active && !playback.playing && playback.activeProjectGeneration === (input.getProjectGeneration?.() ?? 0) && context
+    const generation = playback.lifecycleGeneration
 
-    if (keptPaused && playback.positionFrame === Math.round(transport.playheadSec * keptPaused.sampleRate)) {
+    if (playback.pendingStart) {
+      const again = (): Promise<PortableStartResult> => generation === playback.lifecycleGeneration
+        ? ensurePrepared(transport, compileContext)
+        : Promise.resolve("unavailable")
+
+      return playback.pendingStart.then(again, again)
+    }
+
+    const context = input.getAudioContext()
+    const projectGeneration = input.getProjectGeneration?.() ?? 0
+
+    if (playback.playing || (playback.active && context && playback.activeProjectGeneration === projectGeneration
+      && playback.positionFrame === Math.round(transport.playheadSec * context.sampleRate))) {
       return Promise.resolve("started")
     }
 
-    const generation = playback.lifecycleGeneration
-    const projectGeneration = input.getProjectGeneration?.() ?? 0
-
-    const request = keptPaused ? seek(transport.playheadSec, transport).then((result): PortableStartResult => result === "rebuild" ? "unavailable" : result)
-      : startAttempt(transport, generation, projectGeneration, false, compileContext)
-
+    // A paused session is prepared only where it stands: another playhead seeks it in place.
+    const request = startAttempt(transport, generation, projectGeneration, false, compileContext)
     playback.pendingStart = request
     playback.pendingStartMode = "preview"
     void request.finally(() => {

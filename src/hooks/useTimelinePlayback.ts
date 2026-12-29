@@ -126,6 +126,8 @@ export function useTimelinePlayback(
   let lastTracks: Track[] = []
   let lastPlayheadUiUpdateMs = 0
   let lastPublishedPlayheadSec = 0
+  // True between a scrub's press and its release: the paused session follows the gesture, not each of its moves.
+  let scrubbing = false
   // Where the last Stop interrupted playback, for Shift+Space; the playhead itself went back to the insert marker.
   let lastStopSec: number | undefined
 
@@ -981,32 +983,41 @@ export function useTimelinePlayback(
     return handlePlay(tracks)
   }
 
-  // The portable counterpart of ensureLivePreview: the paused browser session stays live at the playhead. A browser
-  // audio context exists only once a gesture created it, so before the first Play there is no session to keep.
+  // The portable counterpart of ensureLivePreview: a paused browser session is kept live, prepared at the playhead. A
+  // browser audio context exists only once a gesture created it, so before the first Play there is no session to keep.
   // Portable options exist only in the browser build, which has no native host to prepare or lifecycle to wait on.
   const ensureLivePortableSession = async (): Promise<void> => {
     const owned = () => mounted && portableBrowserOptions !== undefined && Boolean(audioEngine.getAudioContext?.())
-      && !untrack(isPlaying) && playAttempt === undefined && !rebuildInProgress
+      && !scrubbing && !untrack(isPlaying) && playAttempt === undefined && !rebuildInProgress
 
-    // A locate inside a Pause's round trip waits for the Pause, so the session ends at the locate, not the pause position.
+    // The session still runs until a Pause's round trip ends, and preparing a running one would move its transport.
     await pendingBackendPause?.promise.catch(() => undefined)
 
     if (!owned()) return
     await audioEngine.resume()
 
-    if (!owned()) return
-    const sec = lastPublishedPlayheadSec
-    const { isActive, start, end } = getLoopParams()
+    // A preparation in flight was asked for an older playhead. Wait it out and read the playhead then, so any number of
+    // locates made meanwhile cost one more move, to the last.
+    for (let pending = portableBrowserPlayback.pendingPreparation(); pending && owned(); pending = portableBrowserPlayback.pendingPreparation()) {
+      await pending.catch(() => undefined)
+    }
 
-    const result = await portableBrowserPlayback.ensurePrepared({
-      state: "paused", playheadSec: sec, loopEnabled: isActive, loopStartSec: start, loopEndSec: end,
-    })
+    if (!owned()) return
+    const result = await portableBrowserPlayback.ensurePrepared(pausedLiveTransport())
 
     if (result !== "started" || !owned()) return
     setActiveBackend("portable-browser")
+  }
 
-    // A pending ensurePrepared answers a newer locate with the older position: seek again.
-    if (lastPublishedPlayheadSec !== sec) return ensureLivePortableSession()
+  // Moving the paused session compiles the whole project's schedule, so it happens once per finished gesture: at a
+  // discrete locate, or when a scrub ends. Play in the meantime locates for itself.
+  const followPlayhead = () => void ensureLivePortableSession().catch(() => undefined)
+
+  const beginScrub = () => { scrubbing = true }
+
+  const endScrub = () => {
+    scrubbing = false
+    followPlayhead()
   }
 
   // The paused session carries what its last compile read, so a re-run without an edit keeps it.
@@ -1338,7 +1349,8 @@ export function useTimelinePlayback(
         .catch((cause: unknown) => {
           portableBrowserOptions?.reportFault?.(cause instanceof Error ? cause.message : 'Playback could not seek while active.')
         })
-        .finally(followPortableEdits)
+        // Superseded locates settle together; a follow reads the whole project, so only the newest one follows.
+        .finally(() => { if (seekSequence === nativeSeekSequence) followPortableEdits() })
 
       return
     }
@@ -1348,8 +1360,7 @@ export function useTimelinePlayback(
       audioEngine.onTransportSeek(sec, SCHED_AHEAD_SEC)
       audioEngine.applyAutomationAtTimelineSec(sec)
 
-      // A kept paused session follows a paused locate, so a warm start and its schedule begin at the playhead.
-      if (portableBrowserPlayback.isPrepared()) void ensureLivePortableSession().catch(() => undefined)
+      if (!scrubbing) followPlayhead()
 
       return
     }
@@ -2145,6 +2156,8 @@ export function useTimelinePlayback(
     settledPreviewScope,
     isAudioLifecycleReady: () => !hasAudioLifecycle || audioLifecycleState() === "ready",
     isStructuralRebuildInProgress: () => rebuildInProgress,
+    beginScrub,
+    endScrub,
     isPreparingPlayback: () => (playAttempt !== undefined && !playing)
       || nativePlayback.getPendingStart() !== undefined
       || portableBrowserPlayback.isPreparing(),

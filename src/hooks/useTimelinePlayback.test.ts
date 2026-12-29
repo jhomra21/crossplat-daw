@@ -11,6 +11,7 @@ import { createFlushedRoot as createRoot } from '~/test-support/create-flushed-r
 import { isServer } from '@solidjs/web'
 
 import { useTimelinePlayback as createTimelinePlayback } from './useTimelinePlayback'
+import { usePlayheadControls } from './usePlayheadControls'
 import { createParameterGestureOwner } from '../components/timeline/parameter-gesture-owner'
 import { effectAdmission } from '../components/timeline/effect-publication-result'
 import { createPendingWorkOwner } from './useEffectsPanelAudioSync'
@@ -7397,7 +7398,7 @@ test('serializes play behind capture and disposal of the previous native session
 // paused preview: one prepared, paused session at the transport playhead, carrying the newest edit, and no running
 // transport after a Stop or Pause. The shape is the browser build's (Timeline's playback wiring): no desktop
 // bridge, native `enabled` (default true), portable options, and no AudioContext until a Play gesture creates one.
-type B6fLiveSession = { createdSeq: number; closed: boolean; graph: string; positions: { seq: number; sec: number; running: boolean }[] }
+type B6fLiveSession = { createdSeq: number; closed: boolean; graph: string; positions: { seq: number; sec: number; running: boolean; installed?: true }[] }
 
 type B6fLiveHold = { armed: boolean; held: (() => void)[]; reached: PromiseWithResolvers<void> }
 
@@ -7454,13 +7455,41 @@ const mountB6fLive = (world: B6fLiveWorld, nativeEnabled: boolean) => {
     resume: async () => { if (resumeHold.armed) await new Promise<void>((resolve) => holdB6fLive(resumeHold, resolve)) },
   }
 
-  const playback = useTimelinePlayback(engine, { getTracks: () => tracks() }, {
-    enabled: () => nativeEnabled,
-    projectId,
-    projectGeneration: generation,
-    compileSnapshot,
-    reportFault: (fault) => faults.push(nativePlaybackFaultText(fault)),
-  }, { projectGeneration: generation, compileSnapshot, reportFault: (message) => faults.push(message) })
+  const playback = usePlayheadControls({
+    audioEngine: engine,
+    tracks,
+    pixelsPerSecond: () => 100,
+    insertMarker: { sec: () => 0, set: () => {} },
+    nativePlayback: {
+      enabled: () => nativeEnabled,
+      projectId,
+      projectGeneration: generation,
+      compileSnapshot,
+      reportFault: (fault) => faults.push(nativePlaybackFaultText(fault)),
+    },
+    portableBrowserPlayback: { projectGeneration: generation, compileSnapshot, reportFault: (message) => faults.push(message) },
+  })
+
+  // The ruler at 100 px per second, so a pointer at x stands at x / 100 seconds.
+  playback.setScrollElement(Object.assign(Object.create(null), { getBoundingClientRect: () => ({ left: 0 }) }))
+
+  const pointer = (type: 'pointermove' | 'pointerup' | 'pointercancel', clientX = 0) => {
+    window.dispatchEvent(Object.assign(new Event(type), { clientX }))
+  }
+
+  const press = (sec: number) => playback.startScrub(sec * 100)
+  const drag = (...secs: number[]) => { for (const sec of secs) pointer('pointermove', sec * 100) }
+
+  const settle = async () => {
+    for (let turn = 0; turn < 2_000; turn += 1) await Promise.resolve()
+  }
+
+  // What the sessions were asked to do after the mark: a seek stops the transport at its target, then installs the schedule compiled there.
+  const work = (mark: number) => {
+    const entries = world.sessions.flatMap((session) => session.positions).filter((entry) => entry.seq > mark && !entry.running)
+
+    return { seeks: entries.filter((entry) => !entry.installed).map((entry) => entry.sec), compiles: entries.filter((entry) => entry.installed).map((entry) => entry.sec) }
+  }
 
   const holds = { resume: resumeHold, compile: compileHold, transport: world.transportHold }
 
@@ -7527,7 +7556,7 @@ const mountB6fLive = (world: B6fLiveWorld, nativeEnabled: boolean) => {
     rebuildBackend: true, resumePlayback: true, playheadSec: 2, owner: 'portable-browser', projectId: projectId(), projectGeneration: generation(),
   })
 
-  return { sessionCount: () => world.sessions.length, playback, tracks, setTracks, setProjectId, setGeneration, holds, until, summary, expectLive, playFrom, pausedAt,
+  return { pointer, press, drag, settle, work, sessionCount: () => world.sessions.length, playback, tracks, setTracks, setProjectId, setGeneration, holds, until, summary, expectLive, playFrom, pausedAt,
     timelineReschedule, resumingRebuild, mark: () => world.seq, liveSession: () => world.sessions.filter((session) => !session.closed).at(-1) }
 }
 
@@ -7563,7 +7592,7 @@ const runB6fLive = async (
 
           if (message.type === 'prepare-graph') session.graph = JSON.stringify(message.snapshot)
 
-          if (message.type === 'install-schedule') session.positions.push({ seq: world.seq, sec: message.schedule.timeOrigin.timelineSec, running: false })
+          if (message.type === 'install-schedule') session.positions.push({ seq: world.seq, sec: message.schedule.timeOrigin.timelineSec, running: false, installed: true })
 
           if (message.type === 'transport') session.positions.push({ seq: world.seq, sec: message.frame / 48_000, running: message.running })
           const response = portableResponseFor(message)
@@ -7584,7 +7613,7 @@ const runB6fLive = async (
 
   const manifest = await readFile(new URL('../../public/audio-core/daw-audio-core.manifest.json', import.meta.url), 'utf8')
   const wasm = await readFile(new URL('../../public/audio-core/daw-audio-core.wasm', import.meta.url))
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: audioHost ? { dawDesktop: { audioHost } } : {} })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: Object.assign(new EventTarget(), audioHost && { dawDesktop: { audioHost } }) })
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: FakeAudioContext })
   Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: FakeAudioWorkletNode })
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (input: string | URL) => (
@@ -7770,7 +7799,7 @@ const runB6f2Live = async (body: (live: ReturnType<typeof mountB6fLive>, root: B
 
           if (message.type === 'prepare-graph') session.graph = JSON.stringify(message.snapshot)
 
-          if (message.type === 'install-schedule') session.positions.push({ seq: world.seq, sec: message.schedule.timeOrigin.timelineSec, running: false })
+          if (message.type === 'install-schedule') session.positions.push({ seq: world.seq, sec: message.schedule.timeOrigin.timelineSec, running: false, installed: true })
 
           if (message.type === 'transport') session.positions.push({ seq: world.seq, sec: message.frame / 48_000, running: message.running })
           const response = portableResponseFor(message)
@@ -7792,7 +7821,7 @@ const runB6f2Live = async (body: (live: ReturnType<typeof mountB6fLive>, root: B
 
   const manifest = await readFile(new URL('../../public/audio-core/daw-audio-core.manifest.json', import.meta.url), 'utf8')
   const wasm = await readFile(new URL('../../public/audio-core/daw-audio-core.wasm', import.meta.url))
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() })
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: FakeAudioContext })
   Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: FakeAudioWorkletNode })
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (input: string | URL) => (
@@ -7896,6 +7925,118 @@ test('B6f2 two paused locates while the first seek is pending end at the second'
     live.playback.setPlayhead(5, live.tracks())
     releaseB6fLive(root.pauseHold)
     await live.expectLive(false, 5, mark, 'none')
+  })
+})
+
+// The paused session follows the playhead once per finished gesture: moving it compiles the whole project's schedule.
+test('a paused scrub sends the session nothing until the pointer is released or cancelled, then moves it once', async () => {
+  for (const end of ['pointerup', 'pointercancel'] as const) await runB6fLive(async (live) => {
+    await live.pausedAt(1)
+    await live.settle()
+    const mark = live.mark()
+    live.press(2)
+    live.drag(4, 5, 3)
+    await live.settle()
+    expect({ sent: live.mark() - mark, playhead: live.playback.playheadSec() }).toEqual({ sent: 0, playhead: 3 })
+    live.pointer(end)
+    await live.expectLive(false, 3, mark, 'none')
+    await live.settle()
+    expect(live.work(mark)).toEqual({ seeks: [3], compiles: [3] })
+    expect(live.sessionCount()).toBe(1)
+  })
+})
+
+test('a click on the ruler and a discrete locate each move the paused session once', async () => {
+  for (const gesture of ['click', 'locate', 'seek'] as const) await runB6fLive(async (live) => {
+    await live.pausedAt(1)
+    await live.settle()
+    const mark = live.mark()
+
+    if (gesture === 'click') {
+      live.press(3)
+      live.pointer('pointerup')
+    } else if (gesture === 'locate') live.playback.locateInsertMarker(3)
+    else live.playback.seekPlayhead(3)
+
+    await live.expectLive(false, 3, mark, 'none')
+    await live.settle()
+    expect(live.work(mark)).toEqual({ seeks: [3], compiles: [3] })
+    expect(live.sessionCount()).toBe(1)
+  })
+})
+
+test('locates made while the paused session is moving are answered by one more move, to the last', async () => {
+  await runB6f2Live(async (live, root) => {
+    await live.pausedAt(1)
+    await live.settle()
+    const mark = live.mark()
+    root.pauseHold.armed = true
+    live.playback.setPlayhead(3, live.tracks())
+    await root.pauseHold.reached.promise
+
+    for (const sec of [4, 2, 5]) {
+      live.playback.setPlayhead(sec, live.tracks())
+      await live.settle()
+    }
+
+    releaseB6fLive(root.pauseHold)
+    await live.expectLive(false, 5, mark, 'none')
+    await live.settle()
+    expect(live.work(mark)).toEqual({ seeks: [3, 5], compiles: [3, 5] })
+  })
+})
+
+test('Play during a paused scrub, after its release or during another move starts at the last position with one compile for it', async () => {
+  for (const order of ['during-drag', 'during-release-move', 'after-release-move', 'during-earlier-move'] as const) await runB6f2Live(async (live, root) => {
+    await live.pausedAt(1)
+    await live.settle()
+    const mark = live.mark()
+
+    if (order === 'during-earlier-move') {
+      root.pauseHold.armed = true
+      live.playback.setPlayhead(4, live.tracks())
+      await root.pauseHold.reached.promise
+    }
+
+    live.press(2)
+    live.drag(3)
+
+    if (order === 'during-release-move') root.pauseHold.armed = true
+
+    if (order !== 'during-drag') live.pointer('pointerup')
+
+    if (order === 'during-release-move') await root.pauseHold.reached.promise
+
+    if (order === 'after-release-move') await live.expectLive(false, 3, mark, 'none')
+    await live.settle()
+    const play = live.playback.handlePlay(live.tracks())
+    await live.settle()
+    releaseB6fLive(root.pauseHold)
+    await play
+    await live.expectLive(true, 3, mark, 'none')
+
+    if (order === 'during-drag') live.pointer('pointerup')
+    await live.settle()
+    const earlier = order === 'during-earlier-move' ? [4] : []
+    expect({ order, ...live.work(mark) }).toEqual({ order, seeks: [...earlier, 3], compiles: [...earlier, 3] })
+    expect(live.summary(mark)).toMatchObject({ playing: true, position: { sec: 3, running: true }, faults: [] })
+    expect(live.sessionCount()).toBe(1)
+  })
+})
+
+test('a scrub while playing still seeks the running session at each move, and its release adds nothing', async () => {
+  await runB6fLive(async (live) => {
+    await live.playFrom(1)
+    await live.settle()
+    const mark = live.mark()
+    live.press(2)
+    await live.settle()
+    live.drag(3)
+    await live.settle()
+    live.pointer('pointerup')
+    await live.settle()
+    expect(live.work(mark)).toEqual({ seeks: [2, 3], compiles: [2, 3] })
+    expect(live.summary(mark)).toMatchObject({ playing: true, position: { sec: 3, running: true }, faults: [] })
   })
 })
 
@@ -8444,7 +8585,7 @@ const runB6f5 = async (body: (live: ReturnType<typeof mountB6f5>, world: B6f5Wor
 
   const manifest = await readFile(new URL('../../public/audio-core/daw-audio-core.manifest.json', import.meta.url), 'utf8')
   const wasm = await readFile(new URL('../../public/audio-core/daw-audio-core.wasm', import.meta.url))
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: {} })
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() })
   Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: FakeAudioContext })
   Object.defineProperty(globalThis, 'AudioWorkletNode', { configurable: true, value: FakeAudioWorkletNode })
   Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: async (input: string | URL) => (
@@ -9052,6 +9193,34 @@ test('E3 W-E3-6 a locate while playing seeks the same session without a dispose 
       sessionsAfterMark: world.sessions.filter((entry) => entry.createdSeq > mark).length,
       located: session?.positions.some((entry) => entry.sec === 3 && !entry.running) && session?.positions.some((entry) => entry.sec === 3 && entry.running) })
       .toEqual({ same: true, closed: false, adoptions: 1, sessionsAfterMark: 0, located: true })
+  }, false)
+})
+
+// A following read serializes the whole project. Superseded locates all settle in one task, so one each would block the
+// page for as long as the scrub made moves.
+test('a burst of locates while playing reads the project no more often than one locate', async () => {
+  await runB6f5(async (live) => {
+    await live.playFrom(1)
+    await live.settle()
+    const session = live.liveSession()
+    const resumedAt = (sec: number) => () => session?.positions.some((entry) => entry.sec === sec && entry.running) === true
+    let reads = 0
+    live.observeTracksRead(() => { reads += 1 })
+
+    live.locate(2)
+    await live.until(resumedAt(2))
+    // The follow runs once the seek's promise settles, after the transport message.
+    await Bun.sleep(0)
+    const single = reads
+    reads = 0
+
+    for (let move = 1; move <= 10; move += 1) live.locate(2 + move)
+    await live.until(resumedAt(12))
+    // The follow runs once the seek's promise settles, after the transport message.
+    await Bun.sleep(0)
+
+    expect(single).toBeGreaterThan(0)
+    expect(reads).toBe(single)
   }, false)
 })
 
