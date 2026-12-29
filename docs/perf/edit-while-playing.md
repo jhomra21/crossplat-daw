@@ -110,7 +110,16 @@ Commit `c33abdca4` (both causes fixed, the cheaper window search), merged with `
 The audio clock ran at real speed, with no underrun after the first second of play. The console was empty. An edit that is
 "unsupported" logs nothing, so this shows that nothing was refused and retried, not directly that the moved clip was heard.
 
-Not run in a browser yet: the commits after `c33abdca4`.
+The final code (`458f95ef1`), merged with `perf-leak-and-effects` (`cffd6b659`) and `perf-scrub` (`7287903be`), one run of the
+same steps:
+
+| Drag at | Refusals logged | Playback after it | Audio load before / highest |
+| --- | --- | --- | --- |
+| 265.7 s, played from the start | none | to 291.7 s, end of the pass | 0.70 / 0.93 |
+| 20.8 s | none | to 46.6 s, end of the pass | 0.62 / 0.71 |
+| 254.6 s, after a seek to 250 s | none | to 280.7 s, end of the pass | 0.75 / 0.85 |
+
+The console was empty, the audio clock ran at real speed, and the underrun count did not rise during or after the drags.
 
 ## Not verified or still open
 
