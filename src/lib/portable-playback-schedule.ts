@@ -453,9 +453,11 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         { ...folded, revision: revision + 1, transport: { ...folded.transport, ...scheduleLoop, playheadSec: arrangementAt / sampleRate } },
         sampleRate, playback.epoch, projectGeneration, horizonFrames / sampleRate, 1, resources.preparedStretchAssets, undefined, resources.ordinaryDescriptors, rawFrame, { graphOnly })
 
-      // The graph does not depend on the origin, so it is prepared first and the seam is chosen after that round trip. No source
-      // window is compiled for it: the seam decides which sources play.
-      const provisional = compileFrom(playback.positionFrame, arrangementNow, folded.transport, range.endFrame - playback.positionFrame, true)
+      const minWindowFrames = Math.round(minScheduleWindowSec * sampleRate)
+      // The graph does not depend on the window, so it is prepared first and the seam is chosen after that round trip. No source
+      // window is compiled for it: the seam decides which sources play. The old window may have played out by now, so its rest
+      // is no length to compile.
+      const provisional = compileFrom(playback.positionFrame, arrangementNow, folded.transport, minWindowFrames, true)
 
       if (!provisional.supported) return failed(provisional.reasons.join(" "), "unsupported")
       await session.prepareGraph(provisional.graph)
@@ -475,7 +477,6 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       }
 
       const leadFrames = Math.round(scheduleLeadSec(input.scheduleHorizonSec ?? LIVE_SCHEDULE_HORIZON_SEC) * sampleRate)
-      const minWindowFrames = Math.round(minScheduleWindowSec * sampleRate)
       // A stopped transport has no publish race: the seam is where it stands and the publish below is immediate.
       const seamLeadFrames = adoptionSeamLeadFrames(sampleRate, playback.seamRoundTripsMs)
       const seamChosenAt = performance.now()

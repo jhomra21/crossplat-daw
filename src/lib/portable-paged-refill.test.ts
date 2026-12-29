@@ -4,6 +4,7 @@ import { audioCoreContractVersion } from '@daw-browser/audio-core-contract'
 import { audioCoreWasmAbiVersion, audioCoreWasmArtifactVersion, audioCoreWasmPagedAbiVersion } from '@daw-browser/audio-core-wasm'
 import { assertPortableFrameSchedule, type PortableFrameSchedule } from '@daw-browser/audio-engine/portable-frame-scheduling'
 import { resolveLiveMixerGraph } from '@daw-browser/audio-engine/live-mixer-runtime'
+import { automationTargetKey, type AutomationEnvelope } from '@daw-browser/shared'
 import {
   portableWasmPagedMaxChannels,
   portableWasmPagedPageFrames,
@@ -255,7 +256,7 @@ const selected: PortableWasmBackendSelection = {
 
 // The 30-track fixture: every clip plays a 90 s file for 60 s, clip n starting n seconds into the file. `fileCount` files are
 // shared round robin, each clip starting as far in as the clips before it on its file; the fixture itself has one.
-const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120, own?: readonly RuntimeTrack[]) => {
+const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1, bpm = 120, own?: readonly RuntimeTrack[], automationEnvelopes: readonly AutomationEnvelope[] = []) => {
   const fileIds = Array.from({ length: fileCount }, (_, index) => `shared-file-${index}`)
 
   const tracks: readonly RuntimeTrack[] = own ?? Array.from({ length: clipCount }, (_, index) => ({
@@ -285,7 +286,7 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1,
       mixer: {
         graph: resolveLiveMixerGraph(tracks, {}),
         fx: { masterFxInstances: [], trackFx: {} },
-        automationEnvelopes: [],
+        automationEnvelopes,
         sidechainRoutes: [],
       },
     },
@@ -295,7 +296,7 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1,
 const startTransport: LivePlaybackTransport = { state: 'playing', playheadSec: 0, loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 
-const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; audioContext?: AudioContext } = {}) => {
+const startPlayback = async (input: { fileCount?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; automationEnvelopes?: readonly AutomationEnvelope[]; audioContext?: AudioContext } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
   const notices: string[] = []
@@ -308,7 +309,7 @@ const startPlayback = async (input: { fileCount?: number; transport?: LivePlayba
       compiles += 1
       await compileGate.pass()
 
-      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks)
+      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks, input.automationEnvelopes)
     },
     fingerprintSnapshot: (snapshot) => String(snapshot.bpm),
     getAudioContext: () => input.audioContext ?? context,
@@ -585,6 +586,37 @@ test('an edit made during a refresh whose clip ended is adopted after it', async
     expectPlaying(playing)
     await refresh.playOn(refresh.frame() + sampleRate / 2)
     expect(playing.session.expiredPreparations()).toBe(0)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+// An edit stops the refresh, which extends only the graph that plays, so an edit adopted late finds the old window played out:
+// - the adoption compiles a window from the playhead back to the old end, and a volume ramp in it ends before it starts;
+// - every resubmit stands further past that end, so none of them can succeed;
+// - the adopted window is measured from the old end and covers nothing ahead of the playhead.
+test('an edit adopted after the old window has played out is heard, with a volume ramp under the playhead', async () => {
+  const target: AutomationEnvelope['target'] = { kind: 'track', trackId: 'long' }
+
+  const ramp: AutomationEnvelope = {
+    id: 'ramp', projectId: 'project', target, targetKey: automationTargetKey(target, 'volume'), parameterId: 'volume', enabled: true, updatedAt: 0,
+    points: [{ id: 'from', timeSec: 0, value: 0.2, interpolation: 'linear' }, { id: 'to', timeSec: 300, value: 0.8, interpolation: 'linear' }],
+  }
+
+  const playing = await startPlayback({ tracks: endingClips, automationEnvelopes: [ramp] })
+
+  try {
+    const windowEnd = playing.session.sourcesEnd()
+    playing.setBpm(121)
+    let frame = 0
+
+    while (frame <= windowEnd + sampleRate / 2) {
+      frame += sampleRate / 20
+      await playing.report(frame)
+    }
+
+    expect(playing.session.sourcesEnd()).toBe(windowEnd)
+    expect(await playing.controller.adoptSchedule(noLoop)).toBe('adopted')
+    expect(playing.session.sourcesEnd() - frame).toBeGreaterThan(5 * sampleRate)
+    expectPlaying(playing)
   } finally { playing.controller.dispose() }
 }, 30_000)
 
