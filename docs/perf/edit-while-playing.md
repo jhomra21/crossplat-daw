@@ -99,7 +99,18 @@ The largest part left is `compileSnapshot`, about 9 ms.
 Commit `526692ed8` (cause 1 fixed, cause 2 not yet) passed. The drag at 266.0 s was resubmitted once and playback went on to
 291.9 s, where the run ended. The drag at 20.9 s was not refused, and playback went on to 46.9 s.
 
-Run of the final head pending.
+Commit `c33abdca4` (both causes fixed, the cheaper window search), merged with `perf-leak-and-effects` (`ce4c71f9b`), one run:
+
+| Drag at | Refusals logged | Playback after it | Audio load before / highest |
+| --- | --- | --- | --- |
+| 265.9 s, played from the start | none | to 292.0 s, end of the pass | 0.79 / 0.94 |
+| 20.9 s | none | to 46.9 s, end of the pass | 0.63 / 0.80 |
+| 254.6 s, after a seek to 250 s | none | to 280.6 s, end of the pass | 0.78 / 0.87 |
+
+The audio clock ran at real speed, with no underrun after the first second of play. The console was empty. An edit that is
+"unsupported" logs nothing, so this shows that nothing was refused and retried, not directly that the moved clip was heard.
+
+Not run in a browser yet: the commits after `c33abdca4`.
 
 ## Not verified or still open
 
