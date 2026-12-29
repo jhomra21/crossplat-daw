@@ -43,10 +43,14 @@ export const compileClipInstrumentExpression = (input: {
   rangeEndSec: number
 }): InstrumentExpressionEvent[] => {
   if (!input.clip.midi) return []
-  const midi = normalizeLegacyMidiClip(input.clip.midi)
-  const secondsPerBeat = 60 / Math.max(1, input.bpm || DEFAULT_BPM)
   const clipStart = input.clip.startSec
   const clipEnd = clipStart + input.clip.duration
+  const outsideWindow = clipEnd < input.rangeStartSec || clipStart >= input.rangeEndSec
+
+  // Normalizing parses every note of the clip, and a window is compiled over every clip of the project.
+  if (outsideWindow && input.notes.length === 0) return []
+  const midi = normalizeLegacyMidiClip(input.clip.midi)
+  const secondsPerBeat = 60 / Math.max(1, input.bpm || DEFAULT_BPM)
   const offset = Math.max(0, input.clip.midiOffsetBeats ?? 0)
   const streams = new Map<string, { expression: PortableExpressionKind; channel?: number; pitch?: number; samples: Sample[] }>()
 
@@ -100,7 +104,7 @@ export const compileClipInstrumentExpression = (input: {
     }
 
     if (stream.pitch === undefined && !memberChannel(stream.channel)) {
-      if (clipEnd < input.rangeStartSec || clipStart >= input.rangeEndSec) continue
+      if (outsideWindow) continue
 
       // A window that starts at the clip's end holds only its rest: nothing of the clip sounds there.
       if (clipEnd > input.rangeStartSec) {
