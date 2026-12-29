@@ -1,12 +1,13 @@
 # Step 1: scrubbing costs what is visible
 
-Status: **not ready to merge**.
+Status: measured on the final app code (d273d8c7a). No measured number is worse than the base beyond noise. Open:
 
+- Playback stops by itself on the 30-track project, on the base too (below). `playback-plain` therefore has no comparison.
 - At 30 tracks Play right after a paused scrub is **not instant** on either side (about 1.4 s on the branch, 1.6 s on the base).
-- At 30 tracks playback stops by itself at 15.8 s, on the base too (below).
-- Fixed since the last measurements: the worse worst frame of `scrub-playing` at 30 tracks (cause below).
-- At 6 tracks Play after a paused scrub is no slower than on the base.
-- Not measured: memory, idle CPU, 57 tracks, the CPU profile of the paused scrub.
+- At 30 tracks the branch logs a seek retry while scrubbing during playback that the base does not (it succeeds; not examined).
+- At 30 tracks "idle" CPU reads about 64% of a core on both sides; not examined.
+- Play timings at 6 tracks were measured on 00518f884, before d273d8c7a, and not repeated.
+- Not measured: 57 tracks (single exploratory runs only), a CPU profile of the paused scrub, CPU and memory while playing at 30 tracks, clip drags, Windows.
 
 ## What changed
 
@@ -49,22 +50,36 @@ So it grows as about 2 × E × P log P. Tracks matter through the envelopes they
 
 Smallest root-cause fix to propose: stop normalizing on every evaluation (`automation-parameters.ts` in `evaluatedAutomationValuesByTargetKey`, and `automation.ts` in `applyAutomationEnvelopeAtTime`). `valueAtAutomationTime` already states that points are normalized where they are persisted and edited. That leaves O(E log P) with no allocation per point. Before doing it, check that every way envelopes reach the client (local load, Convex rows, import) yields normalized points; if one does not, normalize once there. Skipping envelopes that are not visible would be a bigger change, because the engine also needs the hidden ones, so decide that after measuring.
 
-## Proven (no browser needed)
+## Tests and checks
 
-- The gesture tests in `useTimelinePlayback.test.ts` count session seeks and compiles per gesture and check the position for Play during a drag, during the release's move, after it, and during an earlier move. Nine tests failed before the follow rule.
-- `useTimelinePlayback.test.ts` and `portable-browser-playback-controller.test.ts`: 525 pass, 1 fail (`STEP7B3 real host paused edit during claimed latency`, which also fails on fc8302aa5).
-- Playback models (`origin/tear-models`, seed 1, scratch copy): playback 600/600 and edits 300/300 passed on 53141816d and on the base, before the follow rule. Not rerun since.
+On 99b2af83d (the merge of master into the branch; `src`, `packages` and `apps` are the same as d273d8c7a):
 
-## Browser results
+- `src/hooks`: 928 pass, 2 skip, 0 fail. `src/components`: 217 pass, 3 skip, 0 fail. `src/lib` (four processes): 3076 pass, 1 skip, 0 fail. Browser tests excluded.
+- `bun run lint`: 0 warnings, 0 errors. `bun run typecheck`: no new errors (96 known).
+- `automation-follow.browser.test.ts` and `playhead-churn.browser.test.ts`: 2 pass, 0 fail, lid open. The first covers paused scrub, seek, Play from a scrubbed position, scrub while playing, loop and meters for master and track fader, compressor, synth and sampler.
 
-With the lid open and no sleep, on 00518f884 (both tests rerun there):
+The gesture tests in `useTimelinePlayback.test.ts` count session seeks and compiles per gesture; nine of them failed before the follow rule. The playback models (`origin/tear-models`, seed 1) passed on 53141816d and were not rerun after the follow rule.
 
-- `automation-follow.browser.test.ts` passed all 28 claims (paused scrub, seek, Play from a scrubbed position, scrub while playing, loop, meters; master and track fader, compressor, synth, sampler). `playhead-churn.browser.test.ts` passed.
-- An earlier `Portable playback control request timed out` failure happened only with the lid closed and did not recur.
-- Screenshots: `~/perf-interactions-results/step1/scrub/automation-follow/` (`paused-scrub-3s` and `playing-after-scrub` for each of the five targets). There is no looping screenshot; loop behaviour is covered by the recorded samples only.
-- Ruler bar numbers are blank in these fixture screenshots. `TimelineRuler.tsx` is unchanged from the base; not checked on the base.
+Screenshots from 00518f884: `~/perf-interactions-results/step1/scrub/automation-follow/`. There is no looping screenshot. Ruler bar numbers are blank in them; `TimelineRuler.tsx` is unchanged from the base, and this was not checked on the base.
 
-## Measurements: 6 tracks
+## Measurements: 6 tracks, scrub frames
+
+fc8302aa5 against d273d8c7a, `ladder-006`, 3 runs per side, alternating, lid open, AC power, no sleep, 120 Hz. Median (min-max). Raw data: `scrub-v2/final/ladder-006/`.
+
+| Scrub | Base | Branch | Verdict |
+| --- | --- | --- | --- |
+| Paused p50, ms | 8.3 (8.3-8.3) | 8.3 (8.3-8.3) | within noise |
+| Paused p95, ms | 10.0 (9.1-10.1) | 10.0 (9.8-10.1) | within noise |
+| Paused worst, ms | 10.4 (10.4-16.6) | 10.4 (10.4-10.4) | within noise |
+| Paused share over 8.3 ms | 0.615 (0.584-0.677) | 0.542 (0.538-0.600) | within noise |
+| Playing p50, ms | 8.3 (8.3-8.3) | 8.3 (8.3-8.3) | within noise |
+| Playing p95, ms | 9.7 (9.1-9.9) | 9.7 (9.7-10.0) | within noise |
+| Playing worst, ms | 10.4 (9.4-10.5) | 10.4 (10.4-10.4) | within noise |
+| Playing share over 8.3 ms | 0.631 (0.564-0.676) | 0.592 (0.577-0.615) | within noise |
+
+The share over 8.3 ms reads about 0.5-0.6 on a smooth run, because a 120 Hz frame interval scatters around 8.33 ms.
+
+## Measurements: 6 tracks, Play and other interactions (older builds)
 
 fc8302aa5 against 00518f884, production builds, `ladder-006`, M-series Mac, 120 Hz (frame budget 8.33 ms), 3 runs per side, alternating, lid open, AC power, no sleep, other processes under the harness's load limit. Median (min-max). No clips were dragged.
 
@@ -108,7 +123,7 @@ fc8302aa5 against 00518f884, production builds, `ladder-006`, M-series Mac, 120 
 
 fc8302aa5 against d273d8c7a, production builds, `ladder-030`, same machine and conditions as at 6 tracks, 3 valid runs per side, alternating, no clip drags. Median (min-max), judged by the harness's noise rule. The harness waits for the app's ready-to-play mark (about 36-38 s on both sides), which comes after the Stretch renders. Its sound check was skipped (`PERF_SKIP_SOUND=1`): it failed on both sides with no signal on 61 track readings around 232 s, not examined. Raw data: `scrub-v2/ladder-030/`.
 
-Nothing is worse than the base beyond noise. `playback-plain` has no comparison, because it failed in every branch run (see the stop section below).
+Nothing is worse than the base beyond noise. `playback-plain` has no comparison, because it failed in the branch runs of these pairs (see the stop section below).
 
 ### Play
 
@@ -139,11 +154,13 @@ Play after a paused scrub is far slower than a normal press on both sides, also 
 | Paused scrub p95 | 50.0 (49.9-50.4) | 9.8 (9.7-10.0) | better |
 | Paused scrub worst | 116.7 (83.2-118.2) | 33.4 (33.4-34.5) | better |
 | Paused scrub over budget | 0.550 (0.497-0.558) | 0.003 (0.003-0.005) | better |
+| Paused scrub share over 8.3 ms | 0.817 (0.781-0.819) | 0.607 (0.545-0.641) | within noise |
 | Paused scrub LoAF script | 381.1 (339.1-450.2) | 0.0 (0.0-0.0) | better |
 | Scrub while playing p50 | 16.5 (8.5-16.6) | 8.3 (8.3-8.3) | within noise |
 | Scrub while playing p95 | 49.9 (49.8-50.2) | 9.7 (9.4-10.0) | better |
 | Scrub while playing worst | 108.6 (99.9-116.6) | 34.4 (34.2-41.6) | better |
 | Scrub while playing over budget | 0.562 (0.418-0.566) | 0.008 (0.006-0.009) | better |
+| Scrub while playing share over 8.3 ms | 0.775 (0.736-0.797) | 0.552 (0.519-0.556) | within noise |
 | Scrub while playing LoAF script | 386.0 (372.7-414.3) | 0.0 (0.0-0.0) | better |
 | Zoom paused p95 | 9.8 (9.6-9.8) | 9.9 (9.9-10.1) | within noise |
 | Zoom paused worst | 49.8 (41.7-50.1) | 18.3 (16.8-25.7) | better |
@@ -160,6 +177,31 @@ Play after a paused scrub is far slower than a normal press on both sides, also 
 | Vertical scroll playing over budget | 0.069 (0.065-0.070) | 0.007 (0.004-0.019) | better |
 | Vertical scroll playing worst | 17.7 (17.7-109.3) | 16.7 (16.7-100.6) | within noise |
 
+## Memory and idle CPU: 30 tracks
+
+fc8302aa5 against d273d8c7a, 3 runs per side, alternating, same conditions. Play was off (`--no-play`), because playback stops by itself on this project; "after repeated use" is two more passes of paused scrub, zoom and scroll. Raw data: `scrub-v2/final/ladder-030/`.
+
+| Metric | Base | Branch | Verdict |
+| --- | --- | --- | --- |
+| Memory idle, MB | 838.0 (837.4-842.0) | 830.0 (827.1-830.0) | within noise |
+| Memory after repeated use, MB | 1098.4 (1095.0-1100.0) | 909.0 (907.1-929.0) | better |
+| Heap idle, MB | 80.0 (80.0-80.0) | 76.1 (76.1-76.1) | within noise |
+| Heap after repeated use, MB | 83.8 (83.8-83.9) | 78.6 (78.6-78.7) | within noise |
+| "Idle" CPU, % of a core | 64.4 (64.3-64.6) | 64.9 (64.5-65.1) | within noise |
+
+Three more full runs per side, on the regenerated project with transport positions logged between interactions (`scrub-v2/plain-start/`), give the same scrub picture. Over all 6 runs per side, median (min-max):
+
+| Scrub | Base | Branch |
+| --- | --- | --- |
+| Paused p95, ms | 50.1 (48.6-65.0) | 9.8 (9.7-10.1) |
+| Paused worst, ms | 116.7 (83.2-118.2) | 34.1 (33.4-41.7) |
+| Paused share over 8.3 ms | 0.831 (0.781-0.900) | 0.588 (0.545-0.641) |
+| Playing p95, ms | 46.1 (26.5-50.2) | 9.7 (9.4-10.0) |
+| Playing worst, ms | 104.3 (59.7-116.6) | 40.9 (34.2-41.7) |
+| Playing share over 8.3 ms | 0.798 (0.736-0.852) | 0.533 (0.515-0.556) |
+
+In the position-logged runs the branch logged `seek failed; resubmit 1 of 8 at a later block boundary` during scrub while playing in 4 of 6 passes, and the base in none of 6. The retry succeeded and playback continued. Why is not examined.
+
 ## The one long task while playing: cause
 
 Before d273d8c7a `scrub-playing` had a worst frame of 1600.0 ms (1234.2-1641.6) on the branch (00518f884, `scrub-v2/ladder-030-00518f884/`) against 116.6 (108.3-116.7) on the base.
@@ -168,9 +210,9 @@ CPU profiles at 30 tracks (`scrub-v2/profile-030/`) show one task inside `follow
 
 d273d8c7a lets only the newest locate follow. The profiles of that build show no `followPortableEdits` stretch, and the table above shows no long task in `scrub-playing` or `zoom-playing`. The fingerprint itself is unchanged, so each follow still serializes the whole project once.
 
-## Found on the base too: playback stops at 15.8 s at 30 tracks
+## Playback stops by itself at 30 tracks, on the base too
 
-The app logs `[portable-playback] schedule refresh failed Portable playback sources-replaced was rejected.` and stops, with the playhead at 15.78 s. Seen on the base, on 53141816d and on the branch. Running only `playback-plain` it failed in all 3 passes of all 3 runs on both sides. In the full runs it failed in 2 of 3 branch runs and in no base run, because the playhead stood elsewhere. Not examined or fixed here. Logs: `scrub-v2/diag-stall/` and `scrub-v2/ladder-030-plain/`.
+The app logs `[portable-playback] schedule refresh failed` and stops; the base does it too, so the stop exists without this branch (single runs per position): `playback-plain` alone, started near 0.4 s, stopped at 2.28 s (`sources-replaced was rejected`) on each side, two base full runs stopped at 5.65 s (`Portable Stretch source range ... was rejected`), and earlier diagnostic full runs of both sides stopped at 15.78 s. Three later branch full runs did not fail `playback-plain`, but the saved 30-track pairs failed it in 4 of 6 measured branch passes and no base pass, at positions that were not logged, so those failures are not explained. The cause is being handled outside this branch; logs are in `scrub-v2/plain-start/` and `scrub-v2/diag-stall/`.
 
 ## Seen at 57 tracks (single exploratory runs, not results)
 
@@ -179,13 +221,8 @@ The app logs `[portable-playback] schedule refresh failed Portable playback sour
 - Play pressed right after opening took about 95 s to start, on the base and on the branch. That the time is preparation and Stretch rendering is an inference.
 - A second clip drag made immediately after the first was ignored, on the base and on the branch.
 
-## Not done
+## Test projects
 
-- Memory and idle CPU at any size.
-- 57 tracks: paused scrub, zoom and scroll.
-- The CPU profile of the paused scrub at 57 tracks and the share of the automation walk. The per-move analysis above is still from reading the code. The profiling builds waited two hours for the shared heavy-job lock and never started.
-- The drag regression check: not measured (no clip drags, as asked).
-- Windows: nothing measured.
-- Desktop native playback: unchanged and not examined.
+macOS cleared the generated stress projects from the temp directory on 2026-12-28. They were generated again (`/tmp/s1k-stress`) with the pitch clamp of 99b9bba17 applied to the harness's generator; the 30-track file's checksum differs from the earlier one. Each comparison used one file for both sides. The 30-track scrub and Play pairs above used the earlier file, the 6-track scrub and 30-track memory runs the new ones.
 
 Raw data, logs, the harness patch and the run scripts: `~/perf-interactions-results/step1/scrub-v2/` (since the follow rule) and `.../scrub/` (before).
