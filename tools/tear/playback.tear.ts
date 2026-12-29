@@ -308,12 +308,7 @@ export default test<Act, State, { playback: typeof playbackHost }>({
     const snap = w.snapshots.playback
     const detail = () => [...snap.problems, ...snap.faults, ...snap.logged].join(" | ")
 
-    // portable-playback-schedule.ts sends the source list it read before awaiting; position reports release meanwhile.
-    if (snap.problems.some((problem) => problem.startsWith("released-send"))) knownBug("released-preparation-sent")
     assert(snap.problems.length === 0, "no-released-send", detail())
-    // portable-paged-sources.ts loads pages unpinned, so a later page of the same load can evict one before the pin.
-
-    if (snap.logged.some((line) => line.includes("(missing-page)"))) knownBug("loaded-page-evicted")
     assert(snap.faults.length === 0, "no-fault", detail())
 
     if (!w.state.settled) return

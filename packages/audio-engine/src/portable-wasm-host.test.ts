@@ -2956,3 +2956,59 @@ test('replacing sources after a stopped parameter edit and a locate is replaced 
   expect(messages).toContainEqual({ version: 2, type: 'sources-replaced', requestId: 9, revision: 1, epoch: 2, result: 'replaced' })
   expect(messages).toContainEqual(epoch2Applied)
 })
+
+test('a refused source table names the check that refused it and leaves the sources playing', async () => {
+  const { host, messages } = await playRamp(['track'], true, [rampSource(1, 0, 1_024)])
+  const pageFrames = 16_384
+  const plane = new Float32Array(pageFrames)
+  host.handleMessage({ version: 2, type: 'register-paged-asset', requestId: 100, generation: 0, asset: { version: 1, assetId: 'paged-ramp', frameCount: pageFrames, sampleRateHz: 48_000, channelCount: 2 } })
+  host.handleMessage({ version: 2, type: 'write-asset-page', requestId: 101, generation: 0, assetId: 'paged-ramp', pageIndex: 0, validFrames: pageFrames, planes: [plane, plane] })
+  host.handleMessage({ version: 2, type: 'prepare-asset-range', requestId: 102, generation: 0, assetId: 'paged-ramp', sourceOffsetFrame: 0, sourceFrameCount: pageFrames, interpolationGuardFrames: 0 })
+  const preparationId = messages.flatMap((message) => message.type === 'asset-range-prepared' && message.requestId === 102 && message.result === 'prepared' ? [message.preparationId] : [])[0]
+
+  if (preparationId === undefined) throw new Error('the paged ramp was not prepared')
+  host.handleMessage({ version: 2, type: 'release-asset-preparation', requestId: 103, generation: 0, preparationId })
+
+  const refusal = (requestId: number, table: { revision?: number; epoch?: number; ordinary?: ReturnType<typeof rampSource>[]; prepared?: ReturnType<typeof pagedRampSource>[] }) => {
+    host.handleMessage({ version: 2, type: 'replace-sources', requestId, revision: 1, epoch: 1, ordinary: [], prepared: [], ...table })
+
+    return messages.flatMap((message) => message.type === 'sources-replaced' && message.requestId === requestId ? [message.result === 'rejected' ? message.reason : message.result] : [])
+  }
+
+  expect({
+    released: refusal(110, { prepared: [pagedRampSource(1, preparationId, 0, 512)] }),
+    revision: refusal(111, { revision: 2 }),
+    epoch: refusal(112, { epoch: 2 }),
+    count: refusal(113, { ordinary: Array.from({ length: 257 }, (_, index) => rampSource(index + 1, 0, 512)) }),
+    asset: refusal(114, { ordinary: [{ ...rampSource(1, 0, 512), assetId: 'absent' }] }),
+    frames: refusal(115, { ordinary: [{ ...rampSource(1, 0, 512), stopFrame: 0 }] }),
+    node: refusal(116, { ordinary: [{ ...rampSource(1, 0, 512), sourceNodeId: 'absent' }] }),
+  }).toEqual({
+    released: ['missing-preparation'], revision: ['stale-revision'], epoch: ['stale-epoch'], count: ['too-many-sources'],
+    asset: ['missing-asset'], frames: ['invalid-source'], node: ['engine-refused'],
+  })
+  expect(matchesRamp(renderBlocks(host, 2), (frame) => rampLevel(frame, 1))).toBe(true)
+})
+
+// A refresh writes a run of missing pages from one decoder, and the run can hold pages that are resident already. Such a page
+// is needed as much as a new one: the pages the same refresh writes next must evict an older page, not this one.
+test('a page written again while it is resident is the last to be evicted', async () => {
+  const { host, messages } = await playRamp(['track'], true, [])
+  const pageFrames = 16_384
+  const slots = 128
+  const plane = new Float32Array(pageFrames)
+  host.handleMessage({ version: 2, type: 'register-paged-asset', requestId: 100, generation: 0, asset: { version: 1, assetId: 'long-file', frameCount: (slots + 1) * pageFrames, sampleRateHz: 48_000, channelCount: 1 } })
+  const write = (pageIndex: number) => host.handleMessage({ version: 2, type: 'write-asset-page', requestId: 200 + pageIndex, generation: 0, assetId: 'long-file', pageIndex, validFrames: pageFrames, planes: [plane] })
+
+  for (let page = 0; page < slots; page += 1) write(page)
+  write(0)
+  write(slots)
+
+  const holds = (page: number) => {
+    host.handleMessage({ version: 2, type: 'prepare-asset-range', requestId: 500 + page, generation: 0, assetId: 'long-file', sourceOffsetFrame: page * pageFrames, sourceFrameCount: pageFrames, interpolationGuardFrames: 0 })
+
+    return messages.flatMap((message) => message.type === 'asset-range-prepared' && message.requestId === 500 + page ? [message.result] : [])
+  }
+
+  expect({ writtenAgain: holds(0), oldest: holds(1), newest: holds(slots) }).toEqual({ writtenAgain: ['prepared'], oldest: ['missing-page'], newest: ['prepared'] })
+})
