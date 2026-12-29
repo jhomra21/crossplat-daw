@@ -473,8 +473,8 @@ export const preparePagedSources = async (input: {
   preparationCapacity: number
   baselinePreparationCount?: number
   pinnedPageKeys?: ReadonlySet<string>
-  // Preparations of an earlier attempt: a source whose range one of them holds plays from it, and the caller releases the
-  // ones left over. The pages of those ranges are resident already.
+  // Preparations of an earlier attempt: a source whose range one of them holds plays from it. The ones left over are released
+  // before anything is prepared, since the session has no room for both. The pages of those ranges are resident already.
   reusable?: readonly PortablePagedPreparation[]
   signal?: AbortSignal
 }): Promise<{
@@ -524,6 +524,7 @@ export const preparePagedSources = async (input: {
   const spare = new Map<string, PortablePagedPreparation[]>()
 
   for (const preparation of input.reusable ?? []) {
+    if (preparation.released) continue
     spare.set(preparation.assetId, [...spare.get(preparation.assetId) ?? [], preparation])
   }
 
@@ -563,6 +564,7 @@ export const preparePagedSources = async (input: {
     throw new Error(`Portable paged playback requires ${unionPageCount} resident pages, but only ${availableSlots} are available.`)
   }
 
+  await releasePreparations(input.session, [...spare.values()].flat(), input.generation)
   const preparations: PortablePagedPreparation[] = []
   const created: PortablePagedPreparation[] = []
 

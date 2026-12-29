@@ -391,6 +391,21 @@ const startPlayback = async (input: { fileCount?: number; fileRate?: number; tra
     await Bun.sleep(0)
   }
 
+  // Reports on until the publication an adoption waits for has reached its seam.
+  const throughSeam = async <T>(adopting: Promise<T>) => {
+    let settled = false
+    void adopting.then(() => { settled = true }, () => { settled = true })
+
+    while (!settled) {
+      if (session.awaitsSeam()) await report(session.positionFrame() + sampleRate / 20)
+      else await Bun.sleep(0)
+    }
+
+    return adopting
+  }
+
+  const adopt = (loop = noLoop) => throughSeam(controller.adoptSchedule(loop))
+
   // Plays from `fromFrame` until a refresh is held (while it prepares its sources, unless said otherwise), and leaves it there. The reports go on as the worklet's
   // do: nothing waits for the refresh.
   const playIntoRefresh = async (fromFrame: number, hold = session.holdNextPreparation) => {
@@ -702,12 +717,13 @@ for (const recording of [false, true]) {
 // - the window is prepared from one frame and plays from another: a source reads outside its prepared range, or starts
 //   before the seam, or at the wrong place in its file after a loop jump in between;
 // - the ranges are prepared twice, as when a resampled file's end moves by a frame with its start, or those of clips that ended in between are never released;
+// - the loop jumps in between and the edit takes the loop away: the ranges prepared for the old place hold the room the new ones need;
 // - the reads outlast the window they cover, and the edit installs a stub that runs out before a refresh can extend it;
 // - the window starts from the last one that fit and shrinks a little with every edit until nothing fits.
-const adoptAcrossReads = async (playing: Awaited<ReturnType<typeof startPlayback>>, fromSec: number, readSec: number) => {
+const adoptAcrossReads = async (playing: Awaited<ReturnType<typeof startPlayback>>, fromSec: number, readSec: number, loop: Pick<LivePlaybackTransport, 'loopEnabled' | 'loopStartSec' | 'loopEndSec'> = playing.loop) => {
   const held = playing.session.holdNextPreparation()
   playing.setBpm(121)
-  const adopting = playing.controller.adoptSchedule(playing.loop)
+  const adopting = playing.controller.adoptSchedule(loop)
 
   for (let turn = 0; turn < 50 && !held.entered; turn += 1) await Bun.sleep(0)
   expect(held.entered).toBe(true)
@@ -769,6 +785,31 @@ test('an edit whose page reads span a loop jump plays on at the right place in t
       .toEqual({ start: seam, offset: seam - 2 * sampleRate, stop: 5 * sampleRate, nextStart: 5 * sampleRate, nextOffset: sampleRate })
     expectPlaying(playing)
   } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('an edit that turns the loop off while the playhead jumps back has room for the ranges it needs there', async () => {
+  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 20 }
+  // The four ranges prepared for the tail before the jump serve nothing after it: while they are held, two are missing.
+  const head = Array.from({ length: 27 }, (_, index) => audioTrack(`head-${index}`, [{ startSec: 0, duration: 10 }]))
+  const tail = Array.from({ length: 4 }, (_, index) => audioTrack(`tail-${index}`, [{ startSec: 10, duration: 50 }]))
+  const tracks = [...head, ...tail]
+  const playing = await startPlayback({ tracks, transport: { ...startTransport, ...loop } })
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    expectContinuous(playing, await playing.play(0, 19.9))
+    expect(playing.session.preparationCount()).toBe(tail.length + tracks.length)
+    expect(await adoptAcrossReads(playing, 19.9, 0.3, noLoop)).toBe('adopted')
+    // The head reads on from where the jump put the playhead, and the tail from its start.
+    expect(playing.session.sources().map((source) => source.sourceOffsetFrame).toSorted((a, b) => b - a))
+      .toEqual([...head.map(() => 0.2 * sampleRate + 3_856), ...tail.map(() => 0)])
+    await playing.report(20.6 * sampleRate)
+    expect(playing.session.expiredPreparations()).toBe(0)
+    expectPlaying(playing)
+  } finally {
+    warn.mockRestore()
+    playing.controller.dispose()
+  }
 }, 30_000)
 
 test('page reads that outlast half their window refuse the edit instead of installing a stub', async () => {
@@ -838,6 +879,7 @@ for (const fileCount of [1, 2, 3, 4]) {
 // The search for a window that fits starts from the last one that did. How that can go wrong:
 // - it starts from the full horizon after all, and compiles the project many times for every refresh of a dense section;
 // - it never grows again, and a quiet section after a dense one is refreshed as often as the dense one;
+// - the window that plays is a few milliseconds up to a loop's end: twice that is too short to try, or runs out at once;
 // - it starts at or below what is left of the old window, and the refresh finds no extension;
 // - a report that comes long after the old window ended takes that time off the search, and its length goes below zero.
 test('a dense section is refreshed with few compiles, and the window grows again after it', async () => {
@@ -873,13 +915,46 @@ test('a dense section is refreshed with few compiles, and the window grows again
   } finally { playing.controller.dispose() }
 }, 60_000)
 
+test('an edit on a transport paused just before the end of its loop is adopted', async () => {
+  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }
+  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, ...loop, state: 'paused' } })
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+
+  try {
+    await expect(playing.controller.seek(59.96, loop)).resolves.toBe('started')
+    playing.restartReports()
+    playing.setBpm(121)
+    expect(await playing.adopt(loop)).toBe('adopted')
+    expect(playing.session.sourcesEnd() - 59.96 * sampleRate).toBeGreaterThanOrEqual(sampleRate)
+  } finally {
+    warn.mockRestore()
+    playing.controller.dispose()
+  }
+}, 30_000)
+
+test('a refresh just before the end of a loop reaches well past the jump, and the next ones reach further', async () => {
+  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }
+  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, ...loop } })
+
+  try {
+    await expect(playing.controller.seek(59.96, loop)).resolves.toBe('started')
+    playing.restartReports()
+    expect(playing.session.sourcesEnd()).toBe(60 * sampleRate)
+    await playing.controller.refreshSchedule()
+    await playing.report(59.985 * sampleRate)
+    await playing.controller.refreshSchedule()
+    expect(playing.session.sourcesEnd() - 60 * sampleRate).toBeGreaterThanOrEqual(sampleRate)
+    expectContinuous(playing, await playing.play(60, 10))
+    expect(playing.session.sourcesEnd() - 70 * sampleRate).toBeGreaterThan(5 * sampleRate)
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
 test('a report long after a short window ended refreshes from there', async () => {
   const target: AutomationEnvelope['target'] = { kind: 'track', trackId: 'long' }
 
   const lane: AutomationEnvelope = {
     id: 'lane', projectId: 'project', target, targetKey: automationTargetKey(target, 'volume'), parameterId: 'volume', updatedAt: 0, enabled: true,
     points: Array.from({ length: 6_000 }, (_, index) => ({ id: `p${index}`, timeSec: index / 100, value: index % 2 === 0 ? 0.4 : 0.6, interpolation: 'linear' as const })),
-// - the window that plays is a few milliseconds up to a loop's end: twice that is too short to try, or runs out at once;
   }
 
   const playing = await startPlayback({ tracks: endingClips, automationEnvelopes: [lane] })
@@ -915,40 +990,6 @@ test('a refresh whose rollback fails too logs both errors', async () => {
     expect(logged.mock.calls.map((call) => call.map((part) => part instanceof Error ? part.message : part)))
       .toEqual([['[portable-playback] schedule refresh failed', 'first failure', 'and its rollback failed', 'rollback failure']])
     expect(playing.faults).toHaveLength(1)
-test('an edit on a transport paused just before the end of its loop is adopted', async () => {
-  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }
-  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, ...loop, state: 'paused' } })
-  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
-
-  try {
-    await expect(playing.controller.seek(59.96, loop)).resolves.toBe('started')
-    playing.restartReports()
-    playing.setBpm(121)
-    expect(await playing.adopt(loop)).toBe('adopted')
-    expect(playing.session.sourcesEnd() - 59.96 * sampleRate).toBeGreaterThanOrEqual(sampleRate)
-  } finally {
-    warn.mockRestore()
-    playing.controller.dispose()
-  }
-}, 30_000)
-
-test('a refresh just before the end of a loop reaches well past the jump, and the next ones reach further', async () => {
-  const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }
-  const playing = await startPlayback({ tracks: endingClips, transport: { ...startTransport, ...loop } })
-
-  try {
-    await expect(playing.controller.seek(59.96, loop)).resolves.toBe('started')
-    playing.restartReports()
-    expect(playing.session.sourcesEnd()).toBe(60 * sampleRate)
-    await playing.controller.refreshSchedule()
-    await playing.report(59.985 * sampleRate)
-    await playing.controller.refreshSchedule()
-    expect(playing.session.sourcesEnd() - 60 * sampleRate).toBeGreaterThanOrEqual(sampleRate)
-    expectContinuous(playing, await playing.play(60, 10))
-    expect(playing.session.sourcesEnd() - 70 * sampleRate).toBeGreaterThan(5 * sampleRate)
-  } finally { playing.controller.dispose() }
-}, 30_000)
-
   } finally {
     logged.mockRestore()
     playing.controller.dispose()

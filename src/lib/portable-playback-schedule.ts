@@ -571,11 +571,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         }
 
         try {
-          const { preparations } = await preparePages(window.candidate.sources, owned.preparations)
-          const usedIds = new Set(preparations.map((preparation) => preparation.id))
-          const unused = owned.preparations.filter((preparation) => !usedIds.has(preparation.id))
-          owned.preparations = preparations
-          await releasePreparations(session, unused, playback.assetGeneration)
+          owned.preparations = (await preparePages(window.candidate.sources, owned.preparations)).preparations
           windowFrames = frames
         } catch (error) {
           if (!(error instanceof Error) || !error.message.includes("requires ")) throw error
@@ -612,10 +608,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       if (atSeam.misfit) return failed(atSeam.misfit)
       const { candidate, adopted, deltaFrames, runLoop, scheduleLoop } = atSeam
       const paged = await preparePages(candidate.sources, owned.preparations)
-      // The commit keeps the preparations the sources play from; a failed attempt leaves all of them to the resubmit.
-      const playedIds = new Set(paged.preparations.map((preparation) => preparation.id))
-      const ended = owned.preparations.filter((preparation) => !playedIds.has(preparation.id))
-      owned.preparations = [...paged.preparations, ...ended]
+      owned.preparations = paged.preparations
       await session.installSchedule(adopted)
 
       if (!current()) return "unavailable"
@@ -667,7 +660,6 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         playback.activeOrdinaryDescriptors = resources.ordinaryDescriptors
         committed = true
         playback.adoptionRefusal = undefined
-        void releasePreparations(session, ended, playback.assetGeneration)
         void releaseExpiredPreparations(session, playback.positionFrame).catch(() => undefined)
 
         return "adopted"
