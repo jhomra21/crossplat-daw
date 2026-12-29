@@ -3,6 +3,7 @@ import type { EngineDisposition } from "@daw-browser/audio-engine/audio-engine";
 import type { DeliveryRegistration, LiveProcessorEditIdentity, ProcessorDelivery } from "~/lib/live-processor-control";
 import type { PlaybackAcceptanceObserver } from "~/lib/desktop/acceptance-observer";
 import type { EffectAdmission, ParameterSaveResult } from "~/components/timeline/effect-publication-result";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 export class ParameterGestureHolder {}
 
@@ -19,6 +20,10 @@ export type ParameterDrain<Target> = {
 
 type ReleaseStatus = "queued" | "applying" | "persisting" | "done" | "failed" | "invalidated";
 
+// What became of a `save`. `from` is `to` itself when the value was already there, and absent when nothing was.
+// `entryId` names the write in the outbox when the server does not have it yet.
+export type ParameterSave<Params> = { from?: Params; to: Params; entryId?: string };
+
 type ReleaseRecord<Target, Params> = {
   readonly target: Target;
   readonly key: string;
@@ -27,6 +32,9 @@ type ReleaseRecord<Target, Params> = {
   readonly latest: Params;
   readonly edit: LiveProcessorEditIdentity | undefined;
   readonly gesture?: ProcessorDelivery["gesture"];
+  // Released through `save`: the caller makes the undo step and hears of a failure there.
+  readonly own: boolean;
+  entryId?: string;
   status: ReleaseStatus;
   failure?: { stage: "apply" | "persist"; cause: unknown };
 };
@@ -49,6 +57,8 @@ type ParameterGestureAdapter<Target, Params> = {
   persist: (record: ReleaseRecord<Target, Params>) => Promise<ParameterSaveResult>;
   admission: EffectAdmission;
   history: (record: ReleaseRecord<Target, Params>) => void;
+  // Undo waits for a released value until it has saved and entered history.
+  trackEdit?: TrackEdit;
   retired?: (key: string) => void;
   announce?: (record: ReleaseRecord<Target, Params>) => void | Promise<void>;
   allocateEdit: (target: Target, from: Params | undefined, to: Params) => LiveProcessorEditIdentity | undefined;
@@ -69,6 +79,8 @@ type ParameterGestureOwner<Target, Params> = {
   handle: (target: () => Target) => ParameterGestureHandle;
   write: (target: Target, updater: (current: Params) => Params) => void;
   set: (target: Target, params: Params) => void;
+  // A `set` that is part of a larger step: makes no step itself, and resolves once this write saved or was queued, with nothing when it failed.
+  save: (target: Target, params: Params) => Promise<ParameterSave<Params> | undefined>;
   external: (target: Target, row: Params | undefined, through?: number) => void;
   reinstall: () => void;
   replay: (target: Target, params: Params) => boolean;
@@ -332,7 +344,7 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
     if (!live(record.key, record.lifetime)) return;
 
     // A dropped apply (the engine is not prepared, as on a stopped transport) still saved the row, so it is still an undo step.
-    if (!echo.superseded) adapter.history(record);
+    if (!echo.superseded && !record.own) adapter.history(record);
 
     if (echo.installed && !queue.some(next => next.key === record.key && next !== record)) await adapter.announce?.(record);
   };
@@ -341,7 +353,8 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
     record.status = "failed";
     record.failure = { stage, cause };
     removeRecord(record);
-    failures.push({ key: record.key, projectId: record.lifetime.projectId, stage, cause });
+
+    if (!record.own) failures.push({ key: record.key, projectId: record.lifetime.projectId, stage, cause });
 
     if (live(record.key, record.lifetime)) {
       const destination = echoes.get(record.key)?.at(-1)?.value ?? rowFor(record.target, record.key);
@@ -465,6 +478,8 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
 
     if (invalidated(record)) return;
     record.status = "done";
+
+    if (echo.write.kind === "admitted") record.entryId = echo.write.entryId;
     removeRecord(record);
 
     if (!live(record.key, record.lifetime)) return;
@@ -481,17 +496,20 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
     }
   };
 
-  const release = (target: Target, key: string, lifetime: GestureLifetime, baseline: Params | undefined, latest: Params, token?: string) => {
+  const release = (target: Target, key: string, lifetime: GestureLifetime, baseline: Params | undefined, latest: Params, token?: string, own = false) => {
     adapter.acceptance?.ui("ui-parameter-commit", () => key);
 
     const record: Rec = {
       target, key, lifetime, baseline, latest, edit: adapter.allocateEdit(target, baseline, latest),
-      gesture: token ? { token, holds: false } : undefined, status: "queued",
+      gesture: token ? { token, holds: false } : undefined, own, status: "queued",
     };
 
     queue.push(record);
     patchCell(key, { draft: latest, overlay: undefined });;
-    void enqueue(key, target, () => runRecord(record));
+    const saved = enqueue(key, target, () => runRecord(record));
+    void adapter.trackEdit?.(saved);
+
+    return { record, saved };
   };
 
   const stopJob = (gesture: Live) => {
@@ -518,7 +536,12 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
 
  return; }
 
-    if (mode === "end" && latest !== undefined && !same(target, latest, baseline)) return release(target, key, lifetime, baseline, latest, gesture.token);
+    if (mode === "end" && latest !== undefined && !same(target, latest, baseline)) {
+      release(target, key, lifetime, baseline, latest, gesture.token);
+
+      return;
+    }
+
     // Reserve the restore before publishing it. Execution still re-evaluates effective content and the current holding token.
     const destination = committedView(target, key);
 
@@ -601,8 +624,7 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
       return;
     }
 
-    if (cells.get(key)?.removed) { lifetimes.delete(key); patchCell(key, { removed: undefined }); }
-
+    revive(key);
     const lifetime = lifetimeFor(key);
 
     if (previous && previous.lifetime === lifetime && through < previous.through) return;
@@ -663,6 +685,10 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
     lifetimes.clear();
     installed.clear();
   });
+
+  const revive = (key: string) => {
+    if (cells.get(key)?.removed) { lifetimes.delete(key); patchCell(key, { removed: undefined }); }
+  };
 
   const writeOne = (target: Target, value: Params) => {
     const key = adapter.key(target), baseline = committedView(target, key);
@@ -795,11 +821,19 @@ export function createParameterGestureOwner<Target, Params>(adapter: ParameterGe
       }
     },
     set: (target, params) => {
-      const key = adapter.key(target);
-
-      if (cells.get(key)?.removed) { lifetimes.delete(key); patchCell(key, { removed: undefined }); }
-
+      revive(adapter.key(target));
       writeOne(target, params);
+    },
+    save: async (target, params) => {
+      const key = adapter.key(target);
+      revive(key);
+      const baseline = committedView(target, key);
+
+      if (same(target, baseline, params)) return { from: params, to: params };
+      const { record, saved } = release(target, key, lifetimeFor(key), baseline, params, undefined, true);
+      await saved;
+
+      return record.status === "done" ? { from: record.baseline, to: params, entryId: record.entryId } : undefined;
     },
     replay: (target, params) => {
       const key = adapter.key(target);

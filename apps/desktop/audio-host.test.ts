@@ -1116,13 +1116,26 @@ test("allows offline completion after the aggregate deadline while valid PCM con
 
   try {
     const chunks: number[] = []
-    let stageCount = 0
+    // A fake clock that moves only when PCM arrives, so machine speed cannot trip the watchdog. The ten chunks take 15 s of
+    // fake time, longer than the 10 s stage deadline: a missing refresh or a fixed completion deadline still fails.
+    let now = 0
+    const timers = new Map<ReturnType<typeof setTimeout>, { due: number, fire: () => void }>()
 
-    const schedule = (callback: () => void, delayMs: number) => {
-      if (delayMs !== 10_000) return setTimeout(callback, delayMs)
-      stageCount += 1
+    const schedule = (fire: () => void, delayMs: number) => {
+      const timer = setTimeout(() => {}, 0)
+      timers.set(timer, { due: now + delayMs, fire })
 
-      return setTimeout(callback, stageCount >= 7 ? 50 : 500)
+      return timer
+    }
+
+    const elapse = (ms: number) => {
+      now += ms
+
+      for (const [timer, { due, fire }] of timers) {
+        if (due > now) continue
+        timers.delete(timer)
+        fire()
+      }
     }
 
     await renderNativeOffline({
@@ -1141,9 +1154,11 @@ test("allows offline completion after the aggregate deadline while valid PCM con
       signal: new AbortController().signal,
       onChunk: (chunk) => {
         chunks.push(chunk.startFrame)
+        elapse(1_500)
       },
-      completionInactivityMs: 50,
+      completionInactivityMs: 2_000,
       schedule,
+      cancelScheduled: (timer) => { timers.delete(timer) },
     })
     expect(chunks).toEqual([...Array(10).keys()])
   } finally {
@@ -1787,13 +1802,22 @@ test("invalidating an in-flight begin cannot publish a token", async () => {
 })
 
 test("invalidating an in-flight commit cannot publish a committed renderer state", async () => {
-  const fixture = await fixtureSupervisor("commit-delayed")
+  const commitSent = Promise.withResolvers<void>()
+
+  const fixture = await fixtureSupervisor("commit-delayed", undefined, undefined, (child) => {
+    const write = child.stdin.write.bind(child.stdin)
+    spyOn(child.stdin, "write").mockImplementation((chunk) => {
+      if (Buffer.isBuffer(chunk) && chunk.readUInt32BE(8) === nativeAudioHostControlTypes.transactionCommit) commitSent.resolve()
+
+      return write(chunk)
+    })
+  })
 
   try {
     await fixture.supervisor.start()
     const token = await fixture.supervisor.beginTransaction()
     const committing = fixture.supervisor.commitTransaction(token)
-    await new Promise((resolve) => setTimeout(resolve, 5))
+    await commitSent.promise
     await fixture.supervisor.invalidateManualTransaction()
     await expect(committing).rejects.toThrow("cancelled")
     expect(fixture.supervisor.transactionOpen()).toBeFalse()

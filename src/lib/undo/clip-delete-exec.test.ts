@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { expect, test } from 'bun:test'
 
 import { isJsonObject, isJsonString, type JsonValue } from '@daw-browser/shared'
@@ -6,6 +7,8 @@ type PublishedRequest = { value: JsonValue }
 
 import type { Track } from '@daw-browser/timeline-core/types'
 import { convexApi, convexClient } from '~/lib/convex'
+import { createLocalProject } from '~/lib/local-project-db'
+import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { saveHistory } from '~/lib/timeline-storage'
 
 import { execRedo, execUndo } from './exec'
@@ -266,4 +269,30 @@ test('retries a response-lost clip deletion with its original operation ID', asy
   } finally {
     Reflect.set(convexClient, 'mutation', originalMutation)
   }
+})
+
+test('redoing a delete removes the clip the history names, and refuses when nothing matches', async () => {
+  const project = await createLocalProject(`Redo delete ${crypto.randomUUID()}`)
+  const repository = createLocalTimelineRepository(project.id)
+  const row = await repository.createTrack({ id: 'track-1', historyRef: 'track-ref-1', kind: 'instrument' })
+  const current = await repository.createClip({ trackId: row.id, historyRef: 'clip-ref-1', startSec: 0, duration: 1, midi: { wave: 'sine', notes: [] } })
+
+  const redoDelete = (clipRef: string): Extract<HistoryEntry, { type: 'clip-delete' }> => ({
+    type: 'clip-delete',
+    projectId: project.id,
+    data: {
+      items: [{ trackRef: 'track-ref-1', clip: { clipRef, startSec: 0, duration: 1 } }],
+      recreatedClips: [{ clipRef, clipId: 'clip:gone' }],
+    },
+  })
+
+  const localDeps = () => ({
+    ...deps(project.id, [], []),
+    getTracks: () => [{ ...track(), clips: [{ id: current.id, historyRef: 'clip-ref-1', name: 'Clip', startSec: 0, duration: 1, color: '#000000', buffer: null }] }],
+  })
+
+  await expect(execRedo(redoDelete('clip-ref-unknown'), localDeps())).rejects.toThrow('Failed to remove')
+  expect((await repository.loadSnapshot()).clips).toHaveLength(1)
+  await execRedo(redoDelete('clip-ref-1'), localDeps())
+  expect((await repository.loadSnapshot()).clips).toHaveLength(0)
 })

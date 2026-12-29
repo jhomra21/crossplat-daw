@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isLocalId, normalizeClipTimingPatch } from '@daw-browser/shared'
 import { normalizeClipFades, type ClipFades } from '@daw-browser/timeline-core/clip-fades'
+import { splitRefusals } from '@daw-browser/timeline-core/split-clip'
 import { trackFreezeClipKey } from '@daw-browser/timeline-core/track-freeze'
 import type { Track } from '@daw-browser/timeline-core/types'
 import { buildClipCreateHistoryEntry, createProjectedClips, createProjectedLocalClips, type BatchClipCreateItem } from '~/lib/clip-create'
@@ -71,7 +72,7 @@ const createLocalSplit = async (input: SplitCommitInput, items: BatchClipCreateI
 
   try {
     for (const planned of input.plan) {
-      if (!await writes.updateClipTiming({ clipId: planned.clip.id, ...timingOf(planned.left) })) throw new Error('The clip to split no longer exists.')
+      if (!await writes.updateClipTiming({ clipId: planned.clip.id, ...timingOf(planned.left) })) throw new Error(splitRefusals.gone)
       trimmed.push(planned)
     }
   } catch (error) {

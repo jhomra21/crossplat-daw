@@ -11,7 +11,7 @@ import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-t
 import { installFetch } from '~/test-support/install-fetch'
 import { execRedo, execUndo } from '~/lib/undo/exec'
 import type { HistoryEntry } from '~/lib/undo/types'
-import { buildMidiFileImportHistoryEntry } from './midi-file-history'
+import { buildMidiFileImportSteps } from './midi-file-history'
 
 // A drop of a three-track file on an audio lane: two clips on the first new track (a split track), one on the second.
 // A fourth clip lands on an instrument lane that already existed.
@@ -65,6 +65,15 @@ const runtimeTrack = (id: string, index: number, kind: Track['kind'], clips: Tra
   { id, historyRef: id, name: `Track ${index + 1}`, volume: 0.8, kind, channelRole: 'track', clips }
 )
 
+// As the import's history step makes them one.
+const importEntry = (projectId: string, entries: HistoryEntry[]): HistoryEntry => {
+  const [first, ...rest] = entries
+
+  if (!first) throw new Error('Expected a step.')
+
+  return rest.length === 0 ? first : { type: 'section-edit', projectId, data: { entries: [first, ...rest] } }
+}
+
 test('local project: one undo removes the clips and created tracks, one redo restores them with their notes, and it persists', async () => {
   const project = await createLocalProject('midi-file-history')
   const repository = createLocalTimelineRepository(project.id)
@@ -94,7 +103,7 @@ test('local project: one undo removes the clips and created tracks, one redo res
     runtimeTrack(second.id, 3, 'instrument', []),
   ].map((track) => ({ ...track, historyRef: (track.id === audio.id ? audio : track.id === lane.id ? lane : track.id === first.id ? first : second).historyRef })) }
 
-  const entry = buildMidiFileImportHistoryEntry({ projectId: project.id, tracks: world.tracks, newTrackIds: new Set([first.id, second.id]), items })
+  const entry = importEntry(project.id, buildMidiFileImportSteps({ projectId: project.id, tracks: world.tracks, created: world.tracks.slice(2), items }))
   const entries = [entry]
 
   expect(entry.type).toBe('section-edit')
@@ -159,6 +168,9 @@ test('cloud project: the section replays child by child through the server and r
       return { removedClipIds: ids, recoveries: [] }
     }
 
+    // A restored track gets its mix and routing again.
+    if (name === 'tracks:setVolume' || name === 'tracks:setMix' || name === 'tracks:setRouting') return { status: 'updated' }
+
     throw new Error(`Unexpected mutation ${name}`)
   })
 
@@ -195,12 +207,12 @@ test('cloud project: the section replays child by child through the server and r
       runtimeTrack('new-2', 2, 'instrument', []),
     ] }
 
-    const entry = buildMidiFileImportHistoryEntry({
+    const entry = importEntry(projectId, buildMidiFileImportSteps({
       projectId,
       tracks: world.tracks,
-      newTrackIds: new Set(['new-1', 'new-2']),
+      created: world.tracks.slice(1),
       items: snaps.map(({ trackId, id, snap }) => ({ trackId, clipId: id, clip: snap })),
-    })
+    }))
 
     const entries = [entry]
 
@@ -222,11 +234,11 @@ test('cloud project: the section replays child by child through the server and r
   }
 })
 
-test('a drop that creates one clip pushes that clip entry itself, not a section', () => {
+test('a drop that creates one clip on a lane is only that clip', () => {
   const track = runtimeTrack('lane', 0, 'instrument', [])
   const clip = snapshot('only', 0, 60)
-  const entry = buildMidiFileImportHistoryEntry({ projectId: 'project-x', tracks: [track], newTrackIds: new Set(), items: [{ trackId: 'lane', clipId: 'c1', clip }] })
+  const entry = buildMidiFileImportSteps({ projectId: 'project-x', tracks: [track], created: [], items: [{ trackId: 'lane', clipId: 'c1', clip }] })
 
-  expect(entry.type).toBe('clip-create')
+  expect(entry.map((child) => child.type)).toEqual(['clip-create'])
   expect(buildLocalClip({ id: 'c1', clip }).midi?.notes).toHaveLength(1)
 })

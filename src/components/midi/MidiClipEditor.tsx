@@ -18,6 +18,7 @@ import {
 } from '@daw-browser/shared'
 import type { Clip } from '@daw-browser/timeline-core/types'
 import { isMacDesktop } from '~/lib/runtime'
+import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type MidiClipEditorProps = {
   clipId: string
@@ -41,6 +42,7 @@ type MidiClipEditorProps = {
   // Reports a note drag start and end, so the clip detail panel's Escape closes nothing mid-drag.
   onNoteDragStateChange?: (dragging: boolean) => void
   trackId?: string
+  trackEdit?: TrackEdit
 }
 
 const MidiClipEditor: Component<MidiClipEditorProps> = (props) => {
@@ -62,6 +64,7 @@ const MidiClipEditor: Component<MidiClipEditorProps> = (props) => {
     canWrite: () => props.canWrite,
     onLocalMidiSaved: (clipId, midi) => props.onLocalMidiSaved?.(clipId, midi),
     onCannotPersist: warnMissingUser,
+    trackEdit: (edit) => props.trackEdit?.(edit) ?? edit,
   })
 
   const projectedMidi = createMemo(() => {

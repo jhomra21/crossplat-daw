@@ -16,6 +16,7 @@ import { useTimelineSelectionState } from '${sourceRoot}hooks/useTimelineSelecti
 import { useMissingMediaRecovery } from '${sourceRoot}hooks/useLocalTimelineMediaRecovery'
 import { createLocalProject } from '${sourceRoot}lib/local-project-db'
 import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
+import { toLocalTimelineTrack } from '~/lib/timeline-repository/track-row-adapter'
 import { createLocalAsset, listLocalAssets } from '~/lib/local-assets'
 
 window.faults = {
@@ -107,7 +108,6 @@ const mountImport = async name => {
     dispose = cleanup
     const handlers = useTimelineClipImport({
       audioEngine: {}, tracks, trackLayout,
-      removeLocalTrack: id => setTracks(current => current.filter(track => track.id !== id)),
       insertLocalClip: (trackId, clip) => setTracks(current => current.map(track => track.id === trackId ? { ...track, clips: [...track.clips, clip] } : track)),
       removeLocalClips: ids => { const removed = new Set(ids); setTracks(current => current.map(track => ({ ...track, clips: track.clips.filter(clip => !removed.has(clip.id)) }))) },
       selection,
@@ -122,12 +122,16 @@ const mountImport = async name => {
         const row = await createdRepository.createTrack({ kind: 'audio' })
         window.faults.trackCreateStarted?.()
         if (window.faults.trackCreateGate) await window.faults.trackCreateGate
-        const track = { ...row, clips: [] }
+        const track = toLocalTimelineTrack(row)
         if (projectId() === createdProjectId) setTracks(current => [...current, track])
         return track
       },
-      removeCreatedCloudTrack: async () => {},
-      historyPush: entry => history.push(entry.type),
+      removeCreatedTrack: async (id, track) => {
+        const removed = await createLocalTimelineRepository(id).deleteUnusedTrack(track)
+        if (removed) setTracks(current => current.filter(entry => entry.id !== track.id))
+        return removed
+      },
+      beginStep: () => ({ commit: entries => { if (entries.length > 0) history.push(entries.length > 1 ? 'section-edit' : entries[0].type) }, cancel() {} }), trackEdit: (edit) => edit,
       onLocalSaveFailed: (_projectId, message) => notices.push({ surface: 'save-failure', message }),
       notify: (title, message) => setAppMessage({ surface: 'dialog', title, message }),
     })
@@ -147,7 +151,7 @@ const mountImport = async name => {
       window.showOpenFilePicker = typeof file === 'function' ? file : pickerReturning(file)
       return settled(importer.handleAddAudio())
     }
-    if (route === 'fallback') return settled(importer.handleFiles(withFile(file).files))
+    if (route === 'fallback') return settled(importer.handleFileInput({ files: withFile(file).files, value: '' }))
     // Lanes start below the 56 px overview and ruler; the first lane spans 80 px.
     window.dispatchEvent(new DragEvent('drop', { dataTransfer: withFile(file), clientX: 200, clientY: route === 'drop-on-track' ? 96 : 300, cancelable: true, bubbles: true }))
     return (await Promise.all(drops.splice(0))).find(result => result !== 'resolved') ?? 'resolved'

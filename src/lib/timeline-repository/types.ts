@@ -1,6 +1,6 @@
 import type { AudioSourceKind } from '~/lib/audio-source'
-import type { AutomationEnvelope, MidiClip } from '@daw-browser/shared'
-import type { AudioWarp, ExternalSidechainRoute, TrackChannelRole, TrackId, TrackKind } from '@daw-browser/timeline-core/types'
+import type { ArpeggiatorParams, AutomationEnvelope, MidiClip, TrackInstrumentParams } from '@daw-browser/shared'
+import type { AudioWarp, ExternalSidechainRoute, Track, TrackChannelRole, TrackId, TrackKind } from '@daw-browser/timeline-core/types'
 import type { ClipFades } from '@daw-browser/timeline-core/clip-fades'
 import type { TrackFreeze } from '@daw-browser/timeline-core/track-freeze'
 
@@ -196,6 +196,9 @@ export type RestoreUngroupInput = {
 
 export type ProjectTempoChange = { fromBpm: number; toBpm: number }
 
+// The devices an unfinished operation put on the track it created, as it saved them.
+export type InsertedTrackDevices = { instrument?: TrackInstrumentParams; arpeggiator?: ArpeggiatorParams }
+
 export type TimelineRepository = {
   loadSnapshot: () => Promise<TimelineSnapshot>
   loadSidechainRoutes: () => Promise<ExternalSidechainRoute[]>
@@ -210,7 +213,11 @@ export type TimelineRepository = {
   restoreUngroup: (input: RestoreUngroupInput) => Promise<void>
   applyColorBatch: (updates: { tracks: TrackColorBatchUpdate[]; clips: ClipColorBatchUpdate[] }) => Promise<void>
   deleteTrack: (trackId: TimelineTrackId) => Promise<void>
+  // Deletes a track while it is still what its creation returned, with nothing on it but the inserted devices as they were saved.
+  // Resolves whether it is gone.
+  deleteUnusedTrack: (created: Track, inserted?: InsertedTrackDevices) => Promise<boolean>
   deleteClip: (clipId: TimelineClipId) => Promise<void>
+  hasClips: (clipIds: TimelineClipId[]) => Promise<boolean>
   deleteClips: (clipIds: TimelineClipId[]) => Promise<void>
   setSidechainRoute: (route: ExternalSidechainRoute) => Promise<void>
   removeSidechainRoute: (targetTrackId: string, effectInstanceId: string) => Promise<void>

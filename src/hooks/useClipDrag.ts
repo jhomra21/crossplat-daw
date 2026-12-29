@@ -39,6 +39,7 @@ import type { Track, Clip, TrackId } from '@daw-browser/timeline-core/types'
 import type { HistoryEntry } from '~/lib/undo/types'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
+import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
 type ClipDragHandlers = {
   onClipPointerDown: (trackId: Track['id'], clipId: string, event: PointerEvent) => void
@@ -82,6 +83,7 @@ type ClipDragOptions = {
   onCommitMoves?: (clipIds: string[]) => void
   notify?: (title: string, message: string) => void
   historyPush?: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  trackEdit: TrackEdit
   // A drop replaces what it lands on.
   dropClearing: DropClearing
   grantWrite?: (trackId: Track['id'], scope?: OptimisticGrantScope | null) => void
@@ -272,7 +274,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
     onPointerDown: beginPointerDrag,
   } = useDrag({
     onDragMove: (_, event) => onPointerDragMove(event),
-    onDragEnd: (_, event) => onPointerDragEnd(event),
+    onDragEnd: (_, event) => options.trackEdit(onPointerDragEnd(event)),
     onDragCancel: resetDragState,
     dragCursorClass: 'cursor-grabbing',
   })
@@ -785,7 +787,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
     // The committed move now owns this track; teardown must not delete it.
     if (plannedMoves.some(move => move.trackId === addedTrackIdForCommit)) addedTrackDuringDrag = null
     resetDragState()
-    persistMoves({
+    await persistMoves({
       plannedMoves,
       previousPositions,
       selectionAfterCommit,
@@ -833,7 +835,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       options.notify?.("Clip move failed", "Clip move could not be saved.")
     }
 
-    void landOverCleared(input.cleared, basisTempoBpm, (historyPush) => commitMovedClipDrag({
+    return landOverCleared(input.cleared, basisTempoBpm, (historyPush) => commitMovedClipDrag({
       projectId: projectId(),
       userId: userId(),
       basisTempoBpm,
@@ -932,7 +934,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       { trackId: placement.selection.trackId, clipId: placement.selection.clipId },
       placement.selection.preserveClipIds ? { preserveClipIds: true } : undefined,
     )
-    persistMoves({
+    void options.trackEdit(persistMoves({
       plannedMoves,
       previousPositions: dragStart.prePositions,
       selectionAfterCommit: placement.selection,
@@ -940,7 +942,7 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
       addedTrackId: null,
       owner: gesture,
       cleared: null,
-    })
+    }))
 
     return true
   }

@@ -11,6 +11,8 @@ import { parameterSaveResult } from "~/components/timeline/effect-publication-re
 import { createLocalEffectsView } from "~/components/timeline/create-local-effects-view";
 import { readInstrumentParamsFromEffectRow } from "~/lib/effect-row-instrument-params";
 import { frozenRefusalOf } from "~/lib/freeze/frozen-edit-refusal";
+import { SharedOutboxQueuedError } from "~/lib/shared-outbox";
+import { getTrackHistoryRef } from "~/lib/undo/refs";
 import type { createDrumRackBufferSync } from "~/lib/drum-rack-buffer-sync";
 import type { NativeInstrumentPreparation } from "~/lib/desktop/native-instrument-budget-policy";
 import type { NativeBuiltInParameterPayload } from "~/lib/processor-edit-semantics";
@@ -55,12 +57,13 @@ import {
   readOptimisticGrantScope,
   type OptimisticGrantWrite,
 } from "~/lib/optimistic-grant-scope";
-import type { EffectParamsByEffect, EffectParamsCommitOptions, EffectParamsCommitPayload, EffectType } from "~/lib/undo/types";
+import type { DeviceRef, EffectParamsByEffect, EffectParamsCommitOptions, EffectParamsCommitPayload, EffectType } from "~/lib/undo/types";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import type { AudioEngine, EngineDisposition } from "@daw-browser/audio-engine/audio-engine";
 import type { SampledInstrumentBuffer } from "@daw-browser/audio-engine/sampled-instrument-region";
 import type { Clip, Track } from "@daw-browser/timeline-core/types";
-import type { AddMidiClipOptions } from "~/lib/timeline-device-insert-actions";
+import type { AddMidiClipOptions, CreatedMidiClip, TimelineDeviceInsertActions, SavedDevice } from "~/lib/timeline-device-insert-actions";
+import type { TrackEdit } from "~/hooks/useTimelineHistory";
 
 type RoomEffectRow = FunctionReturnType<typeof convexApi.effects.listByRoom>[number];
 
@@ -75,6 +78,7 @@ export const publishEffects = async (projectId: string, userId: string, operatio
 );
 
 type EffectsPanelContext = {
+  trackEdit?: TrackEdit;
   acceptance?: PlaybackAcceptanceObserver;
   audioEngine: Accessor<AudioEngine>;
   projectId: Accessor<string | undefined>;
@@ -84,7 +88,10 @@ type EffectsPanelContext = {
   grantClipWrite?: OptimisticGrantWrite;
   onSelectClip?: (trackId: Track["id"], clipId: string, startSec: number) => void;
   insertLocalClip?: (trackId: Track["id"], clip: Clip) => void;
+  onClipCreated?: (created: CreatedMidiClip) => void;
   onEffectParamsCommitted?: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void;
+  // Told once a device that was not there has saved in the open project, so the insert is one undo step.
+  onDevicesInserted?: (targetId: Track["id"], devices: DeviceRef[]) => void;
   onStructuralPlaybackChange?: (targetId: Track["id"], next: TrackInstrumentParams | undefined, edit?: LiveProcessorEditIdentity) => Promise<void>;
   deliverProcessor?: (edit: LiveProcessorEditIdentity, gesture?: ProcessorDelivery["gesture"]) => DeliveryRegistration;
   joinPublication?: (join: PublicationJoin) => DeliveryRegistration;
@@ -104,7 +111,7 @@ type EffectsPanelContext = {
 
 type EffectsPanelInstrumentDevice = {
   addMidiClip: () => Promise<void>;
-  addMidiClipToTarget: (targetId: Track["id"], options?: AddMidiClipOptions) => Promise<boolean>;
+  addMidiClipToTarget: TimelineDeviceInsertActions["addMidiClipToTarget"];
   flushPending: () => Promise<void>;
   arp: {
     add: () => void;
@@ -115,7 +122,7 @@ type EffectsPanelInstrumentDevice = {
     readProvisionalForTarget: (targetId: string) => ArpeggiatorParams | undefined;
     readForTarget: (targetId: string) => ArpeggiatorParams | undefined;
     reset: () => void;
-    setForTarget: (targetId: Track["id"], params: ArpeggiatorParams) => boolean;
+    saveForTarget: (targetId: Track["id"], params?: ArpeggiatorParams) => Promise<SavedDevice<ArpeggiatorParams> | undefined>;
     syncRemoteForTarget: (targetId: string, params: ArpeggiatorParams | undefined, through?: number) => void;
     toggle: (enabled: boolean) => void;
   };
@@ -175,6 +182,8 @@ type EffectsPanelInstrumentDevice = {
   setInstrumentForTarget: (targetId: Track["id"], instrument: TrackInstrumentParams) => boolean;
   switchInstrument: (kind: InstrumentKind) => void;
   switchInstrumentForTarget: (targetId: Track["id"], kind: InstrumentKind) => boolean;
+  saveDefaultInstrumentForTarget: (targetId: Track["id"], kind: InstrumentKind) => Promise<SavedDevice<TrackInstrumentParams> | undefined>;
+  saveInstrumentForTarget: (targetId: Track["id"], instrument: TrackInstrumentParams) => Promise<SavedDevice<TrackInstrumentParams> | undefined>;
 };
 
 export function createEffectsPanelInstrumentDevice(
@@ -264,7 +273,12 @@ export function createEffectsPanelInstrumentDevice(
     next: EffectParamsByEffect["arp"],
     projectId?: string,
   ): void {
-    if (previous === undefined) return;
+    if (previous === undefined) {
+      if (projectId === context.projectId()) context.onDevicesInserted?.(targetId, [{ kind: "arpeggiator" }]);
+
+      return;
+    }
+
     context.onEffectParamsCommitted?.({
       targetId,
       effect: "arp",
@@ -302,7 +316,12 @@ export function createEffectsPanelInstrumentDevice(
     edit: LiveProcessorEditIdentity | undefined,
     projectId?: string,
   ): void {
-    if (previous === undefined) return;
+    if (previous === undefined) {
+      if (projectId === context.projectId()) context.onDevicesInserted?.(targetId, [{ kind: "instrument" }]);
+
+      return;
+    }
+
     context.onEffectParamsCommitted?.({
       targetId,
       effect: "instrument",
@@ -340,6 +359,7 @@ export function createEffectsPanelInstrumentDevice(
   };
 
   const arpState = createPersistedEffectState<ArpRow, ArpeggiatorParams>({
+    trackEdit: context.trackEdit,
     acceptance: context.acceptance,
     audioEngine: context.audioEngine,
     usesLegacyAudioEngine: context.usesLegacyAudioEngine,
@@ -385,6 +405,7 @@ export function createEffectsPanelInstrumentDevice(
   });
 
   const persistedInstrumentState = createPersistedEffectState<InstrumentRow, TrackInstrumentParams>({
+    trackEdit: context.trackEdit,
     acceptance: context.acceptance,
     audioEngine: context.audioEngine,
     usesLegacyAudioEngine: context.usesLegacyAudioEngine,
@@ -599,6 +620,25 @@ export function createEffectsPanelInstrumentDevice(
     }));
   }
 
+  function createDefaultInstrument(kind: InstrumentKind): TrackInstrumentParams {
+    const instanceId = createInstrumentInstanceId();
+
+    if (kind === "synth") return { kind, instanceId, params: createDefaultSynthParams() };
+
+    if (kind === "drum-rack") return { kind, instanceId, params: INSTRUMENT_CONTRACTS["drum-rack"].createDefaultParams() };
+
+    if (kind === "sampler") return { kind, instanceId, params: INSTRUMENT_CONTRACTS.sampler.createDefaultParams() };
+
+    return { kind, instanceId, params: INSTRUMENT_CONTRACTS.granular.createDefaultParams() };
+  }
+
+  // Dropping the kind that is there already keeps it.
+  const saveDefaultInstrumentForTarget: EffectsPanelInstrumentDevice["saveDefaultInstrumentForTarget"] = async (targetId, kind) => {
+    const current = instrumentState.readForTarget(targetId);
+
+    return current?.kind === kind ? { from: current, to: current } : await instrumentState.saveForTarget(targetId, createDefaultInstrument(kind));
+  };
+
   function switchInstrumentForTarget(targetId: Track["id"], kind: InstrumentKind): boolean {
     const track = getTrackByTargetId(targetId);
 
@@ -606,12 +646,7 @@ export function createEffectsPanelInstrumentDevice(
     const current = instrumentState.readForTarget(targetId);
 
     if (current?.kind === kind) return true;
-    const instanceId = createInstrumentInstanceId();
-
-    if (kind === "synth") instrumentState.setForTarget(targetId, { kind, instanceId, params: createDefaultSynthParams() });
-    else if (kind === "drum-rack") instrumentState.setForTarget(targetId, { kind, instanceId, params: INSTRUMENT_CONTRACTS["drum-rack"].createDefaultParams() });
-    else if (kind === "sampler") instrumentState.setForTarget(targetId, { kind, instanceId, params: INSTRUMENT_CONTRACTS.sampler.createDefaultParams() });
-    else instrumentState.setForTarget(targetId, { kind, instanceId, params: INSTRUMENT_CONTRACTS.granular.createDefaultParams() });
+    instrumentState.setForTarget(targetId, createDefaultInstrument(kind));
 
     return true;
   }
@@ -623,7 +658,14 @@ export function createEffectsPanelInstrumentDevice(
     switchInstrumentForTarget(targetId, kind);
   }
 
-  async function addMidiClipToTarget(targetId: Track["id"], options?: AddMidiClipOptions): Promise<boolean> {
+  // Resolves whether the clip is saved, or queued to be.
+  function addMidiClipToTarget(targetId: Track["id"], options?: AddMidiClipOptions, record = context.onClipCreated): Promise<boolean> {
+    const added = addMidiClip(targetId, options, record);
+
+    return context.trackEdit?.(added) ?? added;
+  }
+
+  async function addMidiClip(targetId: Track["id"], options: AddMidiClipOptions | undefined, record: ((created: CreatedMidiClip) => void) | undefined): Promise<boolean> {
     const track = getTrackByTargetId(targetId);
 
     if (!track || track.kind !== "instrument") return false;
@@ -631,6 +673,9 @@ export function createEffectsPanelInstrumentDevice(
     const projectId = context.projectId();
 
     if (!projectId) return false;
+    const generation = context.projectGeneration?.();
+    const isOpen = () => context.projectId() === projectId && context.projectGeneration?.() === generation;
+    const trackRef = getTrackHistoryRef(track);
 
     const grantScope = readOptimisticGrantScope({
       projectId,
@@ -658,6 +703,9 @@ export function createEffectsPanelInstrumentDevice(
           ...clip,
         });
 
+        record?.({ projectId, trackId: track.id, trackRef, clipId: row.id, clip: { ...clip, historyRef: row.historyRef } });
+
+        if (!isOpen()) return true;
         context.insertLocalClip?.(track.id, toLocalTimelineClip(row));
         context.onSelectClip?.(track.id, row.id, start);
 
@@ -674,7 +722,7 @@ export function createEffectsPanelInstrumentDevice(
         }),
       );
 
-      const result = await publishDurableSharedTimelineOperation({ projectId, userId: grantScope.userId, operation });
+      const result = await publishDurableSharedTimelineOperation({ projectId, userId: grantScope.userId, operation, throwQueued: true });
 
       const clipId = result !== null && result !== undefined && result === String(result)
         ? String(result)
@@ -683,21 +731,22 @@ export function createEffectsPanelInstrumentDevice(
       if (!clipId) return false;
 
       context.grantClipWrite?.(clipId, grantScope);
+      record?.({ projectId, trackId: track.id, trackRef, clipId, clip });
 
       const currentScope = readOptimisticGrantScope({
         projectId: context.projectId(),
         userId: context.userId(),
       });
 
-      if (!currentScope || didOptimisticGrantScopeChange(grantScope, currentScope)) return false;
+      if (!currentScope || didOptimisticGrantScopeChange(grantScope, currentScope) || !isOpen()) return true;
       context.onSelectClip?.(track.id, clipId, start);
 
       return true;
     } catch (error) {
-      const refusal = error instanceof Error ? frozenRefusalOf(error) : undefined;
-
-      if (refusal) context.onEffectError?.("Add MIDI clip", refusal);
-      else console.warn("[EffectsPanel] failed to add MIDI clip", error);
+      // The clip arrives when the server takes it, without an undo step.
+      if (error instanceof SharedOutboxQueuedError) return true;
+      const failure = error instanceof Error ? error : new Error("The clip could not be saved.");
+      context.onEffectError?.("Add MIDI clip", frozenRefusalOf(failure) ?? failure.message);
 
       return false;
     }
@@ -710,15 +759,6 @@ export function createEffectsPanelInstrumentDevice(
 
     if (arpState.readForTarget(targetId)) return false;
     arpState.addForTarget(targetId);
-
-    return true;
-  }
-
-  function setArpeggiatorForTarget(targetId: Track["id"], params: ArpeggiatorParams): boolean {
-    const track = getTrackByTargetId(targetId);
-
-    if (!track || track.kind !== "instrument") return false;
-    arpState.setForTarget(targetId, params);
 
     return true;
   }
@@ -803,7 +843,7 @@ export function createEffectsPanelInstrumentDevice(
       readProvisionalForTarget: arpState.readProvisionalForTarget,
       readForTarget: arpState.readForTarget,
       reset: arpState.reset,
-      setForTarget: setArpeggiatorForTarget,
+      saveForTarget: (targetId, params = createDefaultArpeggiatorParams()) => arpState.saveForTarget(targetId, params),
       syncRemoteForTarget: arpState.syncRemoteForTarget,
       toggle: handleArpToggle,
     },
@@ -1022,5 +1062,7 @@ export function createEffectsPanelInstrumentDevice(
     setInstrumentForTarget,
     switchInstrument,
     switchInstrumentForTarget,
+    saveDefaultInstrumentForTarget,
+    saveInstrumentForTarget: instrumentState.saveForTarget,
   };
 }

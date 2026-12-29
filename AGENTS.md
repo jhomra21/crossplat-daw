@@ -143,7 +143,8 @@ Solid rules: `AGENTS-solid.md`
 ## Development Workflow
 - Build with `bun run build`
 - Run tests with `bun run test <paths>`, which passes `--conditions=browser`. A bare `bun test` resolves Solid's server build and many suites fail; bunfig.toml cannot set export conditions, so call `bun --conditions=browser test <paths>` when not going through the script.
-- Run `bun run ci` before opening or merging a PR. It runs lint, typecheck, the wasm build, the tests per directory (browser tests excluded) and the native core tests, stops at the first failure, and prints each step's wall time. Needs CMake and Emscripten on PATH.
+- GitHub runs the full checks for every pull request to `master` (`.github/workflows/ci.yml`); wait for them to pass before merging. Run `bun run ci` locally when a check fails on GitHub or you want the result before pushing; `bun run ci lint typecheck` runs only the named steps (`lint`, `typecheck`, `wasm`, `bundle`, `test`, `test-desktop`, `native`). It runs lint, typecheck, the wasm build, the bundle budget, the tests per directory (browser tests excluded) and the native core tests, stops at the first failure, and prints each step's wall time. Needs CMake and Emscripten on PATH.
+- A change to the audio engine or the native core needs `bun run ci wasm test` locally before merging, because GitHub does not enforce the two real-time limits (1.5 ms and 2 ms) in `packages/audio-engine/src/portable-wasm-host.test.ts`.
 
 ### Consumer-shaped APIs
 If a helper or component has one real consumer, shape its API around that call site instead of making it look generically reusable.

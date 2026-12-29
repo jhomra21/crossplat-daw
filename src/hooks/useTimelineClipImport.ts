@@ -1,22 +1,18 @@
 import type { Accessor } from 'solid-js'
 
-import type { ClipCreateSnapshot } from '@daw-browser/shared'
 import type { AudioEngine } from '@daw-browser/audio-engine/audio-engine'
 import type { ClipBuffers } from '~/lib/clip-buffer-cache'
-import { isLocalId } from '@daw-browser/shared'
 import { frozenEditRefusalMessages } from '@daw-browser/control-core'
 import { canTrackReceiveAudioClip, getTrackChannelRole } from '@daw-browser/timeline-core/track-routing'
 import type { OptimisticGrantScope } from '~/lib/optimistic-grant-scope'
 import { parseSampleDragData, SAMPLE_DRAG_DATA_TYPE, type SampleDragReference } from '~/lib/sample-drag-data'
 import { clientYToTimelineTrackY, calcNonOverlapStart, quantizeSecToGrid, calcNonOverlapStartGridAligned } from '~/lib/timeline-utils'
 import { trackIndexAtY, type TimelineTrackLayoutRow } from '~/lib/timeline-track-layout'
-import { createLocalTimelineRepository } from '~/lib/timeline-repository/local-timeline-repository'
 import { createAudioImportTransaction } from '~/lib/timeline-audio-import'
+import { rollBackCreatedTracks, tracksWithCreated, type RemoveCreatedTrack } from '~/lib/timeline-track-creation-rollback'
 import { audioImportExtensions, readAudioFileMetadata } from '~/lib/media/audio-file-metadata'
 import { resolveDefaultSampleReference } from '~/lib/default-sample-cache'
-import { buildTrackClipCreateHistoryEntry } from '~/lib/undo/builders'
 import { isAbortError } from '~/lib/dom-errors'
-import type { HistoryEntry } from '~/lib/undo/types'
 import type { Clip, TimeSignature, Track, TrackChannelRole, TrackKind } from '@daw-browser/timeline-core/types'
 
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
@@ -25,6 +21,8 @@ import { createSerialQueue } from '~/lib/serial-queue'
 import { isMidiFile, midiImportExtensions } from '~/lib/midi/parse-midi-file'
 import { createMidiFileImport } from './create-import-midi-file'
 import type { ImportFileOutcome, ImportProjectBinding, ImportSummary } from '~/lib/import-summary'
+import { tracked } from '~/hooks/useTimelineHistory'
+import type { BeginStep, HistoryStep, TrackEdit } from '~/lib/undo/types'
 
 export type InsertSampleInput = SampleDragReference
 
@@ -37,7 +35,6 @@ export type TimelineClipImportOptions = {
   audioEngine: AudioEngine
   tracks: Accessor<Track[]>
   trackLayout: Accessor<TimelineTrackLayoutRow[]>
-  removeLocalTrack: (trackId: Track['id']) => void
   insertLocalClip: (trackId: Track['id'], clip: Clip) => void
   removeLocalClips: (clipIds: Iterable<string>) => void
   selection: TimelineSelectionController
@@ -47,7 +44,7 @@ export type TimelineClipImportOptions = {
   userId: Accessor<string | undefined>
   clipBuffers: ClipBuffers & { uploadToR2: UploadToR2 }
   getScrollElement: () => HTMLDivElement | undefined
-  getFileInput: () => HTMLInputElement | undefined
+  getFileInput: () => Pick<HTMLInputElement, 'click'> | undefined
   bpm: Accessor<number>
   timeSignature: Accessor<TimeSignature>
   gridEnabled: Accessor<boolean>
@@ -55,8 +52,9 @@ export type TimelineClipImportOptions = {
   pixelsPerSecond: Accessor<number>
   visibleStartSec?: Accessor<number>
   createTimelineTrack: CreateTimelineTrack
-  removeCreatedCloudTrack: (track: Track | undefined) => Promise<void>
-  historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  removeCreatedTrack: RemoveCreatedTrack
+  beginStep: BeginStep
+  trackEdit: TrackEdit
   grantClipWrite?: (clipId: string, scope?: OptimisticGrantScope | null) => void
   onLocalSaveFailed?: (projectId: string, message: string) => void
   notify: (title: string, message: string) => void
@@ -65,7 +63,8 @@ export type TimelineClipImportOptions = {
 
 type TimelineClipImportHandlers = {
   handleDrop: (event: DragEvent) => Promise<void>
-  handleFiles: (files: FileList | null) => Promise<void>
+  handleFileInput: (input: FileInput) => Promise<void>
+  cancelFileInput: () => void
   importFiles: (files: readonly File[], signal?: AbortSignal, binding?: ImportProjectBinding) => Promise<ImportSummary>
   handleAddAudio: () => Promise<void>
   handleInsertSample: (input: InsertSampleInput) => Promise<void>
@@ -76,11 +75,12 @@ type TargetAudioTrack = {
   autoCreated: boolean
 }
 
+type FileInput = { files: ArrayLike<File> | null; value: string }
+
 export function useTimelineClipImport(options: TimelineClipImportOptions): TimelineClipImportHandlers {
   const {
     tracks,
     trackLayout,
-    removeLocalTrack,
     insertLocalClip,
     removeLocalClips,
     selection,
@@ -120,50 +120,42 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
   const assertCurrentImport = (binding: ImportProjectBinding, signal?: AbortSignal) => {
     signal?.throwIfAborted()
 
-    if (projectId() !== binding.projectId || options.mountedProjectGeneration() !== binding.mountedProjectGeneration) {
-      throw new DOMException('The audio import was canceled.', 'AbortError')
-    }
+    if (!isCurrentImport(binding)) throw new DOMException('The audio import was canceled.', 'AbortError')
   }
 
-  const createAudioTrack = () => options.createTimelineTrack({}, { pushHistory: false, select: true })
+  const isCurrentImport = (binding: ImportProjectBinding) => projectId() === binding.projectId
+    && options.mountedProjectGeneration() === binding.mountedProjectGeneration
 
-  const removeCreatedTrack = async (rid: string, track: Track) => {
-    if (isLocalId('project', rid)) {
-      await removeAutoCreatedLocalTrack(rid, track)
-    } else {
-      await options.removeCreatedCloudTrack(track)
-    }
+  // Resolves no track, and takes back the one it made, when the import was canceled or its project closed meanwhile.
+  const createAudioTrack = async (binding: ImportProjectBinding, step: HistoryStep, signal?: AbortSignal) => {
+    const before = tracks()
+    const track = await options.createTimelineTrack({}, { pushHistory: false, select: true })
+
+    if (!track || (isCurrentImport(binding) && !signal?.aborted)) return track
+    await rollBackCreatedTracks({
+      projectId: binding.projectId, created: [track], tracks: tracksWithCreated(before, track), step, removeCreatedTrack: options.removeCreatedTrack,
+    })
+
+    return null
   }
 
-  const removeAutoCreatedLocalTrack = async (rid: string, track: Track | undefined) => {
-    if (!track || !isLocalId('project', rid)) return
-    await createLocalTimelineRepository(rid).deleteTrack(track.id)
-
-    if (projectId() === rid) removeLocalTrack(track.id)
-  }
-
-  const pushLocalTrackClipCreateHistory = (track: Track, clipId: string, clip: ClipCreateSnapshot) => {
-    const historyPush = options.historyPush
-    const rid = projectId()
-
-    if (!rid) return
-    historyPush(buildTrackClipCreateHistoryEntry({ projectId: rid, track, tracks: tracks(), clipId, clip }))
-  }
-
-  const ensureTargetAudioTrack = async (trackId?: Track['id'], message?: string): Promise<TargetAudioTrack | null> => {
+  const ensureTargetAudioTrack = async (
+    createTrack: () => Promise<Track | null>,
+    trackId?: Track['id'],
+    message?: string,
+    selectedId = selection.selectedTrackId(),
+  ): Promise<TargetAudioTrack | null> => {
     if (trackId) {
       const track = requireAudioTrack(tracks().find((track) => track.id === trackId), message)
 
       return track ? { track, autoCreated: false } : null
     }
 
-    const selectedId = selection.selectedTrackId()
-
     if (selectedId) {
       const track = tracks().find((item) => item.id === selectedId)
 
       if (track && (getTrackChannelRole(track) !== 'track' || !canTrackReceiveAudioClip(track) || track.freeze)) {
-        const created = await createAudioTrack()
+        const created = await createTrack()
 
         return created ? { track: created, autoCreated: true } : null
       }
@@ -173,7 +165,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       return selectedTrack ? { track: selectedTrack, autoCreated: false } : null
     }
 
-    const created = await createAudioTrack()
+    const created = await createTrack()
 
     return created ? { track: created, autoCreated: true } : null
   }
@@ -191,6 +183,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
   const resolveDropTargetTrack = async (
     clientY: number,
     binding: ImportProjectBinding,
+    step: HistoryStep,
   ): Promise<TargetAudioTrack | null> => {
     assertCurrentImport(binding)
     const scroll = getScrollElement()
@@ -203,14 +196,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     const row = laneIdx >= 0 ? trackLayout()[laneIdx] : undefined
 
     if (snapshot.length === 0 || !row) {
-      const created = await createAudioTrack()
-
-      if (projectId() !== binding.projectId
-        || options.mountedProjectGeneration() !== binding.mountedProjectGeneration) {
-        if (created) await removeCreatedTrack(binding.projectId, created)
-
-        return null
-      }
+      const created = await createAudioTrack(binding, step)
 
       return created ? { track: created, autoCreated: true } : null
     }
@@ -225,11 +211,12 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     clientY: number,
     duration: number,
     binding: ImportProjectBinding,
+    step: HistoryStep,
   ) => {
     const scroll = getScrollElement()
 
     if (!scroll) return null
-    const targetTrack = await resolveDropTargetTrack(clientY, binding)
+    const targetTrack = await resolveDropTargetTrack(clientY, binding, step)
 
     if (!targetTrack) return null
 
@@ -262,25 +249,21 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       insertLocalClip,
       removeLocalClips,
       selectClip: applySelectionAfterCreate,
-      historyPush: options.historyPush,
-      pushTrackClipCreateHistory: pushLocalTrackClipCreateHistory,
       grantClipWrite,
       onClipCreated: options.onDecodedClipCreated,
     },
     cloud: {
       uploadToR2: clipBuffers.uploadToR2,
     },
-    rollback: {
-      removeLocalTrack: removeAutoCreatedLocalTrack,
-      removeCloudTrack: options.removeCreatedCloudTrack,
-    },
+    removeCreatedTrack: options.removeCreatedTrack,
     onLocalSaveFailed: options.onLocalSaveFailed,
   })
 
-  const importMidiFile = createMidiFileImport({ options, assertCurrentImport, removeCreatedTrack, resolveClipStartSec })
+  const importMidiFile = createMidiFileImport({ options, assertCurrentImport, resolveClipStartSec })
 
   const handleFilesInternal = async (
     file: File,
+    step: HistoryStep,
     trackId?: Track['id'],
     desiredStart?: number,
     autoCreatedTrack?: Track,
@@ -313,14 +296,8 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     }
 
     assertCurrentImport(importBinding, signal)
-    const target = await ensureTargetAudioTrack(trackId, 'The requested track cannot receive audio clips.')
-
-    try {
-      assertCurrentImport(importBinding, signal)
-    } catch (error) {
-      if (target?.autoCreated) await removeCreatedTrack(importBinding.projectId, target.track)
-      throw error
-    }
+    const target = await ensureTargetAudioTrack(() => createAudioTrack(importBinding, step, signal), trackId, 'The requested track cannot receive audio clips.')
+    assertCurrentImport(importBinding, signal)
 
     if (!target) {
       const message = trackId
@@ -341,6 +318,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       ?? resolveClipStartSec(target.track, desiredStart ?? playheadSec(), source.durationSec)
 
     const result = await audioImportTransaction.createUploadedFileClip({
+      step,
       file,
       source,
       track: target.track,
@@ -348,8 +326,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       autoCreatedTrack: autoCreatedTrack ?? (target.autoCreated ? target.track : undefined),
       signal,
       projectId: importBinding.projectId,
-      isCurrentProject: () => projectId() === importBinding.projectId
-        && options.mountedProjectGeneration() === importBinding.mountedProjectGeneration,
+      isCurrentProject: () => isCurrentImport(importBinding),
     })
 
     if (result.status === 'failed' || result.status === 'skipped') {
@@ -376,7 +353,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     }
   }
 
-  const importFiles = async (
+  const importFiles = tracked(options.trackEdit, async (
     files: readonly File[],
     signal?: AbortSignal,
     binding?: ImportProjectBinding,
@@ -388,26 +365,26 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
     assertCurrentImport(importBinding, signal)
     const outcomes: ImportFileOutcome[] = []
+    const steps = files.map((file) => ({ file, step: options.beginStep(importBinding.projectId) }))
 
-    for (const file of files) {
+    for (const { file, step } of steps) {
       if (signal?.aborted) {
         outcomes.push({ fileName: file.name, status: 'canceled' })
         continue
       }
 
-      if (projectId() !== importBinding.projectId
-        || options.mountedProjectGeneration() !== importBinding.mountedProjectGeneration) {
+      if (!isCurrentImport(importBinding)) {
         outcomes.push({ fileName: file.name, status: 'canceled' })
         continue
       }
 
       try {
         if (isMidiFile(file)) {
-          outcomes.push(await importMidiFile(file, { laneTrackId: selection.selectedTrackId() || undefined, desiredStartSec: playheadSec(), binding: importBinding }))
+          outcomes.push(await importMidiFile(file, step, { laneTrackId: selection.selectedTrackId() || undefined, desiredStartSec: playheadSec(), binding: importBinding }))
           continue
         }
 
-        const outcome = await handleFilesInternal(file, undefined, undefined, undefined, signal, importBinding)
+        const outcome = await handleFilesInternal(file, step, undefined, undefined, undefined, signal, importBinding)
         outcomes.push(outcome)
       } catch (error) {
         if (isAbortError(error) || signal?.aborted) outcomes.push({ fileName: file.name, status: 'canceled' })
@@ -419,10 +396,14 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       }
     }
 
-    return { outcomes }
-  }
+    for (const { step } of steps) step.cancel()
 
-  const handleDrop = async (event: DragEvent) => {
+    return { outcomes }
+  })
+
+  let fileInputBinding: ImportProjectBinding | undefined
+
+  const handleDrop = tracked(options.trackEdit, async (event: DragEvent) => {
     event.preventDefault()
     const dt = event.dataTransfer
     const clientX = event.clientX
@@ -435,28 +416,19 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
     const placeUrlClip = async (
       input: InsertSampleInput | null,
+      step: HistoryStep,
     ) => {
       if (!input) return false
       const resolvedInput = await resolveDefaultSampleReference(input)
 
       if (!resolvedInput) return false
       assertCurrentImport(binding)
-      const placement = await resolveDropPlacement(event.clientX, event.clientY, resolvedInput.duration, binding)
+      const placement = await resolveDropPlacement(event.clientX, event.clientY, resolvedInput.duration, binding, step)
 
       if (!placement) return false
 
-      try {
-        assertCurrentImport(binding)
-      } catch (error) {
-        if (placement.autoCreatedTrack) {
-          await removeCreatedTrack(binding.projectId, placement.autoCreatedTrack)
-        }
-
-        if (isAbortError(error)) return true
-        throw error
-      }
-
       await audioImportTransaction.createAudioSourceClip({
+        step,
         trackId: placement.track.id,
         startSec: placement.startSec,
         duration: resolvedInput.duration,
@@ -473,7 +445,11 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
     const samplePayload = dt?.getData(SAMPLE_DRAG_DATA_TYPE)
 
-    if (samplePayload && await placeUrlClip(parseSampleDragData(samplePayload))) return
+    if (samplePayload) {
+      const step = options.beginStep(binding.projectId)
+
+      if (await placeUrlClip(parseSampleDragData(samplePayload), step).finally(step.cancel)) return
+    }
 
     const files = Array.from(dt?.files ?? [])
 
@@ -502,12 +478,19 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
     const failures: string[] = []
     const reportFailure = (message: string) => failures.push(message)
 
-    for (const file of files) {
-      if (projectId() !== binding.projectId
-        || options.mountedProjectGeneration() !== binding.mountedProjectGeneration) break
+    // A failed import has removed the track it created, or kept it for what the user put on it: then it is the user's track from here on.
+    const releaseCreatedTrack = () => {
+      if (uncommittedCreatedTrack && !isActiveProjectTrack(binding.projectId, uncommittedCreatedTrack.id)) targetTrackId = undefined
+      uncommittedCreatedTrack = undefined
+    }
+
+    const steps = files.map((file) => ({ file, step: options.beginStep(binding.projectId) }))
+
+    for (const { file, step } of steps) {
+      if (!isCurrentImport(binding)) break
 
       if (isMidiFile(file)) {
-        await importMidiFile(file, { laneTrackId: capturedTrackId, desiredStartSec: nextDesiredStart, binding })
+        await importMidiFile(file, step, { laneTrackId: capturedTrackId, desiredStartSec: nextDesiredStart, binding })
         continue
       }
 
@@ -535,11 +518,9 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       if (!targetTrack && createTrackForDrop) {
         try {
           assertCurrentImport(binding)
-          targetTrack = await createAudioTrack() ?? undefined
+          targetTrack = await createAudioTrack(binding, step) ?? undefined
           assertCurrentImport(binding)
         } catch (error) {
-          if (targetTrack) await removeCreatedTrack(binding.projectId, targetTrack)
-
           if (isAbortError(error)) break
           const message = error instanceof Error ? error.message : 'An audio track could not be created.'
           reportFailure(`${file.name}: ${message}`)
@@ -565,6 +546,7 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
         const outcome = await handleFilesInternal(
           file,
+          step,
           targetTrack.id,
           nextDesiredStart,
           uncommittedCreatedTrack,
@@ -579,15 +561,11 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
             ? quantizeSecToGrid(placementEnd, bpm(), gridDenominator(), 'ceil')
             : placementEnd
           uncommittedCreatedTrack = undefined
-        } else if (uncommittedCreatedTrack && !isActiveProjectTrack(binding.projectId, uncommittedCreatedTrack.id)) {
-          targetTrackId = undefined
-          uncommittedCreatedTrack = undefined
+        } else {
+          releaseCreatedTrack()
         }
       } catch (error) {
-        if (uncommittedCreatedTrack && !isActiveProjectTrack(binding.projectId, uncommittedCreatedTrack.id)) {
-          targetTrackId = undefined
-          uncommittedCreatedTrack = undefined
-        }
+        releaseCreatedTrack()
 
         if (isAbortError(error)) break
         const message = error instanceof Error ? error.message : 'Audio could not be imported. Please retry the import.'
@@ -595,22 +573,42 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       }
     }
 
-    if (failures.length > 0
-      && projectId() === binding.projectId
-      && options.mountedProjectGeneration() === binding.mountedProjectGeneration) {
-      notify('Audio import failed', failures.join('\n'))
+    for (const { step } of steps) step.cancel()
+
+    if (failures.length > 0 && isCurrentImport(binding)) notify('Audio import failed', failures.join('\n'))
+  })
+
+  const handleFileInput = async (input: FileInput) => {
+    const file = input.files?.[0]
+
+    if (!file) return
+    // Before the import, so the same file can be picked again while it runs.
+    input.value = ''
+    const binding = fileInputBinding
+    fileInputBinding = undefined
+
+    try {
+      await importFiles([file], undefined, binding)
+    } catch (error) {
+      if (isAbortError(error)
+        && binding
+        && (projectId() !== binding.projectId || options.mountedProjectGeneration() !== binding.mountedProjectGeneration)) {
+        notify('Audio import canceled', 'The file was not imported because another project was opened.')
+
+        return
+      }
+
+      throw error
     }
   }
 
-  const handleFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return
-    const file = Array.from(files)[0]
-
-    if (!file) return
-    await importFiles([file])
-  }
+  const cancelFileInput = () => { fileInputBinding = undefined }
 
   const handleAddAudio = async () => {
+    // The project the command was given in: another one may be open once a file is picked and read.
+    const binding = { projectId: projectId() ?? '', mountedProjectGeneration: options.mountedProjectGeneration() }
+    fileInputBinding = undefined
+
     if (window.showOpenFilePicker) {
       let fileHandle: FileSystemFileHandle | undefined
 
@@ -624,7 +622,12 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
         })
       } catch (error) {
         if (isAbortError(error)) return
-        getFileInput()?.click()
+        const fileInput = getFileInput()
+
+        if (fileInput) {
+          fileInputBinding = binding
+          fileInput.click()
+        }
 
         return
       }
@@ -633,9 +636,12 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
 
       try {
         const file = await fileHandle.getFile()
-        await importFiles([file])
+        await importFiles([file], undefined, binding)
       } catch (error) {
-        if (!isAbortError(error)) {
+        if (isAbortError(error)
+          && (projectId() !== binding.projectId || options.mountedProjectGeneration() !== binding.mountedProjectGeneration)) {
+          notify('Audio import canceled', 'The file was not imported because another project was opened.')
+        } else if (!isAbortError(error)) {
           const message = error instanceof Error ? error.message : 'Audio file could not be read.'
           notify('Audio import failed', message)
         }
@@ -644,37 +650,54 @@ export function useTimelineClipImport(options: TimelineClipImportOptions): Timel
       return
     }
 
-    getFileInput()?.click()
+    const fileInput = getFileInput()
+
+    if (!fileInput) return
+    fileInputBinding = binding
+    fileInput.click()
   }
 
   // Quick double-clicks in the assets list would each read the track before the previous clip was added and stack at the same start.
-  const runInsertSample = createSerialQueue()
+  // One queue per opened project: an insert that hangs in one holds nothing back in another.
+  let inserts = { generation: Number.NaN, run: createSerialQueue() }
 
-  const handleInsertSample = (input: InsertSampleInput) => runInsertSample(async () => {
-    const sample = await resolveDefaultSampleReference(input)
+  const handleInsertSample = (input: InsertSampleInput) => {
+    const binding = { projectId: projectId() ?? '', mountedProjectGeneration: options.mountedProjectGeneration() }
 
-    if (!sample) return
-    const targetTrack = await ensureTargetAudioTrack(undefined, '[Import] Cannot insert audio into this track')
+    if (inserts.generation !== binding.mountedProjectGeneration) inserts = { generation: binding.mountedProjectGeneration, run: createSerialQueue() }
+    const step = options.beginStep(binding.projectId)
 
-    if (!targetTrack) return
-    const startSec = resolveClipStartSec(targetTrack.track, playheadSec(), sample.duration)
+    return options.trackEdit(inserts.run(async () => {
+      if (!isCurrentImport(binding)) return
+      // Read before the sample is awaited, but after the insert queued ahead: that one may have selected a new track.
+      const selectedId = selection.selectedTrackId()
+      const playhead = playheadSec()
+      const sample = await resolveDefaultSampleReference(input)
 
-    await audioImportTransaction.createAudioSourceClip({
-      trackId: targetTrack.track.id,
-      startSec,
-      duration: sample.duration,
-      source: sample.source,
-      url: sample.url,
-      name: sample.name,
-      assetKey: sample.assetKey,
-      sourceKind: sample.sourceKind,
-      autoCreatedTrack: targetTrack.autoCreated ? targetTrack.track : undefined,
-    })
-  })
+      if (!sample || !isCurrentImport(binding)) return
+      const targetTrack = await ensureTargetAudioTrack(() => createAudioTrack(binding, step), undefined, '[Import] Cannot insert audio into this track', selectedId)
+
+      if (!targetTrack) return
+
+      await audioImportTransaction.createAudioSourceClip({
+        step,
+        trackId: targetTrack.track.id,
+        startSec: resolveClipStartSec(targetTrack.track, playhead, sample.duration),
+        duration: sample.duration,
+        source: sample.source,
+        url: sample.url,
+        name: sample.name,
+        assetKey: sample.assetKey,
+        sourceKind: sample.sourceKind,
+        autoCreatedTrack: targetTrack.autoCreated ? targetTrack.track : undefined,
+      })
+    }).finally(step.cancel))
+  }
 
   return {
     handleDrop,
-    handleFiles,
+    handleFileInput,
+    cancelFileInput,
     importFiles,
     handleAddAudio,
     handleInsertSample,
