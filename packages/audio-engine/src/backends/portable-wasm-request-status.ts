@@ -1,4 +1,4 @@
-import { portableWasmProtocolVersion, type PortableWasmStatusMessage } from '../portable-wasm-protocol'
+import { portableWasmProtocolVersion, portableWasmSourceRejections, type PortableWasmStatusMessage } from '../portable-wasm-protocol'
 
 export type PortableWireValue =
   | null
@@ -210,15 +210,29 @@ export const readPortableRequestStatus = (value: PortableWireValue): PortableReq
 
   if (value.type === 'sources-replaced'
     && isPositiveInteger(value.revision)
-    && isPositiveInteger(value.epoch)
-    && (value.result === 'replaced' || value.result === 'rejected')) {
-    return {
-      version: portableWasmProtocolVersion,
-      type: value.type,
-      requestId: value.requestId,
-      revision: value.revision,
-      epoch: value.epoch,
-      result: value.result,
+    && isPositiveInteger(value.epoch)) {
+    if (value.result === 'replaced') {
+      return {
+        version: portableWasmProtocolVersion,
+        type: value.type,
+        requestId: value.requestId,
+        revision: value.revision,
+        epoch: value.epoch,
+        result: value.result,
+      }
+    }
+
+    if (value.result === 'rejected') {
+      return {
+        version: portableWasmProtocolVersion,
+        type: value.type,
+        requestId: value.requestId,
+        revision: value.revision,
+        epoch: value.epoch,
+        result: value.result,
+        // A worklet of another version may give no reason or one this page does not know: the refusal still has to arrive.
+        reason: portableWasmSourceRejections.find((candidate) => candidate === value.reason) ?? 'unspecified',
+      }
     }
   }
 
