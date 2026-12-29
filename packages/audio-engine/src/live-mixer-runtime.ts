@@ -15,7 +15,6 @@ import type { StaticWorkletNodeChain } from './effects/static-worklet-chain'
 import { observeResource, type ResourceObserver } from './runtime-diagnostics'
 import { countStaticWorklets, type LiveWorkletBudget } from './effects/live-worklet-budget'
 import { getEffectChainTiming } from './effects/timing'
-import { createRingOut } from './ring-out'
 import { createChainAdmission } from './chain-admission'
 import type { EngineDisposition } from './engine-disposition'
 import { createEffectChainTransaction, type ChainCommit } from './effect-chain-transaction'
@@ -83,8 +82,7 @@ type LiveMixerRuntimeOptions = {
   getDestination: () => AudioDestinationNode | null
   disposeSynthTrack: (trackId: string) => void
   getMasterFx: () => MasterMixerFx
-  // Whether the mixer sounds may have changed: a monitor came or went, or the path of the last one rang out.
-  onSoundingChange?: () => void
+  onMonitoringChange?: () => void
   onTrackNodesBuilt?: (trackId: string) => void
   workletBudget: LiveWorkletBudget
   getFaultGeneration: () => number
@@ -174,27 +172,6 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     ))
 
     return resolveLiveMixerGraph(currentTracks, { ...Object.fromEntries(requested), ...Object.fromEntries(trackFx) }, options.getMasterFx())
-  }
-
-  const ringOut = createRingOut()
-
-  // The path of the last monitor stays until its sound has come out of it, and a monitor that starts meanwhile takes it
-  // over. The tails of all held tracks add up to at least that of any route through them.
-  const syncRingOut = () => {
-    const ctx = options.getAudioContext()
-
-    if (monitors.size > 0) ringOut.cancel()
-    else if (ctx && inputs.size > 0 && !ringOut.active()) {
-      const { tail } = getEffectChainTiming(Array.from(inputs.keys(), (id) => trackFxInstances.get(id) ?? []).flat(), ctx.sampleRate, currentBpm)
-      const latencyFrames = resolveMixerTiming(resolveProjectGraph(), ctx.sampleRate, currentBpm).graphLatencyFrames
-
-      ringOut.start(ctx, { latencyFrames, tail }, () => {
-        options.onSoundingChange?.()
-        refreshMixerRouting()
-      })
-    }
-
-    options.onSoundingChange?.()
   }
 
   const publishGraphLatency = () => {
@@ -613,21 +590,16 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     releaseTrackNodes(trackId)
 
     for (const monitor of monitors) if (monitor.trackId === trackId) monitors.delete(monitor)
-    syncRingOut()
+    options.onMonitoringChange?.()
     chainAdmissions.delete(trackId)
     trackFxInstanceRevisions.delete(trackId)
     options.disposeSynthTrack(trackId)
   }
 
   const clear = () => {
-    const trackIds = new Set([...mixedTrackIds, ...inputs.keys()])
-
-    // All nodes first: with none left there is nothing to ring out.
-    for (const trackId of trackIds) releaseTrackNodes(trackId)
+    for (const trackId of new Set([...mixedTrackIds, ...inputs.keys()])) disposeTrack(trackId)
     monitors.clear()
-    ringOut.cancel()
-
-    for (const trackId of trackIds) disposeTrack(trackId)
+    options.onMonitoringChange?.()
     mixedTrackIds.clear()
     clearLiveMixerEdges(edgeRuntimes)
 
@@ -680,9 +652,9 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
     mixedTrackIds = trackIds
     publishGraphLatency()
     const channelsById = new Map(graph.channels.map((entry) => [entry.channel.id, entry]))
-    // Nodes built during a monitoring session stay until it has rung out: releasing a return when its send goes quiet would cut
-    // the send fade and the reverb tail. A Set visits what is added while it is iterated, so this follows every route.
-    const held = monitors.size > 0 || ringOut.active() ? [...Array.from(monitors, (monitor) => monitor.trackId), ...inputs.keys()] : []
+    // Nodes once built stay until releaseNodes: releasing a return when its send goes quiet, or a track when its monitor
+    // stops, would cut the send fade and the tail. A Set visits what is added while it is iterated, so this follows every route.
+    const held = [...Array.from(monitors, (monitor) => monitor.trackId), ...inputs.keys()]
     const routed = new Set<string>(held.filter((id) => trackIds.has(id)))
 
     for (const id of routed) {
@@ -744,21 +716,23 @@ export function createLiveMixerRuntime(options: LiveMixerRuntimeOptions) {
 
   return {
     publishGraphLatency,
-    isSounding: () => monitors.size > 0 || ringOut.active(),
+    isMonitoring: () => monitors.size > 0,
+    hasNodes: () => inputs.size > 0,
+    releaseNodes: () => { for (const trackId of Array.from(inputs.keys())) releaseTrackNodes(trackId) },
     connectRecordingMonitor: (trackId: string, source: AudioNode) => {
       const monitor = { trackId }
       monitors.add(monitor)
 
       const release = () => {
         if (!monitors.delete(monitor)) return
-        syncRingOut()
+        options.onMonitoringChange?.()
         refreshMixerRouting()
       }
 
       let input: GainNode
 
       try {
-        syncRingOut()
+        options.onMonitoringChange?.()
         refreshMixerRouting()
         input = ensureTrackNodes(trackId).input
         source.connect(input)

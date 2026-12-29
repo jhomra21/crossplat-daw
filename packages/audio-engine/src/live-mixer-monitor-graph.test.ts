@@ -52,10 +52,7 @@ const harness = () => {
     return seen.has(audio.masterInput)
   }
 
-  // Longer than any tail here.
-  const ringOut = () => audio.advanceTo(audio.context.currentTime + 100)
-
-  return { audio, mixer, source, disposedSynths, reachesMaster, ringOut }
+  return { audio, mixer, source, disposedSynths, reachesMaster }
 }
 
 const track = (id: string, routing: { outputTargetId?: string; channelRole?: 'return' | 'group'; sends?: Array<{ targetId: string; amount: number }> } = {}) => (
@@ -76,8 +73,8 @@ test('mixer updates and effect chains build no Web Audio nodes without a monitor
   expect(audio.liveWorkletCount()).toBe(0)
 })
 
-test('a monitor builds only its own route, with effects, and releases it when it ends', async () => {
-  const { audio, mixer, source, reachesMaster, ringOut } = harness()
+test('a monitor builds only its own route, with effects, and gives it back when it is released', async () => {
+  const { audio, mixer, source, reachesMaster } = harness()
   mixer.updateTrackGains([
     track('a', { outputTargetId: 'group', sends: [{ targetId: 'return', amount: 0.5 }] }),
     track('group', { channelRole: 'group' }),
@@ -96,19 +93,19 @@ test('a monitor builds only its own route, with effects, and releases it when it
   expect(reachesMaster()).toBe(true)
 
   disconnect()
-  ringOut()
+  mixer.releaseNodes()
 
   expect(audio.liveWorkletCount()).toBe(0)
   expect(audio.connections()).toEqual([])
 })
 
 test('the chain asked for while monitoring is off is installed on the next monitor', async () => {
-  const { audio, mixer, source, ringOut } = harness()
+  const { audio, mixer, source } = harness()
   mixer.updateTrackGains([track('a')])
   await mixer.setTrackFxInstances('a', [reverb])
   mixer.connectRecordingMonitor('a', source)()
   await Bun.sleep(0)
-  ringOut()
+  mixer.releaseNodes()
 
   await mixer.setTrackFxInstances('a', [delay])
   mixer.connectRecordingMonitor('a', source)
@@ -119,7 +116,7 @@ test('the chain asked for while monitoring is off is installed on the next monit
 })
 
 test('a second monitor on a track keeps the route until both end', async () => {
-  const { audio, mixer, source, reachesMaster, ringOut } = harness()
+  const { audio, mixer, source, reachesMaster } = harness()
   mixer.updateTrackGains([track('a')])
   await mixer.setTrackFxInstances('a', [reverb])
   const other = audio.context.createGain()
@@ -134,19 +131,19 @@ test('a second monitor on a track keeps the route until both end', async () => {
   expect(audio.liveWorkletCount()).toBe(1)
 
   disconnectFirst()
-  ringOut()
+  mixer.releaseNodes()
 
   expect(audio.liveWorkletCount()).toBe(0)
 })
 
 test('a monitor that ends while its chain is installing leaves no worklet behind', async () => {
-  const { audio, mixer, source, ringOut } = harness()
+  const { audio, mixer, source } = harness()
   mixer.updateTrackGains([track('a')])
   await mixer.setTrackFxInstances('a', [reverb])
 
   mixer.connectRecordingMonitor('a', source)()
   await Bun.sleep(0)
-  ringOut()
+  mixer.releaseNodes()
 
   expect(audio.liveWorkletCount()).toBe(0)
   expect(audio.connections()).toEqual([])
@@ -163,7 +160,7 @@ const silencers = [
 
 for (const [action, next] of silencers) {
   test(`${action} the only monitored track keeps the return and its tail`, async () => {
-    const { audio, mixer, source, ringOut } = harness()
+    const { audio, mixer, source } = harness()
     const returnTrack = track('return', { channelRole: 'return' })
     mixer.updateTrackGains([track('a', fed), track('other'), returnTrack])
     await mixer.setTrackFxInstances('return', [reverb])
@@ -176,7 +173,7 @@ for (const [action, next] of silencers) {
     expect(mixer.getTrackOutput('return')).toBeDefined()
 
     disconnect()
-    ringOut()
+    mixer.releaseNodes()
 
     expect(audio.liveWorkletCount()).toBe(0)
     expect(audio.connections()).toEqual([])
