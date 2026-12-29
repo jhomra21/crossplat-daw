@@ -66,6 +66,8 @@ On 99b2af83d (the merge of master into the branch; `src`, `packages` and `apps` 
 - `bun run lint`: 0 warnings, 0 errors. `bun run typecheck`: no new errors (96 known).
 - `automation-follow.browser.test.ts` and `playhead-churn.browser.test.ts`: 2 pass, 0 fail, lid open. The first covers paused scrub, seek, Play from a scrubbed position, scrub while playing, loop and meters for master and track fader, compressor, synth and sampler.
 
+After merging master again (175525e0c, with PR 422 and the undo fixes of PR 423): `bun run lint` 0 warnings, 0 errors; `bun run typecheck` no new errors (96 known); `bun run ci wasm test` passed (6923 pass, 6 skip, 0 fail). PR 423 changes app code, including `Timeline.tsx` (merged without conflicts). The browser tests and the measurements were not rerun on this merge.
+
 The gesture tests in `useTimelinePlayback.test.ts` count session seeks and compiles per gesture; nine of them failed before the follow rule. The playback models (`origin/tear-models`, seed 1) passed on 53141816d and were not rerun after the follow rule.
 
 Screenshots from 00518f884: `~/perf-interactions-results/step1/scrub/automation-follow/`. There is no looping screenshot. Ruler bar numbers are blank in them; `TimelineRuler.tsx` is unchanged from the base, and this was not checked on the base.
