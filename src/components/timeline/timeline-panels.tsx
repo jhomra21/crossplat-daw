@@ -20,7 +20,7 @@ import type { NativeBuiltInParameterPayload } from '~/lib/processor-edit-semanti
 import type { BpmDetectionService } from '~/lib/bpm-detection-service'
 import type { Clip, ExternalSidechainRoute, Track } from '@daw-browser/timeline-core/types'
 import type { ExternalProcessor } from '@daw-browser/external-plugins'
-import type { TimelineDeviceInsertActions } from '~/lib/timeline-device-insert-actions'
+import type { CreatedMidiClip, TimelineDeviceInsertActions } from '~/lib/timeline-device-insert-actions'
 import type { TimelineEditIntent } from '~/hooks/timeline-playback-types'
 import type { EffectsPanelAudioEffects, EffectsPanelExportSnapshot } from '~/components/timeline/create-effects-panel-controller'
 import type { ExportQueue } from '~/lib/export/export-queue'
@@ -29,6 +29,7 @@ import type { createDrumRackBufferSync } from '~/lib/drum-rack-buffer-sync'
 import type { createSamplerBufferSync, NativeInstrumentRetryIdentity } from '~/lib/sampler-buffer-sync'
 import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import type { NativeVstParameterQueue } from '~/lib/desktop/native-vst-parameter-queue'
+import type { TrackEdit } from "~/hooks/useTimelineHistory"
 
 const SharedChat = lazy(() => import('~/components/SharedChat'))
 const MidiClipEditor = lazy(() => import('~/components/midi/MidiClipEditor'))
@@ -72,6 +73,7 @@ export type TimelinePanelsProps = {
     grantClipWrite: OptimisticGrantWrite
     onSelectClip: (trackId: Track['id'], clipId: string, startSec: number) => void
     insertLocalClip: (trackId: Track['id'], clip: Clip) => void
+    onClipCreated: (created: CreatedMidiClip) => void
     onClose: () => void
     onOpen: () => void
     onEffectParamsCommitted: <Effect extends EffectType>(payload: EffectParamsCommitPayload<Effect>, projectId?: string, options?: EffectParamsCommitOptions) => void
@@ -88,6 +90,7 @@ export type TimelinePanelsProps = {
     onEffectError?: (title: string, message: string) => void
     onDeleteDevice?: (targetId: Track['id'] | 'master', device: DeviceRef) => Promise<boolean>
     onDevicesInserted?: (targetId: Track['id'] | 'master', devices: DeviceRef[]) => void
+    trackEdit: TrackEdit
     onDeleteExternalDevice?: (instanceId: string) => Promise<void>
     onDeviceInsertActionsChange?: (actions: TimelineDeviceInsertActions) => void
     onExportSnapshotChange?: (snapshot: EffectsPanelExportSnapshot | undefined) => void
@@ -137,6 +140,7 @@ export type TimelinePanelsProps = {
     onLocalMidiSaved: (clipId: string, midi: Clip['midi']) => void
     onNotesEdited: (clipId: string, from: MidiEditorNote[], to: MidiEditorNote[]) => void
     onNoteDragStateChange: (dragging: boolean) => void
+    trackEdit: TrackEdit
     shell: TimelineBottomPanelShellControls
     onClose: () => void
     onHide: () => void
@@ -233,6 +237,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
         playheadSec={panels().effectsPanel.playheadSec}
         onSelectClip={panels().effectsPanel.onSelectClip}
         insertLocalClip={panels().effectsPanel.insertLocalClip}
+        onClipCreated={panels().effectsPanel.onClipCreated}
         onEffectParamsCommitted={panels().effectsPanel.onEffectParamsCommitted}
         onStructuralPlaybackChange={panels().effectsPanel.onStructuralPlaybackChange}
         usesLegacyAudioEngine={panels().effectsPanel.usesLegacyAudioEngine}
@@ -247,6 +252,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
         onEffectError={panels().effectsPanel.onEffectError}
         onDeleteDevice={panels().effectsPanel.onDeleteDevice}
         onDevicesInserted={panels().effectsPanel.onDevicesInserted}
+        trackEdit={panels().effectsPanel.trackEdit}
         onDeleteExternalDevice={panels().effectsPanel.onDeleteExternalDevice}
         onDeviceInsertActionsChange={panels().effectsPanel.onDeviceInsertActionsChange}
         onExportSnapshotChange={panels().effectsPanel.onExportSnapshotChange}
@@ -316,6 +322,7 @@ const TimelinePanels: Component<TimelinePanelsContainerProps> = (props) => {
                   midiKeyboard={panels().midiClipPanel.midiKeyboard}
                   onLocalMidiSaved={panels().midiClipPanel.onLocalMidiSaved}
                   onNotesEdited={panels().midiClipPanel.onNotesEdited}
+                  trackEdit={panels().midiClipPanel.trackEdit}
                   onNoteDragStateChange={panels().midiClipPanel.onNoteDragStateChange}
                   trackId={panels().midiClipPanel.trackId}
                 />

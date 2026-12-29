@@ -72,6 +72,11 @@ export function resolveClipId(index: HistoryRefIndex, clipRef: ClipRef | undefin
   return index.clipIdByRef.get(clipRef)
 }
 
+// A redone edit can bring a clip back under a new id, so the history name wins over the id an undo recorded.
+export function resolveRecreatedClips(index: HistoryRefIndex, recreated: Array<{ clipRef: ClipRef; clipId: string }> = []) {
+  return recreated.map(({ clipRef, clipId }) => ({ clipRef, clipId: resolveClipId(index, clipRef) ?? clipId }))
+}
+
 // A section edit (consolidate, split) records its clip recreations in the entries it wraps.
 const flattenSectionEdits = (entries: HistoryEntry[]): HistoryEntry[] => (
   entries.flatMap((entry) => entry.type === 'section-edit' ? [entry, ...flattenSectionEdits(entry.data.entries)] : [entry])

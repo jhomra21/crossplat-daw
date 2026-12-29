@@ -1,5 +1,5 @@
 import type { ControlPlanV1 } from "@daw-browser/control-core";
-import { collectDeletedTrackIdsV1, isTimelineRangeEditAction, projectMidiMappingFromDraft, resolveControlMidiActionV1 } from "@daw-browser/control-core";
+import { collectDeletedTrackIdsV1, isTimelineRangeEditAction, projectMidiMappingFromDraft, rangePieceName, resolveControlMidiActionV1 } from "@daw-browser/control-core";
 import {
   automationValuesVersionStamp,
   createAudioEffectInstanceId,
@@ -161,6 +161,7 @@ export async function executeControlPlanV1(
 
     let result: ExecutedActionChange = { changed: false }
     let deferredRangeRecovery: any
+    const pieceNames = new Map<string, string>()
 
     if (isRecoverableAction(action)) {
       const payload = await captureRecoveryPayload(ctx, {
@@ -547,6 +548,15 @@ export async function executeControlPlanV1(
           })
         }
 
+        const projectClips = patch.clipCreates.length === 0
+          ? []
+          : await ctx.db.query("clips").withIndex("by_room", (query: any) => query.eq("projectId", input.projectId)).collect()
+
+        const clipNames = new Set(projectClips.map((clip: any) => clip.historyRef))
+
+        // The same digests the recovery checks each piece against, which is how an older restore finds it again.
+        const pieceDigests = new Map<string, string>(deferredRangeRecovery?.createdClips.map((piece: any) => [piece.id, piece.expectedAfterDigest]))
+
         for (const creation of patch.clipCreates) {
           const sourceId = requiredId(ctx, "clips", creation.sourceClipId)
           const source = await ctx.db.get(sourceId)
@@ -556,8 +566,15 @@ export async function executeControlPlanV1(
           const windowId = await frozenWindowForNewClip(ctx, source.trackId, { clipKey: clipFreezeKey(source) })
           const { _id, _creationTime, ...sourceFields } = source
 
+          const digest = pieceDigests.get(creation.placeholderId)
+          const historyRef = digest === undefined ? undefined : rangePieceName(digest, (name) => clipNames.has(name))
+          clipNames.add(historyRef)
+
+          if (historyRef !== undefined) pieceNames.set(creation.placeholderId, historyRef)
+
           const created = await ctx.db.insert("clips", {
             ...sourceFields,
+            historyRef,
             startSec: creation.after.startSec,
             duration: creation.after.duration,
             leftPadSec: creation.after.leftPadSec,
@@ -859,7 +876,7 @@ export async function executeControlPlanV1(
 
             if (!id) throw new Error("Range fragment ID is unavailable.")
 
-            return { ...creation, id: String(id) }
+            return { ...creation, id: String(id), name: pieceNames.get(creation.id) }
           }),
         },
       })

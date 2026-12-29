@@ -18,6 +18,7 @@ import { convexApi, convexClient } from '~/lib/convex'
 import { getLocalExternalProcessor, listLocalExternalProcessors, persistLocalExternalProcessorState, readLocalExternalProcessorState } from '~/lib/external-plugins'
 import { createLocalProject } from '~/lib/local-project-db'
 import { createProjectControlClient } from '~/lib/project-control-client'
+import type { HistoryEntry } from '~/lib/undo/types'
 import { addMappedSaveVst } from '~/test-support/mapped-save-project'
 import { unusedHistoryActions } from '~/test-support/unused-history-actions'
 
@@ -183,4 +184,36 @@ test('deleting a VST3 is undoable: undo restores it at its place in the chain wi
 
   await world.undo()
   expect(await getLocalExternalProcessor(world.project.id, instanceId)).toEqual(before)
+})
+
+test('captures a VST3 track reference before awaiting live state', async () => {
+  const world = await seed()
+  const instanceId = await addMappedSaveVst(world.project.id, world.source.id)
+
+  let tracks: Track[] = [{
+    id: world.source.id,
+    name: world.source.name,
+    volume: 1,
+    clips: [],
+    kind: 'audio',
+    channelRole: 'track',
+    sends: [],
+  }]
+
+  const entries: HistoryEntry[] = []
+
+  const devices = createTimelineDeviceHistory({
+    projectId: () => world.project.id,
+    tracks: () => tracks,
+    pushHistory: (entry) => { entries.push(entry) },
+    trackEdit: (edit) => edit,
+    notify: noop,
+    captureState: async () => { tracks = [] },
+  })
+
+  await devices.removeExternal(instanceId)
+
+  const entry = entries.find((candidate) => candidate.type === 'external-device-change')
+
+  expect(entry?.type === 'external-device-change' ? entry.data.trackRef : undefined).toBe(world.source.id)
 })

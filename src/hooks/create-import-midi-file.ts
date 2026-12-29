@@ -7,15 +7,16 @@ import { isAbortError } from '~/lib/dom-errors'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
 import type { ImportFileOutcome, ImportProjectBinding } from '~/lib/import-summary'
 import { buildMidiFileClips } from '~/lib/midi/midi-file-clips'
-import { buildMidiFileImportHistoryEntry } from '~/lib/midi/midi-file-history'
+import { buildMidiFileImportSteps } from '~/lib/midi/midi-file-history'
+import { rollBackCreatedTracks, tracksWithCreated } from '~/lib/timeline-track-creation-rollback'
 import { parseMidiFile } from '~/lib/midi/parse-midi-file'
 import { buildSharedClipCreateManyOperation, publishSharedTimelineOperation } from '~/lib/shared-timeline-operations-api'
+import type { HistoryStep } from '~/lib/undo/types'
 import type { TimelineClipImportOptions } from './useTimelineClipImport'
 
 type MidiFileImportContext = {
   options: TimelineClipImportOptions
   assertCurrentImport: (binding: ImportProjectBinding) => void
-  removeCreatedTrack: (projectId: string, track: Track) => Promise<void>
   resolveClipStartSec: (track: Pick<Track, 'clips'>, desiredStart: number, duration: number) => number
 }
 
@@ -34,6 +35,7 @@ const baseName = (fileName: string) => fileName.replace(/\.(mid|midi)$/i, '')
 // on the lane it was dropped on and on new instrument tracks below it, as one undo step.
 export const createMidiFileImport = (context: MidiFileImportContext) => async (
   file: File,
+  step: HistoryStep,
   placement: MidiFilePlacement,
 ): Promise<ImportFileOutcome> => {
   const { options, assertCurrentImport } = context
@@ -77,20 +79,24 @@ export const createMidiFileImport = (context: MidiFileImportContext) => async (
   }
 
   const created: Track[] = []
+  let tracksWithTargets = tracks
 
-  const rollback = async () => {
-    for (const track of created) await context.removeCreatedTrack(binding.projectId, track)
-  }
+  const rollback = () => rollBackCreatedTracks({
+    projectId: binding.projectId, created, tracks: tracksWithTargets, step, removeCreatedTrack: options.removeCreatedTrack,
+  })
 
   try {
     for (let index = 0; index < plan.tracks.length - (lane ? 1 : 0); index++) {
+      const trackIndex = laneIndex >= 0 ? laneIndex + 1 + index : undefined
+
       const track = await options.createTimelineTrack(
-        { kind: 'instrument', index: laneIndex >= 0 ? laneIndex + 1 + index : undefined },
+        { kind: 'instrument', index: trackIndex },
         { pushHistory: false, select: false },
       )
 
       if (!track) throw new Error('An instrument track could not be created for this import.')
       created.push(track)
+      tracksWithTargets = tracksWithCreated(tracksWithTargets, track, trackIndex)
       assertCurrentImport(binding)
     }
   } catch (error) {
@@ -170,15 +176,7 @@ export const createMidiFileImport = (context: MidiFileImportContext) => async (
 
     if (selection) options.selection.selectClipGroup(selection)
 
-    const entry = buildMidiFileImportHistoryEntry({
-      projectId,
-      tracks: options.tracks(),
-      newTrackIds: new Set(created.map((track) => track.id)),
-      items: result,
-      basisTempoBpm: userId && !local ? basisTempoBpm : undefined,
-    })
-
-    options.historyPush(entry)
+    step.commit(buildMidiFileImportSteps({ projectId, tracks: tracksWithTargets, created, items: result }), basisTempoBpm)
 
     return { fileName: file.name, status: 'created', clipId: result[0]?.clipId }
   } catch (error) {

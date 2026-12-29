@@ -36,6 +36,16 @@ type DuplicateCommitInput = {
   selection: SelectionController;
 };
 
+const pushAddedTrackHistory = (
+  input: Pick<DuplicateCommitInput, "historyPush" | "projectId" | "addedTrackId">,
+  tracks: Track[],
+) => {
+  const index = tracks.findIndex((entry) => entry.id === input.addedTrackId);
+  const track = tracks[index];
+
+  if (track) pushTrackCreateHistory(input.historyPush, input.projectId, track, index);
+};
+
 export const commitDuplicatedClipDrag = async (input: DuplicateCommitInput) => {
   const created = isLocalId("project", input.projectId)
     ? await createProjectedLocalClips({
@@ -52,14 +62,7 @@ export const commitDuplicatedClipDrag = async (input: DuplicateCommitInput) => {
 
   if (nextSelection) input.selection.selectClipGroup(nextSelection);
 
-  if (input.addedTrackId && created.some((item) => item.trackId === input.addedTrackId)) {
-    pushTrackCreateHistory(
-      input.historyPush,
-      input.projectId,
-      input.placementTracks(),
-      input.placementTracks().find((entry) => entry.id === input.addedTrackId),
-    );
-  }
+  if (created.some((item) => item.trackId === input.addedTrackId)) pushAddedTrackHistory(input, input.placementTracks());
 
   for (const item of created) {
     pushClipCreateHistory({
@@ -122,14 +125,7 @@ const pushMoveHistory = (
 
   if (!input.historyPush) return;
 
-  if (input.addedTrackId && successfulMoves.some((move) => move.trackId === input.addedTrackId)) {
-    pushTrackCreateHistory(
-      input.historyPush,
-      input.projectId,
-      input.trackSnapshotForHistory,
-      input.trackSnapshotForHistory.find((entry) => entry.id === input.addedTrackId),
-    );
-  }
+  if (successfulMoves.some((move) => move.trackId === input.addedTrackId)) pushAddedTrackHistory(input, input.trackSnapshotForHistory);
 
   input.historyPush(buildClipsMoveHistoryEntry({
     projectId: input.projectId,

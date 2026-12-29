@@ -8,12 +8,14 @@ import type { TimelineBottomPanelMode } from "~/hooks/useTimelineBottomPanelStat
 import type { TimelineTrackIndex } from "@daw-browser/timeline-core/track-index";
 import type { HistoryEntry } from "~/lib/undo/types";
 import { isEditableKeyboardTarget, isLocalTimelineKeyboardTarget } from "~/lib/keyboard-event-target";
+import { tracked, type TrackEdit } from "~/hooks/useTimelineHistory";
 
 type AudioWarpController = {
   changeAudioWarp: (clip: Clip, audioWarp: AudioWarp) => Promise<boolean> | boolean | void;
 };
 
 type Options = {
+  trackEdit: TrackEdit;
   projectId: Accessor<string>;
   userId: Accessor<string>;
   mode: Accessor<TimelineBottomPanelMode>;
@@ -122,7 +124,7 @@ export function useTimelineSampleDetailController(options: Options) {
     return removeListener;
   });
 
-  const changeGain = async (clip: Clip, gain: number) => {
+  const changeGain = tracked(options.trackEdit, async (clip: Clip, gain: number) => {
     const project = options.projectId();
 
     if (!project || !options.canWriteClip(clip.id)) return false;
@@ -146,7 +148,7 @@ export function useTimelineSampleDetailController(options: Options) {
     }));
 
     return true;
-  };
+  });
 
   return {
     selectedClip,

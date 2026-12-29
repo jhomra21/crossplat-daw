@@ -13,6 +13,8 @@ import {
 } from "@daw-browser/control";
 import {
   buildTimelineRangeEditPatchV1,
+  captureRangeRecoveryAutomation,
+  restoredRangeRecoveryPoints,
   collectDeletedTrackIdsV1,
   deriveTrackDeletionAfterStatesV1,
   deriveTrackUngroupAfterStatesV1,
@@ -477,11 +479,12 @@ export const captureRecoveryPayload = async (
 
         if (!row) throw new Error("Range recovery automation is unavailable.");
 
-        return {
+        return captureRangeRecoveryAutomation({
           id: String(row._id),
           before: automationPayload(row),
+          after: entry.after.points,
           expectedAfterDigest: rangeRecoveryAutomationDigest(entry.after, tempoBpm),
-        };
+        });
       }),
     };
   }
@@ -792,6 +795,29 @@ export const createRecovery = async (
   return { id: String(id), kind: input.kind, expiresAt };
 };
 
+// A restore gives a cloud clip a new id, so an older recovery finds it by the history name it kept. The digests still
+// refuse a clip that changed.
+const withCurrentClipIds = async (ctx: RecoveryCtx, projectId: string, data: RangeRecoveryData): Promise<RangeRecoveryData> => {
+  const stored = await Promise.all([...data.updatedClips, ...data.createdClips].map(async (entry) => {
+    const id = ctx.db.normalizeId("clips", entry.id);
+
+    return id ? await ctx.db.get(id) : null;
+  }));
+
+  if (stored.every((clip) => clip?.projectId === projectId)) return data;
+
+  const clips = await ctx.db.query("clips").withIndex("by_room", (q) => q.eq("projectId", projectId)).collect();
+  const ids = new Set(clips.map((clip) => String(clip._id)));
+  const idByName = new Map(clips.flatMap((clip) => clip.historyRef === undefined ? [] : [[clip.historyRef, String(clip._id)] as const]));
+  const currentId = (id: string, name: string) => ids.has(id) ? id : idByName.get(name) ?? idByName.get(id) ?? id;
+
+  return {
+    ...data,
+    updatedClips: data.updatedClips.map((entry) => ({ ...entry, id: currentId(entry.id, entry.before.historyRef ?? entry.id) })),
+    createdClips: data.createdClips.map((entry) => ({ ...entry, id: currentId(entry.id, entry.name ?? `range:${entry.expectedAfterDigest}`) })),
+  };
+};
+
 export const loadRecovery = async (
   ctx: RecoveryCtx,
   input: { projectId: string; id: string; actionIndex?: number },
@@ -818,7 +844,9 @@ export const loadRecovery = async (
 
   if (payload.kind !== row.kind || !recoveryKinds.has(payload.kind)) throw new Error("Recovery payload is invalid.");
 
-  return { row, payload };
+  if (payload.kind !== "timeline.range.delete") return { row, payload };
+
+  return { row, payload: { ...payload, data: await withCurrentClipIds(ctx, input.projectId, payload.data) } };
 };
 
 const requireTrack = async (ctx: RecoveryCtx, projectId: string, trackId: string, actionIndex?: number) => {
@@ -1174,7 +1202,7 @@ const restoreTrackBundle = async (
     if (!trackId) throw new ControlDomainError("not-found", "Recovery clip target is unavailable.", input.actionIndex);
     const { freezeWindowId, ...clipRow } = clip.midi === undefined ? clip : { ...clip, midi: normalizeLegacyMidiClip(clip.midi) };
     const source = await authoritativeClipSourceFields(ctx, input.projectId, clip);
-    const id = await insertRestoredClip(ctx, trackId, freezeWindowId, { ...clipRow, ...source, trackId });
+    const id = await insertRestoredClip(ctx, trackId, freezeWindowId, { ...clipRow, ...source, trackId, historyRef: clip.historyRef ?? item.id });
     const ownership = requireCloudRecoveryOwnership(item.ownership, input.actionIndex);
     await ctx.db.insert("ownerships", {
       projectId: ownership.projectId,
@@ -1328,7 +1356,6 @@ const restoredClipFields = async (
   return {
     projectId: clip.projectId,
     trackId,
-    historyRef: clip.historyRef,
     startSec: clip.startSec,
     duration: clip.duration,
     ...source,
@@ -1388,6 +1415,8 @@ const restoreTimelineRange = async (
     ) throw new ControlDomainError("validation", "Recovery state has drifted.", input.actionIndex);
   }
 
+  const restoredPoints = new Map<string, ReturnType<typeof restoredRangeRecoveryPoints>>();
+
   for (const update of data.automation) {
     const currentId = ctx.db.normalizeId("automationEnvelopes", update.id);
     const row = currentId ? await ctx.db.get(currentId) : null;
@@ -1404,6 +1433,8 @@ const restoreTimelineRange = async (
     if (!current || rangeRecoveryAutomationDigest(current, data.tempoBpm) !== update.expectedAfterDigest) {
       throw new ControlDomainError("validation", "Recovery state has drifted.", input.actionIndex);
     }
+
+    restoredPoints.set(update.id, restoredRangeRecoveryPoints(update, current.points));
   }
 
   for (const creation of data.createdClips) {
@@ -1433,7 +1464,12 @@ const restoreTimelineRange = async (
       throw new ControlDomainError("validation", "Local recovery ownership cannot be restored to cloud.", input.actionIndex);
     }
 
-    const id = await insertRestoredClip(ctx, track._id, deletion.before.freezeWindowId, await restoredClipFields(ctx, input.projectId, deletion.before, track._id));
+
+    const id = await insertRestoredClip(ctx, track._id, deletion.before.freezeWindowId, {
+      ...await restoredClipFields(ctx, input.projectId, deletion.before, track._id),
+      historyRef: deletion.before.historyRef ?? deletion.id,
+    });
+
     await ctx.db.insert("ownerships", {
       projectId: ownership.projectId,
       ownerUserId: ownership.ownerUserId,
@@ -1450,7 +1486,7 @@ const restoreTimelineRange = async (
     if (!current) throw new Error("Range recovery automation is unavailable.");
     await ctx.db.patch(current._id, {
       enabled: update.before.enabled,
-      points: update.before.points,
+      points: restoredPoints.get(update.id),
       ...automationValuesVersionStamp(current.parameterId),
       updatedAt: Date.now(),
     });
@@ -1519,6 +1555,7 @@ export const restoreRecovery = async (
     const id = await insertRestoredClip(ctx, track._id, data.clip.freezeWindowId, {
       projectId: data.clip.projectId,
       trackId: track._id,
+      historyRef: data.clip.historyRef ?? data.clipId,
       startSec: data.clip.startSec,
       duration: data.clip.duration,
       ...source,

@@ -10,8 +10,6 @@ type TrackStructureBackend = {
   patchTrack: (trackId: Track['id'], patch: TrackPatch, currentSends: Track['sends']) => Promise<void>
   setClipColor: (clipId: string, color: string) => Promise<void>
   reorderAndGroup: (updates: ReorderAndGroupTrackInput[]) => Promise<void>
-  // Removes a track that was created for an operation that did not go through.
-  discardTrack: (track: Track) => Promise<void>
 }
 
 // Local writes are awaited rows in the project's IndexedDB; only the fields present in the patch are written.
@@ -32,15 +30,11 @@ const createLocalTrackStructureBackend = (projectId: string): TrackStructureBack
       assertDefined(await repository.updateClip({ clipId, color }), 'Failed to assign track color to clip')
     },
     reorderAndGroup: (updates) => repository.reorderAndGroup(updates),
-    discardTrack: (track) => repository.deleteTrack(track.id),
   }
 }
 
 // Cloud writes are direct shared-timeline requests that are awaited (not outbox operations), one request per patched field.
-const createCloudTrackStructureBackend = (
-  projectId: string,
-  removeCloudTrack: (track: Track) => Promise<void>,
-): TrackStructureBackend => ({
+const createCloudTrackStructureBackend = (projectId: string): TrackStructureBackend => ({
   patchTrack: async (trackId, patch, currentSends) => {
     if (Object.hasOwn(patch, 'groupId')) {
       await publishSharedTimelineOperation(projectId, { kind: 'tracks.setGroup', payload: { trackId, groupId: patch.groupId ?? null } })
@@ -67,12 +61,8 @@ const createCloudTrackStructureBackend = (
       payload: { updates },
     }))
   },
-  discardTrack: removeCloudTrack,
 })
 
-export const createTimelineTrackStructureBackend = (
-  projectId: string,
-  removeCloudTrack: (track: Track) => Promise<void>,
-): TrackStructureBackend => isLocalId('project', projectId)
+export const createTimelineTrackStructureBackend = (projectId: string): TrackStructureBackend => isLocalId('project', projectId)
   ? createLocalTrackStructureBackend(projectId)
-  : createCloudTrackStructureBackend(projectId, removeCloudTrack)
+  : createCloudTrackStructureBackend(projectId)

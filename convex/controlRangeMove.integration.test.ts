@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { convexTest } from "convex-test";
-import { parseCapturedRecoveryPayload } from "@daw-browser/control";
+import { parseCapturedRecoveryPayload, type ControlActionV1 } from "@daw-browser/control";
 
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
@@ -9,6 +9,7 @@ import schema from "./schema";
 
 const modules = {
   "./_generated/api.ts": () => import("./_generated/api"),
+  "./clips.ts": () => import("./clips"),
   "./control.ts": () => import("./control"),
   "./projects.ts": () => import("./projects"),
   "./r2Deletes.ts": () => import("./r2Deletes"),
@@ -239,4 +240,278 @@ test("a viewer cannot preview or commit a move", async () => {
     request: commitRequest(actions, "viewer-move"),
   })).rejects.toThrow("Viewers cannot execute");
   expect(await spansOf(t)).toEqual([[0, 8]]);
+});
+
+const longEnvelopes = (count: number) => (["volume", "pan"] as const).map((parameterId) => ({
+  parameterId,
+  // One point every 0.1s, so [20, 22] holds 21 points whatever the envelope's length.
+  points: Array.from({ length: count }, (_, index) => ({
+    id: `${parameterId}-${index}`,
+    timeSec: index / 10,
+    value: index % 2 === 0 ? 0.25 : 0.75,
+    interpolation: index % 3 === 0 ? "hold" as const : "linear" as const,
+  })),
+}));
+
+const addLongEnvelopes = (t: World, trackId: Id<"tracks">, count: number) => t.run(async (ctx) => {
+  for (const { parameterId, points } of longEnvelopes(count)) {
+    await ctx.db.insert("automationEnvelopes", {
+      projectId, targetKind: "track", trackId, targetKey: `automation:v2:${JSON.stringify(["track", String(trackId), null, parameterId])}`,
+      parameterId, enabled: true, points, updatedAt: 1,
+    });
+  }
+});
+
+const pointsOf = (t: World) => t.run(async (ctx) => (
+  (await ctx.db.query("automationEnvelopes").collect()).map((row) => ({ parameterId: row.parameterId, points: row.points }))
+));
+
+for (const count of [1_001, 10_000]) {
+  test(`a move over ${count}-point envelopes undoes and redoes exactly`, async () => {
+    const t = await setup();
+    const audio = await addTrack(t, { name: "Audio", index: 0 });
+    await addClip(t, audio, "Source", 20, 2);
+    await addClip(t, audio, "Covered", 39, 6);
+    await addLongEnvelopes(t, audio, count);
+    const before = await snapshotOf(t);
+    const points = await pointsOf(t);
+    const actions = [moveAction(audio, 20, 22, 40.05)];
+
+    const committed = await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+      request: await approved(t, actions, `long-move-${count}`),
+    });
+
+    const moved = await pointsOf(t);
+    expect(moved).not.toEqual(points);
+    await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+      request: commitRequest([{ kind: "recovery.restore", recovery: { id: committed.recoveries[0]!.id } }], `long-move-undo-${count}`),
+    });
+    expect(await pointsOf(t)).toEqual(points);
+    // The deleted clip comes back under a new row.
+    expect((await snapshotOf(t)).clips.length).toBe(before.clips.length);
+
+    await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+      request: await approved(t, actions, `long-move-redo-${count}`),
+    });
+    expect(await pointsOf(t)).toEqual(moved);
+  });
+}
+
+test("undo after a tempo change puts a long envelope's removed points back on their beats", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addLongEnvelopes(t, audio, 1_001);
+  const points = await pointsOf(t);
+  const actions = [{ kind: "timeline.range.delete", tracks: [track(audio)], startSec: 20, endSec: 22 }];
+
+  const committed = await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: await approved(t, actions, "long-delete"),
+  });
+
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "project.settings.set", tempoBpm: 60 }], "halve-tempo"),
+  });
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "recovery.restore", recovery: { id: committed.recoveries[0]!.id } }], "long-delete-undo"),
+  });
+
+  for (const [index, envelope] of (await pointsOf(t)).entries()) {
+    const original = points[index]!.points;
+    expect(envelope.points.map((point) => point.id)).toEqual(original.map((point) => point.id));
+
+    for (const [at, point] of envelope.points.entries()) expect(point.timeSec).toBeCloseTo(original[at]!.timeSec * 2, 9);
+  }
+});
+
+test("an edit that removes more points than a recovery holds is refused without writes", async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addLongEnvelopes(t, audio, 1_200);
+  const points = await pointsOf(t);
+
+  await expect(approved(t, [{ kind: "timeline.range.delete", tracks: [track(audio)], startSec: 0, endSec: 119 }], "too-much"))
+    .rejects.toThrow("Recovery payload exceeds recovery limits.");
+  expect(await pointsOf(t)).toEqual(points);
+});
+
+const deleteAction = (id: Id<"tracks">, startSec: number, endSec: number) => (
+  { kind: "timeline.range.delete" as const, tracks: [track(id)], startSec, endSec }
+);
+
+const commitApproved = async (t: World, action: ControlActionV1) => (
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: await approved(t, [action], crypto.randomUUID()),
+  })
+);
+
+const restoreRecovery = async (t: World, committed: Awaited<ReturnType<typeof commitApproved>>) => (
+  await t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([{ kind: "recovery.restore", recovery: { id: committed.recoveries[0]!.id } }], crypto.randomUUID()),
+  })
+);
+
+// Cloud ids are new after a restore, so the project is compared without them.
+const materialOf = async (t: World) => (await snapshotOf(t)).clips
+  .map(({ id: _id, ...clip }) => clip)
+  .sort((left, right) => left.startSec - right.startSec);
+
+// A clip with a history name and one that is named by its id alone.
+const twoClips = async () => {
+  const t = await setup();
+  const audio = await addTrack(t, { name: "Audio", index: 0 });
+  await addClip(t, audio, "Long", 0, 8);
+  await t.run(async (ctx) => {
+    const clipId = await ctx.db.insert("clips", { projectId, trackId: audio, name: "Plain", startSec: 10, duration: 4, bufferOffsetSec: 0, midiOffsetBeats: 0 });
+    await ctx.db.insert("ownerships", { projectId, ownerUserId: owner, clipId });
+  });
+
+  return { t, audio };
+};
+
+test("undo walks back through edits whose clips a later undo restored under new ids", async () => {
+  const { t, audio } = await twoClips();
+  const before = await materialOf(t);
+  const first = await commitApproved(t, deleteAction(audio, 2, 4));
+  const second = await commitApproved(t, deleteAction(audio, 9, 11));
+  const afterSecond = await materialOf(t);
+
+  // Removes the piece the first edit created and the clip the second one trimmed.
+  const third = await commitApproved(t, deleteAction(audio, 4, 20));
+  await restoreRecovery(t, third);
+  expect(await materialOf(t)).toEqual(afterSecond);
+  await restoreRecovery(t, second);
+  await restoreRecovery(t, first);
+  expect(await materialOf(t)).toEqual(before);
+
+  // Redo, then walk back once more.
+  const redoFirst = await commitApproved(t, deleteAction(audio, 2, 4));
+  const redoSecond = await commitApproved(t, deleteAction(audio, 9, 11));
+  expect(await materialOf(t)).toEqual(afterSecond);
+  await restoreRecovery(t, redoSecond);
+  await restoreRecovery(t, redoFirst);
+  expect(await materialOf(t)).toEqual(before);
+});
+
+test("undo walks back after a deleted clip comes back through clip history", async () => {
+  const { t, audio } = await twoClips();
+  const before = await materialOf(t);
+  const first = await commitApproved(t, deleteAction(audio, 2, 4));
+  const clipIds = (await clipsOf(t)).map((clip) => clip._id);
+  const removed = await t.withIdentity({ subject: owner }).mutation(api.clips.removeMany, { projectId, clipIds, operationId: "remove-all" });
+
+  for (const recovery of removed.recoveries ?? []) {
+    await t.withIdentity({ subject: owner }).mutation(api.clips.restoreDeleted, { recoveryId: recovery.recoveryId });
+  }
+
+  await restoreRecovery(t, first);
+  expect(await materialOf(t)).toEqual(before);
+});
+
+test("redoing a range edit names its pieces the same again", async () => {
+  const { t, audio } = await twoClips();
+
+  const namesOf = async () => (await clipsOf(t))
+    .map((clip) => [clip.startSec, clip.historyRef ?? "own id"]).sort((left, right) => Number(left[0]) - Number(right[0]));
+
+  const moveIntoFreeSpace = () => t.withIdentity({ subject: owner }).mutation(api.control.commitV1, {
+    request: commitRequest([moveAction(audio, 2, 4, 20)], crypto.randomUUID()),
+  });
+
+  const first = await moveIntoFreeSpace();
+  const names = await namesOf();
+  await restoreRecovery(t, first);
+  await moveIntoFreeSpace();
+  expect(await namesOf()).toEqual(names);
+  expect(names.filter(([startSec]) => startSec === 4)).not.toEqual([[4, "own id"]]);
+});
+
+test("undo still refuses to overwrite a restored clip that somebody changed", async () => {
+  const { t, audio } = await twoClips();
+  const first = await commitApproved(t, deleteAction(audio, 2, 4));
+  const second = await commitApproved(t, deleteAction(audio, 4, 8));
+  await restoreRecovery(t, second);
+  await t.run(async (ctx) => {
+    const piece = (await ctx.db.query("clips").withIndex("by_room", (q) => q.eq("projectId", projectId)).collect())
+      .find((clip) => clip.startSec === 4);
+
+    await ctx.db.patch(piece!._id, { duration: 3 });
+  });
+  const changed = await materialOf(t);
+
+  await expect(restoreRecovery(t, first)).rejects.toThrow(/drifted/i);
+  expect(await materialOf(t)).toEqual(changed);
+});
+
+// Where each read of every clip in the project came from, for the calls made while `run` is pending.
+declare global {
+  // The syscall table convex-test installs.
+  var Convex: { syscall: (op: string, args: string) => string; asyncSyscall: (op: string, args: string) => Promise<string>; jsSyscall: () => void };
+}
+
+const projectClipReads = async <Result>(run: () => Promise<Result>) => {
+  const convex = globalThis.Convex;
+  const callers: string[] = [];
+  globalThis.Convex = {
+    get asyncSyscall() { return convex.asyncSyscall; },
+    get jsSyscall() { return convex.jsSyscall; },
+    get syscall() {
+      const call = convex.syscall;
+
+      return (op: string, args: string) => {
+        if (op === "1.0/queryStream" && JSON.parse(args).query.source.indexName === "clips.by_room") {
+          callers.push(new Error().stack ?? "");
+        }
+
+        return call(op, args);
+      };
+    },
+  };
+
+  try {
+    await run();
+  } finally {
+    globalThis.Convex = convex;
+  }
+
+  return callers;
+};
+
+test("reads every clip for piece names and moved ids only when an edit or restore needs them", async () => {
+  const { t, audio } = await twoClips();
+  let committed: Awaited<ReturnType<typeof commitApproved>> | undefined;
+  // Removes one whole clip, so there is no piece to name.
+  const deleting = await projectClipReads(async () => { committed = await commitApproved(t, deleteAction(audio, 10, 14)); });
+
+  expect(deleting.length).toBeGreaterThan(0);
+  expect(deleting.filter((stack) => /at collect .*\n\s+at executeControlPlanV1 /.test(stack))).toEqual([]);
+
+  const split = await commitApproved(t, deleteAction(audio, 2, 4));
+  const restoring = await projectClipReads(() => restoreRecovery(t, split));
+
+  expect(restoring.length).toBeGreaterThan(0);
+  expect(restoring.filter((stack) => stack.includes("withCurrentClipIds"))).toEqual([]);
+  expect(committed?.recoveries).toHaveLength(1);
+});
+
+test("finds a range piece that was named as a second copy after it comes back under a new id", async () => {
+  const { t, audio } = await twoClips();
+  const pieceAt = async (startSec: number) => (await clipsOf(t)).find((clip) => clip.startSec === startSec)!;
+
+  const first = await commitApproved(t, deleteAction(audio, 2, 4));
+  const takenName = (await pieceAt(4)).historyRef!;
+  await restoreRecovery(t, first);
+  await t.run(async (ctx) => {
+    const clipId = await ctx.db.insert("clips", { projectId, trackId: audio, name: "Holder", startSec: 30, duration: 1, historyRef: takenName, bufferOffsetSec: 0, midiOffsetBeats: 0 });
+    await ctx.db.insert("ownerships", { projectId, ownerUserId: owner, clipId });
+  });
+  const before = await materialOf(t);
+
+  const second = await commitApproved(t, deleteAction(audio, 2, 4));
+  const piece = await pieceAt(4);
+  expect(piece.historyRef).toBe(`${takenName}:2`);
+  const removed = await t.withIdentity({ subject: owner }).mutation(api.clips.removeMany, { projectId, clipIds: [piece._id], operationId: "remove-piece" });
+  await t.withIdentity({ subject: owner }).mutation(api.clips.restoreDeleted, { recoveryId: removed.recoveries![0]!.recoveryId });
+
+  await restoreRecovery(t, second);
+  expect(await materialOf(t)).toEqual(before);
 });

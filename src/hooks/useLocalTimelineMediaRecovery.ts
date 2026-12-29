@@ -15,7 +15,7 @@ import { projectLoadScope } from "~/lib/project-load-state";
 
 type ProjectionActions = {
   reconcileLocalSnapshot?: (snapshot: TimelineSnapshot) => void;
-  adoptLocalSnapshot?: (snapshot: TimelineSnapshot) => void;
+  beginLocalAdoption?: () => (snapshot: TimelineSnapshot) => void;
   replaceLocalSnapshot?: (snapshot: TimelineSnapshot) => void;
   insertLocalClip: (trackId: Track["id"], clip: Clip) => void;
   removeLocalClips: (clipIds: Iterable<string>) => void;
@@ -184,13 +184,14 @@ export const useMissingMediaRecovery = (input: Input) => {
         return;
       }
 
+      const adopt = guard?.authoritative ? input.projection.beginLocalAdoption?.() : undefined;
       const snapshot = await createLocalTimelineRepository(rid).loadSnapshot();
 
       if (isCurrent()) {
         setMountedLocalMediaReady(false);
 
         if (guard?.replaced) input.projection.replaceLocalSnapshot?.(snapshot);
-        else if (guard?.authoritative) input.projection.adoptLocalSnapshot?.(snapshot);
+        else if (adopt) adopt(snapshot);
         else input.projection.reconcileLocalSnapshot?.(snapshot);
         setLocalTimelineSnapshot(snapshot.tracks.length > 0 || isLocalProject ? snapshot : null);
         await Promise.resolve();

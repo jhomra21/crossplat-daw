@@ -79,7 +79,10 @@ export const assignClipWindow = async (ctx: { db: DatabaseWriter }, trackId: Id<
   const freeze = await readActiveTrackFreeze(ctx, trackId);
   const clip = freeze && await ctx.db.get(clipId);
 
-  if (freeze && clip) await ctx.db.patch(freeze._id, { clipWindows: [...(freeze.clipWindows ?? []), { clipKey: clipFreezeKey(clip), windowId }] });
+  if (!freeze || !clip) return;
+  // A restored clip keeps its key, so its entry is replaced, not repeated.
+  const clipKey = clipFreezeKey(clip);
+  await ctx.db.patch(freeze._id, { clipWindows: [...(freeze.clipWindows ?? []).filter((entry) => entry.clipKey !== clipKey), { clipKey, windowId }] });
 };
 
 /** The window a clip plays, so a delete can carry it into the recovery that restores the clip. */

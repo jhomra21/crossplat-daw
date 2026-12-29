@@ -20,6 +20,7 @@ import { buildSectionHistoryEntry, createTimelineRangeEdit, type DropClearing } 
 import { flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
 import { consolidateRefusals } from '@daw-browser/timeline-core/consolidate-midi'
+import { splitRefusals } from '@daw-browser/timeline-core/split-clip'
 import { trackFreezeClipKey } from '@daw-browser/timeline-core/track-freeze'
 import { calcNonOverlapStart, calcNonOverlapStartGridAligned } from '~/lib/timeline-utils'
 import { buildClipDeleteHistoryEntry, buildTrackDeleteHistoryEntry } from '~/lib/undo/builders'
@@ -33,6 +34,7 @@ import type { convexApi, convexClient } from '~/lib/convex'
 import type { TimelineSelectionController } from '~/lib/timeline-selection'
 import type { TimeCommand } from '~/lib/timeline-section-edit'
 import { createInsertMidiClipAction } from './create-insert-midi-clip'
+import { tracked, type TrackEdit } from '~/hooks/useTimelineHistory'
 
 type ConvexClientType = typeof convexClient
 
@@ -67,6 +69,7 @@ type TimelineClipActionsOptions = {
   gridEnabled: Accessor<boolean>
   gridDenominator: Accessor<number>
   historyPush: (entry: HistoryEntry, mergeKey?: string, mergeWindowMs?: number) => void
+  trackEdit: TrackEdit
   automationEnvelopes: Accessor<AutomationEnvelope[]>
   sidechainRoutes: Accessor<ExternalSidechainRoute[]>
   applyAutomationEnvelope: (envelope: AutomationEnvelope | undefined, targetKey: string) => void
@@ -129,6 +132,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     gridEnabled,
     gridDenominator,
     historyPush,
+    trackEdit,
     automationEnvelopes,
     sidechainRoutes,
     applyAutomationEnvelope,
@@ -138,7 +142,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     notify,
   } = options
 
-  const insertMidiClip = createInsertMidiClipAction({
+  const insertMidiClip = tracked(trackEdit, createInsertMidiClipAction({
     project: { id: projectId, userId },
     timeline: { tracks, bpm, timeSignature, selection, canWriteTrack },
     clips: {
@@ -149,22 +153,17 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     },
     historyPush,
     notify,
-  })
+  }))
 
-  // A write a frozen track refuses is told to the user; any other failure stays an error.
-  const refuseFrozenEdit = (title: string) => (error: Error): undefined => {
-    const message = frozenRefusalOf(error)
+  // A refused write is told to the user; any other failure stays an error. A server refusal reaches the client inside the
+  // HTTP error text, so it is found by its message. An AggregateError means a refused edit could not be fully taken back.
+  const refuseEdit = (title: string, refusals: Record<string, string> = {}) => (error: Error): undefined => {
+    const message = error instanceof AggregateError
+      ? undefined
+      : Object.values(refusals).find((refusal) => error.message.includes(refusal)) ?? frozenRefusalOf(error)
 
     if (!message) throw error
     notify(title, message)
-  }
-
-  // A server refusal reaches the client inside the HTTP error text, so it is found by its message.
-  const refuseConsolidate = (error: Error): undefined => {
-    const message = Object.values(consolidateRefusals).find((refusal) => error.message.includes(refusal)) ?? frozenRefusalOf(error)
-
-    if (!message) throw error
-    notify('Consolidate refused', message)
   }
 
   const onClipPointerUp = (trackId: Track['id'], clipId: string, event: PointerEvent) => {
@@ -204,7 +203,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     return deletedTrackIds
   }
 
-  const deleteSelectedClips = async () => {
+  const deleteSelectedClips = tracked(trackEdit, async () => {
     const selectedIds = selectedClipIds()
 
     if (selectedIds.size === 0) return
@@ -260,9 +259,9 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
 
     removeLocalClips(removedIds)
     reconcileSelectionAfterDelete(removedIds)
-  }
+  })
 
-  const duplicateSelectedClips = async () => {
+  const duplicateSelectedClips = tracked(trackEdit, async () => {
     const selectedIds = selectedClipIds()
 
     if (selectedIds.size === 0) return
@@ -320,7 +319,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
         removeLocalClips,
         audioBufferCache: audioBufferCache.writer,
         canProject: () => projectId() === rid,
-      }).catch(refuseFrozenEdit('Duplicate refused'))
+      }).catch(refuseEdit('Duplicate refused'))
 
       if (!created) return
       const nextSelection = buildCreatedClipSelection(created)
@@ -364,7 +363,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
       audioBufferCache: audioBufferCache.writer,
       grantClipWrites,
       grantScope: { projectId: rid, userId: uid },
-    }).catch(refuseFrozenEdit('Duplicate refused'))
+    }).catch(refuseEdit('Duplicate refused'))
 
     if (!created) return
 
@@ -385,7 +384,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     if (nextSelection) {
       selection.selectClipGroup(nextSelection)
     }
-  }
+  })
 
   const splitGate = createSplitGate()
 
@@ -400,7 +399,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
 
   const clipSplitPlan = (clipId: string) => splitPlan({ cuts: [selection.insertMarker().sec], clipId })
 
-  const splitClips = async (plan: PlannedClipSplit[]) => {
+  const splitClips = tracked(trackEdit, async (plan: PlannedClipSplit[]) => {
     const rid = projectId()
 
     if (!rid || plan.length === 0) return
@@ -419,7 +418,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
       audioBufferCache: audioBufferCache.writer,
       bufferOf: (clip) => clip.buffer ?? audioBufferCache.getBuffer(clip.id) ?? null,
       grantClipWrites,
-    }).catch(refuseFrozenEdit('Split refused')).finally(release)
+    }).catch(refuseEdit('Split refused', splitRefusals)).finally(release)
 
     if (!split) return
 
@@ -428,7 +427,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     const nextSelection = buildCreatedClipSelection(split.created)
 
     if (nextSelection) selection.selectClipGroup(nextSelection)
-  }
+  })
 
   const splitTimelineSelection = () => splitClips(timelineSplitPlan())
 
@@ -444,7 +443,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     range: selection.rangeSelection(),
   })
 
-  const consolidateTimelineSelection = async () => {
+  const consolidateTimelineSelection = tracked(trackEdit, async () => {
     const rid = projectId()
     const uid = userId()
 
@@ -476,7 +475,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
       removeLocalClips,
       audioBufferCache: audioBufferCache.writer,
       grantClipWrites,
-    }).catch(refuseConsolidate).finally(() => {
+    }).catch(refuseEdit('Consolidate refused', consolidateRefusals)).finally(() => {
       for (const clipId of sourceIds) consolidating.delete(clipId)
     })
 
@@ -485,7 +484,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     const nextSelection = buildCreatedClipSelection(consolidated.consolidated)
 
     if (nextSelection) selection.selectClipGroup(nextSelection)
-  }
+  })
 
   const consolidateCommand = () => {
     const { plan, reason } = consolidatePlan()
@@ -501,7 +500,8 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     getWritableSelectedClipIds,
     applyAutomationEnvelope,
     historyPush,
-    refuseFrozenEdit,
+    trackEdit,
+    refuseFrozenEdit: refuseEdit,
     notify,
     deleteSelectedClips,
     duplicateSelectedClips,
@@ -539,7 +539,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     return refusal !== undefined
   }
 
-  const performDeleteTrack = async (trackId: Track['id']) => {
+  const performDeleteTrack = tracked(trackEdit, async (trackId: Track['id']) => {
     const rid = projectId()
 
     if (!rid || !canWriteTrack(trackId) || refuseLockedTrackDelete(tracks(), trackId)) return
@@ -642,7 +642,7 @@ export function useTimelineClipActions(options: TimelineClipActionsOptions): Tim
     }
 
     completeDeletedTrack(historyEntries)
-  }
+  })
 
   const requestDeleteTrack = (trackId: Track['id']) => {
     const snapshot = tracks()

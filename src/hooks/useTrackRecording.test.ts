@@ -258,7 +258,7 @@ const createHarness = (
     createTrackForRecording: behavior?.createTrackForRecording ?? (async () => null),
     notify: behavior?.notify ?? (() => undefined),
     onLocalSaveFailed: () => undefined,
-    historyPush: behavior?.historyPush ?? (() => undefined),
+    historyPush: behavior?.historyPush ?? (() => undefined), trackEdit: (edit) => edit,
     audioPreferences: behavior?.audioPreferences ?? audioPreferences,
     recordingPreferences,
   })

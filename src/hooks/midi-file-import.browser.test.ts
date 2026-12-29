@@ -15,6 +15,7 @@ import { useTimelineDragDrop } from '${sourceRoot}hooks/useTimelineDragDrop'
 import { useTimelineSelectionState } from '${sourceRoot}hooks/useTimelineSelectionState'
 import { createLocalProject } from '${sourceRoot}lib/local-project-db'
 import { createLocalTimelineRepository } from '${sourceRoot}lib/timeline-repository/local-timeline-repository'
+import { toLocalTimelineTrack } from '${sourceRoot}lib/timeline-repository/track-row-adapter'
 import { smf, smfTrack } from '${sourceRoot}test-support/smf'
 
 const unhandled = []
@@ -76,7 +77,6 @@ const mount = async (name, kinds, options = {}) => {
     dispose = cleanup
     const handlers = useTimelineClipImport({
       audioEngine: {}, tracks, trackLayout,
-      removeLocalTrack: id => setTracks(current => current.filter(track => track.id !== id)),
       insertLocalClip: (trackId, clip) => setTracks(current => current.map(track => track.id === trackId ? { ...track, clips: [...track.clips, clip] } : track)),
       removeLocalClips: ids => { const removed = new Set(ids); setTracks(current => current.map(track => ({ ...track, clips: track.clips.filter(clip => !removed.has(clip.id)) }))) },
       selection,
@@ -88,12 +88,16 @@ const mount = async (name, kinds, options = {}) => {
       gridEnabled: () => true, gridDenominator: () => 4, pixelsPerSecond: () => 100, visibleStartSec: () => 0,
       createTimelineTrack: async trackOptions => {
         const row = await repository.createTrack({ kind: trackOptions?.kind, index: trackOptions?.index })
-        const created = { ...row, clips: [] }
+        const created = toLocalTimelineTrack(row)
         setTracks(await fresh([...tracks(), created]))
         return created
       },
-      removeCreatedCloudTrack: async () => {},
-      historyPush: entry => history.push(entry.type === 'section-edit' ? 'section-edit:' + entry.data.entries.map(child => child.type).join(',') : entry.type),
+      removeCreatedTrack: async (id, track) => {
+        const removed = await createLocalTimelineRepository(id).deleteUnusedTrack(track)
+        if (removed) setTracks(current => current.filter(entry => entry.id !== track.id))
+        return removed
+      },
+      beginStep: () => ({ commit: entries => { if (entries.length > 0) history.push(entries.length > 1 ? 'section-edit:' + entries.map(child => child.type).join(',') : entries[0].type) }, cancel() {} }), trackEdit: (edit) => edit,
       onLocalSaveFailed: (_projectId, message) => notices.push({ surface: 'save-failure', message }),
       notify: (title, message) => notices.push({ surface: 'dialog', title, message }),
     })
@@ -125,7 +129,7 @@ const mount = async (name, kinds, options = {}) => {
   return {
     drop, state,
     pick: file => { window.showOpenFilePicker = async () => [{ getFile: async () => file }]; return settled(importer.handleAddAudio()) },
-    input: file => settled(importer.handleFiles(withFiles([file]).files)),
+    input: file => settled(importer.handleFileInput({ files: withFiles([file]).files, value: '' })),
     select: index => selection.setSelectedTrackId(tracks()[index].id),
     dispose: () => { dispose(); scroll.remove() },
   }
@@ -159,7 +163,7 @@ window.midiImportResults = async () => {
   await run('drop-on-audio-lane-makes-instrument-track-below', ['audio', 'audio'], view => view.drop([single()], 0), after =>
     JSON.stringify(after.kinds) === JSON.stringify(['audio', 'instrument', 'audio'])
     && after.lanes[0].length === 0 && after.lanes[1].length === 1 && after.lanes[2].length === 0
-    && after.history.join() === 'track-clip-create' && after.notices.length === 0)
+    && after.history.join() === 'track-duplicate' && after.notices.length === 0)
   await run('drop-below-tracks-appends-instrument-track', ['audio'], view => view.drop([single()], undefined), after =>
     JSON.stringify(after.kinds) === JSON.stringify(['audio', 'instrument']) && after.lanes[1].length === 1 && after.lanes[0].length === 0)
   await run('drop-in-empty-project', [], view => view.drop([single()], undefined), after =>
@@ -168,11 +172,11 @@ window.midiImportResults = async () => {
     JSON.stringify(after.kinds) === JSON.stringify(['instrument', 'instrument', 'audio'])
     && pitches(after.lanes[0][0]) === '60' && pitches(after.lanes[1][0]) === '72' && after.lanes[2].length === 0
     && after.lanes[1][0].notes[0].beat === 1 && close(after.lanes[0][0].startSec, after.lanes[1][0].startSec)
-    && after.history.join() === 'section-edit:clip-create,track-clip-create')
+    && after.history.join() === 'section-edit:clip-create,track-duplicate')
   await run('multi-track-on-audio-lane', ['audio', 'audio'], view => view.drop([multi()], 0), after =>
     JSON.stringify(after.kinds) === JSON.stringify(['audio', 'instrument', 'instrument', 'audio'])
     && pitches(after.lanes[1][0]) === '60' && pitches(after.lanes[2][0]) === '72'
-    && after.history.join() === 'section-edit:track-clip-create,track-clip-create')
+    && after.history.join() === 'section-edit:track-duplicate,track-duplicate')
   await run('over-cap-track-splits-into-back-to-back-clips', ['instrument'], view => view.drop([big()], 0), after => {
     const clips = after.lanes[0]
     return clips.length > 1 && clips.reduce((total, clip) => total + clip.notes.length, 0) === 1152
