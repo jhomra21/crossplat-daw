@@ -1,5 +1,6 @@
 import { createMemo, createSignal, type Accessor } from 'solid-js'
 import type { AutomationEnvelope } from '@daw-browser/shared'
+import type { TrackEdit } from '~/lib/undo/types'
 
 type PersistedAutomationContext = {
   projectId?: string
@@ -13,6 +14,7 @@ type PersistedAutomationStateOptions = {
   persistEnvelope: (envelope: AutomationEnvelope, context: PersistedAutomationContext) => void | Promise<void>
   deleteEnvelope: (targetKey: string, context: PersistedAutomationContext) => void | Promise<void>
   createPersistContext?: () => PersistedAutomationContext
+  trackEdit?: TrackEdit
   onEnvelopeCommitted?: (previous: AutomationEnvelope | undefined, next: AutomationEnvelope | undefined, context: PersistedAutomationContext) => void
 }
 
@@ -158,7 +160,11 @@ export function createPersistedAutomationState(options: PersistedAutomationState
   }
 
   return {
-    commitEnvelope,
+    commitEnvelope: (envelope: AutomationEnvelope | undefined, explicitTargetKey?: string) => {
+      const saved = commitEnvelope(envelope, explicitTargetKey)
+
+      return options.trackEdit?.(saved) ?? saved
+    },
     cancelPreview,
     envelopes,
     snapshotPatches: () => Object.entries(drafts).map(([targetKey, envelope]) => ({ targetKey, envelope })),

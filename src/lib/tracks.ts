@@ -140,11 +140,11 @@ export async function createOptimisticTrack(options: CreateOptimisticTrackOption
 export function pushTrackCreateHistory(
   historyPush: HistoryPush | undefined,
   projectId: string | undefined,
-  tracks: Track[],
-  track: Pick<Track, 'id' | 'name' | 'kind' | 'channelRole' | 'collapsed' | 'color'> | null | undefined,
+  track: Pick<Track, 'id' | 'name' | 'kind' | 'channelRole' | 'collapsed' | 'color'>,
+  // Where the creation put it: the track list shows a new track only after the next flush.
+  index: number,
 ) {
-  if (!track || !projectId || !historyPush) return
-  const index = tracks.findIndex((entry) => entry.id === track.id)
+  if (!projectId || !historyPush) return
 
   historyPush(buildTrackCreateHistoryEntry({
     projectId,

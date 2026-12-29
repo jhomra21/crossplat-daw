@@ -52,6 +52,9 @@ const buildEffectSnapshot = (rows: EffectRowSnapshotInput[]): TrackEffectSnapsho
     return snapshot ? [snapshot] : []
   })
 
+  // A restore gives the chain its order from this list, and rows are stored by id.
+  audioEffects.sort((left, right) => (left.index ?? 0) - (right.index ?? 0))
+
   const instrument = rows.find((row) => row.type === 'instrument' || row.effect === 'instrument')
   const synth = rows.find((row) => row.type === 'synth' || row.effect === 'synth')
   const arp = rows.find((row) => row.type === 'arpeggiator' || row.effect === 'arp')
