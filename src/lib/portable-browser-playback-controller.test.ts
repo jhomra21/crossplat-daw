@@ -5762,7 +5762,7 @@ test('a live note on a playing session never moves its transport', async () => {
 
 // A paused scrub reaches the controller only as the next note's playhead: nothing is sent for the pointer moves, so a held
 // note sounds on until it is released or the session has to move.
-test('a note held while scrubbing paused is released by its note-off', async () => {
+test('a note on a paused session that has not moved is released by its note-off', async () => {
   const f = liveNoteFixture()
 
   try {

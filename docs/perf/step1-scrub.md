@@ -35,6 +35,14 @@ Eager reads left in place:
 - A held arpeggiator moves the session on the first step after the playhead changes, so during a long scrub it compiles at up to the step rate, not once per pointer move.
 - A live note waits until the session stands at its own playhead, also behind a preparation for another position. If the kept session refuses the locate, a fresh one is prepared there. If that fails too, the note is dropped and the preparation reports why (once per distinct message).
 
+## Known limits
+
+Found by reading the code in review, not reproduced. The first two need a preparation that is still running, which in practice is the first gesture on a large project.
+
+- While paused, a live note played in the middle of a drag can put the paused audio session back at the note's position after the drag has ended elsewhere. The playhead on screen is right. The next locate, note or Play corrects it, because each carries its own position. The base did not move a prepared session for a note.
+- An edit that arrives during a second drag, before the first preparation has installed its session, is not adopted by the paused session until the next edit or Play. Nothing is lost: Play takes what the session compiled as its baseline and then adopts the edit.
+- Home or End pressed while the pointer still holds the playhead moves the paused audio session only when the pointer is released.
+
 ## Per pointer move: project-wide automation (not changed)
 
 The schedule compile is gone, but a paused locate still does work for every automation envelope in the project, visible or not. E is the number of envelopes, P the points in one envelope.
