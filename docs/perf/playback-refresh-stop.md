@@ -36,16 +36,20 @@ The playhead had not reached the end of the window in either case. The analysis 
 
 ## What it does not fix
 
-**The audio does not play at real speed at 30 tracks.** "Plays past 60 s without stopping" does not mean that it sounds right. The audio clock itself runs at 0.52 to 0.53 of real time, on the base and with the fix alike, so the audio thread does not finish its work in time. The browser counts thousands of underruns. This is an older, separate problem, and its cause is being looked for in other work.
+**On this branch alone, the audio does not play at real speed at 30 tracks.** "Plays past 60 s without stopping" does not mean that it sounds right. The audio clock itself runs at 0.52 to 0.53 of real time, on the base and with the fix alike, so the audio thread does not finish its work in time. The browser counts thousands of underruns.
+
+The cause is a separate, older fault: a second set of Web Audio effects is built next to the portable core. The branch `perf-leak-and-effects` removes it. With both branches merged, `ladder-030` played two passes of 65 s and one of 280 s at 1.00 of real time, with no new underruns. Those passes were measured in that other work, not in the runs below, which are this fix without that branch:
 
 | 30 tracks, from the start | wall time | audio clock / wall | engine position / wall | underruns |
 |---|---|---|---|---|
 | base, 3 passes (until it stops) | 3.0 to 4.1 s | 0.52 to 0.53 | 0.52 | 565 to 752 |
 | fix, 3 passes to 65 s | 122.5 to 123.9 s | 0.52 to 0.53 | 0.52 to 0.53 | 22,929 to 23,311 |
 
-The engine position does not lag behind the audio clock: both are slow by the same amount. The project has 0 to 8 effects per track (median 2; 82 on the 30 tracks), 15 instruments, and 7 more effects on the group and the returns. This browser has no `renderCapacity`, so the load itself was not read. The diagnostic runs do not show where the audio thread spends its time.
+The engine position does not lag behind the audio clock: both are slow by the same amount. The project has 0 to 8 effects per track (median 2; 82 on the 30 tracks), 15 instruments, and 7 more effects on the group and the returns. This browser has no `renderCapacity`, so the load itself was not read.
 
 **A refresh that fails for another reason still stops playback.** The user then sees: "Playback stopped: the audio engine ran into a problem. Press Play to try again." Keeping playback running, and an overload indicator, are product decisions that were left out.
+
+**The certification hash is still open.** `tools/certification/expectations.json` holds the hash of the worklet host file from before this change, so a certification run will report a mismatch. The file is to be updated in one certification run after all the playback branches are merged.
 
 ## Proof
 
