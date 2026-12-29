@@ -190,14 +190,15 @@ test('a disabled Convex query does not keep closed editors alive', async () => {
     Bun.gc(true)
   }
 
-  // The collector is conservative about the stack, so a handful may linger.
-  expect(closed.filter((editor) => editor.deref() !== undefined).length).toBeLessThan(5)
+  // The collector is conservative about the stack, so some linger (10 of 50 seen on GitHub). The leak keeps all of them.
+  expect(closed.filter((editor) => editor.deref() !== undefined).length).toBeLessThan(editors / 2)
 })
 
 test('the query cache does not keep a closed cloud editor alive', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { networkMode: 'always' } } })
   const descriptor = Object.getOwnPropertyDescriptor(convexClient, 'query')
   Object.defineProperty(convexClient, 'query', { configurable: true, value: async () => ['row'] })
+  const editors = 50
   let opened = 0
 
   // A helper so no test-scope variable holds an editor.
@@ -227,7 +228,7 @@ test('the query cache does not keep a closed cloud editor alive', async () => {
   try {
     const closed: Array<WeakRef<object>> = []
 
-    for (let index = 0; index < 50; index += 1) closed.push(await openAndClose())
+    for (let index = 0; index < editors; index += 1) closed.push(await openAndClose())
     flush()
 
     for (let pass = 0; pass < 5; pass += 1) {
@@ -236,8 +237,8 @@ test('the query cache does not keep a closed cloud editor alive', async () => {
     }
 
     // The cache still holds the queries, so only what their options close over can keep an editor.
-    expect(client.getQueryCache().getAll().length).toBe(50)
-    expect(closed.filter((editor) => editor.deref() !== undefined).length).toBeLessThan(5)
+    expect(client.getQueryCache().getAll().length).toBe(editors)
+    expect(closed.filter((editor) => editor.deref() !== undefined).length).toBeLessThan(editors / 2)
   } finally {
     client.clear()
 
