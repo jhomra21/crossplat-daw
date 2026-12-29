@@ -228,6 +228,9 @@ export type PortablePlaybackState = {
   retiredStretch: readonly { assets: readonly PortablePreparedStretch[]; seamFrame: number }[]
   nextLiveProcessorSequence: number
   adopting: boolean
+  // The adoption that runs carries another loop than the one that plays. A take keeps the loop it starts with, so none may
+  // start until the adoption has settled.
+  adoptionChangesLoop: boolean
   adoptionQueued: Promise<PortableAdoptionAttemptResult> | undefined
   // The newest loop an adoption was asked for: the waiting adoption compiles with it, and so does a resubmit.
   latestLoop: AdoptionLoop
@@ -295,6 +298,7 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   retiredStretch: [],
   nextLiveProcessorSequence: 0,
   adopting: false,
+  adoptionChangesLoop: false,
   adoptionQueued: undefined,
   latestLoop: { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 },
   adoptionTail: Promise.resolve(),

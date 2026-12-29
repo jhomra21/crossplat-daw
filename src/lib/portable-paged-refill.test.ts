@@ -1013,6 +1013,105 @@ const crowdedClips = Array.from({ length: 40 }, (_, index) => audioTrack(`track-
   { startSec: 0, duration: 26.5 }, ...index < 30 ? [{ startSec: 30, duration: 30 }] : [],
 ]))
 
+const startTake = (playing: Awaited<ReturnType<typeof startPlayback>>) => playing.controller.startRecording({
+  appSessionId: 'take', stream: recordingStream, layout: 'mono', inputChannel: 0, gain: 1, polarity: 1, monitoring: false, punchStartFrame: 0,
+}).then(() => 'recording', (error: Error) => error.message)
+
+// A take runs in raw frames and keeps the loop it starts with. How an edit of the loop can get into it:
+// - the adoption took the loop before the take began, and publishes it while the take runs, whether it still prepares or
+//   already waits for its seam;
+// - the adoption begins while the take is being admitted, and the check has already passed;
+// - a refused edit hides the new loop from the check, which then reads the snapshot the session holds;
+// - the check refuses more than that: an edit that leaves the loop alone, or a loop edit that begins once the take runs.
+const wholeLoop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 40 }
+const loopChanging = 'Portable recording is unavailable while the loop changes.'
+
+const playWithRefusedEdit = async () => {
+  const playing = await startPlayback({ tracks: endingClips, audioContext: recordingContext })
+  await playing.report(sampleRate / 20)
+  playing.session.failNextPublish()
+  playing.setBpm(121)
+  expect(await playing.adopt()).toBe('failed')
+
+  return playing
+}
+
+for (const stage of ['prepares its window', 'waits for its seam']) {
+  test(`a take is refused while an edit of the loop ${stage}`, async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+    const playing = await playWithRefusedEdit()
+
+    try {
+      const held = playing.session.holdNextPreparation()
+      // Another edit than the refused one, so nothing it prepared is used again.
+      playing.setBpm(122)
+      const adopting = playing.controller.adoptSchedule(wholeLoop)
+
+      while (!held.entered) await Bun.sleep(0)
+
+      if (stage === 'waits for its seam') {
+        held.open()
+
+        while (!playing.session.awaitsSeam()) await Bun.sleep(0)
+      }
+
+      expect(await startTake(playing)).toBe(loopChanging)
+      held.open()
+      expect(await playing.throughSeam(adopting)).toBe('adopted')
+      expect(playing.controller.isRecording()).toBe(false)
+      expectPlaying(playing)
+    } finally {
+      warn.mockRestore()
+      playing.controller.dispose()
+    }
+  }, 30_000)
+}
+
+test('a take is refused when an edit of the loop begins while it is admitted', async () => {
+  const playing = await startPlayback({ tracks: endingClips, audioContext: recordingContext })
+
+  try {
+    await playing.report(sampleRate / 20)
+    const held = playing.holdNextCompile()
+    const take = startTake(playing)
+
+    while (!held.entered) await Bun.sleep(0)
+    playing.setBpm(121)
+    const adopting = playing.controller.adoptSchedule(wholeLoop)
+    await Bun.sleep(0)
+    playing.setBpm(120)
+    held.open()
+    expect(await take).toBe(loopChanging)
+    expect(await playing.throughSeam(adopting)).toBe('adopted')
+  } finally { playing.controller.dispose() }
+}, 30_000)
+
+test('a take begins beside an edit that leaves the loop alone, and keeps its loop off through a later edit of the loop', async () => {
+  const warn = spyOn(console, 'warn').mockImplementation(() => undefined)
+  const playing = await playWithRefusedEdit()
+
+  try {
+    const held = playing.session.holdNextPreparation()
+    playing.setBpm(122)
+    const adopting = playing.controller.adoptSchedule(noLoop)
+
+    while (!held.entered) await Bun.sleep(0)
+    expect(await startTake(playing)).toBe('recording')
+    held.open()
+    expect(await playing.throughSeam(adopting)).toBe('adopted')
+    playing.setBpm(123)
+    expect(await playing.adopt({ ...wholeLoop, loopEndSec: 2 })).toBe('adopted')
+    // Past the loop's end the sources run straight on.
+    expect(playing.session.sources().filter((source) => source.startFrame === 2 * sampleRate).map((source) => source.sourceOffsetFrame)).toEqual([0])
+    expect(playing.session.sources().some((source) => source.startFrame < 2 * sampleRate && source.stopFrame > 10 * sampleRate)).toBe(true)
+    expect(playing.controller.isRecording()).toBe(true)
+    expectPlaying(playing)
+  } finally {
+    warn.mockRestore()
+    playing.controller.dispose()
+  }
+}, 30_000)
+
 for (const project of [
   { name: 'clips read from pages', tracks: endingClips },
   { name: 'no clips', tracks: [audioTrack('empty', [])] },

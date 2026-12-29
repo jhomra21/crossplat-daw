@@ -421,9 +421,12 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       // it runs with: its refresh reads raw frames as arrangement frames and stops at a loop, so the follow adopts the
       // loop edit once the take has ended.
       const arrangementNow = arrangementFrame(playback)
+      const adoptedLoop = effectiveLoopForStart(playback.recording ? previous.transport : loop, arrangementNow, sampleRate)
+      const loopKey = (candidate: AdoptionLoop) => JSON.stringify(loopFramesForTransport(candidate, sampleRate))
+      playback.adoptionChangesLoop = loopKey(adoptedLoop) !== loopKey(effectiveLoopForStart(previous.transport, arrangementNow, sampleRate))
 
       const compilation = await compileSnapshot({
-        ...transport, ...effectiveLoopForStart(playback.recording ? previous.transport : loop, arrangementNow, sampleRate), state: wasPlaying ? "playing" : "paused", playheadSec: arrangementNow / sampleRate,
+        ...transport, ...adoptedLoop, state: wasPlaying ? "playing" : "paused", playheadSec: arrangementNow / sampleRate,
       }, { liveAdoption: true })
 
       if (!current()) return "unavailable"
@@ -689,6 +692,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       }
 
       playback.adopting = false
+      playback.adoptionChangesLoop = false
       publishing.resolve("unavailable")
       playback.adoptionPublish = undefined
     }
