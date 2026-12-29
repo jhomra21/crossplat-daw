@@ -25,18 +25,18 @@ run gave the same ratio (0.52).
 
 Yes, on average and all the time. The browser's worklet clock has a 1 ms step, so averages over 1,300 to 3,400 blocks
 are sound, but **the worst single block in the browser is only known to about 1 ms** (core: 2 to 3 ms). Offline, the core's
-worst block was 2.0 ms at the start of the project and 3.5 ms in the full section (99th percentile 1.74 and 2.30 ms).
+worst block was 2.4 ms at the start of the project and 3.5 ms in the full section (99th percentile about 1.75 and 2.3 ms).
 
 | Suspect | Verdict | Evidence (ladder-030) |
 | --- | --- | --- |
 | Waiting or blocking | Out | The thread was on a CPU 99.9% of the time, 0.3% of it in the kernel |
 | Efficiency core | Out | 100.0% of its time on performance cores, at 3.7 GHz |
 | Missing real-time priority | Out | "Realtime AudioWorklet thread", priority 97, real-time policy |
-| Second Web Audio graph | **In** | See above: 112 of the 113 worklets created just before Play belong to it or to its meters |
+| Second Web Audio graph | **In** | See above: 112 worklets appeared just before Play, all of them its effects and meters |
 | Messages and page copying | Out | 141 messages took 6 ms over 1,504 blocks: 0.004 ms per block |
 | Metering | Out | Core meters 0.01 ms; the 35 meter worklets 0.001 ms |
 | Garbage collection | Not a main cause | It would count as CPU time, and the table below leaves little room. Not traced separately |
-| Slow wasm (baseline compiler) | Out | 42 million instructions per block in the browser with the copy off. Offline: 37 million optimized, 77 million baseline |
+| Slow wasm (baseline compiler) | Out | About 35 million instructions per block for the core in the browser (42 with the copy off, minus 7 with every processor off). Offline: 37 million optimized, 77 million baseline |
 | Denormals | Not a main cause | About 5 instructions per cycle in the browser; offline, silent input costs less than sound (1.43 against 1.94 ms) |
 | Effects running on silence | **In, second cause** | See fix 2 |
 | Repeated work | **In, small** | Unchanged parameters are looked up again for every sample. See fix 3 |
@@ -78,7 +78,7 @@ The rest is a subtraction. The probe's share of it was not measured.
 
 | Part | ms |
 | --- | --- |
-| Effects, all 83 | 1.32 |
+| Effects, all 88 | 1.32 |
 | Instrument voices, 15 instruments | 0.31 |
 | Mixing, routing, 35 nodes (includes meters, 0.01) | 0.23 |
 | Audio clips, about 14 at once | 0.05 |
@@ -119,7 +119,7 @@ Core only, offline, full section, keeping the first n of 31 track channels with 
 | ms per block | 0.42 | 0.71 | 0.98 | 1.24 | 1.57 | 1.95 |
 
 - **Tracks:** linear, about 0.06 ms per track with this effect density.
-- **Effects:** about 0.016 ms each on average, from 0.002 (utility) to 0.03 (autofilter).
+- **Effects:** about 0.015 ms each on average, from 0.002 (utility) to 0.03 (autofilter).
 - **Clips:** about 0.004 ms per clip playing at the same time. The number of clips in the project hardly matters.
 - **Voices:** about 0.02 ms per busy instrument. Cost per single voice was not measured.
 
@@ -133,7 +133,7 @@ Largest project like this one on this Mac (**estimates** from those lines, not t
 ## 4. Would a normal user see it?
 
 Yes, from roughly 15 tracks with this many effects. ladder-030 is dense but not absurd: 30 tracks, a group, 3 returns,
-83 sounding effects (2 to 3 per track) and 15 instruments. A 30-track project with few effects should play, because the
+88 effects that process sound (2 to 3 per track) and 15 instruments. A 30-track project with few effects should play, because the
 second copy costs mostly by effect. A slower laptop would reach the limit earlier; none was measured.
 
 Most expensive in ladder-030: the second copy (about 3.3 ms), then the core's effects (1.3 ms), then instruments (0.3 ms).
