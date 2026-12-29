@@ -55,3 +55,26 @@ test('with a frozen track, a stored change is a change: its file may be gone', (
     expect(changedBy(() => notifyLocalProjectChanged('compile-inputs-other'))).toBe(false)
   })
 })
+
+test('a change another tab saves is a change: the compile reads the stored automation', async () => {
+  const otherTab = new BroadcastChannel('daw-local-project-changes')
+  const inputs = createRoot(() => createPlaybackCompileInputs({ projectId: () => 'compile-inputs-tabs', tracks: () => [track(1)], read: () => ({}) }))
+  const heard = new BroadcastChannel('daw-local-project-changes')
+
+  const save = async (projectId: string) => {
+    const arrived = new Promise<void>((resolve) => { heard.onmessage = () => resolve() })
+    otherTab.postMessage(projectId)
+    await arrived
+  }
+
+  try {
+    const before = inputs()
+    await save('compile-inputs-other')
+    expect(inputs()).toBe(before)
+    await save('compile-inputs-tabs')
+    expect(inputs()).not.toBe(before)
+  } finally {
+    otherTab.close()
+    heard.close()
+  }
+})

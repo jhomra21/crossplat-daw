@@ -30,6 +30,7 @@ CPU profiles of a readable build. The profiler makes every number a little large
 - Saving an edit reloads the project as new objects with the same values, so the inputs are compared by value. The comparison runs on every change: a value that changed and changed back during a compile must count.
 - Whether a freeze file can be read is not in memory. With a frozen track, every change of the stored project counts as a change.
 - The waveform loop reads the typed arrays directly. The files a window needs are listed once.
+- A local project can be open in two tabs. A save in the other tab changes the stored automation a compile reads, but nothing in this tab's memory, so tabs tell each other about their saves and each one counts as a change.
 
 The order of a refresh, an edit and a seek did not change, and nothing was split across tasks.
 
