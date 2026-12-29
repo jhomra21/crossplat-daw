@@ -121,3 +121,16 @@ Not run in a browser yet: the commits after `c33abdca4`.
 - Callers that arrive while an adoption waits share its result, and each counts its own resubmits. One attempt can be logged
   twice. This comes from reading the code and the log; it is not reproduced.
 - An edit the session cannot carry at all ("unsupported") still shows no message. The old content plays on there too.
+
+Found by reading in the last review, not reproduced, and left as they are:
+
+- An edit while paused can be refused when 32 paged clips sound and less than about a quarter of a second is left before the
+  loop ends: the search halves past the shortest window without trying it. The edit stays in the project, and Play submits it
+  again.
+- A take started while an edit changes the loop is refused by the portable recorder, and the hook then records through the
+  AudioWorklet recorder. A take over paged clips with the loop already on goes the same way, before this branch too.
+- `preparePagedSources` returns early when no paged asset is left, without releasing the ranges kept from a refused attempt.
+  They stay pinned until the session ends.
+- A pause during the last range request of a refresh leaves that range pinned until the session ends. This was so before.
+- The page count checked before preparing leaves out pages that only a reused range pins, so a page can still be refused
+  after the check passed. The attempt then fails and is resubmitted.
