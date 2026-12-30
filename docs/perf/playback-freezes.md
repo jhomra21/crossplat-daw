@@ -1,6 +1,6 @@
 # Freezes while a 30-track project plays
 
-Measured on the Mac (Helium, 120 Hz display) on 2026-12-29 with the stress project `ladder-030`. Not measured on Windows or in the desktop app. Before and after are **one run per side**, on production builds.
+Measured on the Mac (Helium, 120 Hz display) on 2026-12-29 with the stress project `ladder-030`. Not measured on Windows or in the desktop app. Before and after are medians of **three alternating runs per side**, on production builds.
 
 ## What ran in the long frames
 
@@ -36,17 +36,22 @@ The order of a refresh, an edit and a seek did not change, and nothing was split
 
 ## Before and after
 
-Production builds, full interaction run, worst frame in ms:
+Production builds, full interaction run, worst frame in ms, median of three runs:
 
 | | before | after |
 |---|---|---|
-| playing, nothing else | 91.4 | 25.0 |
-| zoom while playing | 75.1 | 10.4 |
-| vertical scroll while playing | 65.9 | 16.2 |
-| horizontal scroll while playing | 74.9 | 18.7 |
-| scrub while playing | 16.8 | 10.3 |
-| memory while playing, MB | 1,322 | 1,302 |
-| memory after use, MB | 909 | 913 |
+| playing, nothing else | 58.4 | 10.4 |
+| zoom while playing | 75.4 | 10.4 |
+| vertical scroll while playing | 59.4 | 10.5 |
+| horizontal scroll while playing | 75.1 | 25.0 |
+| scrub while playing | 10.3 | 10.4 |
+
+Memory in MB, median of three runs. The runs before the change were taken earlier the same day, not alternating:
+
+| | before | after |
+|---|---|---|
+| playing, second pass | 1,500 | 1,441 |
+| after use and garbage collection | 1,019 | 987 |
 
 ## What is left
 
