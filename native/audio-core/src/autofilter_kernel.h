@@ -89,6 +89,19 @@ class AutoFilterKernel {
     outRight = output[1];
   }
 
+  bool at_rest() const {
+    for (const auto *smoother : {&resonance_, &drive_, &mix_, &output_}) if (smoother->settling()) return false;
+    for (uint32_t c = 0; c < 2; ++c) {
+      const Channel &channel = channels_[c];
+      const Path &path = channel.paths[active_];
+      for (uint32_t stage = 0; stage <= path.slope; ++stage) {
+        if (!dsp::isSilent(path.stages[stage].ic1) || !dsp::isSilent(path.stages[stage].ic2)) return false;
+      }
+      if (attacking_[c] || !dsp::isSilent(envelope_[c]) || (applied_.hi_quality && !channel.oversampler.silent())) return false;
+    }
+    return !frequency_.settling() && !fading_;
+  }
+
   float cutoff_hz(uint32_t channel) const { return channels_[channel].cutoff; }
 
   static uint32_t latency_frames(bool hiQuality) { return hiQuality ? dsp::HalfBandOversampler2x::latencyFrames() : 0; }

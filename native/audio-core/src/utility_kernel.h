@@ -156,6 +156,16 @@ class UtilityKernel {
     high = dsp::BiquadCoefficients{norm, -2.0 * norm, norm, a1, a2};
   }
 
+  bool at_rest() const {
+    for (const auto *smoother : {&gain_, &audible_, &balance_, &width_, &mid_side_}) if (smoother->settling()) return false;
+    const auto quiet = [](const std::array<dsp::Biquad<double>, 2> &sections) { return sections[0].silent() && sections[1].silent(); };
+    for (const Channel &channel : channels_) {
+      if (config_.bass_mono && !(quiet(channel.low) && quiet(channel.high))) return false;
+      if (config_.dc_block && !(dsp::isSilent(channel.x1) && dsp::isSilent(channel.y1))) return false;
+    }
+    return !bass_hz_.settling();
+  }
+
  private:
   struct Channel {
     double x1 = 0.0;

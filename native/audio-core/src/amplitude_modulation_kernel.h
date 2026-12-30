@@ -127,6 +127,9 @@ class AmplitudeModulationKernel {
     outRight = out[1];
   }
 
+  // Only a gain is applied, so there is no signal to hold.
+  bool at_rest() const { return !depth_.settling() && !shape_.settling() && !phase_.settling() && !stereo_.settling(); }
+
  private:
   static constexpr double kSmoothMs = 12.0;
   static constexpr double kSlewMs = 2.0;

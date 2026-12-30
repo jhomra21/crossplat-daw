@@ -135,4 +135,17 @@ void render_modulation_processor(
     }
   }
 }
+
+bool modulation_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  const ModulationHistory &history = core.modulation_histories[processor.history_slot];
+  switch (processor.kind) {
+    case DAW_AUDIO_PROCESSOR_KIND_CHORUS:
+    case DAW_AUDIO_PROCESSOR_KIND_FLANGER:
+      return history.chorus.at_rest({.mode = static_cast<ChorusMode>(processor.delay_modulation.mode), .safe_bass = processor.delay_modulation.safe_bass != 0});
+    case DAW_AUDIO_PROCESSOR_KIND_ENSEMBLE: return history.ensemble.at_rest(processor.ensemble.safe_bass != 0);
+    case DAW_AUDIO_PROCESSOR_KIND_PHASER:
+      return history.phaser.at_rest({.stages = processor.phaser.stages, .safe_bass = processor.phaser.safe_bass != 0});
+    default: return history.amplitude.at_rest();
+  }
+}
 }  // namespace daw::audio_core_internal

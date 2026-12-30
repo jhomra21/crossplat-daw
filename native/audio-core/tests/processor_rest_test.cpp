@@ -1,0 +1,338 @@
+// Rest: while the transport is stopped, a processor whose input is silent and whose memory has died away skips its blocks.
+// One ctest per group (argv[1]). The ways it could go wrong, and the group that holds each:
+//   effects     a tail is cut short, a first note or monitored input is lost or late (it starts inside a block), an envelope or an
+//               LFO jumps on waking, an effect that sounds on silence goes quiet, or an effect never rests at all
+//   continuous  a rested effect answers differently from one that ran all along
+//   hidden      an effect whose output is silent but whose loop still rings (Dry/Wet at 0) rests and loses, or freezes, the loop;
+//               a frozen loop stops
+//   changes     a parameter event, a state patch, a tempo change or a bypass that arrives while resting is missed or applied late
+//   transport   an effect rests while the transport runs, or stays asleep when it starts
+//   meters      the device tap of a resting gate stops showing the gain it takes off
+//   sidechain   a compressor keyed by another track rests on its own silent input
+#include "../src/audio_core_internal.h"
+#include "dsp_harness_rig.h"
+
+#include <cstdio>
+#include <cstring>
+
+namespace {
+
+using namespace harness;
+
+constexpr uint32_t kRate = 48000;
+constexpr uint32_t kBlock = 128;
+
+bool resting(daw_audio_core_handle handle) {
+  const Core &core = *to_core(handle);
+  return core.processor_rest[core.published_graph->processors[0].history_slot].resting;
+}
+
+void keep_awake(daw_audio_core_handle handle) {
+  Core &core = *to_core(handle);
+  core.processor_rest[core.published_graph->processors[0].history_slot] = {};
+}
+
+struct Out {
+  std::array<float, kBlock> left{};
+  std::array<float, kBlock> right{};
+};
+
+float peak(const Out &out) {
+  float most = 0.0F;
+  for (uint32_t n = 0; n < kBlock; ++n) most = std::max({most, std::fabs(out.left[n]), std::fabs(out.right[n])});
+  return most;
+}
+
+// One effect that may rest beside one that is kept awake.
+struct Pair {
+  Rig rests;
+  Rig awake;
+  // The awake effect sits out the blocks the other rests through, so both have run the same frames and a free-running LFO stands
+  // at the same phase. Without it the awake one runs all along.
+  bool in_step = true;
+  double worst = 0.0;
+  float last_peak = 0.0F;
+
+  Pair(const HarnessEffectState &effect, std::vector<uint32_t> targets = {}, std::vector<uint8_t> state = {})
+      : rests(effect, kRate, targets, state), awake(effect, kRate, targets, state) {}
+
+  void step(const std::vector<float> &input, const std::vector<daw_audio_processor_event> &events = {}) {
+    const bool silent = std::all_of(input.begin(), input.end(), [](float x) { return x == 0.0F; });
+    const bool rested = silent && events.empty() && resting(rests.core());
+    Out a, b;
+    rests.process(input.data(), input.data(), kBlock, events, a.left.data(), a.right.data());
+    if (!rested || !in_step) {
+      keep_awake(awake.core());
+      awake.process(input.data(), input.data(), kBlock, events, b.left.data(), b.right.data());
+    }
+    for (uint32_t n = 0; n < kBlock; ++n) {
+      worst = std::max({worst, std::fabs(static_cast<double>(a.left[n]) - b.left[n]), std::fabs(static_cast<double>(a.right[n]) - b.right[n])});
+    }
+    last_peak = peak(a);
+  }
+
+  void silence(double seconds) {
+    const std::vector<float> quiet(kBlock);
+    for (uint32_t block = 0; block < static_cast<uint32_t>(seconds * kRate / kBlock); ++block) step(quiet);
+  }
+
+  // Silent seconds until the effect rests, or -1 when it has not within `limit`.
+  double until_rest(double limit) {
+    const std::vector<float> quiet(kBlock);
+    for (uint32_t block = 0; block < static_cast<uint32_t>(limit * kRate / kBlock); ++block) {
+      if (resting(rests.core())) return static_cast<double>(block) * kBlock / kRate;
+      step(quiet);
+    }
+    return -1.0;
+  }
+
+  // Half a second of noise whose first sample falls inside a block.
+  void burst(uint32_t seed) {
+    std::vector<float> input = noise(seed, 0.25, kRate / 2 / kBlock * kBlock);
+    std::fill_n(input.begin(), 77, 0.0F);
+    for (size_t at = 0; at < input.size(); at += kBlock) {
+      step(std::vector<float>(input.begin() + static_cast<std::ptrdiff_t>(at), input.begin() + static_cast<std::ptrdiff_t>(at + kBlock)));
+    }
+  }
+};
+
+void report(bool ok, const char *effect, const char *what, double value) {
+  char label[160];
+  std::snprintf(label, sizeof(label), "%s: %s", effect, what);
+  expect(ok, label, value);
+}
+
+bool sounds_on_silence(const HarnessEffectState &effect) {
+  return effect.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL || effect.kind == DAW_AUDIO_PROCESSOR_KIND_LOFI;
+}
+
+void effects() {
+  for (const HarnessEffectState &effect : kHarnessEffectStates) {
+    Pair pair(effect);
+    pair.burst(1);
+    const double rested = pair.until_rest(sounds_on_silence(effect) ? 5.0 : 60.0);
+    if (sounds_on_silence(effect)) {
+      report(rested < 0.0, effect.name, "never rests (seconds until it did)", rested);
+      continue;
+    }
+    report(rested >= 0.0, effect.name, "rests once its tail is over (seconds)", rested);
+    report(pair.worst <= 1.0e-9, effect.name, "the tail before the rest, against no rest (max abs)", pair.worst);
+    pair.silence(1.0);
+    report(pair.worst <= 1.0e-9, effect.name, "a resting effect is silent (max abs)", pair.worst);
+    pair.burst(2);
+    report(pair.last_peak > 1.0e-3F, effect.name, "sounds again after the rest (peak)", pair.last_peak);
+    pair.silence(0.5);
+    report(pair.worst <= 1.0e-9, effect.name, "the signal after the rest, against no rest (max abs)", pair.worst);
+  }
+}
+
+void continuous() {
+  for (const char *name : {"utility", "saturator", "eq", "gate", "compressor", "limiter", "delay"}) {
+    Pair pair(effect_named(name));
+    pair.in_step = false;
+    pair.burst(3);
+    const double rested = pair.until_rest(60.0);
+    pair.silence(3.0);
+    pair.burst(4);
+    pair.silence(0.5);
+    report(rested >= 0.0 && pair.worst <= 1.0e-7, name, "against an effect that ran through the pause (max abs)", pair.worst);
+  }
+}
+
+template <class State>
+std::vector<uint8_t> edited(const HarnessEffectState &effect, void (*edit)(State &)) {
+  State state;
+  std::memcpy(&state, effect.bytes.data(), sizeof(state));
+  edit(state);
+  std::vector<uint8_t> bytes(sizeof(state));
+  std::memcpy(bytes.data(), &state, sizeof(state));
+  return bytes;
+}
+
+daw_audio_processor_event event_of(uint32_t target, float value) {
+  return {.processor_instance_id = 1, .parameter_target = target, .frame_offset = 31, .value = value};
+}
+
+void hidden() {
+  const HarnessEffectState &delay = effect_named("delay");
+  Pair dry(delay, {DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_DRY_WET}, edited<daw_audio_delay_state>(delay, [](daw_audio_delay_state &state) {
+    state.feedback = 0.95F;
+    state.filter_enabled = 0;
+    state.dry_wet = 0.0F;
+  }));
+  dry.burst(5);
+  const double early = dry.until_rest(4.0);
+  report(early < 0.0 && dry.last_peak == 0.0F, "delay", "Dry/Wet 0 over a ringing loop does not rest (seconds until it did)", early);
+  dry.step(std::vector<float>(kBlock), {event_of(DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_DRY_WET, 1.0F)});
+  dry.silence(0.5);
+  report(dry.last_peak > 1.0e-3F && dry.worst <= 1.0e-9, "delay", "the loop is still there when Dry/Wet comes up (max abs)", dry.worst);
+
+  Pair frozen_delay(delay, {}, edited<daw_audio_delay_state>(delay, [](daw_audio_delay_state &state) {
+    state.filter_enabled = 0;
+    state.feedback = 1.0F;
+  }));
+  frozen_delay.burst(6);
+  const double delay_rest = frozen_delay.until_rest(20.0);
+  report(delay_rest < 0.0 && frozen_delay.last_peak > 1.0e-3F, "delay", "a loop at unity feedback goes on (peak)", frozen_delay.last_peak);
+
+  // The tail must hold sound before it is frozen, so Freeze arrives as a patch.
+  const HarnessEffectState &reverb = effect_named("reverb");
+  Pair frozen(reverb);
+  frozen.burst(7);
+  const std::vector<uint8_t> state = edited<daw_audio_reverb_state>(reverb, [](daw_audio_reverb_state &value) { value.freeze = 1; });
+  frozen.rests.patch(state);
+  frozen.awake.patch(state);
+  const double reverb_rest = frozen.until_rest(20.0);
+  report(reverb_rest < 0.0 && frozen.last_peak > 1.0e-4F, "reverb", "a frozen tail goes on (peak)", frozen.last_peak);
+}
+
+void changes() {
+  const HarnessEffectState &delay = effect_named("delay");
+  const auto rested_pair = [&](Pair &pair, const char *what) {
+    pair.burst(8);
+    report(pair.until_rest(60.0) >= 0.0, "delay", what, 1.0);
+  };
+  const auto answers = [&](Pair &pair, const char *what) {
+    report(!resting(pair.rests.core()), "delay", what, 0.0);
+    // A delay time glides for a while (Repitch), so one that was missed or came late bends the pitch of what follows.
+    pair.silence(2.0);
+    pair.burst(9);
+    pair.silence(1.0);
+    report(pair.worst <= 1.0e-9, "delay", "and it answers as one that never rested (max abs)", pair.worst);
+  };
+  {
+    Pair pair(delay, {DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_DRY_WET, DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_FEEDBACK});
+    rested_pair(pair, "rests before the parameter event");
+    pair.step(std::vector<float>(kBlock), {event_of(DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_FEEDBACK, 0.1F)});
+    answers(pair, "a parameter event wakes it in its block");
+    pair.until_rest(60.0);
+    pair.silence(0.5);
+    pair.burst(10);
+    report(pair.worst <= 1.0e-9, "delay", "the value holds over the next rest (max abs)", pair.worst);
+  }
+  {
+    Pair pair(delay);
+    rested_pair(pair, "rests before the state patch");
+    const std::vector<uint8_t> state = edited<daw_audio_delay_state>(delay, [](daw_audio_delay_state &value) {
+      value.division_left = 3;
+      value.feedback = 0.3F;
+    });
+    pair.rests.patch(state);
+    pair.awake.patch(state);
+    pair.silence(static_cast<double>(kBlock) / kRate);
+    answers(pair, "a state patch wakes it");
+  }
+  {
+    Pair pair(delay);
+    rested_pair(pair, "rests before the tempo change");
+    const daw_audio_transport_state transport{.epoch = 1, .running = 0, .frame = 0, .tempo_bpm = 90.0};
+    for (const Rig *rig : {&pair.rests, &pair.awake}) {
+      if (daw_audio_core_set_transport(rig->core(), &transport) != DAW_AUDIO_CORE_OK) std::abort();
+    }
+    pair.silence(static_cast<double>(kBlock) / kRate);
+    answers(pair, "a tempo change wakes it");
+  }
+  {
+    Pair pair(delay);
+    rested_pair(pair, "rests before the bypass");
+    pair.rests.set_bypassed(true);
+    pair.awake.set_bypassed(true);
+    pair.silence(static_cast<double>(kBlock) / kRate);
+    answers(pair, "a bypass wakes it");
+  }
+}
+
+void transport() {
+  const HarnessEffectState &eq = effect_named("eq");
+  Rig rig(eq, kRate);
+  const std::vector<float> quiet(kBlock);
+  Out out;
+  const auto run = [&](uint32_t blocks) {
+    for (uint32_t block = 0; block < blocks; ++block) rig.process(quiet.data(), quiet.data(), kBlock, {}, out.left.data(), out.right.data());
+  };
+  run(kRate / kBlock);
+  report(resting(rig.core()), "eq", "rests while the transport is stopped", 1.0);
+  const daw_audio_transport_state running{.epoch = 1, .running = 1, .frame = 0, .tempo_bpm = 120.0};
+  if (daw_audio_core_set_transport(rig.core(), &running) != DAW_AUDIO_CORE_OK) std::abort();
+  run(1);
+  report(!resting(rig.core()), "eq", "the first running block wakes it", 0.0);
+  run(5 * kRate / kBlock);
+  report(!resting(rig.core()), "eq", "never rests while the transport runs", 0.0);
+}
+
+void meters() {
+  const HarnessEffectState &gate = effect_named("gate");
+  Pair pair(gate);
+  if (daw_audio_core_set_device_tap_node(pair.rests.core(), 2) != DAW_AUDIO_CORE_OK) std::abort();
+  pair.burst(11);
+  const std::vector<float> quiet(kBlock);
+  float before = 0.0F;
+  while (!resting(pair.rests.core())) {
+    pair.step(quiet);
+    before = daw_audio_core_device_tap(pair.rests.core())->stages[0].gain_reduction_db;
+  }
+  pair.step(quiet);
+  const daw_audio_device_tap_block &tap = *daw_audio_core_device_tap(pair.rests.core());
+  report(tap.stage_count == 1 && tap.stages[0].instance_id == 1, "gate", "a resting stage is still reported", tap.stage_count);
+  report(before > 1.0F && tap.stages[0].gain_reduction_db == before, "gate", "with the gain it takes off (dB)", tap.stages[0].gain_reduction_db);
+  report(tap.stages[0].output_peak[0] == 0.0F, "gate", "and no level", tap.stages[0].output_peak[0]);
+}
+
+// Track 1 keys the compressor on track 2, whose own input is silent.
+void sidechain() {
+  const HarnessEffectState &effect = effect_named("compressor");
+  daw_audio_core_handle core = 0;
+  const daw_audio_core_config config{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .max_frames_per_block = kBlock, .max_channels = 2,
+    .max_assets = 1, .sample_rate_hz = kRate};
+  if (daw_audio_core_create(&config, &core) != DAW_AUDIO_CORE_OK) std::abort();
+  const auto node = [](uint64_t id, uint32_t kind, uint32_t bus) {
+    return daw_audio_graph_node_descriptor{.id = id, .kind = kind, .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+      .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .input_bus = bus};
+  };
+  const std::array<daw_audio_graph_node_descriptor, 3> nodes{{node(1, DAW_AUDIO_GRAPH_NODE_SOURCE, 0),
+    node(2, DAW_AUDIO_GRAPH_NODE_SOURCE, DAW_AUDIO_GRAPH_INPUT_BUS_DISCONNECTED), node(3, DAW_AUDIO_GRAPH_NODE_MASTER, 0)}};
+  const std::array<daw_audio_graph_edge_descriptor, 3> edges{{
+    {.id = 1, .from_node_id = 1, .to_node_id = 3, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER},
+    {.id = 2, .from_node_id = 1, .to_node_id = 2, .target_processor_id = 1, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER, .sidechain = 1},
+    {.id = 3, .from_node_id = 2, .to_node_id = 3, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER},
+  }};
+  const daw_audio_processor_descriptor processor{.node_id = 2, .instance_id = 1, .kind = effect.kind, .state_version = effect.schema_version,
+    .state_size = static_cast<uint32_t>(effect.bytes.size()), .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+    .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .state = effect.bytes.data()};
+  const daw_audio_graph_prepare_request request{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .graph_revision = 1, .node_count = 3,
+    .edge_count = 3, .processor_count = 1, .nodes = nodes.data(), .edges = edges.data(), .processors = &processor};
+  const auto prepared = daw_audio_core_prepare_graph(core, &request);
+  if (prepared != DAW_AUDIO_CORE_OK || daw_audio_core_publish(core, 1) != DAW_AUDIO_CORE_OK) std::abort();
+  std::vector<float> key(kBlock);
+  Out out;
+  const float *inputs[]{key.data(), key.data()};
+  float *outputs[]{out.left.data(), out.right.data()};
+  const daw_audio_core_process_block block{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .frame_count = kBlock, .channel_count = 2,
+    .input_bus_count = 1, .inputs = inputs, .outputs = outputs, .graph_revision = 1};
+  // The key is silent long enough to rest, then sounds.
+  for (const float level : {0.0F, 0.5F}) {
+    std::fill(key.begin(), key.end(), level);
+    for (uint32_t index = 0; index < 2 * kRate / kBlock; ++index) {
+      if (daw_audio_core_process(core, &block) != DAW_AUDIO_CORE_OK) std::abort();
+    }
+  }
+  report(!resting(core), "compressor", "keyed by a sounding track it does not rest", 0.0);
+  const float reduction = -to_core(core)->compressor_histories[to_core(core)->published_graph->processors[0].compressor_slot].kernel.gain_reduction_db();
+  report(reduction > 3.0F, "compressor", "and its gain follows the key (dB)", reduction);
+  daw_audio_core_destroy(core);
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  const char *group = argc > 1 ? argv[1] : "";
+  if (std::strcmp(group, "effects") == 0) effects();
+  else if (std::strcmp(group, "continuous") == 0) continuous();
+  else if (std::strcmp(group, "hidden") == 0) hidden();
+  else if (std::strcmp(group, "changes") == 0) changes();
+  else if (std::strcmp(group, "transport") == 0) transport();
+  else if (std::strcmp(group, "meters") == 0) meters();
+  else if (std::strcmp(group, "sidechain") == 0) sidechain();
+  else return 2;
+  return failures == 0 ? 0 : 1;
+}

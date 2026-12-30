@@ -1073,6 +1073,13 @@ struct Core {
     std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS> values{};
   };
   OwnedSlots<ProcessorOverrides, kProcessorRuntimeSlots> processor_overrides{};
+  // Callback. While the transport is stopped, a processor that has nothing to play skips its blocks (see render_chain_segment).
+  // Whatever may change what it plays clears its entry, and it runs again until it has proved silent anew.
+  struct ProcessorRest {
+    uint32_t silent_frames = 0;
+    bool resting = false;
+  };
+  std::array<ProcessorRest, kProcessorRuntimeSlots> processor_rest{};
   // Process calls that finished. A retired slot is reusable only after the
   // epoch it retired in has completed.
   std::atomic<uint64_t> render_epoch{0};
@@ -1383,6 +1390,17 @@ void render_spectral_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
 ProcessorRenderer find_processor_renderer(uint32_t kind);
+bool utility_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool saturator_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool eq_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool modulation_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool gate_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool compressor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool limiter_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool valid_sample_source_event(const daw_audio_sample_source_event &event);
 float asset_sample(
   const Core &core,

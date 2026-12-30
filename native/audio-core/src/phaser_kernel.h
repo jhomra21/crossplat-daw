@@ -110,6 +110,15 @@ class PhaserKernel {
     outRight = out[1];
   }
 
+  bool at_rest(const PhaserConfig &config) const {
+    if (center_.settling()) return false;
+    for (const auto *smoother : {&depth_, &feedback_, &stereo_, &mix_, &spread_, &blend_}) if (smoother->settling()) return false;
+    for (const Channel &channel : channels_) {
+      for (uint32_t k = 0; k < config.stages; ++k) if (!dsp::isSilent(channel.x1[k]) || !dsp::isSilent(channel.y1[k])) return false;
+    }
+    return finish_.at_rest(config.safe_bass);
+  }
+
  private:
   static constexpr double kSmoothMs = 12.0;
 

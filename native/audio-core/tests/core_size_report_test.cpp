@@ -141,6 +141,7 @@ constexpr std::array kCoreMembers{
   CORE_MEMBER(spectral_slot_owners),
   CORE_MEMBER(node_slots),
   CORE_MEMBER(processor_overrides),
+  CORE_MEMBER(processor_rest),
   CORE_MEMBER(render_epoch),
   CORE_MEMBER(stale_references),
   CORE_MEMBER(reclaimed_slots),

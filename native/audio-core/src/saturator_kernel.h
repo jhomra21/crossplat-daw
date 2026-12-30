@@ -217,6 +217,11 @@ class SaturatorKernel {
     output_right = static_cast<float>(result[1]);
   }
 
+  bool at_rest() const {
+    for (const auto *smoother : {&drive_, &output_, &wet_, &width_, &low_, &high_, &threshold_, &depth_, &period_}) if (smoother->settling()) return false;
+    return !frequency_.settling() && silent(channels_[0]) && silent(channels_[1]);
+  }
+
   // The input of the last frame delayed by latency_frames(): what a bypassed device passes, so that bypassing keeps the track in step.
   float aligned_dry(uint32_t channel) const { return static_cast<float>(channels_[channel].aligned_dry); }
 
@@ -250,6 +255,8 @@ class SaturatorKernel {
     dsp::Biquad<double> droop;
     double previous = 0.0;
 
+    bool silent() const { return oversampler.silent() && droop.silent() && dsp::isSilent(previous); }
+
     double process(double x) {
       const dsp::PolyphaseIirHalfBand2x::Pair pair = oversampler.up(x);
       const double first = 0.5 * (pair.first + previous);
@@ -281,6 +288,16 @@ class SaturatorKernel {
       return out;
     }
   };
+
+  // What the settings in use run; the short dry history holds only input.
+  bool silent(const Channel &channel) const {
+    const auto quiet = [](const std::array<dsp::Biquad<double>, 2> &sections) { return sections[0].silent() && sections[1].silent(); };
+    if (shelves_active_ && !(quiet(channel.pre) && quiet(channel.post))) return false;
+    if (!applied_.hi_quality) return true;
+    const bool clips = applied_.post_clip != 0;
+    return channel.oversampler.silent() && channel.droop.silent() && channel.twin[0].silent()
+      && (!clips || (channel.clip_oversampler.silent() && channel.clip_droop.silent() && channel.twin[1].silent()));
+  }
 
   void initialize(const SaturatorValues &values, const SaturatorConfig &config) {
     drive_.reset(values.drive_db);

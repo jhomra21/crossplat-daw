@@ -102,6 +102,12 @@ class EnsembleKernel {
     outRight = out[1];
   }
 
+  // The lines hold only input.
+  bool at_rest(bool safeBass) const {
+    for (const auto *smoother : {&delay_, &depth_, &spread_, &mix_, &fast_depth_}) if (smoother->settling()) return false;
+    return finish_.at_rest(safeBass);
+  }
+
  private:
   static constexpr double kSmoothMs = 12.0;
   static constexpr float kVoiceGain = 0.57735026918962576451F;  // 1 / sqrt(3)

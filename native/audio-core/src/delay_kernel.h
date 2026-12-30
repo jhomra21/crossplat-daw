@@ -88,6 +88,7 @@ class DelayKernel {
   void reset() {
     std::fill_n(arena_.get(), 2U * static_cast<size_t>(capacity_), 0.0F);
     write_ = 0;
+    silent_frames_ = 0;
     for (auto &state : filter_state_) state = {};
     filter_active_ = false;
     frame_ = 0;
@@ -96,6 +97,14 @@ class DelayKernel {
 
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
+
+  // Whole lines of silence have been written, so nothing is left to repeat, and the delay stands at its time.
+  bool at_rest() const {
+    for (const auto *smoother : {&feedback_, &wet_, &filter_width_, &filter_amount_, &freeze_}) if (smoother->settling()) return false;
+    for (const Head &head : head_) if (head.to != head.target || head.t < 1.0) return false;
+    for (const FilterState &state : filter_state_) if (filter_active_ && !(dsp::isSilent(state.first) && dsp::isSilent(state.second))) return false;
+    return !filter_hz_.settling() && silent_frames_ >= capacity_;
+  }
 
   void process(const DelayValues &values, const DelayConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
     const std::array<double, 2> dry{
@@ -119,14 +128,18 @@ class DelayKernel {
     const double input_gain = 1.0 - freeze;
     const std::array<double, 2> tap{read_tap(0, freeze), read_tap(1, freeze)};
     std::array<double, 2> mixed{};
+    bool written = false;
     for (uint32_t channel = 0; channel < 2; ++channel) {
       const double source = ping_pong_ ? tap[1 - channel] : tap[channel];
       const double limited = soft_limit(source);
       const double line_in = dry[channel] * input_gain + loop_gain * (limited + freeze * (source - limited));
       const double shaped = filter_active_ ? line_in + filter_amount * (band_pass(channel, line_in) - line_in) : line_in;
-      arena_[static_cast<size_t>(channel) * capacity_ + (write_ & (capacity_ - 1U))] = dsp::flushDenormal(static_cast<float>(shaped));
+      const float stored = dsp::flushDenormal(static_cast<float>(shaped));
+      arena_[static_cast<size_t>(channel) * capacity_ + (write_ & (capacity_ - 1U))] = stored;
+      written = written || stored != 0.0F;
       mixed[channel] = dry[channel] * (1.0 - wet) + tap[channel] * wet;
     }
+    silent_frames_ = written ? 0U : std::min(silent_frames_ + 1U, capacity_);
     ++write_;
     ++frame_;
     output_left = static_cast<float>(dsp::finiteOrReset(*this, mixed[0]));
@@ -287,6 +300,7 @@ class DelayKernel {
   std::unique_ptr<float[]> arena_;
   uint32_t capacity_ = 8;
   uint32_t write_ = 0;
+  uint32_t silent_frames_ = 0;  // how long only silence has been written, up to the capacity
   std::array<Head, 2> head_{};
   dsp::ParameterSmoother<> feedback_;
   dsp::ParameterSmoother<> wet_;

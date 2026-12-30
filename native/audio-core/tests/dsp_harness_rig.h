@@ -71,6 +71,22 @@ class Rig {
   Rig &operator=(const Rig &) = delete;
 
   uint32_t latency() const { return latency_; }
+  daw_audio_core_handle core() const { return core_; }
+
+  // A state change of the running revision, as a control edit sends it.
+  void patch(const std::vector<uint8_t> &state) {
+    state_ = state;
+    const daw_audio_processor_state_patch patch{.graph_revision = revision_, .node_id = 2, .instance_id = 1, .kind = effect_.kind,
+      .state_version = effect_.schema_version, .state_size = static_cast<uint32_t>(state_.size()), .bypassed = bypassed_ ? 1U : 0U,
+      .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+      .parameter_count = static_cast<uint32_t>(targets_.size()), .latency_frames = latency_,
+      .parameter_targets = targets_.empty() ? nullptr : targets_.data(), .state = state_.data()};
+    if (daw_audio_core_stage_processor_state_patch(core_, &patch) != DAW_AUDIO_CORE_OK
+      || daw_audio_core_apply_staged_processor_state_patch(core_) != DAW_AUDIO_CORE_OK) {
+      std::fprintf(stderr, "patch failed for %s\n", effect_.name);
+      std::abort();
+    }
+  }
 
   void set_bypassed(bool bypassed) {
     if (bypassed == bypassed_) return;

@@ -240,6 +240,13 @@ if(BUILD_TESTING)
       synth-velocity-zero synth-envelope-floor synth-all-sound-off synth-steal-saturation)
     add_test(NAME daw-dsp-harness-${group} COMMAND daw-dsp-harness-test ${group})
   endforeach()
+  # Processors that skip their blocks while the transport is stopped and they have nothing to play: one ctest per group.
+  add_executable(daw-processor-rest-test tests/processor_rest_test.cpp)
+  target_compile_features(daw-processor-rest-test PRIVATE cxx_std_20)
+  target_link_libraries(daw-processor-rest-test PRIVATE daw-audio-core)
+  foreach(group IN ITEMS effects continuous hidden changes transport meters sidechain)
+    add_test(NAME daw-processor-rest-${group} COMMAND daw-processor-rest-test ${group})
+  endforeach()
   # Timings only mean something optimised.
   foreach(group IN ITEMS silence-bench spectral-burst)
     add_test(NAME daw-dsp-harness-${group} COMMAND daw-dsp-harness-test ${group} CONFIGURATIONS Release RelWithDebInfo)

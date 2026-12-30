@@ -56,4 +56,8 @@ void render_autofilter_processor(
   };
   history.kernel.process(values, config, transport, history.bypass, input_left, input_right, *output_left, *output_right);
 }
+
+bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.autofilter_histories[processor.history_slot].kernel.at_rest();
+}
 }  // namespace daw::audio_core_internal

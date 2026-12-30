@@ -114,6 +114,13 @@ class CompressorKernel {
   // The envelope in dB: at most 0 while compressing, the gain added (at least 0) in Expand.
   float gain_reduction_db() const { return static_cast<float>(envelope_db_); }
 
+  // The envelope is back at 0 dB and the detector has let go; the lookahead line holds only input.
+  bool at_rest(bool auto_release) const {
+    for (const auto *smoother : {&threshold_, &ratio_, &knee_, &makeup_, &output_, &wet_}) if (smoother->settling()) return false;
+    return envelope_db_ == 0.0 && dsp::isSilent(mean_square_) && dsp::isSilent(peak_)
+      && (!auto_release || dsp::isSilent(sustain_)) && (!sidechain_enabled_ || sidechain_.silent());
+  }
+
   void process(const CompressorValues &values, const CompressorConfig &config, float bypass, float input_left, float input_right,
     float sidechain_left, float sidechain_right, float &output_left, float &output_right) {
     delay_ = latency_frames(config.lookahead_ms, rate_);

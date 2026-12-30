@@ -101,6 +101,16 @@ class LimiterKernel {
     return -20.0F * std::log10(std::max(std::min(channels_[0].gain, channels_[1].gain), 1.0e-6F));
   }
 
+  // The gain has stopped moving: with nothing to limit, one more release step leaves it where it is. The lookahead line, the
+  // detector and the averages hold only input.
+  bool at_rest(bool auto_release) const {
+    const auto released = [&](const Channel &channel) {
+      return 1.0F + release_coefficient(channel, auto_release) * (channel.gain - 1.0F) == channel.gain
+        && (!auto_release || dsp::isSilent(channel.sustain));
+    };
+    return !gain_.settling() && fade_left_ == 0 && released(channels_[0]) && released(channels_[1]);
+  }
+
   void process(const LimiterValues &values, const LimiterConfig &config, float bypass, float input_left, float input_right,
     float &output_left, float &output_right) {
     configure(config.lookahead_ms);

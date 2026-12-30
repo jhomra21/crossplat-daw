@@ -138,6 +138,9 @@ class ReverbKernel {
       }
     }
     lines_buffer_ = take(static_cast<size_t>(line_mask_ + 1U) * lines_);
+    // The reflections and the diffuser only pass signal on, stage by stage, so the sum of the rings bounds how long they hold any.
+    settle_frames_ = (input_mask_ + 1U) + kReflectionStages * (reflection_mask_ + 1U) + (line_mask_ + 1U);
+    for (uint32_t step = 0; step < steps_; ++step) settle_frames_ += diffuser_mask_[step] + 1U;
     arena_size_ = total;
     for (uint32_t line = 0; line < lines_; ++line) {
       const uint32_t slot = line * kMaximumLines / lines_;
@@ -189,10 +192,25 @@ class ReverbKernel {
     spin_sine_ = 0.0;
     spin_cosine_ = 1.0;
     frame_ = 0;
+    silent_frames_ = 0;
   }
 
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
+
+  // Nothing but silence has gone in and round the network for longer than all its delays together, and every control has arrived.
+  bool at_rest() const {
+    for (const OnePole *smoother : {&wet_, &diffuse_, &reflect_, &diffusion_, &input_gain_, &freeze_, &stereo_}) if (smoother->current != smoother->target) return false;
+    for (const Glide *glide : {&pre_delay_, &onset_, &size_}) if (glide->current != glide->target) return false;
+    for (uint32_t line = 0; line < lines_; ++line) {
+      if ((dynamic_ && !dsp::isSilent(line_allpass_[line])) || (low_active_ && !dsp::isSilent(low_state_[line]))
+        || (high_active_ && !dsp::isSilent(high_state_[line]))) return false;
+    }
+    for (const InputFilter &filter : input_filter_) {
+      if ((low_cut_active_ && !filter.low.silent()) || (high_cut_active_ && !filter.high.silent())) return false;
+    }
+    return !dirty_ && !gliding_ && silent_frames_ >= settle_frames_ && dsp::isSilent(dc_out_[0]) && dsp::isSilent(dc_out_[1]);
+  }
 
   void process(const ReverbValues &values, const ReverbConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
     const double dry_left = std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0;
@@ -292,6 +310,9 @@ class ReverbKernel {
 
     input_[0][n & input_mask_] = static_cast<float>(left);
     input_[1][n & input_mask_] = static_cast<float>(right);
+    const float *row = lines_buffer_ + static_cast<size_t>(n & line_mask_) * lines_;
+    const bool silent = dsp::isSilent(left) && dsp::isSilent(right) && std::all_of(row, row + lines_, [](float x) { return x == 0.0F; });
+    silent_frames_ = silent ? std::min(silent_frames_ + 1U, settle_frames_) : 0U;
     ++frame_;
 
     // Output: tail and reflections through the DC blocker, the Stereo matrix, then the dry/wet mix.
@@ -352,6 +373,7 @@ class ReverbKernel {
       s2 = c.b2 * x - c.a2 * y;
       return y;
     }
+    bool silent() const { return dsp::isSilent(s1) && dsp::isSilent(s2); }
   };
 
   struct InputFilter {
@@ -635,6 +657,8 @@ class ReverbKernel {
   uint32_t channels_ = 16;
   uint32_t steps_ = 4;
   uint32_t frame_ = 0;
+  uint32_t settle_frames_ = 0;
+  uint32_t silent_frames_ = 0;  // how long only silence has been written, up to settle_frames_
   bool initialized_ = false;
   bool dirty_ = true;
   bool gliding_ = false;

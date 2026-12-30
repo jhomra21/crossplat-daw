@@ -1,7 +1,9 @@
 #pragma once
 
 #include "latency.h"
+#include "numeric_safety.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +36,11 @@ class HalfBandOversampler2x {
     even_.fill(0.0F);
     odd_.fill(0.0F);
     inputWrite_ = evenWrite_ = oddWrite_ = 0;
+  }
+
+  bool silent() const {
+    const auto quiet = [](const History &history) { return std::all_of(history.begin(), history.end(), [](float x) { return isSilent(x); }); };
+    return quiet(input_) && quiet(even_) && quiet(odd_);
   }
 
   // One base-rate sample in, two doubled-rate samples out (in time order).

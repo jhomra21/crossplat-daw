@@ -75,4 +75,8 @@ void render_reverb_processor(
   *output_left = left + (dry_left - left) * history.bypass;
   *output_right = right + (dry_right - right) * history.bypass;
 }
+
+bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.reverb_histories[processor.reverb_slot].kernel.at_rest();
+}
 }  // namespace daw::audio_core_internal

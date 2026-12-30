@@ -68,4 +68,8 @@ void render_utility_processor(
   core.utility = previous_state;
   core.utility_configured = previous_configured;
 }
+
+bool utility_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.utility_histories[processor.history_slot].kernel.at_rest();
+}
 }  // namespace daw::audio_core_internal
