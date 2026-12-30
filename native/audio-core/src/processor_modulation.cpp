@@ -142,7 +142,8 @@ void render_modulation_processor(
   }
 }
 
-void rest_modulation_processor(Core &core, const GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
+void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
+  resolve_processor_parameter_frame(core, processor, frame);
   ModulationHistory &history = core.modulation_histories[processor.history_slot];
   switch (processor.kind) {
     case DAW_AUDIO_PROCESSOR_KIND_CHORUS:

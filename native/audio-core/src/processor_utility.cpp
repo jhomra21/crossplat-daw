@@ -69,6 +69,10 @@ void render_utility_processor(
   core.utility_configured = previous_configured;
 }
 
+void rest_utility_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {
+  core.utility_histories[processor.history_slot].kernel.rest(frames);
+}
+
 bool utility_at_rest(const Core &core, const GraphRevision::Processor &processor) {
   return core.utility_histories[processor.history_slot].kernel.at_rest();
 }

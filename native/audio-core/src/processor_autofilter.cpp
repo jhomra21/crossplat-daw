@@ -67,7 +67,8 @@ void render_autofilter_processor(
     input_left, input_right, *output_left, *output_right);
 }
 
-void rest_autofilter_processor(Core &core, const GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
+void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
+  resolve_processor_parameter_frame(core, processor, frame);
   core.autofilter_histories[processor.history_slot].kernel.rest(
     autofilter_values(core, processor, frame), autofilter_config(processor.autofilter), core.transport.tempo_bpm, frames);
 }

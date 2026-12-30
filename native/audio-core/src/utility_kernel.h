@@ -73,6 +73,9 @@ class UtilityKernel {
     for (Channel &channel : channels_) channel.x1 = channel.y1 = 0.0;
   }
 
+  // `frames` of silence at rest: only the control steps go on, so a change that comes with the next sound takes effect in time.
+  void rest(uint32_t frames) { frame_ += frames; }
+
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
 
