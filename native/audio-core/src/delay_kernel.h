@@ -11,6 +11,7 @@
 // Arithmetic runs in double; the lines store float and the smoothers round to float, so the legacy worklet reproduces it.
 #include "dsp/numeric_safety.h"
 #include "dsp/parameter_smoother.h"
+#include "state_copy.h"
 
 #include <algorithm>
 #include <array>
@@ -83,6 +84,12 @@ class DelayKernel {
     initialized_ = false;
     reset();
     return true;
+  }
+
+  void copy_lines(StateCopy &copy, uint32_t frames) {
+    for (uint32_t channel = 0; channel < 2; ++channel) {
+      copy.ring(arena_.get() + static_cast<size_t>(channel) * capacity_, capacity_, 1, write_, frames);
+    }
   }
 
   void reset() {

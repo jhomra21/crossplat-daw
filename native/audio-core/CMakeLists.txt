@@ -62,6 +62,7 @@ set(DAW_AUDIO_CORE_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_core_recording.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_core_slots.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_core_sources.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_core_start_state.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_core_validation.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_core_wasm.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/src/processor_autofilter.cpp
@@ -251,7 +252,7 @@ if(BUILD_TESTING)
   add_executable(daw-prepared-start-test tests/prepared_start_test.cpp)
   target_compile_features(daw-prepared-start-test PRIVATE cxx_std_20)
   target_link_libraries(daw-prepared-start-test PRIVATE daw-audio-core)
-  foreach(group IN ITEMS boundaries)
+  foreach(group IN ITEMS boundaries undo)
     add_test(NAME daw-prepared-start-${group} COMMAND daw-prepared-start-test ${group})
   endforeach()
   # Automation inside a block, against the same automation in one-frame blocks, bit for bit.

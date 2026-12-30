@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "../state_copy.h"
+
 namespace daw::audio_core::dsp {
 
 // Power-of-two ring with masked indexing. Delays are ages: read(0) is the newest pushed sample. The 4-point reads
@@ -29,6 +31,9 @@ class DelayRing {
   uint32_t capacity() const { return mask_ + 1; }
 
   bool silent() const { return std::all_of(buffer_.begin(), buffer_.end(), [](T sample) { return isSilent(sample); }); }
+
+  // The samples the next `frames` pushes write over.
+  void copy_lines(StateCopy &copy, uint32_t frames) { if (!buffer_.empty()) copy.ring(buffer_.data(), capacity(), 1, write_, frames); }
 
   void push(T value) { buffer_[write_++ & mask_] = value; }
 

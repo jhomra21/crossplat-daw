@@ -1,0 +1,117 @@
+#include "audio_core_internal.h"
+
+namespace daw::audio_core_internal {
+namespace {
+
+using daw::audio_core::StateCopy;
+
+template <typename T, std::size_t Count>
+void copy_owned(StateCopy &copy, const OwnedSlots<T, Count> &slots) {
+  for (std::size_t index = 0; index < Count; ++index) if (T *slot = slots.find(index)) copy.object(*slot);
+}
+
+void copy_lines(DelayHistory &history, StateCopy &copy, uint32_t frames) { history.kernel.copy_lines(copy, frames); }
+void copy_lines(ReverbHistory &history, StateCopy &copy, uint32_t frames) { history.kernel.copy_lines(copy, frames); }
+void copy_lines(ModulationHistory &history, StateCopy &copy, uint32_t frames) {
+  history.chorus.copy_lines(copy, frames);
+  history.ensemble.copy_lines(copy, frames);
+}
+
+// Owners of delay lines: the object first, because a restore needs its write position to put the lines back.
+template <typename T, std::size_t Count>
+void copy_owned_lines(StateCopy &copy, const OwnedSlots<T, Count> &slots, uint32_t frames) {
+  for (std::size_t index = 0; index < Count; ++index) {
+    T *slot = slots.find(index);
+    if (slot == nullptr) continue;
+    copy.object(*slot);
+    copy_lines(*slot, copy, frames);
+  }
+}
+
+// Everything the callback changes while it renders `frames` frames of a graph with no fade under way.
+void copy_state(Core &core, StateCopy &copy, uint32_t frames) {
+  copy.object(core.transport);
+  copy.object(core.transport_running);
+  copy.object(core.last_event_sequence);
+  copy.object(*core.active_sample_sources);
+  copy.object(core.utility_history);
+  copy.object(core.graph_write_frame);
+  copy.object(core.completed_graph_frame);
+  copy.object(core.latency_budget);
+  copy.object(core.latency_shrunk_revision);
+  copy.object(core.latency_completed_revision);
+  copy.object(core.processor_rest);
+  copy.object(core.node_folds);
+  copy.object(core.mixer_latches);
+  copy.object(core.mixer_ramps);
+  copy.object(core.edge_ramps[core.edge_ramp_bank]);
+  copy.object(core.graph_tap_histories);
+  for (Core::TapHistory &tap : core.graph_tap_histories) {
+    if (tap.live.capacity == 0) continue;
+    for (std::size_t channel = 0; channel < 2; ++channel) {
+      copy.ring(tap.live.samples + channel * tap.live.capacity, tap.live.capacity, 1, core.graph_write_frame, frames);
+    }
+  }
+  copy_owned(copy, core.processor_overrides);
+  copy_owned(copy, core.instrument_runtime);
+  copy_owned(copy, core.utility_histories);
+  copy_owned(copy, core.saturator_histories);
+  copy_owned(copy, core.eq_histories);
+  copy_owned(copy, core.limiter_histories);
+  copy_owned(copy, core.gate_histories);
+  copy_owned(copy, core.compressor_histories);
+  copy_owned(copy, core.spectral_histories);
+  copy_owned(copy, core.spectral_inputs);
+  copy_owned(copy, core.autofilter_histories);
+  copy_owned(copy, core.lofi_histories);
+  copy_owned_lines(copy, core.modulation_histories, frames);
+  copy_owned_lines(copy, core.delay_histories, frames);
+  copy_owned_lines(copy, core.reverb_histories, frames);
+}
+
+// runtime_slot_renderable without its count of stale references, which is for the callback.
+bool holds(const RuntimeSlot &slot, uint32_t generation) {
+  return slot.state.load(std::memory_order_acquire) == kSlotActive && slot.generation.load(std::memory_order_acquire) == generation;
+}
+
+// A fade retires what it ends, and a retired slot cannot be taken back.
+bool fades_under_way(const Core &core) {
+  const GraphRevision &graph = *core.published_graph;
+  for (uint32_t node = 0; node < graph.total_node_count(); ++node) {
+    const uint32_t slot = graph.node_slots[node];
+    if (node >= graph.node_count && holds(core.node_slots[slot], graph.node_generations[node])) return true;
+    if (core.node_dips[slot].phase != Core::kDipNone || core.node_blends[slot].partner != 0) return true;
+  }
+  for (uint32_t index = graph.processor_count; index < graph.total_processor_count(); ++index) {
+    const auto &processor = graph.processors[index];
+    if (holds(core.processor_slots[processor.history_slot], processor.generation)) return true;
+  }
+  for (uint32_t index = 0; index < graph.spectral_predecessor_count; ++index) {
+    const auto &processor = graph.spectral_predecessors[index];
+    if (holds(core.processor_slots[processor.history_slot], processor.generation)) return true;
+  }
+  return false;
+}
+
+}  // namespace
+
+bool save_start_state(Core &core, uint32_t frames) {
+  if (core.published_revision == 0 || core.prepared_revision != 0 || core.transport.running != 0 || fades_under_way(core)) return false;
+  StateCopy measure(StateCopy::Mode::kMeasure, nullptr);
+  copy_state(core, measure, frames);
+  core.start_state.reset(new (std::nothrow) std::byte[measure.size()]);
+  if (!core.start_state) return false;
+  core.start_state_frames = frames;
+  StateCopy save(StateCopy::Mode::kSave, core.start_state.get());
+  copy_state(core, save, frames);
+  return true;
+}
+
+void restore_start_state(Core &core) {
+  if (!core.start_state) return;
+  StateCopy restore(StateCopy::Mode::kRestore, core.start_state.get());
+  copy_state(core, restore, core.start_state_frames);
+  core.start_state.reset();
+}
+
+}  // namespace daw::audio_core_internal

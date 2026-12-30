@@ -11,6 +11,7 @@
 // cost loop gain. The feedback matrix is a Householder reflection (orthogonal, so the line gains alone set the decay).
 // Arithmetic runs in double and only the delay rings store float, so the legacy worklet reproduces it with Float32Array rings.
 #include "dsp/numeric_safety.h"
+#include "state_copy.h"
 
 #include <algorithm>
 #include <array>
@@ -178,6 +179,13 @@ class ReverbKernel {
     initialized_ = false;
     reset();
     return true;
+  }
+
+  void copy_lines(StateCopy &copy, uint32_t frames) {
+    for (float *ring : input_) copy.ring(ring, input_mask_ + 1U, 1, frame_, frames);
+    for (float *ring : reflection_) copy.ring(ring, reflection_mask_ + 1U, kReflectionStages, frame_, frames);
+    for (uint32_t step = 0; step < steps_; ++step) copy.ring(diffuser_[step], diffuser_mask_[step] + 1U, channels_, frame_, frames);
+    copy.ring(lines_buffer_, line_mask_ + 1U, lines_, frame_, frames);
   }
 
   void reset() {

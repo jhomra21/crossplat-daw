@@ -66,6 +66,13 @@ class ChorusKernel {
     reset();
   }
 
+  void copy_lines(StateCopy &copy, uint32_t frames) {
+    for (Channel &channel : channels_) {
+      channel.line.copy_lines(copy, frames);
+      channel.dry.copy_lines(copy, frames);
+    }
+  }
+
   void reset() {
     for (Channel &channel : channels_) {
       channel.line.reset();

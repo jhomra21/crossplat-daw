@@ -48,6 +48,10 @@ class EnsembleKernel {
     reset();
   }
 
+  void copy_lines(StateCopy &copy, uint32_t frames) {
+    for (dsp::DelayRing<float> &line : lines_) line.copy_lines(copy, frames);
+  }
+
   void reset() {
     for (dsp::DelayRing<float> &line : lines_) line.reset();
     finish_.reset();

@@ -2,6 +2,8 @@
 // and lets Play go on from there. One ctest per group (argv[1]). The ways it could go wrong, and the group that holds each:
 //   boundaries  the frames rendered ahead are no multiple of the block, so every later block starts elsewhere in the song than
 //               after a plain Play: an effect whose sound depends on where a block starts would sound different
+//   undo        something is left of the frames rendered ahead when they are taken back: a line, a filter, an LFO's phase
+#include "../src/audio_core_internal.h"
 #include "dsp_harness_rig.h"
 
 #include <algorithm>
@@ -58,11 +60,41 @@ void boundaries() {
   }
 }
 
+// The sound after `input`, a pause and a Play. In between, one core may render ahead, and may take that back.
+Planar play_after(const HarnessEffectState &effect, bool ahead, bool undo) {
+  Rig rig(effect, kRate);
+  render_from(rig, noise(2, 0.25, kRate), kBlock);
+  render_from(rig, std::vector<float>(kRate / 10), kBlock);
+  Core &core = *to_core(rig.core());
+  if (ahead) {
+    if (!save_start_state(core, kAhead)) std::abort();
+    run_transport(rig.core());
+    render_from(rig, noise(3, 0.5, kAhead), kBlock);
+    if (undo) restore_start_state(core);
+  }
+  run_transport(rig.core());
+  return render_from(rig, noise(4, 0.25, 2 * kRate), kBlock);
+}
+
+void undo() {
+  uint32_t changed = 0;
+  for (const HarnessEffectState &effect : kHarnessEffectStates) {
+    const Planar plain = play_after(effect, false, false);
+    if (difference(plain, play_after(effect, true, false)) != 0.0) ++changed;
+    const double worst = difference(plain, play_after(effect, true, true));
+    char label[160];
+    std::snprintf(label, sizeof(label), "%s: nothing is left of a start that was taken back (max abs)", effect.name);
+    expect(worst == 0.0, label, worst);
+  }
+  expect(changed >= 14, "effects that sound different when it is not taken back", changed);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
   const char *group = argc > 1 ? argv[1] : "";
   if (std::strcmp(group, "boundaries") == 0) boundaries();
+  else if (std::strcmp(group, "undo") == 0) undo();
   else return 2;
   return failures == 0 ? 0 : 1;
 }
