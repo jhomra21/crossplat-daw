@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 const changeTarget = new EventTarget()
 const projectStateChangeTarget = new EventTarget()
 
@@ -7,10 +9,38 @@ const changeSequences = new Map<string, number>()
 
 export const localProjectChangeSequence = (projectId: string) => changeSequences.get(projectId) ?? 0
 
+// The same project can be open in more than one tab, and all of them read the same stored rows. A channel does not hear
+// its own messages, so one channel per page counts only what other tabs saved. It opens with the first reader: an open
+// channel keeps a command-line process that only writes from ending.
+const otherTabsChannelName = 'daw-local-project-changes'
+const otherTabChangeSequences = new Map<string, number>()
+let otherTabs: BroadcastChannel | undefined
+
+export const otherTabProjectChangeSequence = (projectId: string) => {
+  if (!otherTabs) {
+    otherTabs = new BroadcastChannel(otherTabsChannelName)
+    otherTabs.addEventListener('message', ({ data }: MessageEvent<unknown>) => {
+      const saved = z.string().safeParse(data)
+
+      if (saved.success) otherTabChangeSequences.set(saved.data, (otherTabChangeSequences.get(saved.data) ?? 0) + 1)
+    })
+  }
+
+  return otherTabChangeSequences.get(projectId) ?? 0
+}
+
+const tellOtherTabs = (projectId: string) => {
+  if (otherTabs) return otherTabs.postMessage(projectId)
+  const channel = new BroadcastChannel(otherTabsChannelName)
+  channel.postMessage(projectId)
+  channel.close()
+}
+
 export const notifyLocalProjectChanged = (projectId: string) => {
   const sequence = localProjectChangeSequence(projectId) + 1
   changeSequences.set(projectId, sequence)
   changeTarget.dispatchEvent(new CustomEvent(projectId))
+  tellOtherTabs(projectId)
 
   return sequence
 }

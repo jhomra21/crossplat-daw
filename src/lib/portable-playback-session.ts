@@ -84,6 +84,7 @@ const clearActiveSessionState = () => {
     playback.activeRevision = undefined
     playback.activeGraph = undefined
     playback.activeSnapshot = undefined
+    playback.continuation = undefined
     playback.activeFrameSchedule = undefined
     playback.retries.clear()
     playback.adoptionRefusal = undefined
@@ -142,10 +143,23 @@ const clearActiveSessionState = () => {
   }
 
 // What continues the schedule that plays: the project, or the snapshot the session holds while it refuses the newest edit.
-  const compileContinuation = async (transport: LivePlaybackTransport): Promise<LivePlaybackSnapshotCompilation> =>
-    playback.adoptionRefusal !== undefined && playback.activeSnapshot && playback.activeRevision !== undefined
-      ? { supported: true, snapshot: { ...playback.activeSnapshot, revision: playback.activeRevision, transport } }
-      : compileSnapshot(transport)
+  // Compiling a large project blocks the page for several frames, so a project nobody edited is not compiled again.
+  const compileContinuation = async (transport: LivePlaybackTransport): Promise<LivePlaybackSnapshotCompilation> => {
+    const inputs = input.compileInputs?.()
+    const unedited = inputs !== undefined && playback.continuation?.inputs === inputs ? playback.continuation.snapshot : undefined
+    const held = playback.adoptionRefusal !== undefined ? playback.activeSnapshot : unedited
+
+    if (held && playback.activeRevision !== undefined) return { supported: true, snapshot: { ...held, revision: playback.activeRevision, transport } }
+    const session = playback.active
+    const compilation = await compileSnapshot(transport)
+
+    // The inputs are those from before the compile: a change it read halfway leaves them outdated, and the next refresh compiles.
+    if (inputs && compilation.supported && playback.active === session && compilation.snapshot.revision === playback.activeRevision) {
+      playback.continuation = { inputs, snapshot: compilation.snapshot }
+    }
+
+    return compilation
+  }
 
 const releaseRuntime = async (runtime: PreparedRuntime | undefined) => {
     if (!runtime || runtime.released) return

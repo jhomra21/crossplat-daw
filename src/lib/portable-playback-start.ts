@@ -65,6 +65,7 @@ const prepareRuntime = async (
     playback.startupAbortController = preparationAbortController
 
     try {
+      const inputs = input.compileInputs?.()
       const compilation = await compileSnapshot(transport, compileContext)
 
       if (cancelled()) return undefined
@@ -280,6 +281,7 @@ const prepareRuntime = async (
         session: playbackSession,
         prepared: startupPrepared,
         snapshot: compilation.snapshot,
+        inputs,
         projectGeneration,
         epoch: nextEpoch,
         assetGeneration: nextEpoch,
@@ -334,6 +336,7 @@ const commitRuntime = (runtime: PreparedRuntime, runTransport: boolean) => {
     spectrum.attach(runtime.session)
     watchContext(input.getAudioContext() ?? undefined)
     playback.activeSnapshot = runtime.snapshot
+    playback.continuation = runtime.inputs && { inputs: runtime.inputs, snapshot: runtime.snapshot }
     playback.activeOrdinarySources = runtime.ordinarySources
     playback.activeOrdinaryDescriptors = runtime.ordinaryDescriptors
     playback.activePreparedSources = runtime.preparedSources

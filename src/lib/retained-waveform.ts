@@ -72,29 +72,7 @@ const keyFor = (startFrame: number, endFrame: number, framesPerInterval: number)
   `${startFrame}:${endFrame}:${framesPerInterval}`
 )
 
-const sourceValueRange = (data: WaveformSourceData, index: number, channel: number) => {
-  const values = data.channels[channel]
-
-  if (!values) return { min: 0, max: 0 }
-
-  if (data.kind === 'samples') {
-    const value = values[index] ?? 0
-
-    return { min: value, max: value }
-  }
-
-  if (data.encoding === 'signed-u8') {
-    return {
-      min: decodePeakByte(values[index * 2] ?? 128),
-      max: decodePeakByte(values[index * 2 + 1] ?? 128),
-    }
-  }
-
-  return {
-    min: values[index * 2] ?? 0,
-    max: values[index * 2 + 1] ?? 0,
-  }
-}
+const decodedPeakBytes = Float64Array.from({ length: 256 }, (_, byte) => decodePeakByte(byte))
 
 const sourceValueFrame = (data: WaveformSourceData, index: number) => (
   data.firstFrame + index * (data.kind === 'samples' ? 1 : data.framesPerInterval)
@@ -145,6 +123,8 @@ export const aggregateWaveformDataToBackingPixels = (input: {
   )
 
   const touched = new Uint8Array(outputIntervalCount)
+  const isSamples = input.data.kind === 'samples'
+  const isPeakBytes = input.data.kind === 'intervals' && input.data.encoding === 'signed-u8'
 
   for (let index = 0; index < valueCount; index += 1) {
     const valueStartFrame = sourceValueFrame(input.data, index)
@@ -167,20 +147,25 @@ export const aggregateWaveformDataToBackingPixels = (input: {
       ),
     )
 
-    const valuesByChannel = input.data.channels.map((_channel, channel) => (
-      sourceValueRange(input.data, index, channel)
-    ))
+    for (let output = firstOutput; output < endOutput; output += 1) touched[output] = 1
 
-    for (let output = firstOutput; output < endOutput; output += 1) {
-      touched[output] = 1
+    for (let channel = 0; channel < input.data.channels.length; channel += 1) {
+      const values = input.data.channels[channel]
+      const minimum = minimums[channel]
+      const maximum = maximums[channel]
 
-      for (const [channel, values] of valuesByChannel.entries()) {
-        const minimum = minimums[channel]
-        const maximum = maximums[channel]
+      if (!values || !minimum || !maximum) continue
+      let min = values[isSamples ? index : index * 2] ?? (isPeakBytes ? 128 : 0)
+      let max = isSamples ? min : values[index * 2 + 1] ?? (isPeakBytes ? 128 : 0)
 
-        if (!minimum || !maximum) continue
-        minimum[output] = Math.min(minimum[output] ?? values.min, values.min)
-        maximum[output] = Math.max(maximum[output] ?? values.max, values.max)
+      if (isPeakBytes) {
+        min = decodedPeakBytes[min] ?? 0
+        max = decodedPeakBytes[max] ?? 0
+      }
+
+      for (let output = firstOutput; output < endOutput; output += 1) {
+        minimum[output] = Math.min(minimum[output] ?? min, min)
+        maximum[output] = Math.max(maximum[output] ?? max, max)
       }
     }
   }

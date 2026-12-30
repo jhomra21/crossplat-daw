@@ -50,6 +50,7 @@ type Options = {
   }
   portableBrowserPlayback?: {
     projectGeneration?: Accessor<number>
+    compileInputs?: Accessor<object>
     compileSnapshot: (transport: LivePlaybackTransport, context?: LivePlaybackCompileContext) => Promise<LivePlaybackSnapshotCompilation>
     reportFault?: (message: string) => void
     reportUnplayable?: (items: readonly UnplayableItem[]) => void
