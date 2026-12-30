@@ -1102,6 +1102,8 @@ struct Core {
   std::array<std::array<bool, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS>, kMaximumGraphProcessors>
     resolved_parameter_valid{};
   std::array<bool, kMaximumGraphProcessors> parameter_cache_prepared{};
+  // Set when the next frame must resolve again: a new block, an event, or per-frame values.
+  std::array<bool, kMaximumGraphProcessors> parameter_resolve_due{};
   // The processor's override table, laid out by parameter index for this block.
   std::array<std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS>, kMaximumGraphProcessors>
     override_parameter_values{};

@@ -156,6 +156,7 @@ constexpr std::array kCoreMembers{
   CORE_MEMBER(resolved_parameter_values),
   CORE_MEMBER(resolved_parameter_valid),
   CORE_MEMBER(parameter_cache_prepared),
+  CORE_MEMBER(parameter_resolve_due),
   CORE_MEMBER(override_parameter_values),
   CORE_MEMBER(override_parameter_valid),
   CORE_MEMBER(active_events),

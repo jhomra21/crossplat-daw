@@ -247,6 +247,11 @@ if(BUILD_TESTING)
   foreach(group IN ITEMS effects continuous hidden changes transport meters sidechain)
     add_test(NAME daw-processor-rest-${group} COMMAND daw-processor-rest-test ${group})
   endforeach()
+  # Automation inside a block, against the same automation in one-frame blocks, bit for bit.
+  add_executable(daw-parameter-frames-test tests/parameter_frames_test.cpp)
+  target_compile_features(daw-parameter-frames-test PRIVATE cxx_std_20)
+  target_link_libraries(daw-parameter-frames-test PRIVATE daw-audio-core)
+  add_test(NAME daw-parameter-frames COMMAND daw-parameter-frames-test)
   # Timings only mean something optimised.
   foreach(group IN ITEMS silence-bench spectral-burst)
     add_test(NAME daw-dsp-harness-${group} COMMAND daw-dsp-harness-test ${group} CONFIGURATIONS Release RelWithDebInfo)
