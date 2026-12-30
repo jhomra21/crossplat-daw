@@ -209,6 +209,11 @@ void render_eq_processor(
   *output_right = finish(channels[1], dry[1]);
 }
 
+void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {
+  EqHistory &history = core.eq_histories[processor.history_slot];
+  history.design_phase = (history.design_phase + frames) % kDesignInterval;
+}
+
 bool eq_at_rest(const Core &core, const GraphRevision::Processor &processor) {
   const EqHistory &history = core.eq_histories[processor.history_slot];
   const daw_audio_eq_state &eq = processor.eq;

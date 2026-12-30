@@ -5,6 +5,8 @@
 //   continuous  a rested effect answers differently from one that ran all along
 //   lfo         a free-running LFO stands still during the rest, or does not take the rate, the waveform, the tempo or the graph that
 //               arrives meanwhile; a slewed step, a ramp between control points or a rare control point is lost with an odd block size
+//   waking      something a running effect keeps up every frame is old after the rest, and the setting that changes with the sound
+//               that wakes it reads it: the slew of a stepped LFO, or where a control step stands within a pause of odd blocks
 //   hidden      an effect whose output is silent but whose loop still rings (Dry/Wet at 0) rests and loses, or freezes, the loop;
 //               a frozen loop stops; what a part of an effect held when it was switched off comes back after the rest
 //   changes     a parameter event, a state patch, a tempo change or a bypass that arrives while resting is missed or applied late
@@ -59,12 +61,14 @@ struct Pair {
   Pair(const HarnessEffectState &effect, std::vector<uint32_t> targets = {}, std::vector<uint8_t> state = {})
       : rests(effect, kRate, targets, state), awake(effect, kRate, targets, state) {}
 
-  void step(const std::vector<float> &input, const std::vector<daw_audio_processor_event> &events = {}) {
-    const uint32_t frames = static_cast<uint32_t>(input.size());
+  void step(const std::vector<float> &input, const std::vector<daw_audio_processor_event> &events = {}) { step(input, input, events); }
+
+  void step(const std::vector<float> &left, const std::vector<float> &right, const std::vector<daw_audio_processor_event> &events) {
+    const uint32_t frames = static_cast<uint32_t>(left.size());
     Out a, b;
-    rests.process(input.data(), input.data(), frames, events, a.left.data(), a.right.data());
+    rests.process(left.data(), right.data(), frames, events, a.left.data(), a.right.data());
     keep_awake(awake.core());
-    awake.process(input.data(), input.data(), frames, events, b.left.data(), b.right.data());
+    awake.process(left.data(), right.data(), frames, events, b.left.data(), b.right.data());
     for (uint32_t n = 0; n < kBlock; ++n) {
       worst = std::max({worst, std::fabs(static_cast<double>(a.left[n]) - b.left[n]), std::fabs(static_cast<double>(a.right[n]) - b.right[n])});
     }
@@ -242,6 +246,58 @@ void lfo() {
   for (const Row &row : rows) {
     const std::vector<uint8_t> state = with_fields(effect_named(row.effect).bytes, row.state);
     free_running(row.effect, row.setting, row.rate_target, state, with_fields(state, row.edit));
+  }
+}
+
+void waking() {
+  struct Row {
+    const char *effect;
+    const char *change;
+    Fields state;
+    Fields edit;
+  };
+  const Fields deep{f(8, 1.3F), f(12, 1.0F)};
+  std::vector<Row> rows;
+  for (const char *name : {"tremolo", "autopan"}) {
+    for (const uint32_t waveform : {0U, 1U, 6U}) {
+      for (const uint32_t stepped : {4U, 5U}) rows.push_back({name, "a smooth waveform to a stepped one", deep + Fields{u(4, waveform)}, {u(4, stepped)}});
+    }
+    rows.push_back({name, "a synced sine with Shape to an inverted square", deep + Fields{f(16, 0.8F), u(24, 1)}, {u(4, 4), u(32, 1)}});
+    rows.push_back({name, "Sync on", deep, {u(24, 1)}});
+    rows.push_back({name, "Depth, Shape and Phase", deep, {f(12, 0.4F), f(16, 0.2F), f(20, 0.3F)}});
+  }
+  rows.insert(rows.end(), {
+    {"utility", "Gain, Width and Bass Mono", {}, {f(4, -9.0F), f(24, 0.3F), u(52, 1)}},
+    {"saturator", "Drive and Curve", {}, {f(20, 9.0F), u(8, 1)}},
+    {"eq", "a band's frequency and gain", {u(24, 1)}, {f(32, 700.0F), f(36, 9.0F)}},
+    {"chorus", "Vintage, Delay and Waveform", {}, {u(28, 2), f(4, 7.0F), u(32, 5)}},
+    {"flanger", "Delay, Feedback and Waveform", {}, {f(4, 1.3F), f(16, 0.4F), u(32, 5)}},
+    {"phaser", "Stages, Frequency and Waveform", {}, {u(4, 12), f(8, 500.0F), u(32, 5)}},
+    {"ensemble", "Delay, Fast Depth and Waveform", {}, {f(8, 13.0F), f(36, 1.0F), u(28, 5)}},
+    {"gate", "Detector and Threshold", {}, {u(40, 1), f(8, -30.0F)}},
+    {"compressor", "Threshold, Peak and Auto Release", {}, {f(4, -35.0F), u(20, 0)}},
+    {"limiter", "Gain, Ceiling and Auto Release", {}, {f(24, 9.0F), f(4, -3.0F), u(20, 1)}},
+    {"delay", "Dry/Wet, Feedback, Filter and Time", {u(24, 0), f(48, 30.0F)}, {f(68, 0.7F), f(64, 0.6F), u(16, 1), f(48, 20.0F)}},
+    {"reverb", "Spin, Chorus, Reflect and Decay", {f(8, 0.2F)}, {u(20, 1), u(88, 1), f(16, 0.8F), f(8, 0.4F)}},
+    {"autofilter", "type, LFO and Clip", {f(36, 5.0F)}, {u(4, 1), f(48, 2.0F), u(40, 5), u(68, 1)}},
+  });
+  for (const Row &row : rows) {
+    const HarnessEffectState &effect = effect_named(row.effect);
+    const std::vector<uint8_t> state = with_fields(effect.bytes, row.state);
+    for (const uint32_t frames : {kBlock, 77U}) {
+      Pair pair(effect, {}, state);
+      pair.burst(30, 0.1);
+      const double rested = pair.until_rest(60.0);
+      pair.silence(0.37, frames);
+      for (Rig *rig : {&pair.rests, &pair.awake}) rig->patch(with_fields(state, row.edit));
+      const std::vector<float> left = noise(31, 0.25, 40 * kBlock), right = noise(32, 0.25, 40 * kBlock);
+      for (std::ptrdiff_t at = 0; at < std::ptrdiff_t{40} * kBlock; at += kBlock) {
+        pair.step({left.begin() + at, left.begin() + at + kBlock}, {right.begin() + at, right.begin() + at + kBlock}, {});
+      }
+      char label[160];
+      std::snprintf(label, sizeof(label), "%s, in the block that wakes it after blocks of %u (max abs)", row.change, frames);
+      report(rested >= 0.0 && pair.worst <= 1.0e-7, row.effect, label, pair.worst);
+    }
   }
 }
 
@@ -483,6 +539,7 @@ int main(int argc, char **argv) {
   if (std::strcmp(group, "effects") == 0) effects();
   else if (std::strcmp(group, "continuous") == 0) continuous();
   else if (std::strcmp(group, "lfo") == 0) lfo();
+  else if (std::strcmp(group, "waking") == 0) waking();
   else if (std::strcmp(group, "hidden") == 0) hidden();
   else if (std::strcmp(group, "changes") == 0) changes();
   else if (std::strcmp(group, "arrivals") == 0) arrivals();

@@ -127,9 +127,14 @@ class AmplitudeModulationKernel {
   void rest(const AmplitudeValues &values, const AmplitudeConfig &config, double tempo_bpm, uint32_t frames) {
     const double cycles = rate_hz(values, config, tempo_bpm) / sampleRate_;
     frame_ += frames;
-    if (!stepped(config)) return clock_.advance(cycles, frames);
     const double phase = static_cast<double>(phase_.target());
     const double offset[2] = {phase, phase + static_cast<double>(stereo_.target())};
+    if (!stepped(config)) {
+      // A smooth LFO is not slewed, but a stepped one that takes over with the next sound starts from its last value.
+      clock_.advance(cycles, frames - 1U);
+      for (uint32_t c = 0; c < 2; ++c) slew_[c] = bend(config, clock_.shape(config.waveform, offset[c]));
+      return clock_.advance(cycles);
+    }
     float lfo[2] = {clock_.shape(config.waveform, offset[0]), clock_.shape(config.waveform, offset[1])};
     float bent[2] = {bend(config, lfo[0]), bend(config, lfo[1])};
     for (uint32_t frame = 0; frame < frames; ++frame) {

@@ -1407,9 +1407,13 @@ bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &proce
 bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor);
-void rest_modulation_processor(Core &core, const GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
-void rest_reverb_processor(Core &core, const GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
-void rest_autofilter_processor(Core &core, const GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_utility_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_time_effect_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_reverb_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 void rest_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 bool valid_sample_source_event(const daw_audio_sample_source_event &event);
 float asset_sample(

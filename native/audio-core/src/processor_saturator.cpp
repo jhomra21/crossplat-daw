@@ -41,6 +41,10 @@ void render_saturator_processor(
   *output_right = bypass_mix(right, history.kernel.aligned_dry(1), history.bypass);
 }
 
+void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {
+  core.saturator_histories[processor.history_slot].kernel.rest(frames);
+}
+
 bool saturator_at_rest(const Core &core, const GraphRevision::Processor &processor) {
   return core.saturator_histories[processor.history_slot].kernel.at_rest();
 }

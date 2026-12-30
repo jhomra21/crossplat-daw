@@ -244,7 +244,7 @@ if(BUILD_TESTING)
   add_executable(daw-processor-rest-test tests/processor_rest_test.cpp)
   target_compile_features(daw-processor-rest-test PRIVATE cxx_std_20)
   target_link_libraries(daw-processor-rest-test PRIVATE daw-audio-core)
-  foreach(group IN ITEMS effects continuous lfo hidden changes arrivals transport meters sidechain)
+  foreach(group IN ITEMS effects continuous lfo waking hidden changes arrivals transport meters sidechain)
     add_test(NAME daw-processor-rest-${group} COMMAND daw-processor-rest-test ${group})
   endforeach()
   # Every switch and mode of the built-in effects gives back only current sound when it moves back: one ctest per effect.
