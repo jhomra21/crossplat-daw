@@ -650,7 +650,8 @@ export function useTimelineHistory(
       }
 
       const context = getScopeContext(scope)
-      context.tracks = cloneHistoryTracks(tracks)
+      // Tracks are replaced, never changed in place; a replay clones the ones it works on.
+      context.tracks = tracks
       publishAvailability(context.manager, context.pendingEdits)
     },
   )
