@@ -213,6 +213,17 @@ class ReverbKernel {
     return !dirty_ && !gliding_ && silent_frames_ >= settle_frames_ && dsp::isSilent(dc_out_[0]) && dsp::isSilent(dc_out_[1]);
   }
 
+  // `frames` of silence at rest: only the oscillators go on, and at the end the delays they steer.
+  void rest(uint32_t frames) {
+    bool moved = false;
+    for (uint32_t frame = 0; frame < frames; ++frame, ++frame_) {
+      if (!control_due()) continue;
+      turn_oscillators();
+      moved = true;
+    }
+    if (moved) steer_delays(size_.current);
+  }
+
   void process(const ReverbValues &values, const ReverbConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
     const double dry_left = std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0;
     const double dry_right = std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0;
@@ -256,7 +267,10 @@ class ReverbKernel {
     }
 
     const uint32_t n = frame_;
-    if ((n & (kControlFrames - 1U)) == 0U) control_tick(size);
+    if ((n & (kControlFrames - 1U)) == 0U) {
+      turn_oscillators();
+      steer_delays(size);
+    }
     const double tail_delay = pre_delay + onset;
     const std::array<double, 2> tail_input{read_input(0, tail_delay), read_input(1, tail_delay)};
     std::array<double, 2> early{0.0, 0.0};
@@ -440,7 +454,7 @@ class ReverbKernel {
   }
 
   // Feed-forward cascade: every stage adds a delayed, scaled copy of what the stages before it produced, so eight stages leave
-  // 256 echoes whose level falls with their delay. The Shape sets the stage gain; Spin moves each stage's delay (see control_tick).
+  // 256 echoes whose level falls with their delay. The Shape sets the stage gain; Spin moves each stage's delay (see steer_delays).
   std::array<double, 2> reflections(uint32_t n, double pre_delay, double level, double feed) {
     std::array<double, 2> result{0.0, 0.0};
     for (uint32_t channel = 0; channel < 2; ++channel) {
@@ -470,9 +484,8 @@ class ReverbKernel {
     return y;
   }
 
-  // Once per kControlFrames: moves the chorus and Spin oscillators on and recomputes the delays they steer. The steps are far
-  // under a frame for the amounts the controls allow (Chorus 5 ms at 5 Hz moves a line 0.4 frame per tick at most).
-  void control_tick(double size) {
+  // Once per kControlFrames: moves the chorus and Spin oscillators on.
+  void turn_oscillators() {
     for (uint32_t base = 0; base < 4; ++base) {
       const double sine = chorus_sine_[base] * chorus_step_cos_[base] + chorus_cosine_[base] * chorus_step_sin_[base];
       chorus_cosine_[base] = chorus_cosine_[base] * chorus_step_cos_[base] - chorus_sine_[base] * chorus_step_sin_[base];
@@ -491,7 +504,11 @@ class ReverbKernel {
       spin_sine_ /= norm;
       spin_cosine_ /= norm;
     }
+  }
 
+  // After every turn of the oscillators: recomputes the delays they steer. The steps are far under a frame for the amounts the
+  // controls allow (Chorus 5 ms at 5 Hz moves a line 0.4 frame per tick at most).
+  void steer_delays(double size) {
     // A modulated allpass read is not exactly lossless (a frozen tail drifted 0.7 dB in 30 s), so Freeze holds the lines still.
     const double depth = chorus_depth_ * chorus_gain_ * (1.0 - freeze_.current);
     const bool dynamic = depth > 0.0 || gliding_;

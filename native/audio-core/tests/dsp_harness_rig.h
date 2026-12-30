@@ -41,6 +41,31 @@ inline void put_f32(std::vector<uint8_t> &bytes, size_t offset, float value) {
   put_u32(bytes, offset, bits);
 }
 
+// A setting at its offset in the state bytes a host sends.
+struct Field {
+  size_t offset;
+  bool real;
+  float value;
+};
+
+inline constexpr Field u(size_t offset, uint32_t value) { return {offset, false, static_cast<float>(value)}; }
+inline constexpr Field f(size_t offset, float value) { return {offset, true, value}; }
+
+using Fields = std::vector<Field>;
+
+inline Fields operator+(Fields left, const Fields &right) {
+  left.insert(left.end(), right.begin(), right.end());
+  return left;
+}
+
+inline std::vector<uint8_t> with_fields(std::vector<uint8_t> bytes, const Fields &fields) {
+  for (const Field &field : fields) {
+    if (field.real) put_f32(bytes, field.offset, field.value);
+    else put_u32(bytes, field.offset, static_cast<uint32_t>(field.value));
+  }
+  return bytes;
+}
+
 inline const HarnessEffectState &effect_named(const char *name) {
   for (const HarnessEffectState &effect : kHarnessEffectStates) if (std::strcmp(effect.name, name) == 0) return effect;
   std::fprintf(stderr, "no effect named %s\n", name);

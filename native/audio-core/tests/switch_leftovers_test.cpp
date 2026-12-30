@@ -23,17 +23,6 @@ constexpr double kSoundPeak = 0.5;
 constexpr double kLimitDb = -120.0;
 constexpr double kSameDb = -80.0;
 
-struct Field {
-  size_t offset;
-  bool real;
-  float value;
-};
-
-constexpr Field u(size_t offset, uint32_t value) { return {offset, false, static_cast<float>(value)}; }
-constexpr Field f(size_t offset, float value) { return {offset, true, value}; }
-
-using Fields = std::vector<Field>;
-
 struct Switch {
   const char *effect;
   const char *name;
@@ -49,14 +38,7 @@ struct Switch {
 };
 
 std::vector<uint8_t> state_of(const Switch &row, const Fields &position) {
-  std::vector<uint8_t> bytes = effect_named(row.effect).bytes;
-  for (const Fields *fields : {&row.setup, &position}) {
-    for (const Field &field : *fields) {
-      if (field.real) put_f32(bytes, field.offset, field.value);
-      else put_u32(bytes, field.offset, static_cast<uint32_t>(field.value));
-    }
-  }
-  return bytes;
+  return with_fields(effect_named(row.effect).bytes, row.setup + position);
 }
 
 constexpr size_t eq_band(size_t band) { return 24 + band * 24; }
@@ -65,11 +47,6 @@ constexpr size_t eq_band(size_t band) { return 24 + band * 24; }
 Fields eq_ring(size_t band, uint32_t type, float hz) {
   const size_t at = eq_band(band);
   return {u(at, 1), u(at + 4, type), f(at + 8, hz), f(at + 12, 9.0F), f(at + 16, 2.0F)};
-}
-
-Fields operator+(Fields left, const Fields &right) {
-  left.insert(left.end(), right.begin(), right.end());
-  return left;
 }
 
 std::vector<Switch> switches() {

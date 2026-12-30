@@ -139,6 +139,12 @@ class ChorusKernel {
     outRight = out[1];
   }
 
+  // `frames` of silence at rest: only the LFO goes on.
+  void rest(const ChorusValues &values, uint32_t frames) {
+    clock_.advance(static_cast<double>(values.rate_hz) / sampleRate_, frames);
+    frame_ += frames;
+  }
+
   // The lines are scanned because the feedback keeps them ringing.
   bool at_rest(const ChorusConfig &config) const {
     for (const auto *smoother : {&delay_, &depth_, &feedback_, &stereo_, &mix_}) if (smoother->settling()) return false;
