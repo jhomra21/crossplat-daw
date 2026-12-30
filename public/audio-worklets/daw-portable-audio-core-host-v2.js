@@ -19,10 +19,13 @@ const MAX_PROCESSOR_EVENTS = 256
 const continuityResultForCoreResult = (result) => result === 3 || result === 14 ? 'capacity' : 'rejected'
 
 const PROCESSOR_EVENT_BYTES = 20
+
 // -80 dB. What the core still sounds below it, the end of a tail or the noise of an effect, may jump when Play goes over to the start.
 const START_QUIET_LEVEL = 1e-4
+
 // One block of the start for so many standing ones, which leaves the callbacks between them to catch up.
 const START_BLOCK_INTERVAL = 4
+
 const MAX_PROCESSOR_OVERRIDE_TARGETS = 256
 const MAX_PROCESSOR_EVENT_ACKS = 32
 const PAGED_PAGE_FRAMES = 16384

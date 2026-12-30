@@ -61,7 +61,7 @@ const openSong = async () => {
   const messages: PortableWasmStatusMessage[] = []
   const host = new DawPortableAudioCoreHost({ sampleRate: 48_000, postMessage: (message: PortableWasmStatusMessage) => messages.push(message), close: () => undefined })
   expect(await host.initialize({ wasmBytes: await Bun.file(wasmUrl).arrayBuffer(), contractHash: 'test-contract', maxFramesPerBlock: 128 })).toBe(true)
-  const send = (message: object) => host.handleMessage({ version: 2, ...message })
+  const send = <Message extends { type: string }>(message: Message) => host.handleMessage({ version: 2, ...message })
   send({ type: 'prepare-graph', requestId: 1, snapshot: graph })
   send({ type: 'publish-graph', requestId: 2, revision: 1 })
   send({ type: 'transport', requestId: 3, epoch: 1, running: false, frame: 0 })
@@ -147,11 +147,11 @@ test('any other message drops the prepared start and leaves nothing of it', asyn
   // What the live note sounded like, on each song it was played on: prepared, then plain.
   const heard: number[][] = []
 
-  const disturb: Record<string, (song: Song) => void> = {
-    tempo: (song) => song.send({ type: 'tempo', bpm: 120 }),
-    stop: (song) => song.send({ type: 'transport', requestId: 8, epoch: 1, running: false, frame: 0 }),
+  const disturb = {
+    tempo: (song: Song) => song.send({ type: 'tempo', bpm: 120 }),
+    stop: (song: Song) => song.send({ type: 'transport', requestId: 8, epoch: 1, running: false, frame: 0 }),
     // A live note, with the song started under it.
-    note: (song) => {
+    note: (song: Song) => {
       song.send({ type: 'instrument-events', requestId: 8, revision: 1, epoch: 1, sequence: 1, events: [
         { nodeId: 'keys', noteId: 9, sequence: 1, frame: 0, type: 'note-on', channel: 0, note: 60, value: 1 },
       ] })
