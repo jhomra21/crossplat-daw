@@ -22,7 +22,7 @@ const create = async (modulePath: string, processorName: string, processorKind?:
   return { processor, Processor }
 }
 
-type State = Record<string, boolean | number | string>
+type State = { [key: string]: boolean | number | string | State }
 
 const configure = (processor: EvaluatedProcessor, revision: number, state: State) => {
   processor.port.onmessage?.({ data: { type: 'configure', version: 1, revision, state } })
@@ -195,6 +195,22 @@ describe('v1 delay worklet', () => {
     expect(worst).toBeLessThan(0.5)
   })
 
+  test('a second after its width moved, the feedback band-pass is the one a delay made with that width has', async () => {
+    const input = Float32Array.from({ length: 2 * RATE }, (_, n) => n < RATE ? 0 : 0.25 * Math.sin(n * n))
+
+    const outputs = await Promise.all([5, 6].map(async (before) => {
+      const rig = await create(delayWorklet.modulePath, delayWorklet.processorName)
+      configure(rig.processor, 1, { enabled: true, syncLeft: false, syncRight: false, filterEnabled: true })
+
+      return render(rig, input, {
+        'delay.timeMs': 5, 'delay.timeRightMs': 5, 'delay.feedback': 0.5, 'delay.dryWet': 1, 'delay.filterHz': 1000,
+        'delay.filterWidth': Float32Array.from({ length: input.length }, (_, n) => n < 4800 ? before : 6),
+      })
+    }))
+
+    expect(outputs[0].every((sample, n) => Math.abs(sample - outputs[1][n]) < 1e-6)).toBe(true)
+  })
+
   test('sweeping Filter Hz at feedback 0.8 leaves nothing above 4 kHz (it was -91 dBFS, the gate is -100)', async () => {
     const frames = 96_000
     const rig = await create(delayWorklet.modulePath, delayWorklet.processorName)
@@ -274,6 +290,31 @@ describe('v1 autofilter worklet', () => {
     configure(rig.processor, 1, { enabled: true, hiQuality: false })
 
     expect(aliasDbfs(render(rig, aliasInput(), { 'autofilter.frequencyHz': 20_000, 'autofilter.driveDb': 24 }))).toBeGreaterThan(-33.6)
+  })
+
+  test('linked in the middle of a held attack and unlinked long after, both channels still filter one signal alike', async () => {
+    const rig = await create(autoFilterWorklet.modulePath, autoFilterWorklet.processorName)
+    const defaults = Object.fromEntries((rig.Processor.parameterDescriptors ?? []).map(({ name, defaultValue }) => [name, Float32Array.of(defaultValue)]))
+    const parameters = { ...defaults, 'autofilter.envelope.amountOctaves': Float32Array.of(3), 'autofilter.envelope.attackMs': Float32Array.of(500) }
+    let revision = 0
+    let apart = 0
+
+    const run = (link: boolean, blocks: number, amplitude: number) => {
+      configure(rig.processor, ++revision, { enabled: true, envelope: { hold: true, link } })
+
+      for (let block = 0; block < blocks; block += 1) {
+        const input = sine(1000, amplitude, BLOCK)
+        const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)]
+        rig.processor.process([[input, input]], [[left, right]], parameters)
+
+        if (!link) for (let n = 0; n < BLOCK; n += 1) apart = Math.max(apart, Math.abs(left[n] - right[n]))
+      }
+    }
+
+    run(false, 20, 0.5)
+    run(true, 3000, 0)
+    run(false, 40, 0.001)
+    expect(apart).toBe(0)
   })
 })
 

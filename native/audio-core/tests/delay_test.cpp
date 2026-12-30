@@ -175,6 +175,38 @@ void filter() {
 }
 
 // DEL-5: the echo of a synced time sits at the tempo's note length.
+// A filter that has moved must stand at its new design: a minute later it is the filter that was there all along.
+void filter_arrival() {
+  const double rate = 48000.0;
+  struct Move { const char *what; float hz, width; };
+  for (const Move &move : {Move{"frequency", 2000.0F, 2.0F}, Move{"width", 500.0F, 6.0F}, Move{"frequency and width", 200.0F, 0.5F}}) {
+    DelayConfig config = free_config();
+    config.filter = true;
+    DelayValues final = free_time(50.0, 0.5);
+    final.filter_hz = move.hz;
+    final.filter_width = move.width;
+    DelayValues values = final;
+    values.filter_hz = 500.0F;
+    values.filter_width = 2.0F;
+    DelayKernel moved, fixed;
+    if (!moved.prepare(rate) || !fixed.prepare(rate)) std::abort();
+    const size_t quiet = 60 * static_cast<size_t>(rate);
+    double worst = 0.0;
+    for (size_t i = 0; i < quiet + 48000; ++i) {
+      if (i == 4800) values = final;
+      const float input = i < quiet ? 0.0F : static_cast<float>(((i * 2654435761U) % 2001) / 2000.0 - 0.5);
+      float left = 0.0F, right = 0.0F, expected_left = 0.0F, expected_right = 0.0F;
+      moved.process(values, config, input, input, left, right);
+      fixed.process(final, config, input, input, expected_left, expected_right);
+      const double error = std::fabs(static_cast<double>(left) - expected_left);
+      worst = std::isfinite(error) ? std::max(worst, error) : std::numeric_limits<double>::infinity();
+    }
+    char label[120];
+    std::snprintf(label, sizeof(label), "filter a minute after its %s moved, against one made there (max abs)", move.what);
+    expect(worst <= 1e-9, label, worst);
+  }
+}
+
 void sync() {
   const double rate = 48000.0;
   struct Case { const char *name; uint32_t division; uint32_t feel; double offset; double bpm; double expected_ms; };
@@ -265,6 +297,7 @@ int main(int argc, char **argv) {
   else if (std::strcmp(group, "fractional") == 0) fractional();
   else if (std::strcmp(group, "click") == 0) click();
   else if (std::strcmp(group, "filter") == 0) filter();
+  else if (std::strcmp(group, "filter-arrival") == 0) filter_arrival();
   else if (std::strcmp(group, "sync") == 0) sync();
   else if (std::strcmp(group, "freeze") == 0) freeze();
   else if (std::strcmp(group, "safety") == 0) safety();

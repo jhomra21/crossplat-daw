@@ -6,6 +6,9 @@
 //   hidden      an effect whose output is silent but whose loop still rings (Dry/Wet at 0) rests and loses, or freezes, the loop;
 //               a frozen loop stops
 //   changes     a parameter event, a state patch, a tempo change or a bypass that arrives while resting is missed or applied late
+//   arrivals    a control that has arrived still moves, or never counts as arrived: a delay filter that drifts on while the delay runs
+//               and stands while it rests, a move too small for Fade, an Auto Filter linked in a held attack, a tail that ends below
+//               the float floor
 //   transport   an effect rests while the transport runs, or stays asleep when it starts
 //   meters      the device tap of a resting gate stops showing the gain it takes off
 //   sidechain   a compressor keyed by another track rests on its own silent input
@@ -14,6 +17,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <tuple>
 
 namespace {
 
@@ -242,6 +246,59 @@ void changes() {
   }
 }
 
+void arrivals() {
+  const HarnessEffectState &delay = effect_named("delay");
+  const std::vector<uint8_t> filtered = edited<daw_audio_delay_state>(delay, [](daw_audio_delay_state &state) { state.filter_enabled = 1; });
+  for (const auto &[what, target, value] : {std::tuple{"frequency", DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_FILTER_HZ, 3000.0F},
+         std::tuple{"width", DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_FILTER_WIDTH, 1.0F}}) {
+    Pair pair(delay, {static_cast<uint32_t>(target)}, filtered);
+    pair.in_step = false;
+    pair.burst(12);
+    pair.step(std::vector<float>(kBlock), {event_of(target, value)});
+    pair.burst(13);
+    const double rested = pair.until_rest(60.0);
+    pair.silence(60.0);
+    pair.burst(14);
+    pair.silence(0.5);
+    char label[120];
+    std::snprintf(label, sizeof(label), "after its filter %s moved, against one that ran through the pause (max abs)", what);
+    report(rested >= 0.0 && pair.worst <= 1.0e-7, "delay", label, pair.worst);
+  }
+
+  Pair faded(delay, {DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_TIME_LEFT_MS}, edited<daw_audio_delay_state>(delay, [](daw_audio_delay_state &state) {
+    state.smoothing = 1;
+    state.sync_left = 0;
+    state.time_left_ms = 250.0F;
+  }));
+  faded.burst(15);
+  faded.step(std::vector<float>(kBlock), {event_of(DAW_AUDIO_PROCESSOR_PARAMETER_DELAY_TIME_LEFT_MS, 250.0001F)});
+  const double settled = faded.until_rest(60.0);
+  report(settled >= 0.0, "delay", "rests after a move too small for Fade (seconds)", settled);
+
+  const HarnessEffectState &autofilter = effect_named("autofilter");
+  const auto held = [&](uint32_t link) {
+    daw_audio_autofilter_state state;
+    std::memcpy(&state, autofilter.bytes.data(), sizeof(state));
+    state.envelope_hold = 1;
+    state.envelope_attack_ms = 500.0F;
+    state.envelope_link = link;
+    std::vector<uint8_t> bytes(sizeof(state));
+    std::memcpy(bytes.data(), &state, sizeof(state));
+    return bytes;
+  };
+  Pair linked(autofilter, {}, held(0));
+  linked.step(noise(16, 0.25, kBlock));
+  linked.rests.patch(held(1));
+  linked.awake.patch(held(1));
+  const double follower = linked.until_rest(60.0);
+  report(follower >= 0.0, "autofilter", "rests after Link came on in a held attack (seconds)", follower);
+
+  Pair faint(autofilter, {}, held(0));
+  faint.step(std::vector<float>(kBlock, 1.0e-20F));
+  const double ended = faint.until_rest(60.0);
+  report(ended >= 0.0, "autofilter", "rests after a tail that ended below the float floor (seconds)", ended);
+}
+
 void transport() {
   const HarnessEffectState &eq = effect_named("eq");
   Rig rig(eq, kRate);
@@ -327,6 +384,7 @@ int main(int argc, char **argv) {
   else if (std::strcmp(group, "continuous") == 0) continuous();
   else if (std::strcmp(group, "hidden") == 0) hidden();
   else if (std::strcmp(group, "changes") == 0) changes();
+  else if (std::strcmp(group, "arrivals") == 0) arrivals();
   else if (std::strcmp(group, "transport") == 0) transport();
   else if (std::strcmp(group, "meters") == 0) meters();
   else if (std::strcmp(group, "sidechain") == 0) sidechain();

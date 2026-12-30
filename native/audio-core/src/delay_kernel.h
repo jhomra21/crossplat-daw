@@ -98,10 +98,11 @@ class DelayKernel {
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
 
-  // Whole lines of silence have been written, so nothing is left to repeat, and the delay stands at its time.
+  // Whole lines of silence have been written, so nothing is left to repeat, and the delay stands at its time (Fade leaves a move
+  // under its threshold undone).
   bool at_rest() const {
     for (const auto *smoother : {&feedback_, &wet_, &filter_width_, &filter_amount_, &freeze_}) if (smoother->settling()) return false;
-    for (const Head &head : head_) if (head.to != head.target || head.t < 1.0) return false;
+    for (const Head &head : head_) if (std::fabs(head.target - head.to) > kFadeThresholdFrames || head.t < 1.0) return false;
     for (const FilterState &state : filter_state_) if (filter_active_ && !(dsp::isSilent(state.first) && dsp::isSilent(state.second))) return false;
     return !filter_hz_.settling() && silent_frames_ >= capacity_;
   }
@@ -262,21 +263,25 @@ class DelayKernel {
   // once per tick, when a value moved, and walked to the new design over the next tick's frames: a step every kControlFrames would
   // put a line at fs / kControlFrames on everything the loop carries.
   void design_filter() {
-    if (filter_hz_value_ == designed_hz_ && filter_width_value_ == designed_width_) return;
+    if (filter_hz_value_ == designed_hz_ && filter_width_value_ == designed_width_) {
+      // The walk ends here. This also happens in the middle of a glide, whose last steps are smaller than a float can show.
+      band_pass_ = design_;
+      slope_ = {};
+      return;
+    }
     const bool first_design = designed_hz_ == 0.0F;
     designed_hz_ = filter_hz_value_;
     designed_width_ = filter_width_value_;
     const double omega = 2.0 * kPi * std::clamp(static_cast<double>(filter_hz_value_), 20.0, rate_ * 0.49) / rate_;
     const double sine = std::sin(omega);
-    BandPass target;
-    target.damping = 2.0 * std::sinh(0.5 * std::log(2.0) * filter_width_value_ * omega / sine);
+    design_.damping = 2.0 * std::sinh(0.5 * std::log(2.0) * filter_width_value_ * omega / sine);
     const double g = std::tan(0.5 * omega);
-    target.first = 1.0 / (1.0 + g * (g + target.damping));
-    target.second = g * target.first;
-    target.third = g * target.second;
-    if (first_design) band_pass_ = target;
-    slope_ = {(target.damping - band_pass_.damping) / kControlFrames, (target.first - band_pass_.first) / kControlFrames,
-      (target.second - band_pass_.second) / kControlFrames, (target.third - band_pass_.third) / kControlFrames};
+    design_.first = 1.0 / (1.0 + g * (g + design_.damping));
+    design_.second = g * design_.first;
+    design_.third = g * design_.second;
+    if (first_design) band_pass_ = design_;
+    slope_ = {(design_.damping - band_pass_.damping) / kControlFrames, (design_.first - band_pass_.first) / kControlFrames,
+      (design_.second - band_pass_.second) / kControlFrames, (design_.third - band_pass_.third) / kControlFrames};
   }
 
   void advance_filter() {
@@ -312,6 +317,7 @@ class DelayKernel {
   float filter_width_value_ = 5.0F;
   float designed_hz_ = 0.0F;
   float designed_width_ = 0.0F;
+  BandPass design_{};
   BandPass band_pass_{};
   BandPass slope_{};
   std::array<FilterState, 2> filter_state_{};

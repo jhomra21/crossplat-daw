@@ -89,6 +89,7 @@ class AutoFilterKernel {
     outRight = output[1];
   }
 
+  // A held attack does not count: one whose envelope is still silent is an attack to a peak below the float floor.
   bool at_rest() const {
     for (const auto *smoother : {&resonance_, &drive_, &mix_, &output_}) if (smoother->settling()) return false;
     for (uint32_t c = 0; c < 2; ++c) {
@@ -97,7 +98,7 @@ class AutoFilterKernel {
       for (uint32_t stage = 0; stage <= path.slope; ++stage) {
         if (!dsp::isSilent(path.stages[stage].ic1) || !dsp::isSilent(path.stages[stage].ic2)) return false;
       }
-      if (attacking_[c] || !dsp::isSilent(envelope_[c]) || (applied_.hi_quality && !channel.oversampler.silent())) return false;
+      if (!dsp::isSilent(envelope_[c]) || (applied_.hi_quality && !channel.oversampler.silent())) return false;
     }
     return !frequency_.settling() && !fading_;
   }
@@ -236,7 +237,11 @@ class AutoFilterKernel {
       }
       env = dsp::flushDenormal(env);
     }
-    if (config.env_link) envelope_[1] = envelope_[0];
+    if (config.env_link) {
+      envelope_[1] = envelope_[0];
+      attacking_[1] = attacking_[0];
+      held_peak_[1] = held_peak_[0];
+    }
   }
 
   // The state-variable filter is linear and stable at any fixed cutoff and Q, so with Drive 0 and Clip off it must not

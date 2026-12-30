@@ -254,7 +254,14 @@ class DelayKernel {
   }
 
   designFilter() {
-    if (this.filterHzValue === this.designedHz && this.filterWidthValue === this.designedWidth) return
+    if (this.filterHzValue === this.designedHz && this.filterWidthValue === this.designedWidth) {
+      // The walk ends here. This also happens in the middle of a glide, whose last steps are smaller than a float can show.
+      this.bandPassCoefficients.set(this.target)
+      this.slope.fill(0)
+
+      return
+    }
+
     const firstDesign = this.designedHz === 0
     this.designedHz = this.filterHzValue
     this.designedWidth = this.filterWidthValue
