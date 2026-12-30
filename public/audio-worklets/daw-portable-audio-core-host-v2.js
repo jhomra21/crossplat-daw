@@ -19,6 +19,8 @@ const MAX_PROCESSOR_EVENTS = 256
 const continuityResultForCoreResult = (result) => result === 3 || result === 14 ? 'capacity' : 'rejected'
 
 const PROCESSOR_EVENT_BYTES = 20
+// -100 dB: a tail below it may stand still while the start is prepared.
+const START_QUIET_LEVEL = 1e-5
 const MAX_PROCESSOR_OVERRIDE_TARGETS = 256
 const MAX_PROCESSOR_EVENT_ACKS = 32
 const PAGED_PAGE_FRAMES = 16384
@@ -406,6 +408,13 @@ export class DawPortableAudioCoreHost {
     this.transportRunning = false
     // Set once a transport message stops the transport; a host that has not been told yet renders its schedule as it is.
     this.transportStopped = false
+    // The song's first frames, rendered while the transport stands so that Play is heard at once (see renderAhead).
+    this.start = null
+    this.quietFrames = 0
+    this.graphLatency = null
+    this.saveStart = null
+    this.restoreStart = null
+    this.keepStart = null
     this.transportFrame = 0
     this.transportProcessOrigin = 0
     this.pendingTransportRequestId = 0
@@ -531,6 +540,10 @@ export class DawPortableAudioCoreHost {
 
       return
     }
+
+    this.quietFrames = 0
+
+    if (this.start && !this.startsPrepared(message)) this.takeBackStart()
 
     if (message.type === 'recording-capture-configure') return this.configureRecordingCapture(message)
 
@@ -832,6 +845,8 @@ export class DawPortableAudioCoreHost {
 
     if (message.type === 'transport') {
       if (!Number.isInteger(message.requestId) || !Number.isInteger(message.epoch) || message.epoch < 1 || !isBoolean(message.running) || !Number.isSafeInteger(message.frame) || message.frame < 0) return this.fault('malformed-message')
+
+      if (this.start) return this.playPreparedStart(message)
       this.rejectPendingPublication()
       const resetSchedule = message.epoch !== this.transportEpoch || message.frame !== this.currentTransportFrame()
 
@@ -1152,6 +1167,10 @@ export class DawPortableAudioCoreHost {
         exports.daw_audio_core_wasm_graph_publish,
         exports.daw_audio_core_wasm_graph_process_planar,
         exports.daw_audio_core_wasm_graph_set_transport,
+        exports.daw_audio_core_wasm_graph_latency,
+        exports.daw_audio_core_wasm_graph_save_start,
+        exports.daw_audio_core_wasm_graph_restore_start,
+        exports.daw_audio_core_wasm_graph_keep_start,
         exports.daw_audio_core_wasm_graph_schedule_sample_source,
         exports.daw_audio_core_wasm_graph_replace_sample_sources,
         exports.daw_audio_core_wasm_graph_register_pcm_asset,
@@ -1202,6 +1221,10 @@ export class DawPortableAudioCoreHost {
       this.graphCancel = isCallable(exports.daw_audio_core_wasm_graph_cancel)
         ? exports.daw_audio_core_wasm_graph_cancel : null
       this.graphSetTransport = exports.daw_audio_core_wasm_graph_set_transport
+      this.graphLatency = exports.daw_audio_core_wasm_graph_latency
+      this.saveStart = exports.daw_audio_core_wasm_graph_save_start
+      this.restoreStart = exports.daw_audio_core_wasm_graph_restore_start
+      this.keepStart = exports.daw_audio_core_wasm_graph_keep_start
       this.deviceTapSelect = exports.daw_audio_core_wasm_graph_set_device_tap_node
       this.deviceTapBlock = exports.daw_audio_core_wasm_graph_device_tap
       this.spectrumSelect = exports.daw_audio_core_wasm_graph_set_spectrum
@@ -3075,6 +3098,86 @@ export class DawPortableAudioCoreHost {
       : written
   }
 
+  // Whether this block belongs to the prepared start and the output stays silent. The effects delay the song by the graph's
+  // latency, so a start from a standing transport is silent that long. Once nothing has sounded for a while, the host renders those
+  // frames ahead, one block per callback so that no callback does more than a playing one, and then rests. Play goes on from there
+  // (playPreparedStart); any other message puts the core back to where it stood. An input only sounds while recording, which starts
+  // with a message too.
+  renderAhead(frames) {
+    if (this.start) {
+      if (this.start.rendered < this.start.latency) this.renderStartBlock(frames)
+
+      return this.start !== null
+    }
+
+    if (!this.transportStopped || !this.schedule || this.schedule.transportEpoch !== this.transportEpoch || this.recordingCaptureActive || this.pendingTransportRequestId !== 0
+      || this.eventByteCount > 0 || this.parameterByteCount > 0 || this.liveInstrumentEvents.length > 0
+      || this.quietFrames < Math.max(this.sampleRate / 4, 8192)) return false
+    const latency = this.graphLatency()
+
+    if (latency === 0 || this.saveStart(latency) === 0) return false
+    this.start = {
+      latency,
+      rendered: 0,
+      scheduleCursor: this.scheduleCursor,
+      scheduleInstrumentCursor: this.scheduleInstrumentCursor,
+      streams: this.scheduleParameterStreams.map((stream) => ({ cursor: stream.cursor, ramps: stream.activeRamps.map((ramp) => ramp.event) })),
+    }
+
+    if (this.graphSetTransport(this.transportEpoch, 1, BigInt(this.transportFrame), this.tempoBpm) !== 0) this.takeBackStart()
+
+    return this.start !== null
+  }
+
+  // The first block takes the frames that do not fill a whole one, so Play starts right behind the latency.
+  renderStartBlock(frames) {
+    const start = this.start
+    const count = (start.latency - start.rendered) % frames || frames
+    const startFrame = this.transportFrame + start.rendered
+    this.transportStopped = false
+    const materialized = this.materializeSchedule(startFrame, count)
+    this.transportStopped = true
+
+    const result = materialized ? this.coreProcess(count, 0, CHANNEL_COUNT, this.inputPointerOffset, this.outputPointerOffset, this.revision, 0, 0,
+      this.scheduleEventOffset, 4 + this.scheduleEventCount * PROCESSOR_EVENT_BYTES,
+      this.scheduleInstrumentEventOffset, 4 + this.scheduleInstrumentEventCount * 48) : -1
+
+    if (result === 0) start.rendered += count
+    else this.takeBackStart()
+  }
+
+  startsPrepared(message) {
+    return message.type === 'transport' && message.running === true && Number.isInteger(message.requestId)
+      && message.epoch === this.transportEpoch && message.frame === this.transportFrame
+  }
+
+  playPreparedStart(message) {
+    this.keepStart()
+    this.transportFrame += this.start.rendered
+    this.start = null
+    this.transportRunning = true
+    this.transportStopped = false
+    this.transportProcessOrigin = this.framesProcessed
+    this.lastTransportPositionFrame = this.transportFrame
+    this.pendingTransportRequestId = message.requestId
+    this.pendingTransportEpoch = message.epoch
+    this.pendingTransportRendered = false
+  }
+
+  takeBackStart() {
+    const start = this.start
+    this.start = null
+    this.quietFrames = 0
+    this.restoreStart()
+    this.scheduleCursor = start.scheduleCursor
+    this.scheduleInstrumentCursor = start.scheduleInstrumentCursor
+    start.streams.forEach((held, index) => {
+      const stream = this.scheduleParameterStreams[index]
+      stream.cursor = held.cursor
+      held.ramps.forEach((event, ramp) => { stream.activeRamps[ramp].event = event })
+    })
+  }
+
   materializeSchedule(startFrame, frameCount) {
     if (!this.schedule || this.schedule.transportEpoch !== this.transportEpoch || this.schedule.revision !== this.revision
       || !this.scheduleEventView || !this.scheduleInstrumentEventView
@@ -3277,6 +3380,13 @@ export class DawPortableAudioCoreHost {
       return true
     }
 
+    if (this.renderAhead(frames)) {
+      for (let channel = 0; channel < output.length; channel += 1) output[channel].fill(0)
+      this.framesProcessed += frames
+
+      return true
+    }
+
     const inputBusCount = Math.min(inputs.length, MAX_INPUT_BUSES)
 
     const stagedInputBusCount = Math.min(
@@ -3406,6 +3516,11 @@ export class DawPortableAudioCoreHost {
 
     if (this.pendingTransportRequestId !== 0) this.pendingTransportRendered = true
     this.framesProcessed += frames
+
+    if (this.transportStopped) {
+      const quiet = (sample) => Math.abs(sample) < START_QUIET_LEVEL
+      this.quietFrames = output.every((channel) => channel.every(quiet)) ? this.quietFrames + frames : 0
+    }
 
     if (this.transportRunning) {
       const frame = this.currentTransportFrame()

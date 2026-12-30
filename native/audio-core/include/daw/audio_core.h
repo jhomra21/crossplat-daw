@@ -1840,6 +1840,13 @@ daw_audio_core_result daw_audio_core_wasm_graph_set_transport(
   uint32_t running,
   int64_t frame,
   double tempo_bpm);
+/* The song's first frames, rendered ahead of Play. latency: the frames before the published graph sounds. save_start keeps the
+ * state of the stopped core and returns 1, or 0 when it cannot be taken back. After it the host may only set the transport and
+ * process, until restore_start puts the kept state back or keep_start drops it and the transport goes on from there. */
+uint32_t daw_audio_core_wasm_graph_latency(void);
+uint32_t daw_audio_core_wasm_graph_save_start(uint32_t frame_count);
+void daw_audio_core_wasm_graph_restore_start(void);
+void daw_audio_core_wasm_graph_keep_start(void);
 daw_audio_core_result daw_audio_core_wasm_graph_schedule_sample_source(
   uint32_t epoch,
   uint64_t sequence,

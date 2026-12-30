@@ -1,0 +1,190 @@
+import { expect, test } from 'bun:test'
+import { createDefaultSpectralParams } from '@daw-browser/shared'
+import { encodeSpectralProcessorState } from '@daw-browser/audio-core-contract'
+import type { PortableWasmStatusMessage } from './portable-wasm-protocol'
+
+// While the transport stands, the v2 host renders the song's first frames ahead, so Play is heard without the effects' delay.
+// The song here has something in those frames that a prepared start could lose or play twice: a clip through a spectral effect, a
+// note of a synth and a volume ramp.
+const hostV2Url = new URL('../../../public/audio-worklets/daw-portable-audio-core-host-v2.js', import.meta.url)
+const wasmUrl = new URL('../../../native/build/audio-core-wasm/audio-core/daw-audio-core-wasm.wasm', import.meta.url)
+const latency = 2_048
+const songFrames = 48_000
+
+const mixer = (instanceId: number) => ({
+  instanceId, gain: 1, pan: 0, muted: false, soloed: false, parameterTargets: [{ id: 'mixer.gain', target: 26, minValue: 0, maxValue: 4 }],
+})
+
+const synth = {
+  version: 1, kind: 'synth', voiceCapacity: 8, outputLayout: 'stereo', parameterTargets: [],
+  oscillators: [
+    { enabled: true, waveform: 0, level: 0.8, octave: 0, semitone: 0, detuneCents: 0, morph: 0 },
+    { enabled: false, waveform: 0, level: 0, octave: 0, semitone: 0, detuneCents: 0, morph: 0 },
+  ],
+  noiseEnabled: false, noiseLevel: 0, filterEnabled: false, filterMode: 0, filterSlope: 0, filterCutoffHz: 4000, filterResonance: 0,
+  filterHighpassHz: 20, hiQuality: false, filterKeyTracking: 0, filterEnvelopeAmountOctaves: 0, filterAttackMs: 0, filterDecayMs: 0,
+  filterSustain: 1, filterReleaseMs: 0, ampAttackMs: 0, ampDecayMs: 0, ampSustain: 0.8, ampReleaseMs: 1, lfoEnabled: false,
+  lfoWaveform: 0, lfoRateHz: 1, lfoPitchCents: 0, lfoFilterOctaves: 0, lfoAmplitude: 0, lfoPan: 0, outputGain: 0.3, outputPan: 0,
+}
+
+const node = { inputLayout: 'stereo', outputLayout: 'stereo', latencyFrames: 0, processorOrder: [] }
+
+const graph = {
+  version: 1, revision: 1, masterNodeId: 'master', assets: [],
+  nodes: [
+    { ...node, id: 'clip', kind: 'source', mixer: mixer(100), latencyFrames: latency, processorOrder: [{
+      id: 'spectral', instanceId: 31, kind: 'spectral', kindId: 15, stateVersion: 2, state: encodeSpectralProcessorState({ ...createDefaultSpectralParams(), fftSize: latency }),
+      parameterTargets: [], bypassed: false, latencyFrames: latency, tailFrames: 0,
+    }] },
+    { ...node, id: 'keys', kind: 'instrument', mixer: mixer(101), instrument: synth },
+    { ...node, id: 'master', kind: 'master', mixer: mixer(900) },
+  ],
+  // The synth waits for the clip's effect.
+  edges: [['clip', 0], ['keys', latency]].map(([id, pdcDelayFrames]) => ({
+    version: 1, id: `${id}-master`, fromNodeId: id, toNodeId: 'master', gain: 1, tap: 'post-fader', sidechain: false, pdcDelayFrames,
+  })),
+}
+
+// Reproducible noise.
+const noise = () => {
+  let state = 1
+
+  return Float32Array.from({ length: songFrames }, () => {
+    state = (state * 48_271) % 2_147_483_647
+
+    return state / 2_147_483_647 - 0.5
+  })
+}
+
+const openSong = async () => {
+  const { DawPortableAudioCoreHost } = await import(hostV2Url.href)
+  const messages: PortableWasmStatusMessage[] = []
+  const host = new DawPortableAudioCoreHost({ sampleRate: 48_000, postMessage: (message: PortableWasmStatusMessage) => messages.push(message), close: () => undefined })
+  expect(await host.initialize({ wasmBytes: await Bun.file(wasmUrl).arrayBuffer(), contractHash: 'test-contract', maxFramesPerBlock: 128 })).toBe(true)
+  const send = (message: object) => host.handleMessage({ version: 2, ...message })
+  send({ type: 'prepare-graph', requestId: 1, snapshot: graph })
+  send({ type: 'publish-graph', requestId: 2, revision: 1 })
+  send({ type: 'transport', requestId: 3, epoch: 1, running: false, frame: 0 })
+  send({ type: 'install-schedule', requestId: 4, schedule: {
+    revision: 1, transportEpoch: 1, sampleRateHz: 48_000, bpm: 120, timeOrigin: { timelineSec: 0, frame: 0 }, events: [
+      { frame: 0, sequence: 1, type: 'parameter-ramp', target: { kind: 'parameter', scope: 'track', trackId: 'clip', parameterId: 'mixer.gain' },
+        startFrame: 0, endFrame: 6_000, interpolation: 'linear', startValue: 0.2, endValue: 1 },
+      { frame: 300, sequence: 2, type: 'note-on', target: { kind: 'instrument', trackId: 'keys' }, noteId: 1, pitch: 72, velocity: 0.8 },
+      { frame: 5_000, sequence: 3, type: 'note-off', target: { kind: 'instrument', trackId: 'keys' }, noteId: 1, pitch: 72 },
+    ],
+  } })
+  send({ type: 'register-asset', requestId: 5, generation: 0,
+    asset: { version: 1, assetId: 'noise', frameCount: songFrames, sampleRateHz: 48_000, channelCount: 2 }, planes: [noise(), noise()] })
+  send({ type: 'schedule-sources', requestId: 6, revision: 1, epoch: 1, events: [{
+    version: 1, epoch: 1, sequence: 1, sourceNodeId: 'clip', assetId: 'noise', startFrame: 0, stopFrame: songFrames, sourceOffsetFrame: 0,
+    sourceFrameCount: songFrames, gain: 1, fadeInStartFrame: 0, fadeInEndFrame: 0, fadeOutStartFrame: songFrames, fadeOutEndFrame: songFrames,
+  }] })
+  expect(messages).toContainEqual(expect.objectContaining({ type: 'schedule-installed', result: 'installed' }))
+  expect(messages).toContainEqual(expect.objectContaining({ type: 'sources-scheduled', result: 'scheduled' }))
+
+  const render = (blocks: number) => Array.from({ length: blocks }, () => {
+    const left = new Float32Array(128)
+    host.process([], [[left, new Float32Array(128)]])
+
+    return Array.from(left)
+  }).flat()
+
+  return { host, messages, send, render, play: () => send({ type: 'transport', requestId: 9, epoch: 1, running: true, frame: 0 }) }
+}
+
+const playedBlocks = 100
+const peak = (samples: readonly number[]) => samples.reduce((most, sample) => Math.max(most, Math.abs(sample)), 0)
+const firstDifference = (left: readonly number[], right: readonly number[]) => left.findIndex((sample, index) => sample !== right[index])
+
+type Song = Awaited<ReturnType<typeof openSong>>
+
+// Stands until the host has found the engine silent and kept its state. Returns the blocks the core rendered until then.
+const standUntilStart = (song: Song) => {
+  for (let blocks = 0; blocks < 400; blocks += 1) {
+    expect(peak(song.render(1))).toBe(0)
+
+    if (song.host.start !== null) return blocks
+  }
+
+  throw new Error('The host prepared no start.')
+}
+
+// The same song on a host that never prepares, after the core rendered as many blocks: a spectral effect analyses on a grid of
+// frames that goes on while the transport stands.
+const plainPlay = async (stoodBlocks: number, beforePlay: (song: Song) => void = () => undefined) => {
+  const song = await openSong()
+  song.host.saveStart = () => 0
+  song.render(stoodBlocks)
+  beforePlay(song)
+  song.play()
+
+  return song.render(playedBlocks)
+}
+
+test('a prepared Play is a plain Play without the silence before it', async () => {
+  const song = await openSong()
+  const stood = standUntilStart(song)
+  expect(peak(song.render(200))).toBe(0)
+  expect(song.host.start.rendered).toBe(latency)
+  song.play()
+  const prepared = song.render(playedBlocks - latency / 128)
+  const plain = await plainPlay(stood)
+  expect([peak(plain.slice(0, latency)) < 1e-9, peak(prepared.slice(0, 128)) > 0.001]).toEqual([true, true])
+  expect(firstDifference(prepared, plain.slice(latency))).toBe(-1)
+})
+
+test('a Play while the start is still being rendered goes on from there', async () => {
+  const song = await openSong()
+  const stood = standUntilStart(song)
+  song.render(4)
+  const { rendered } = song.host.start
+  expect(rendered).toBe(512)
+  song.play()
+  expect(firstDifference(song.render(playedBlocks - 4), (await plainPlay(stood)).slice(rendered))).toBe(-1)
+})
+
+test('any other message takes the prepared start back and leaves nothing of it', async () => {
+  // What the live note sounded like, on each song it was played on: prepared, then plain.
+  const heard: number[][] = []
+
+  const disturb: Record<string, (song: Song) => void> = {
+    tempo: (song) => song.send({ type: 'tempo', bpm: 120 }),
+    stop: (song) => song.send({ type: 'transport', requestId: 8, epoch: 1, running: false, frame: 0 }),
+    // A live note, with the song started under it.
+    note: (song) => {
+      song.send({ type: 'instrument-events', requestId: 8, revision: 1, epoch: 1, sequence: 1, events: [
+        { nodeId: 'keys', noteId: 9, sequence: 1, frame: 0, type: 'note-on', channel: 0, note: 60, value: 1 },
+      ] })
+      heard.push(song.render(20))
+    },
+  }
+
+  for (const [name, change] of Object.entries(disturb)) {
+    for (const aheadBlocks of [4, 40]) {
+      const song = await openSong()
+      const stood = standUntilStart(song)
+      song.render(aheadBlocks)
+      change(song)
+      expect(song.host.start).toBe(null)
+      song.play()
+      expect([name, aheadBlocks, firstDifference(song.render(playedBlocks), await plainPlay(stood, change))]).toEqual([name, aheadBlocks, -1])
+    }
+  }
+
+  expect(heard.length).toBe(4)
+  expect(peak(heard[0])).toBeGreaterThan(0.01)
+  expect([firstDifference(heard[0], heard[1]), firstDifference(heard[2], heard[3])]).toEqual([-1, -1])
+})
+
+test('a standing transport reports nothing of the start it prepares, and a diagnostics request leaves it', async () => {
+  const song = await openSong()
+  song.render(1)
+  song.messages.length = 0
+  song.render(200)
+  song.send({ type: 'diagnostics' })
+  expect(song.host.start.rendered).toBe(latency)
+  expect(song.messages.map((message) => message.type)).toEqual(['transport-applied', 'health'])
+  song.play()
+  song.render(2)
+  expect(song.messages.map((message) => message.type)).toEqual(['transport-applied', 'health', 'transport-position', 'transport-applied'])
+})

@@ -540,6 +540,22 @@ extern "C" daw_audio_core_result daw_audio_core_wasm_graph_set_transport(
   return daw_audio_core_set_transport(to_handle(wasm_graph_core), &state);
 }
 
+extern "C" uint32_t daw_audio_core_wasm_graph_latency(void) {
+  return wasm_graph_initialized ? wasm_graph_core->published_graph->minimum_latency : 0U;
+}
+
+extern "C" uint32_t daw_audio_core_wasm_graph_save_start(uint32_t frame_count) {
+  return wasm_graph_initialized && save_start_state(*wasm_graph_core, frame_count) ? 1U : 0U;
+}
+
+extern "C" void daw_audio_core_wasm_graph_restore_start(void) {
+  if (wasm_graph_initialized) restore_start_state(*wasm_graph_core);
+}
+
+extern "C" void daw_audio_core_wasm_graph_keep_start(void) {
+  if (wasm_graph_initialized) wasm_graph_core->start_state.reset();
+}
+
 extern "C" daw_audio_core_result daw_audio_core_wasm_graph_schedule_sample_source(
   uint32_t epoch,
   uint64_t sequence,
