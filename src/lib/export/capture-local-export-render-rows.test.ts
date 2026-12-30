@@ -70,7 +70,7 @@ test('a render state with an automation edit in flight leaves the shared rows as
 })
 
 test('an edit in flight is copied: it can come from a store that changes in place', async () => {
-  const points = [{ id: 'point', timeSec: 1, value: 0.5, interpolation: 'linear' as const }]
+  const points: AutomationEnvelope['points'] = [{ id: 'point', timeSec: 1, value: 0.5, interpolation: 'linear' }]
   const lane: AutomationEnvelope = { id: 'lane', projectId: 'cloud-capture', target: { kind: 'track', trackId: 'track' }, targetKey: 'lane', parameterId: 'volume', enabled: true, points, updatedAt: 1 }
 
   const state = await createExportRenderStateSnapshot({ projectId: 'cloud-capture', userId: 'user', masterVolume: 1, cloudRows: { effects: [], automationEnvelopes: [] },

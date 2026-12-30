@@ -806,7 +806,7 @@ test("the desired native graph keeps a sidechain route as an edge to the compres
 })
 
 test("a compile shares the notes of the clips it plays, so an edit does not copy every note of the project", () => {
-  const midi = { wave: "sine" as const, notes: [{ beat: 0, length: 1, pitch: 60 }] }
+  const midi: RuntimeTrack["clips"][number]["midi"] = { wave: "sine", notes: [{ beat: 0, length: 1, pitch: 60 }] }
   const clip = { id: "notes", name: "Notes", color: "#fff", startSec: 0, duration: 1, midi }
   const result = compileLivePlaybackSnapshot({ ...input, tracks: [{ ...track, kind: "instrument", clips: [clip] }, returnTrack] })
   expect(result.supported && result.snapshot.tracks[0]?.clips[0]?.midi).toBe(midi)
