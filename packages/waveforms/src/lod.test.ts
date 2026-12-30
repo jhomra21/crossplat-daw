@@ -2,46 +2,23 @@ import { describe, expect, test } from 'bun:test'
 import {
   pointRadiusForPixelsPerSample,
   selectWaveformTier,
-  waveformTierSelectionThreshold,
 } from './lod'
 
 describe('waveform level of detail', () => {
-  test('uses effective backing density deterministically', () => {
-    const input = {
-      sourceFrameSpan: 48_000,
-      cssSegmentWidth: 480,
-      backingPixelsPerCssPixel: 1,
-      tiers: [1, 2, 4, 8, 16, 32, 64, 128],
-    }
-
-    expect(selectWaveformTier(input)?.framesPerInterval).toBe(8)
-    expect(selectWaveformTier({
-      ...input,
-      sourceFrameSpan: 96_000,
-    })?.framesPerInterval).toBe(16)
-  })
-
-  test('does not make tier selection depend on a previous zoom tier', () => {
-    const first = selectWaveformTier({
-      sourceFrameSpan: 40,
-      cssSegmentWidth: 7,
-      backingPixelsPerCssPixel: 1,
-      tiers: [1, 2, 4],
+  test('takes the coarsest level with a value for every device pixel', () => {
+    const levelAt = (framesPerPixel: number, backingPixelsPerCssPixel = 1) => selectWaveformTier({
+      sourceFrameSpan: framesPerPixel * 480,
+      cssSegmentWidth: 480 / backingPixelsPerCssPixel,
+      backingPixelsPerCssPixel,
+      tiers: [1, 2, 4, 8, 16, 32, 64, 128, 256, 512],
     })?.framesPerInterval
 
-    const second = selectWaveformTier({
-      sourceFrameSpan: 20,
-      cssSegmentWidth: 7,
-      backingPixelsPerCssPixel: 1,
-      tiers: [1, 2, 4],
-    })?.framesPerInterval
-
-    expect(first).toBe(1)
-    expect(second).toBe(1)
-  })
-
-  test('keeps the early acquisition threshold explicit', () => {
-    expect(waveformTierSelectionThreshold).toBe(0.125)
+    expect(levelAt(100)).toBe(64)
+    expect(levelAt(127.9)).toBe(64)
+    expect(levelAt(128)).toBe(128)
+    expect(levelAt(177, 2)).toBe(128)
+    expect(levelAt(511)).toBe(256)
+    expect(levelAt(0.4)).toBe(1)
   })
 
   test('returns continuous point radius only above the point threshold', () => {

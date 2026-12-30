@@ -177,8 +177,8 @@ describe('waveform request planning', () => {
 
     expect(at48k.requests[0]?.framesPerInterval).toBeGreaterThanOrEqual(128)
     expect(at44k.requests[0]?.framesPerInterval).toBeGreaterThanOrEqual(128)
-    expect(at48k.requests[0]?.framesPerInterval).toBe(16_384)
-    expect(at44k.requests[0]?.framesPerInterval).toBe(16_384)
+    expect(at48k.requests[0]?.framesPerInterval).toBe(131_072)
+    expect(at44k.requests[0]?.framesPerInterval).toBe(131_072)
   })
 
   test('prioritizes the segment nearest the visible range center', () => {
@@ -240,7 +240,7 @@ describe('waveform request planning', () => {
       }],
     })
 
-    expect(intervalPlan.requests[0]?.framesPerInterval).toBe(2)
+    expect(intervalPlan.requests[0]?.framesPerInterval).toBe(16)
     expect(detailPlan.requests[0]?.framesPerInterval).toBe(1)
   })
 
@@ -277,7 +277,7 @@ describe('waveform request planning', () => {
       sampleRate: 48_000,
       sourceFrameCount: 48_000,
       segments: [segment],
-    }).requests[0]?.framesPerInterval).toBe(8)
+    }).requests[0]?.framesPerInterval).toBe(64)
 
     const first = createWaveformRequestPlans({
       sampleRate: 48_000,
@@ -456,12 +456,12 @@ describe('waveform request planning', () => {
     if (!map) throw new Error('Expected parity time map')
 
     const cases = [
-      { name: 'zero', baseWidth: 6, expectedTier: 64, sampleValue: 0 },
-      { name: 'narrow', baseWidth: 6, expectedTier: 64, sampleValue: 0.001 },
-      { name: 'raster-sensitive', baseWidth: 6, expectedTier: 64, deviceThickness: 1.001 },
-      { name: 'coarse', baseWidth: 6, expectedTier: 64 },
-      { name: 'fine', baseWidth: 48, expectedTier: 8 },
-      { name: 'transient', baseWidth: 200, expectedTier: 2 },
+      { name: 'zero', baseWidth: 6, expectedTier: 512, sampleValue: 0 },
+      { name: 'narrow', baseWidth: 6, expectedTier: 512, sampleValue: 0.001 },
+      { name: 'raster-sensitive', baseWidth: 6, expectedTier: 512, deviceThickness: 1.001 },
+      { name: 'coarse', baseWidth: 6, expectedTier: 512 },
+      { name: 'fine', baseWidth: 48, expectedTier: 64 },
+      { name: 'transient', baseWidth: 200, expectedTier: 16 },
       { name: 'exact', baseWidth: 24_000, expectedTier: 1 },
     ] as const
 

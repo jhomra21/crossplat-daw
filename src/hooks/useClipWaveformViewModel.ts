@@ -266,7 +266,7 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
       }
 
       const id = ++dataRequest
-      dataCleanup?.()
+      const cancelPrevious = dataCleanup
       const controller = new AbortController()
       dataCleanup = () => controller.abort()
       incrementPerformanceBenchmarkCounter('waveform.requests-pending', missing.length)
@@ -276,7 +276,8 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         visible: sameSource ? visible : null,
         replacement: target,
       }, missing.map((request) => request.key))
-      void Promise.all(missing.map(async (request) => {
+
+      const loaded = Promise.all(missing.map(async (request) => {
         incrementPerformanceBenchmarkCounter('waveform.requests-started')
 
         const data = await requestWaveformData({
@@ -292,7 +293,11 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         incrementPerformanceBenchmarkCounter(data ? 'waveform.requests-completed' : 'waveform.requests-empty')
 
         return data ? { key: request.key, data } : null
-      })).then((results) => {
+      }))
+
+      // Only now, so a tile both ranges need keeps loading instead of starting over.
+      cancelPrevious?.()
+      void loaded.then((results) => {
         if (id !== dataRequest || controller.signal.aborted) {
           incrementPerformanceBenchmarkCounter('waveform.requests-superseded', missing.length)
 

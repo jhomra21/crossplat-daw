@@ -187,8 +187,8 @@ describe('arrangement waveform scheduler', () => {
           ...data,
           firstFrame: input.tileStartFrame,
           framesPerInterval: 32_768,
-          channels: [new Float32Array(256)],
-          intervalCount: 128,
+          channels: [new Float32Array(2_048)],
+          intervalCount: 1_024,
         }
       },
     })
@@ -196,14 +196,14 @@ describe('arrangement waveform scheduler', () => {
     const result = await scheduler.request({
       ...request('coarse'),
       sourceStartFrame: 16_000,
-      sourceEndFrame: 5_000_000,
+      sourceEndFrame: 40_000_000,
       framesPerInterval: 32_768,
     })
 
     expect(result?.firstFrame).toBe(0)
     expect(result?.kind).toBe('intervals')
-    expect(result && result.kind === 'intervals' ? result.intervalCount : 0).toBe(256)
-    expect(starts).toEqual([[0, 4_194_304], [4_194_304, 8_388_608]])
+    expect(result && result.kind === 'intervals' ? result.intervalCount : 0).toBe(2_048)
+    expect(starts).toEqual([[0, 33_554_432], [33_554_432, 67_108_864]])
   })
 
   test('uses bounded concurrent coarse tiles and assembles them once in order', async () => {
@@ -224,8 +224,8 @@ describe('arrangement waveform scheduler', () => {
           ...data,
           firstFrame: input.tileStartFrame,
           framesPerInterval: 32_768,
-          channels: [new Float32Array(256).fill(input.tileStartFrame)],
-          intervalCount: 128,
+          channels: [new Float32Array(2_048).fill(input.tileStartFrame)],
+          intervalCount: 1_024,
         }
       },
     })
@@ -233,22 +233,22 @@ describe('arrangement waveform scheduler', () => {
     const result = await scheduler.request({
       ...request('coarse-concurrent'),
       sourceStartFrame: 0,
-      sourceEndFrame: 12_000_000,
+      sourceEndFrame: 90_000_000,
       framesPerInterval: 32_768,
     })
 
     expect(peakActive).toBe(2)
-    expect(starts).toEqual([0, 4_194_304, 8_388_608])
+    expect(starts).toEqual([0, 33_554_432, 67_108_864])
     expect(result?.kind).toBe('intervals')
 
     if (!result || result.kind !== 'intervals' || result.encoding !== 'float32') {
       throw new Error('Expected assembled float intervals')
     }
 
-    expect(result.intervalCount).toBe(384)
+    expect(result.intervalCount).toBe(3_072)
     expect(Array.from(result.channels[0]?.slice(0, 2) ?? [])).toEqual([0, 0])
-    expect(Array.from(result.channels[0]?.slice(256, 258) ?? [])).toEqual([4_194_304, 4_194_304])
-    expect(Array.from(result.channels[0]?.slice(512, 514) ?? [])).toEqual([8_388_608, 8_388_608])
+    expect(Array.from(result.channels[0]?.slice(2_048, 2_050) ?? [])).toEqual([33_554_432, 33_554_432])
+    expect(Array.from(result.channels[0]?.slice(4_096, 4_098) ?? [])).toEqual([67_108_864, 67_108_864])
   })
 
   test('bounds active work, queue depth, cache entries, and cache bytes', async () => {
@@ -294,7 +294,7 @@ describe('arrangement waveform scheduler', () => {
     expect(await scheduler.request({
       ...request('noncontiguous'),
       sourceStartFrame: 0,
-      sourceEndFrame: 32_768,
+      sourceEndFrame: 262_144,
     })).toBeNull()
   })
 
@@ -339,7 +339,7 @@ describe('arrangement waveform scheduler', () => {
 
     const heavy = scheduler.request({
       ...request('capacity-waiter'),
-      sourceEndFrame: 30_000,
+      sourceEndFrame: 200_000,
     })
 
     await Promise.resolve()

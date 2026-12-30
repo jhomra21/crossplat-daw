@@ -1,16 +1,20 @@
 import type { AudioPcmSourceDescriptor } from '@daw-browser/shared'
 import { loadWaveformSourceData } from './select-waveform-window'
-import type { WaveformSourceData, WaveformSourceIdentity } from './types'
+import { waveformIntervalsPerChunk, type WaveformSourceData, type WaveformSourceIdentity } from './types'
 
 export const ARRANGEMENT_PCM_TILE_FRAMES = 16_384
-const ARRANGEMENT_PCM_TILE_INTERVALS = 128
+
+// A tile holds as many values as a stored chunk of peaks, so it is one read.
+const ARRANGEMENT_PCM_TILE_INTERVALS = waveformIntervalsPerChunk
+
 const ARRANGEMENT_PCM_MAX_CONCURRENT = 2
 const ARRANGEMENT_PCM_MAX_QUEUE = 64
 const ARRANGEMENT_PCM_MAX_CACHE_BYTES = 32 * 1024 * 1024
 const ARRANGEMENT_PCM_MAX_CACHE_ENTRY_BYTES = 8 * 1024 * 1024
 const ARRANGEMENT_PCM_MAX_CACHE_ENTRIES = 128
 
-const tileSpanFor = (framesPerInterval: number) => {
+// Requests on these borders reuse whole tiles, so a view that moves asks only for what is new.
+export const waveformTileSpanFrames = (framesPerInterval: number) => {
   const minimumFrames = Math.max(
     ARRANGEMENT_PCM_TILE_FRAMES,
     ARRANGEMENT_PCM_TILE_INTERVALS * framesPerInterval,
@@ -79,18 +83,6 @@ export const dataBytes = (data: WaveformSourceData) => data.channels.reduce(
   (total, channel) => total + channel.byteLength,
   0,
 )
-
-const cloneData = (data: WaveformSourceData): WaveformSourceData => {
-  if (data.kind === 'samples') {
-    return { ...data, channels: data.channels.map((channel) => channel.slice()) }
-  }
-
-  if (data.encoding === 'signed-u8') {
-    return { ...data, channels: data.channels.map((channel) => channel.slice()) }
-  }
-
-  return { ...data, channels: data.channels.map((channel) => channel.slice()) }
-}
 
 const requestKey = (request: ArrangementWaveformRequest, start: number, end: number) => JSON.stringify([
   request.assetKey,
@@ -284,7 +276,7 @@ export function createArrangementWaveformScheduler(options: {
     cache.set(key, entry)
     diagnostics.cacheHits += 1
 
-    return cloneData(entry.data)
+    return entry.data
   }
 
   const cacheSet = (key: string, data: WaveformSourceData) => {
@@ -295,7 +287,7 @@ export function createArrangementWaveformScheduler(options: {
 
     if (previous) cacheBytes -= previous.bytes
     cache.delete(key)
-    cache.set(key, { data: cloneData(data), bytes })
+    cache.set(key, { data, bytes })
     cacheBytes += bytes
 
     while (cacheBytes > maxCacheBytes || cache.size > maxCacheEntries) {
@@ -318,7 +310,7 @@ export function createArrangementWaveformScheduler(options: {
       }
 
       if (error) subscriber.reject(error)
-      else subscriber.resolve(value ? cloneData(value) : null)
+      else subscriber.resolve(value)
     }
 
     job.subscribers.clear()
@@ -503,7 +495,7 @@ export function createArrangementWaveformScheduler(options: {
       || !Number.isSafeInteger(input.framesPerInterval)
       || input.framesPerInterval <= 0
     ) return null
-    const tileSpan = tileSpanFor(input.framesPerInterval)
+    const tileSpan = waveformTileSpanFrames(input.framesPerInterval)
     const firstTile = Math.floor(input.sourceStartFrame / tileSpan)
     const lastTile = Math.floor((input.sourceEndFrame - 1) / tileSpan)
     const tileCount = lastTile - firstTile + 1

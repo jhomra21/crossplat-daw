@@ -1,6 +1,8 @@
 const pointStartPixelsPerSample = 4
 const pointFullPixelsPerSample = 6
-export const waveformTierSelectionThreshold = 0.125
+
+// The coarsest level that still has a value for every device pixel.
+const waveformTierSelectionThreshold = 1
 
 export type WaveformTier = {
   readonly framesPerInterval: number

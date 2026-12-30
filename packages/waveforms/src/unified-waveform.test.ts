@@ -13,7 +13,6 @@ import {
   type ArrangementWaveformRequest,
 } from './arrangement-waveform'
 import { drawWaveformSignal, waveformRibbonGeometry } from './draw-waveform-signal'
-import { selectWaveformTier } from './lod'
 import type { WaveformSourceData } from './types'
 
 const sourceFromPages = (input: {
@@ -252,21 +251,6 @@ describe('waveform hierarchy and quantization', () => {
 })
 
 describe('waveform LOD and source scheduler', () => {
-  test('selects the finest tier at the early interval-width threshold', () => {
-    expect(selectWaveformTier({
-      sourceFrameSpan: 48_000,
-      cssSegmentWidth: 480,
-      backingPixelsPerCssPixel: 2,
-      tiers: [1, 2, 4, 8, 16, 32, 64, 128],
-    })?.framesPerInterval).toBe(4)
-    expect(selectWaveformTier({
-      sourceFrameSpan: 48_000,
-      cssSegmentWidth: 480,
-      backingPixelsPerCssPixel: 1,
-      tiers: [1, 2, 4, 8, 16, 32, 64, 128],
-    })?.framesPerInterval).toBe(8)
-  })
-
   test('deduplicates tiles, clones cached data, and retries null results', async () => {
     let calls = 0
 

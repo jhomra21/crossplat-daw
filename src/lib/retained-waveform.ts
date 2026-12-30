@@ -1,4 +1,4 @@
-import { ARRANGEMENT_PCM_TILE_FRAMES } from '@daw-browser/waveforms/arrangement-waveform'
+import { waveformTileSpanFrames } from '@daw-browser/waveforms/arrangement-waveform'
 import { selectWaveformTier, type WaveformTier } from '@daw-browser/waveforms/lod'
 import { createWaveformRequestTierFrames, decodePeakByte } from '@daw-browser/waveforms/extract-peaks'
 import type { WaveformSourceData } from '@daw-browser/waveforms/types'
@@ -48,6 +48,7 @@ const quantizeRange = (
   end: number,
   sampleRate: number,
   sourceFrameCount: number,
+  framesPerInterval: number,
 ) => {
   const startFrame = Math.max(0, Math.min(sourceFrameCount, Math.floor(start * sampleRate)))
 
@@ -59,12 +60,13 @@ const quantizeRange = (
   )
 
   if (endFrame <= startFrame) return null
-  const firstTile = Math.floor(startFrame / ARRANGEMENT_PCM_TILE_FRAMES)
-  const lastTile = Math.floor((endFrame - 1) / ARRANGEMENT_PCM_TILE_FRAMES)
+  const tileFrames = waveformTileSpanFrames(framesPerInterval)
+  const firstTile = Math.floor(startFrame / tileFrames)
+  const lastTile = Math.floor((endFrame - 1) / tileFrames)
 
   return {
-    startFrame: firstTile * ARRANGEMENT_PCM_TILE_FRAMES,
-    endFrame: Math.min(sourceFrameCount, (lastTile + 1) * ARRANGEMENT_PCM_TILE_FRAMES),
+    startFrame: firstTile * tileFrames,
+    endFrame: Math.min(sourceFrameCount, (lastTile + 1) * tileFrames),
   }
 }
 
@@ -255,6 +257,7 @@ export const createWaveformRequestPlans = (input: {
       segment.sourceEndSec,
       input.sampleRate,
       sourceFrameCount,
+      tier.framesPerInterval,
     )
 
     if (!range) continue
