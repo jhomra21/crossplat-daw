@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/solid-router'
 import type { JSX } from '@solidjs/web'
-import { Show } from 'solid-js'
+import { onSettled, Show } from 'solid-js'
 import Icon from '~/components/ui/Icon'
 import { normalizeAppRedirect, readAuthRedirectSearch } from '~/lib/auth-redirect'
 import { useSessionQuery } from '~/lib/session'
@@ -62,6 +62,13 @@ function About() {
   const session = useSessionQuery()
   const search = Route.useSearch()
   const redirectTarget = () => normalizeAppRedirect(search().redirect)
+
+  // Only the root element's scroll-behavior moves the page. A `html:has()` rule would restyle the whole app on every inserted node.
+  onSettled(() => {
+    document.documentElement.classList.add('motion-safe:scroll-smooth')
+
+    return () => document.documentElement.classList.remove('motion-safe:scroll-smooth')
+  })
 
   return (
     <main class="about-page min-h-screen bg-gradient-to-b from-neutral-950 to-neutral-900 text-neutral-100">

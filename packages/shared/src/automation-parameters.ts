@@ -731,10 +731,9 @@ export const evaluatedAutomationValuesByTargetKey = (
   for (const envelope of envelopes) {
     if (!envelope.enabled || overriddenTargetKeys.has(envelope.targetKey)) continue
     const descriptor = getAutomationParameterDescriptor(envelope.parameterId)
-    const points = descriptor ? normalizeAutomationPoints([...envelope.points], descriptor) : envelope.points
     values.set(
       envelope.targetKey,
-      valueAtAutomationTime(points, timeSec, descriptor?.defaultValue ?? 0),
+      valueAtAutomationTime(envelope.points, timeSec, descriptor?.defaultValue ?? 0),
     )
   }
 

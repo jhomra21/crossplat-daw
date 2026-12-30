@@ -14,7 +14,9 @@ import {
   automationTargetKeysAfterReEnable,
   automationTargetKeysForManualOverride,
   filterAutomationEnvelopesForScheduling,
+  getAutomationParameterDescriptor,
   getAutomationParameterOptionsForTarget,
+  normalizeAutomationPoints,
   evaluatedAutomationValuesByTargetKey,
   isAudioEffectKind,
   isLocalId,
@@ -858,7 +860,11 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
     const next = remoteRows.flatMap((row) => {
       const envelope = automationEnvelopeFromRow(row);
 
-      return envelope ? [envelope] : [];
+      if (!envelope) return [];
+      const descriptor = getAutomationParameterDescriptor(envelope.parameterId);
+
+      // A row saved before its parameter became hold-only or whole-numbered still carries the old values.
+      return [descriptor ? { ...envelope, points: normalizeAutomationPoints(envelope.points, descriptor) } : envelope];
     });
 
     setAutomationEnvelopes(next);

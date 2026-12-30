@@ -135,7 +135,6 @@ export default function Eq(props: EqProps) {
   let displayedSpectrum: Float32Array | undefined
   let spectrumYBuf: Float32Array | undefined
   let smoothedYBuf: Float32Array | undefined
-  let displayedSpectrumSampleRate = DEFAULT_SAMPLE_RATE
   // True from a frame until the null that ends delivery; only a spectrum nobody is feeding any more decays.
   let delivering = false
   let lastSpectrumDecayAt = 0
@@ -237,11 +236,13 @@ export default function Eq(props: EqProps) {
       }
 
       displayedSpectrum.set(data)
-      displayedSpectrumSampleRate = frame.sampleRate
       delivering = true
       stopSpectrumDecay()
     },
   )
+
+  // Kept through the null frame that ends delivery.
+  const sampleRate = createMemo<number>((previous) => props.spectrumData?.sampleRate ?? previous ?? DEFAULT_SAMPLE_RATE)
 
   const twoCurves = () => props.params.channelMode === 'leftRight' || props.params.channelMode === 'midSide'
   // The curve the strip and the graph nodes edit: in Stereo (and Mono) there is only the first.
@@ -293,6 +294,28 @@ export default function Eq(props: EqProps) {
 
     return GAIN_MAX - t * (GAIN_MAX - GAIN_MIN)
   }
+
+  // The response curves in drawing order, from the same band design the core runs, at the real sample rate. They follow the
+  // settings and the size, so a spectrum frame strokes them again without designing the filters.
+  const responseCurves = createMemo(() => {
+    if (!enabled()) return []
+    const { width } = canvasSize()
+    const L = 6, R = 6
+    const inner = Math.max(1, width - (L + R))
+    const frequencies: number[] = []
+
+    for (let x = L; x <= width - R; x += 2) frequencies.push(FREQ_MIN * Math.pow(FREQ_MAX / FREQ_MIN, (x - L) / inner))
+
+    const curves: (0 | 1)[] = twoCurves() ? (editCurve() === 0 ? [1, 0] : [0, 1]) : [0]
+
+    return curves.map((curve) => {
+      const line = new Path2D()
+      const dbValues = eqCurveResponseDb(props.params, curve, frequencies, sampleRate())
+      dbValues.forEach((db, index) => line.lineTo(L + index * 2, gainToY(db)))
+
+      return { curve, line }
+    })
+  })
 
   // Drawing
   const draw = () => {
@@ -377,7 +400,7 @@ export default function Eq(props: EqProps) {
       grad.addColorStop(1, meterClipping)
       const L = 6, R = 6
       const inner = Math.max(1, width - (L + R))
-      const nyquist = Math.max(1, displayedSpectrumSampleRate / 2)
+      const nyquist = Math.max(1, sampleRate() / 2)
       const sampleCount = Math.max(1, width - R - L + 1)
 
       if (!spectrumYBuf || spectrumYBuf.length !== sampleCount) spectrumYBuf = new Float32Array(sampleCount)
@@ -427,36 +450,15 @@ export default function Eq(props: EqProps) {
       ctx.globalAlpha = 1
     }
 
-    // Response curves, drawn from the same band design the core runs, at the real sample rate. The curve
-    // that is not being edited is dimmed.
-    if (enabled()) {
-      const L = 6, R = 6
-      const inner = Math.max(1, width - (L + R))
-      const frequencies: number[] = []
-
-      for (let x = L; x <= width - R; x += 2) frequencies.push(FREQ_MIN * Math.pow(FREQ_MAX / FREQ_MIN, (x - L) / inner))
-
-      const curves: (0 | 1)[] = twoCurves() ? (editCurve() === 0 ? [1, 0] : [0, 1]) : [0]
-
-      for (const curve of curves) {
-        const dbValues = eqCurveResponseDb(props.params, curve, frequencies, displayedSpectrumSampleRate)
-        ctx.globalAlpha = curve === activeCurve() ? 1 : 0.35
-        ctx.strokeStyle = meterSafe
-        ctx.lineWidth = 2.5
-        ctx.beginPath()
-
-        for (let pointIndex = 0; pointIndex < dbValues.length; pointIndex++) {
-          const x = L + pointIndex * 2
-          const y = gainToY(dbValues[pointIndex] ?? 0)
-
-          if (pointIndex === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y)
-        }
-
-        ctx.stroke()
-      }
-
-      ctx.globalAlpha = 1
+    // The curve that is not being edited is dimmed.
+    for (const { curve, line } of responseCurves()) {
+      ctx.globalAlpha = curve === activeCurve() ? 1 : 0.35
+      ctx.strokeStyle = meterSafe
+      ctx.lineWidth = 2.5
+      ctx.stroke(line)
     }
+
+    ctx.globalAlpha = 1
 
     // Nodes
     ctx.font = 'bold 9px ui-monospace, SFMono-Regular, Menlo, monospace'
@@ -486,21 +488,17 @@ export default function Eq(props: EqProps) {
   // Redraw when relevant inputs change
   createEffect(
     () => {
-      for (const band of props.params.bands) {
+      void responseCurves()
+
+      for (const band of bands()) {
         void band.id
         void band.frequency
         void band.gainDb
-        void band.q
         void band.enabled
         void band.type
       }
 
-      void props.params.enabled
-      void props.params.channelMode
-      void props.params.adaptiveQ
       void props.params.scale
-      void props.params.highQuality
-      void editCurve()
       void selectedId()
       void canvasSize()
       void props.spectrumData

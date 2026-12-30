@@ -175,27 +175,6 @@ describe('automation helpers', () => {
     expect(overridden.has(envelopes[0].targetKey)).toBe(false)
   })
 
-  test('normalizes legacy hold-only values before evaluation', () => {
-    const target = { kind: 'track' as const, trackId: 'track-lofi', effectInstanceId: 'lofi:one' }
-    const targetKey = automationTargetKey(target, 'lofi.bitDepth')
-
-    const values = evaluatedAutomationValuesByTargetKey([{
-      id: 'lofi-envelope',
-      projectId: 'project-1',
-      target,
-      targetKey,
-      parameterId: 'lofi.bitDepth',
-      enabled: true,
-      points: [
-        { id: 'a', timeSec: 0, value: 7.4, interpolation: 'linear' },
-        { id: 'b', timeSec: 10, value: 13.6, interpolation: 'linear' },
-      ],
-      updatedAt: 1,
-    }], 5)
-
-    expect(values.get(targetKey)).toBe(7)
-  })
-
   test('isolates effect instances by stable target key', () => {
     const firstTarget = { kind: 'track' as const, trackId: 'track-1', effectInstanceId: 'delay:first' }
     const secondTarget = { kind: 'track' as const, trackId: 'track-1', effectInstanceId: 'delay:second' }
