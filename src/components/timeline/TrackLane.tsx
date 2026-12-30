@@ -6,6 +6,8 @@ import { clipAppearance } from '~/lib/clip-appearance'
 import { resolveClipColor } from '~/lib/clip-color'
 import { clipRangeOverlap, type TimelineRangeSelection } from '~/lib/timeline-range-selection'
 import ClipComponent, { type ClipContextMenuActions } from './ClipComponent'
+import type { ClipCanvas } from './clip-canvas'
+import { DrawnWindow } from './DrawnWindow'
 import CrossfadeOverlay from './CrossfadeOverlay'
 import type { ClipFadeCrossfade } from './ClipFadeOverlay'
 import AutomationLane from './automation-lane'
@@ -16,7 +18,7 @@ import type { GroupClipOverviewSegment, TimelineTrackLayoutRow } from '~/lib/tim
 import { normalizeClipFades, type ClipFadeSide, type ClipFades } from '@daw-browser/timeline-core/clip-fades'
 import { resolveTrackCrossfades, trackCrossfadeLimits, withCrossfade } from '@daw-browser/timeline-core/clip-crossfades'
 import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
-import { intersectTimelineRangeWithViewport } from '~/lib/timeline-viewport-geometry'
+import { intersectTimelineRangeWithViewport, type DrawnTimelineWindow, type TimelineViewportRange } from '~/lib/timeline-viewport-geometry'
 import { isClipWithinRenderRange } from './clip-render-range'
 import { quantizeSecToGrid } from '~/lib/timeline-utils'
 import type { TimeCommands } from '~/lib/timeline-section-edit'
@@ -48,14 +50,20 @@ type TrackLaneProps = {
   bpm: number
   timeSignature: TimeSignature
   pixelsPerSecond: number
-  visibleRange: { startSec: number; endSec: number }
-  clipVisibleRange: { startSec: number; endSec: number }
-  viewportWidthPx: number
+  drawn: DrawnTimelineWindow
+  runwayRange: TimelineViewportRange
+  clipCanvas: ClipCanvas
+  // The lane's place on the clip canvas, and that of any other lane.
+  canvasTopPx: number
+  laneCanvasTopPx: (trackId: Track['id']) => number
+  // Clips being dragged, with the track each came from: its lane keeps the element until the drop.
+  draggedFrom: ReadonlyMap<string, Track['id']>
+  // Those that came from this track and are over another one now.
+  draggedAway: ReadonlyArray<{ clip: Track['clips'][number]; track: Track }>
   timeToX: (timeSec: number) => number
   clientXToTime: (clientX: number) => number
   gridEnabled: boolean
   gridDenominator: number
-  viewportRedrawVersion: number
   devicePixelRatio: number
   waveformVisible?: boolean
   canEditClipFades: (clipId: string) => boolean
@@ -72,6 +80,9 @@ type TrackLaneProps = {
     onCancelPreview: (targetKey: string) => void
   }
 }
+
+// Above any number of clips a lane can have.
+const LIFTED_PAINT_ORDER = 1e6
 
 const TrackLane: Component<TrackLaneProps> = (props) => {
   const appPreferences = useAppPreferences()
@@ -169,6 +180,13 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
     }
   })
 
+  const laneClips = createMemo(() => [
+    ...props.track.clips
+      .filter((clip) => (props.draggedFrom.get(clip.id) ?? props.track.id) === props.track.id)
+      .map((clip) => ({ clip, track: props.track })),
+    ...props.draggedAway,
+  ].filter(({ clip }) => isClipWithinRenderRange(clip, props.drawn)))
+
   const createCrossfade = (clipId: string, side: ClipFadeSide, overshootSec: number) => {
     const { limits, incomingByOutgoing, clips } = crossfades()
     const incomingId = side === 'fadeOut' ? incomingByOutgoing.get(clipId) : clipId
@@ -222,7 +240,7 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
     <div
       data-timeline-track-lane={props.track.id}
       data-frozen-lane={props.track.freeze ? '' : undefined}
-      class={["absolute left-0 right-0 overflow-hidden bg-timeline-background", { 'bg-green-500/10': props.isDropTarget?.() }]}
+      class={["absolute left-0 right-0 bg-timeline-background", { 'overflow-clip': props.draggedAway.length === 0, 'bg-green-500/10': props.isDropTarget?.() }]}
       style={{ top: `${props.layout.topPx}px`, height: `${props.layout.heightPx}px` }}
       onContextMenu={(event) => {
         if (
@@ -239,13 +257,15 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
     >
       <div class="absolute left-0 right-0 h-px bg-timeline-surface-muted" style={{ top: `${props.layout.clipLaneHeightPx - 1}px` }} />
       <Show when={props.recordingTargetLock.targetId() === props.track.id}>
+        <div class="pointer-events-none sticky left-0 z-24 h-0 w-(--timeline-view-width)">
         <span
           title={RECORDING_TARGET_LOCKED_REASON}
-          class="pointer-events-none absolute right-2 top-1 z-20 border border-border bg-timeline-background px-1.5 text-[10px] leading-4 text-muted-foreground"
+          class="absolute right-2 top-1 border border-border bg-timeline-background px-1.5 text-[10px] leading-4 text-muted-foreground"
         >
           {RECORDING_TARGET_LOCKED_BADGE}
           <Show when={props.recordingTargetLock.state() === 'finishing'}> · {RECORDING_TARGET_FINISHING}</Show>
         </span>
+        </div>
       </Show>
       <FrozenLaneOverlay track={props.track} bpm={props.bpm} clipLaneHeightPx={props.layout.clipLaneHeightPx} timeToX={props.timeToX} />
       {props.automation.visible && props.layout.automationHeightPx > 0 ? (
@@ -255,6 +275,7 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
           class="absolute inset-x-0 z-30 pointer-events-auto border-t border-automation/30 bg-timeline-background/95"
           style={{ top: `${props.layout.clipLaneHeightPx}px`, height: `${props.layout.automationHeightPx}px` }}
         >
+          <DrawnWindow window={props.drawn} interactive>
           <For each={props.automation.selections}>
             {(selection, index) => (
               <div
@@ -273,8 +294,8 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
                   bpm={props.bpm}
                   timeSignature={props.timeSignature}
                   pixelsPerSecond={props.pixelsPerSecond}
-                  visibleStartSec={props.visibleRange.startSec}
-                  viewportWidthPx={(props.visibleRange.endSec - props.visibleRange.startSec) * props.pixelsPerSecond}
+                  visibleStartSec={props.drawn.startSec}
+                  viewportWidthPx={props.drawn.widthPx}
                   heightPx={props.automation.laneHeightPx}
                   onPreview={props.automation.onPreview}
                   onCommit={props.automation.onCommit}
@@ -283,43 +304,46 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
               </div>
             )}
           </For>
+          </DrawnWindow>
         </div>
       ) : null}
       {props.track.collapsed ? (
         <For each={collapsedSegments()}>
           {(segment) => (
-          <Show when={segment.endSec >= props.clipVisibleRange.startSec && segment.startSec <= props.clipVisibleRange.endSec}>
             <Show when={intersectTimelineRangeWithViewport({
               range: segment,
-              visibleStartSec: props.visibleRange.startSec,
-              viewportWidthPx: props.viewportWidthPx,
+              visibleStartSec: props.drawn.startSec,
+              viewportWidthPx: props.drawn.widthPx,
               pixelsPerSecond: props.pixelsPerSecond,
             })}>
               {(projection) => (
                 <div
                   class="absolute top-1 bottom-1 rounded-sm border"
                   style={{
-                    left: `${projection().leftPx}px`,
+                    left: `${props.drawn.leftPx + projection().leftPx}px`,
                     width: `${projection().widthPx}px`,
                     ...segmentVisualColors(segment.color),
                   }}
                 />
               )}
             </Show>
-            </Show>
           )}
         </For>
       ) : (
-        <For each={props.track.clips.filter((clip) => isClipWithinRenderRange(clip, props.clipVisibleRange))}>
-          {(clip) => (
+        <For each={laneClips()} keyed={(entry) => entry.clip.id}>
+          {(entry, index) => {
+            const clip = () => entry().clip
+            const lifted = () => props.draggedFrom.has(clip().id)
+
+            return (
             <ClipComponent
-              clip={clip}
-              trackId={props.track.id}
-              trackName={props.track.name}
-              isSelected={props.selectedClipIds.has(clip.id)}
-              trackMuted={props.track.muted === true}
-              isTabStop={props.clipTabStopId === clip.id}
-              rangeOverlap={clipRangeOverlap(clip, rangeForLane())}
+              clip={clip()}
+              trackId={entry().track.id}
+              trackName={entry().track.name}
+              isSelected={props.selectedClipIds.has(clip().id)}
+              trackMuted={entry().track.muted === true}
+              isTabStop={props.clipTabStopId === clip().id}
+              rangeOverlap={clipRangeOverlap(clip(), rangeForLane())}
               onPointerDown={props.onClipPointerDown}
               onPointerUp={props.onClipPointerUp}
               onResizeStart={props.onClipResizeStart}
@@ -328,22 +352,28 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
               onRetryMedia={props.onRetryMedia}
               onReplaceMedia={props.onReplaceMedia}
               onRemoveMissingMedia={props.onRemoveMissingMedia}
-              unplayableReason={props.unplayableReason(clip.id)}
+              unplayableReason={props.unplayableReason(clip().id)}
               resolveAudioSource={props.resolveAudioSource}
               bpm={props.bpm}
               timeSignature={props.timeSignature}
               pixelsPerSecond={props.pixelsPerSecond}
               gridIntervals={gridIntervals()}
-              visibleRange={props.visibleRange}
+              drawn={props.drawn}
+              runwayRange={props.runwayRange}
+              canvas={props.clipCanvas}
+              canvasTopPx={props.laneCanvasTopPx(entry().track.id)}
+              topPx={props.laneCanvasTopPx(entry().track.id) - props.canvasTopPx}
+              lifted={lifted()}
+              paintOrder={index() + (lifted() ? LIFTED_PAINT_ORDER : 0)}
               timeToX={props.timeToX}
-              viewportRedrawVersion={props.viewportRedrawVersion}
               devicePixelRatio={props.devicePixelRatio}
               waveformVisible={props.waveformVisible}
-              canEditFades={() => props.canEditClipFades(clip.id)}
-              crossfade={clipCrossfade(clip)}
+              canEditFades={() => props.canEditClipFades(clip().id)}
+              crossfade={clipCrossfade(clip())}
               onCommitFades={props.onCommitClipFades}
             />
-          )}
+            )
+          }}
         </For>
       )}
       {!props.track.collapsed && (

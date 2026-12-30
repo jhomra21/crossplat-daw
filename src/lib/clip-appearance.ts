@@ -18,6 +18,10 @@ const FADE_SHADE_ALPHA = '2e'
 
 const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value))
 
+const HOVER_BRIGHTNESS = 1.1
+
+const brighten = ([r, g, b]: Rgb): Rgb => [r * HOVER_BRIGHTNESS, g * HOVER_BRIGHTNESS, b * HOVER_BRIGHTNESS]
+
 const channel = (hex: string, index: number) => parseInt(hex.slice(index, index + 2), 16)
 
 const hexToRgb = (hex: string): Rgb => {
@@ -94,28 +98,29 @@ const readableOn = (surface: Rgb, base: Rgb): Rgb => {
   return candidates.find((candidate) => rgbContrast(candidate, surface) >= MIN_CONTENT_CONTRAST) ?? WHITE
 }
 
-export type ClipAppearanceState = { selected: boolean; muted: boolean }
+export type ClipAppearanceState = { selected: boolean; muted: boolean; hovered?: boolean }
 
 export const clipAppearance = (color: string, state: ClipAppearanceState) => {
   const base = state.muted ? mix(parseColor(color), MUTED_TINT, MUTED_WASH) : parseColor(color)
   const body = mix(base, WHITE, state.selected ? SELECTED_BODY_LIGHTEN : BODY_LIGHTEN)
   const content = readableOn(body, base)
-  const bodyHex = toHex(body)
-  const contentHex = toHex(content)
+  const toShown = (color: Rgb) => toHex(state.hovered ? brighten(color) : color)
+  const bodyHex = toShown(body)
+  const contentHex = toShown(content)
 
   return {
-    header: toHex(base),
+    header: toShown(base),
     body: bodyHex,
-    border: toHex(mix(base, BLACK, 0.35)),
-    separator: toHex(mix(base, BLACK, 0.25)),
+    border: toShown(mix(base, BLACK, 0.35)),
+    separator: toShown(mix(base, BLACK, 0.25)),
     // Waveform, notes and fade lines.
     content: contentHex,
     // The clip name, set against the header.
-    text: toHex(readableOn(base, base)),
+    text: toShown(readableOn(base, base)),
     // Bar lines inside the body: part of the clip colour, under the content, never lighter or darker than a tint of it.
-    grid: toHex(mix(body, content, 0.14)),
+    grid: toShown(mix(body, content, 0.14)),
     // Audio start and end silence inside the clip: the body, a step toward the content colour.
-    pad: toHex(mix(body, content, 0.1)),
+    pad: toShown(mix(body, content, 0.1)),
     fadeShade: contentHex + FADE_SHADE_ALPHA,
   }
 }

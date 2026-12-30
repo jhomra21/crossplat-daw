@@ -1,5 +1,6 @@
 import { For, createEffect, createMemo, createSignal, onCleanup, onSettled, untrack, type Component, createTrackedEffect } from "solid-js";
 import { drawWaveformSignal } from "@daw-browser/waveforms/draw-waveform-signal";
+import { createClipAtOrigin } from "~/lib/clip-at-origin";
 import { waveformCanvasSize } from "~/lib/waveform-canvas";
 import {
   incrementPerformanceBenchmarkCounter,
@@ -65,30 +66,32 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
     viewport: fitSampleDetailWaveformViewport(0),
   });
 
-  const sourceSampleRate = createMemo(() => props.clip.buffer?.sampleRate ?? props.clip.sourceSampleRate ?? 0);
+  // The start only sets where the project's beats fall in the clip.
+  const clip = createClipAtOrigin(() => props.clip);
+  const sourceSampleRate = createMemo(() => clip().buffer?.sampleRate ?? clip().sourceSampleRate ?? 0);
 
   const viewport = createMemo(() => {
     const state = viewportState();
 
-    if (state.clipId !== props.clip.id) return fitSampleDetailWaveformViewport(props.clip.duration);
+    if (state.clipId !== clip().id) return fitSampleDetailWaveformViewport(clip().duration);
 
     return state.viewport;
   });
 
   const setViewport = (next: SampleDetailWaveformViewport) => {
-    setViewportState({ clipId: props.clip.id, viewport: next });
+    setViewportState({ clipId: clip().id, viewport: next });
   };
 
-  const fitViewport = () => setViewport(fitSampleDetailWaveformViewport(props.clip.duration));
+  const fitViewport = () => setViewport(fitSampleDetailWaveformViewport(clip().duration));
 
   const waveform = useClipWaveformViewModel({
-    clip: () => props.clip,
+    clip,
     cssWidthPx: waveformWidthPx,
     projectBpm: () => props.projectBpm,
     resolveAudioSource: () => props.resolveAudioSource,
     visibleRange: () => ({
-      startSec: props.clip.startSec + viewport().startSec,
-      endSec: props.clip.startSec + viewport().endSec,
+      startSec: viewport().startSec,
+      endSec: viewport().endSec,
     }),
     backingPixelsPerCssPixel: () => waveformCanvasSize({
       cssWidthPx: waveformWidthPx(),
@@ -99,8 +102,8 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
 
   createEffect(
     () => ({
-      clipId: props.clip.id,
-      clipDurationSec: props.clip.duration,
+      clipId: clip().id,
+      clipDurationSec: clip().duration,
       sampleRate: sourceSampleRate(),
     }),
     ({ clipId, clipDurationSec, sampleRate }) => {
@@ -114,14 +117,22 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
   );
   const [dragPreviewOffset, setDragPreviewOffset] = createSignal<number | undefined>();
   const [isDraggingMarker, setIsDraggingMarker] = createSignal(false);
-  const clipAudioStartSec = createMemo(() => Math.max(0, props.clip.leftPadSec ?? 0));
-  const sourceBeatOffset = createMemo(() => props.clip.audioWarp?.sourceBeatOffset ?? 0);
-  const warpMarkers = createMemo(() => props.clip.audioWarp?.markers ?? []);
+  const clipAudioStartSec = createMemo(() => Math.max(0, clip().leftPadSec ?? 0));
+  const sourceBeatOffset = createMemo(() => clip().audioWarp?.sourceBeatOffset ?? 0);
+  const warpMarkers = createMemo(() => clip().audioWarp?.markers ?? []);
   const markerWarpActive = createMemo(() => warpMarkers().length >= 2);
   const [selectedMarkerId, setSelectedMarkerId] = createSignal<string>();
   const [dragMarker, setDragMarker] = createSignal<{ id: string; timelineBeat: number; sourceBeat: number }>();
   const visibleSourceBeatOffset = createMemo(() => dragPreviewOffset() ?? sourceBeatOffset());
   const secondsPerBeat = createMemo(() => 60 / Math.max(1, props.projectBpm));
+
+  const firstBeatSec = createMemo(() => {
+    const beatSec = secondsPerBeat();
+    const untilBeat = beatSec - props.clip.startSec % beatSec;
+
+    // Rounded, so moving by whole beats gives the same number again.
+    return Math.round((untilBeat % beatSec) * 1e6) / 1e6;
+  });
 
   const markerX = createMemo(() => sampleDetailWaveformXAtTime({
     viewport: viewport(),
@@ -192,7 +203,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
   };
 
   const commitSourceBeatOffset = (value: number) => {
-    const audioWarp = buildNextAudioWarp(props.projectBpm, props.clip.audioWarp, {
+    const audioWarp = buildNextAudioWarp(props.projectBpm, clip().audioWarp, {
       enabled: true,
       sourceBeatOffset: value,
     });
@@ -201,8 +212,8 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
   };
 
   const commitMarkers = (markers: AudioWarp["markers"]) => {
-    const audioWarp = buildNextAudioWarp(props.projectBpm, props.clip.audioWarp, {
-      enabled: props.clip.audioWarp?.enabled === true,
+    const audioWarp = buildNextAudioWarp(props.projectBpm, clip().audioWarp, {
+      enabled: clip().audioWarp?.enabled === true,
       markers,
       mode: "stretch",
     });
@@ -211,7 +222,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
   };
 
   const addMarker = (event: MouseEvent) => {
-    if (!props.canWrite || event.detail !== 2 || !canvasRef || props.clip.audioWarp?.enabled !== true) return;
+    if (!props.canWrite || event.detail !== 2 || !canvasRef || clip().audioWarp?.enabled !== true) return;
     const timelineBeat = beatFromPointer(event);
 
     const sourceBeat = warpMarkers().length >= 2
@@ -226,7 +237,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
   const deleteSelectedMarker = () => {
     const selected = selectedMarkerId();
 
-    if (!selected || !props.canWrite || props.clip.audioWarp?.enabled !== true) return;
+    if (!selected || !props.canWrite || clip().audioWarp?.enabled !== true) return;
     commitMarkers(warpMarkers().filter((marker) => marker.id !== selected));
     setSelectedMarkerId(undefined);
   };
@@ -241,7 +252,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
       const visibleDurationSec = current.endSec - current.startSec;
       setViewport(panSampleDetailWaveformViewport({
         viewport: current,
-        clipDurationSec: props.clip.duration,
+        clipDurationSec: clip().duration,
         sampleRate: sourceSampleRate(),
         deltaSec: (event.deltaX / Math.max(1, bounds.width)) * visibleDurationSec,
       }));
@@ -255,7 +266,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
     const anchorFraction = Math.min(1, Math.max(0, (event.clientX - bounds.left) / Math.max(1, bounds.width)));
     setViewport(zoomSampleDetailWaveformViewport({
       viewport: current,
-      clipDurationSec: props.clip.duration,
+      clipDurationSec: clip().duration,
       sampleRate: sourceSampleRate(),
       anchorFraction,
       zoomFactor: Math.exp(-event.deltaY * WHEEL_ZOOM_SENSITIVITY),
@@ -293,7 +304,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
     const timelineBackground = canvasColors["timeline-background"];
     const timelineGridMinor = canvasColors["timeline-grid-minor"];
     const timelineGridMajor = canvasColors["timeline-grid-major"];
-    const waveformColor = resolveClipColor(props.clip.color, canvasColors);
+    const waveformColor = resolveClipColor(clip().color, canvasColors);
     const currentViewport = viewport();
     const viewportDurationSec = currentViewport.endSec - currentViewport.startSec;
 
@@ -303,16 +314,14 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
     ctx.strokeStyle = timelineGridMinor;
     ctx.lineWidth = 1;
     const beatDurationSec = secondsPerBeat();
-    const visibleTimelineStartSec = props.clip.startSec + currentViewport.startSec;
-    const visibleTimelineEndSec = props.clip.startSec + currentViewport.endSec;
-    const firstBeat = Math.ceil(visibleTimelineStartSec / beatDurationSec) * beatDurationSec;
+    const hiddenBeats = Math.ceil((currentViewport.startSec - firstBeatSec()) / beatDurationSec - 1e-6);
 
     for (
-      let timelineSec = firstBeat;
-      timelineSec <= visibleTimelineEndSec + 1e-6;
-      timelineSec += beatDurationSec
+      let beatSec = firstBeatSec() + hiddenBeats * beatDurationSec;
+      beatSec <= currentViewport.endSec + 1e-6;
+      beatSec += beatDurationSec
     ) {
-      const x = Math.round(((timelineSec - visibleTimelineStartSec) / Math.max(1e-6, viewportDurationSec)) * width) + 0.5;
+      const x = Math.round(((beatSec - currentViewport.startSec) / Math.max(1e-6, viewportDurationSec)) * width) + 0.5;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, canvasSize.cssHeightPx);
@@ -324,7 +333,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
 
     const visibleChannelCount = firstPopulatedSegment
       ? firstPopulatedSegment.data.channels.length
-      : Math.max(1, props.clip.buffer?.numberOfChannels ?? props.clip.sourceChannelCount ?? 1);
+      : Math.max(1, clip().buffer?.numberOfChannels ?? clip().sourceChannelCount ?? 1);
 
     const contentTop = 16;
     const contentHeight = Math.max(1, height - 32);
@@ -374,12 +383,12 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
         <div>
           <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Beat Grid</div>
           <div class="text-xs text-muted-foreground">
-            {props.clip.audioWarp?.enabled === true ? "Warp follows source BPM timing" : "Warp off, grid follows project BPM"}
+            {clip().audioWarp?.enabled === true ? "Warp follows source BPM timing" : "Warp off, grid follows project BPM"}
           </div>
         </div>
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
           {waveform.loading() ? <span>Loading waveform</span> : null}
-          {props.clip.mediaStatus === "permission-denied" ? <span>Permission needed</span> : props.clip.mediaStatus === "missing" ? <span>Missing media</span> : null}
+          {clip().mediaStatus === "permission-denied" ? <span>Permission needed</span> : clip().mediaStatus === "missing" ? <span>Missing media</span> : null}
           <button
             type="button"
             class="rounded border border-border px-2 py-1 text-foreground hover:bg-secondary"
@@ -420,7 +429,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
               <button
                 type="button"
                 aria-label="Warp marker"
-                disabled={!props.canWrite || props.clip.audioWarp?.enabled !== true}
+                disabled={!props.canWrite || clip().audioWarp?.enabled !== true}
                 class={["absolute top-0 h-full w-3 -translate-x-1/2 border-x border-amber-300/80 bg-amber-400/10 disabled:opacity-50", { "bg-amber-300/30": selectedMarkerId() === marker.id }]}
                 style={{ left: `${markerLeft()}px` }}
                 onClick={() => setSelectedMarkerId(marker.id)}
@@ -430,7 +439,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
                   deleteSelectedMarker();
                 }}
                 onPointerDown={(event) => {
-                  if (!props.canWrite || props.clip.audioWarp?.enabled !== true || !canvasRef) return;
+                  if (!props.canWrite || clip().audioWarp?.enabled !== true || !canvasRef) return;
                   event.preventDefault();
                   event.currentTarget.setPointerCapture(event.pointerId);
                   setSelectedMarkerId(marker.id);
@@ -447,7 +456,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
 
                   const upper = next
                     ? next.timelineBeat - MIN_MARKER_GAP_BEATS
-                    : getClipBeatWidth(Math.max(0, props.clip.duration - clipAudioStartSec()), props.projectBpm);
+                    : getClipBeatWidth(Math.max(0, clip().duration - clipAudioStartSec()), props.projectBpm);
 
                   const timelineBeat = Math.min(upper, Math.max(lower, beat));
                   const current = dragMarker();
@@ -487,7 +496,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
             );
           }}
         </For>
-        {props.clip.audioWarp?.enabled === true && !markerWarpActive() && (
+        {clip().audioWarp?.enabled === true && !markerWarpActive() && (
           <div
             class="pointer-events-none absolute top-0 h-full"
             style={{ left: `${markerX()}px` }}
@@ -559,7 +568,7 @@ const SampleDetailWaveform: Component<SampleDetailWaveformProps> = (props) => {
         )}
       </div>
       <SampleDetailWaveformOverview
-        clip={props.clip}
+        clip={clip()}
         projectBpm={props.projectBpm}
         source={waveform.source}
         viewport={viewport()}

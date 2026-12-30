@@ -1,40 +1,35 @@
 import { nameMaxLength } from "@daw-browser/control";
-import { DEFAULT_BPM } from "@daw-browser/timeline-core/project-defaults";
 import {
   type Component,
   createEffect,
   createMemo,
   createSignal,
-  onCleanup,
   Show,
+  untrack,
 } from "solid-js";
 
-import { drawWaveformSignal } from "@daw-browser/waveforms/draw-waveform-signal";
 import { useAppPreferences } from "~/context/app-preferences";
 import { useClipWaveformViewModel } from "~/hooks/useClipWaveformViewModel";
 import {
   incrementPerformanceBenchmarkCounter,
-  markPerformanceBenchmark,
   measurePerformanceBenchmark,
 } from "~/lib/performance-benchmark-telemetry";
 import { clipAppearance } from "~/lib/clip-appearance";
+import { createClipAtOrigin } from "~/lib/clip-at-origin";
 import { resolveClipColor } from "~/lib/clip-color";
 import { barIndexAtTime } from "~/lib/musical-time-format";
 import { isEventFromDomDescendant } from "~/lib/pointer-event-target";
 import { isPrimaryPress } from "~/lib/runtime";
-import { LANE_HEIGHT } from "~/lib/timeline-utils";
-import { getTimelineClipViewportSlice } from "~/lib/timeline-viewport-geometry";
-import { waveformCanvasSize } from "~/lib/waveform-canvas";
-import { resolveWaveformPaintStyle } from "~/lib/waveform-style";
+import {
+  getTimelineClipViewportSlice,
+  type DrawnTimelineWindow,
+  type TimelineViewportRange,
+} from "~/lib/timeline-viewport-geometry";
 import { cn } from "~/lib/utils";
 import type { TimeSignature, Track } from "@daw-browser/timeline-core/types";
 import type { RuntimeClip } from "~/lib/timeline-runtime-types";
 import type { AudioPcmSourceResolver } from "~/lib/audio-pcm-source-resolver";
-import {
-  normalizeClipFades,
-  normalizedFadeGainAtClipTime,
-  type ClipFades,
-} from "@daw-browser/timeline-core/clip-fades";
+import type { ClipFades } from "@daw-browser/timeline-core/clip-fades";
 import ClipFadeOverlay, {
   createFadeOverlayInput,
   stabilizeFadeOverlayInput,
@@ -42,12 +37,16 @@ import ClipFadeOverlay, {
   type FadeOverlayInput,
 } from "./ClipFadeOverlay";
 import type { ClipRangeOverlap } from "~/lib/timeline-range-selection";
-import {
-  getMidiPreviewNoteLayout,
-  getVisibleMidiNoteProjection,
-} from "~/lib/timeline-midi-rendering";
 import type { TimelineGridIntervals } from "~/lib/timeline-view";
 import TimelineContextMenu, { type TimelineContextMenuItem } from "./context-menu/timeline-context-menu";
+import type { ClipCanvas } from "./clip-canvas";
+import {
+  CLIP_BORDER_PX,
+  CLIP_CONTENT_HEIGHT_PX,
+  CLIP_HEIGHT_PX,
+  CLIP_TITLE_HEADER_H,
+  paintClipContent,
+} from "./clip-content-painter";
 import { isClipMovePress } from "./clip-gesture-target";
 import type { TimelineRenameModel } from "./create-timeline-rename";
 import { RenameInput } from "./RenameInput";
@@ -98,10 +97,18 @@ type ClipComponentProps = {
   pixelsPerSecond: number;
   // The lane grid's divisions at this zoom, absent when the grid is off; the clip body repeats them as faint lines.
   gridIntervals?: TimelineGridIntervals;
-  visibleRange: { startSec: number; endSec: number };
+  drawn: DrawnTimelineWindow;
+  // What the runway holds; a clip reaching past it is cut there.
+  runwayRange: TimelineViewportRange;
   timeToX: (timeSec: number) => number;
-  viewportRedrawVersion: number;
   devicePixelRatio: number;
+  canvas: ClipCanvas;
+  // The clip's place on the canvas, and in the lane that holds its element: they differ while it is dragged over another lane.
+  canvasTopPx: number;
+  topPx: number;
+  // It is being dragged, so it lies over every other clip.
+  lifted: boolean;
+  paintOrder: number;
   waveformVisible?: boolean;
   rangeOverlap: ClipRangeOverlap | null;
   canEditFades: () => boolean;
@@ -110,29 +117,10 @@ type ClipComponentProps = {
 };
 
 const MIN_CLIP_PX = 1;
-const WAVEFORM_PAD_Y = 6;
-const CLIP_TITLE_HEADER_H = 20;
-const AUDIO_WAVEFORM_PADDING_Y = 4;
+const GHOST_OPACITY = 0.6;
 const DOUBLE_TAP_MS = 700;
 const DOUBLE_TAP_DISTANCE_PX = 8;
 const SELECTED_TAP_MS = 700;
-
-// The canvas starts below the opaque title bar, so nothing in the clip paints over the canvas's composited layer.
-const WAVEFORM_CANVAS_H = LANE_HEIGHT - 1 - CLIP_TITLE_HEADER_H;
-
-const createFadeFrameScale = (
-  fades: ReturnType<typeof normalizeClipFades>,
-  duration: number,
-  canvasStartSec: number,
-  canvasDurationSec: number,
-  sourceStartFrame: number,
-  sourceEndFrame: number,
-) => (frame: number) => normalizedFadeGainAtClipTime(
-  fades,
-  duration,
-  canvasStartSec
-    + ((frame - sourceStartFrame) / Math.max(1, sourceEndFrame - sourceStartFrame)) * canvasDurationSec,
-);
 
 type ClipTapState = { key: string; at: number; x: number; y: number; pointerType: string };
 
@@ -153,9 +141,7 @@ const isModifiedClipPress = (event: Pick<MouseEvent, "shiftKey" | "ctrlKey" | "m
 
 const ClipComponent: Component<ClipComponentProps> = (props) => {
   const appPreferences = useAppPreferences();
-  let canvasRef: HTMLCanvasElement | undefined;
   let titleBarRef: HTMLDivElement | undefined;
-  let waveformFrame: number | undefined;
 
   let selectedTapStart:
     | { x: number; y: number; at: number }
@@ -167,7 +153,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   const renderSlice = createMemo(() => getTimelineClipViewportSlice({
     clipStartSec: props.clip.startSec,
     clipDurationSec: props.clip.duration,
-    visibleRange: props.visibleRange,
+    visibleRange: props.runwayRange,
     pixelsPerSecond: props.pixelsPerSecond,
   }));
 
@@ -183,6 +169,18 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   const hasLeftBoundary = () => renderSlice()?.hasLeftBoundary === true;
   const hasRightBoundary = () => renderSlice()?.hasRightBoundary === true;
 
+  // The part of the clip inside the drawn window, in seconds from the clip's start.
+  const paintSlice = createMemo(() => {
+    const { clip, drawn, pixelsPerSecond } = props;
+    const startSec = Math.max(0, Math.floor((drawn.startSec - clip.startSec) * pixelsPerSecond)) / pixelsPerSecond;
+    const endSec = Math.min(clip.duration, drawn.endSec - clip.startSec);
+
+    return endSec > startSec ? { startSec, endSec, widthPx: (endSec - startSec) * pixelsPerSecond } : null;
+  }, { equals: (a, b) => a?.startSec === b?.startSec && a?.endSec === b?.endSec && a?.widthPx === b?.widthPx });
+
+  // The view can pass the clip's start before the window is drawn again, and the name then stays at the view's edge.
+  const nameFollowsView = () => props.clip.startSec < props.drawn.viewStartMaxSec;
+
   const handleWidthPx = () =>
     clipWidthPx() < 18 ? 2 : clipWidthPx() < 28 ? 3 : 6;
 
@@ -196,6 +194,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   const appearance = createMemo(() => clipAppearance(clipContentColor(), {
     selected: props.isSelected,
     muted: props.trackMuted,
+    hovered: hovered() && !props.isSelected && !isGhost(),
   }));
 
   const createCurrentFadeOverlayInput = () => createFadeOverlayInput({
@@ -213,26 +212,14 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   );
 
   const waveform = useClipWaveformViewModel({
-    clip: () => props.clip,
-    cssWidthPx: () => clipWidthPx(),
+    clip: createClipAtOrigin(() => props.clip),
+    cssWidthPx: () => paintSlice()?.widthPx ?? 1,
     projectBpm: () => props.bpm,
     resolveAudioSource: () => props.resolveAudioSource,
-    visibleRange: () => props.visibleRange,
-    priorityRange: () => props.visibleRange,
+    visibleRange: () => paintSlice() ?? { startSec: 0, endSec: 0 },
+    priorityRange: () => paintSlice() ?? { startSec: 0, endSec: 0 },
     waveformVisible: () => props.waveformVisible !== false,
-    backingPixelsPerCssPixel: () => waveformCanvasSize({
-      cssWidthPx: clipWidthPx(),
-      cssHeightPx: WAVEFORM_CANVAS_H,
-      devicePixelRatio: props.devicePixelRatio,
-    }).contextScaleX,
-  });
-
-  const waveformCanvasStyle = createMemo(() => {
-    return {
-      top: `${CLIP_TITLE_HEADER_H}px`,
-      width: `${clipWidthPx()}px`,
-      height: `${WAVEFORM_CANVAS_H}px`,
-    };
+    backingPixelsPerCssPixel: () => props.devicePixelRatio,
   });
 
   const overlapProjection = createMemo(() => {
@@ -363,283 +350,67 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     );
   };
 
-  // The lane grid's lines (GridOverlay) at the same absolute times: the canvas starts one border pixel inside the clip.
-  const drawGridLines = (ctx: CanvasRenderingContext2D, color: string, cssW: number, cssH: number) => {
-    const intervals = props.gridIntervals;
+  const contentRect = () => {
+    const slice = paintSlice();
 
-    if (!intervals) return;
-    const originSec = renderStartSec();
-    const pps = props.pixelsPerSecond;
-    ctx.fillStyle = color;
+    if (!slice || props.waveformVisible === false || mediaStatusLabel()) return null;
 
-    for (const stepSec of [intervals.minorSec, intervals.majorSec]) {
-      for (let k = Math.ceil(originSec / stepSec); ; k++) {
-        const x = Math.round((k * stepSec - originSec) * pps - 1);
-
-        if (x >= cssW) break;
-
-        if (x >= 0) ctx.fillRect(x, 0, 1, cssH);
-      }
-    }
+    return {
+      leftPx: props.timeToX(props.clip.startSec) + slice.startSec * props.pixelsPerSecond + CLIP_BORDER_PX,
+      topPx: props.canvasTopPx + CLIP_BORDER_PX + CLIP_TITLE_HEADER_H,
+      widthPx: Math.max(0, slice.widthPx - 2 * CLIP_BORDER_PX),
+      heightPx: CLIP_CONTENT_HEIGHT_PX,
+    };
   };
 
-  function drawWaveform() {
-    incrementPerformanceBenchmarkCounter("waveform.raster-calls");
-    const canvas = canvasRef;
+  const repaintContent = untrack(() => props.canvas).add({
+    rect: contentRect,
+    order: () => props.paintOrder,
+    paint: (ctx, scaleY) => {
+      const slice = paintSlice();
 
-    if (!canvas) return;
+      if (!slice) return;
+      incrementPerformanceBenchmarkCounter("waveform.raster-calls");
 
-    if (props.waveformVisible === false) {
-      canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+      if (isGhost()) ctx.globalAlpha = GHOST_OPACITY;
 
-      return;
-    }
+      const content = {
+        clip: props.clip,
+        bpm: props.bpm,
+        pixelsPerSecond: props.pixelsPerSecond,
+        slice,
+        gridIntervals: props.gridIntervals,
+        appearance: appearance(),
+        waveform,
+        scaleY,
+      };
 
-    const cssH = Math.max(1, Math.floor(LANE_HEIGHT - 1));
-
-    const canvasSize = waveformCanvasSize({
-      cssWidthPx: clipWidthPx(),
-      cssHeightPx: WAVEFORM_CANVAS_H,
-      devicePixelRatio: props.devicePixelRatio,
-    });
-
-    const cssW = canvasSize.cssWidthPx;
-    const pxW = canvasSize.backingWidthPx;
-    const pxH = canvasSize.backingHeightPx;
-
-    if (canvas.width !== pxW || canvas.height !== pxH) {
-      incrementPerformanceBenchmarkCounter("waveform.canvas-resizes");
-      canvas.width = pxW;
-      canvas.height = pxH;
-    }
-
-    const ctx = canvas.getContext("2d");
-
-    if (!ctx) return;
-    ctx.setTransform(
-      canvasSize.contextScaleX,
-      0,
-      0,
-      canvasSize.contextScaleY,
-      0,
-      -CLIP_TITLE_HEADER_H * canvasSize.contextScaleY,
-    );
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, cssW, cssH);
-
-    const { content: contentColor, grid: gridColor, pad: silentFill } = appearance();
-
-    const padTop = WAVEFORM_PAD_Y;
-    const padBottom = WAVEFORM_PAD_Y;
-    const innerH = Math.max(1, cssH - padTop - padBottom);
-
-    const midi = props.clip.midi;
-
-    if (midi && Array.isArray(midi.notes) && midi.notes.length > 0) {
-      const spb = 60 / Math.max(1, props.bpm || DEFAULT_BPM);
-
-      const midiOffsetBeats = Math.max(
-        0,
-        props.clip.midiOffsetBeats ?? 0,
-      );
-
-      const midiWindowStart = renderStartSec() - props.clip.startSec;
-      const midiWindowDuration = Math.max(1e-6, renderEndSec() - renderStartSec());
-      const midiWindowEnd = midiWindowStart + midiWindowDuration;
-      let minP = Infinity;
-      let maxP = -Infinity;
-
-      for (const note of midi.notes) {
-        if (note.pitch < minP) minP = note.pitch;
-
-        if (note.pitch > maxP) maxP = note.pitch;
-      }
-
-      if (!Number.isFinite(minP) || !Number.isFinite(maxP)) {
-        minP = 60;
-        maxP = 72;
-      }
-
-      const { noteHeightPx, noteTopPx } = getMidiPreviewNoteLayout({ minPitch: minP, maxPitch: maxP, innerHeightPx: innerH });
-
-      // Grid lines go down first so they sit under the notes instead of cutting through them.
-      drawGridLines(ctx, gridColor, cssW, cssH);
-
-      ctx.fillStyle = contentColor;
-
-      for (const note of midi.notes) {
-        const noteBeat = note.beat || 0;
-
-        const projection = getVisibleMidiNoteProjection({
-          noteBeat,
-          noteLength: note.length || 0,
-          midiOffsetBeats,
-          secondsPerBeat: spb,
-          windowStartSec: midiWindowStart,
-          windowEndSec: midiWindowEnd,
-        });
-
-        if (!projection) continue;
-        const { startSec, endSec } = projection;
-
-        const left = Math.max(
-          0,
-          Math.min(
-            cssW,
-            Math.floor(((startSec - midiWindowStart) / midiWindowDuration) * cssW),
-          ),
-        );
-
-        const right = Math.max(
-          left + 1,
-          Math.min(
-            cssW,
-            Math.floor(((endSec - midiWindowStart) / midiWindowDuration) * cssW),
-          ),
-        );
-
-        ctx.fillRect(left, padTop + Math.floor(noteTopPx(note.pitch)), Math.max(1, right - left), noteHeightPx);
-      }
-
-      return;
-    }
-
-    const layout = waveform.layout();
-    const drawCols = layout.drawCols;
-    const audioStartPx = layout.audioStartPx;
-    const audioEndPx = layout.audioEndPx;
-    const renderSegments = waveform.segments();
-
-    if (drawCols <= 0) {
-      // Waveform not ready: keep the clip colour and draw only the centre line.
-      ctx.strokeStyle = gridColor;
-      ctx.beginPath();
-      ctx.moveTo(0, Math.floor(cssH / 2) + 0.5);
-      ctx.lineTo(cssW, Math.floor(cssH / 2) + 0.5);
-      ctx.stroke();
-
-      return;
-    }
-
-    // Pads and grid go down before the waveform so the waveform reads on top of them.
-    if (audioStartPx > 0) {
-      ctx.fillStyle = silentFill;
-      ctx.fillRect(0, 0, Math.min(cssW, audioStartPx), cssH);
-    }
-
-    if (audioEndPx < cssW) {
-      ctx.fillStyle = silentFill;
-      ctx.fillRect(Math.max(0, audioEndPx), 0, cssW - Math.max(0, audioEndPx), cssH);
-    }
-
-    drawGridLines(ctx, gridColor, cssW, cssH);
-
-    const waveformTop = CLIP_TITLE_HEADER_H + AUDIO_WAVEFORM_PADDING_Y;
-    const waveformBoxH = cssH - waveformTop - AUDIO_WAVEFORM_PADDING_Y;
-    const fades = normalizeClipFades(props.clip.fades, props.clip.duration);
-
-    const hasEffectiveFade = fades.fadeInStartSec > 0
-      || fades.fadeInSec > 0
-      || fades.fadeOutSec > 0
-      || fades.fadeOutEndSec > 0;
-
-    const waveformSegments = renderSegments;
-
-    if (waveformSegments.length > 0) {
-      for (const segment of waveformSegments) {
-        const laneCount = Math.max(1, segment.data.channels.length);
-        drawWaveformSignal(ctx, {
-          data: segment.data,
-          sourceStartFrame: segment.sourceStartFrame,
-          sourceEndFrame: segment.sourceEndFrame,
-          startPx: segment.startPx,
-          endPx: segment.endPx,
-          topY: waveformTop,
-          contentH: waveformBoxH,
-          channelCount: laneCount,
-          style: resolveWaveformPaintStyle({
-            color: contentColor,
-            backingScaleY: canvasSize.contextScaleY,
-            pointRadius: segment.pointRadius,
-          }),
-          fadeScaleAtSourceFrame: hasEffectiveFade
-            ? createFadeFrameScale(
-              fades,
-              props.clip.duration,
-              segment.canvasStartSec - props.clip.startSec,
-              segment.canvasEndSec - segment.canvasStartSec,
-              segment.sourceStartFrame,
-              segment.sourceEndFrame,
-            )
-            : undefined,
-        });
-      }
-
-      return;
-    }
-
-    ctx.strokeStyle = gridColor;
-
-    for (let x = audioStartPx; x < audioEndPx; x += 6) {
-      ctx.beginPath();
-      ctx.moveTo(x, cssH);
-      ctx.lineTo(Math.min(audioEndPx, x + 6), 0);
-      ctx.stroke();
-    }
-  }
-
-  const scheduleWaveformDraw = () => {
-    if (waveformFrame !== undefined) return;
-    // Zoom updates several reactive inputs together. Coalesce their canvas
-    // invalidations into the browser's next paint and cancel on unmount.
-    waveformFrame = requestAnimationFrame(() => {
-      waveformFrame = undefined;
-      markPerformanceBenchmark("waveform.raster-start");
-      measurePerformanceBenchmark("waveform.raster", drawWaveform);
-      markPerformanceBenchmark("waveform.raster-complete");
-    });
-  };
+      measurePerformanceBenchmark("waveform.raster", () => paintClipContent(ctx, content));
+    },
+  });
 
   createEffect(
     () => {
-      void props.viewportRedrawVersion;
+      void contentRect();
+      void props.paintOrder;
       void props.clip;
       void appearance();
       void props.bpm;
-      void props.waveformVisible;
-      void appPreferences.appearance.themeTokens();
-      void props.pixelsPerSecond;
       void props.gridIntervals;
-      void props.visibleRange;
       void waveform.segments();
     },
-    () => {
-      scheduleWaveformDraw();
-    },
+    () => repaintContent(),
   );
-  onCleanup(() => {
-    if (waveformFrame !== undefined) cancelAnimationFrame(waveformFrame);
-  });
 
   const clipElement = (
     <div
-      class={cn(
-        "group absolute border select-none",
-        // The name editor may be wider than a short clip, so it is not clipped and sits above its neighbours.
-        renaming() ? "overflow-visible z-30" : "overflow-hidden z-20",
-        isGhost()
-          ? "border-dashed opacity-60 pointer-events-none"
-          : props.isSelected
-            ? "ring-1 ring-blue-400/80"
-            : "hover:brightness-110",
-      )}
+      class={cn("group absolute select-none outline-none", isGhost() && "z-20 pointer-events-none")}
       style={{
-        top: "0px",
+        top: `${props.topPx}px`,
         left: `${props.timeToX(renderStartSec())}px`,
         width: `${clipWidthPx()}px`,
-        height: `${LANE_HEIGHT - 1}px`,
-        "background-color": appearance().body,
-        "border-color": appearance().border,
+        height: `${CLIP_HEIGHT_PX}px`,
+        opacity: isGhost() ? GHOST_OPACITY : undefined,
         "--clip-body": appearance().body,
         "--clip-content": appearance().content,
         "--clip-fade-shade": appearance().fadeShade,
@@ -688,7 +459,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           e.composedPath().filter((target) => target !== undefined),
           titleBarRef,
           clipWidthPx(),
-          LANE_HEIGHT - 1,
+          CLIP_HEIGHT_PX,
         );
 
         if (!startsClipMove) {
@@ -750,9 +521,73 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       data-timeline-clip="1"
       data-timeline-clip-id={props.clip.id}
     >
+      <div
+        data-clip-body="true"
+        class={cn(
+          "absolute inset-0 overflow-clip border group-focus-visible:outline-auto",
+          props.lifted ? "z-20" : "z-19",
+          isGhost() ? "border-dashed" : props.isSelected && "ring-1 ring-blue-400/80",
+        )}
+        style={{ "background-color": appearance().body, "border-color": appearance().border }}
+      >
+        <Show when={!props.isSelected && overlapProjection()}>
+          {(overlap) => (
+            <div
+              class="absolute inset-y-0 bg-timeline-background"
+              style={{ left: `${overlap().left}px`, width: `${overlap().width}px` }}
+            >
+              <div class="absolute inset-0 bg-blue-500/25" />
+            </div>
+          )}
+        </Show>
+      </div>
+      <div
+        ref={(element) => (titleBarRef = element)}
+        class={cn(
+          "absolute inset-x-px top-px flex cursor-grab touch-none border-b",
+          // The name editor may be wider than a short clip, so it is not cut and sits above its neighbours.
+          renaming() ? "z-24" : props.lifted ? "z-20 overflow-clip" : "z-19 overflow-clip",
+        )}
+        data-clip-title-bar="true"
+        style={{
+          height: `${CLIP_TITLE_HEADER_H}px`,
+          "background-color": appearance().header,
+          "border-color": appearance().separator,
+          color: appearance().text,
+        }}
+      >
+        <Show
+          when={renaming()}
+          fallback={(
+            <div class={cn("max-w-[min(100%,var(--timeline-view-width))] shrink-0 truncate p-1 text-xs leading-none", nameFollowsView() && "sticky left-px")}>
+              {props.clip.name}
+            </div>
+          )}
+        >
+          <RenameInput
+            name={props.clip.name}
+            label="Clip name"
+            maxLength={nameMaxLength}
+            class="sticky left-0.5 m-0.5 h-4 w-[calc(min(100%,var(--timeline-view-width))-4px)] min-w-32 border border-primary bg-timeline-surface px-1 text-xs leading-none text-foreground outline-none"
+            onDone={(name) => void props.contextMenu.rename.finish({ kind: "clip", id: props.clip.id }, name)}
+          />
+        </Show>
+        <Show when={props.unplayableReason !== undefined}>
+          <span
+            data-clip-unplayable="true"
+            title={props.unplayableReason}
+            class="sticky right-0 ml-auto flex h-full select-none items-center px-1 text-[10px] leading-none opacity-70"
+            style={{ "background-color": appearance().header }}
+          >
+            Silent
+          </span>
+        </Show>
+      </div>
+      {/* Above the canvas with the waveforms (z-21) and below the loop region and the playhead (z-25). It paints nothing at rest. */}
+      <div class="pointer-events-none absolute inset-px z-22 overflow-clip">
       <Show when={hasLeftBoundary() && clipWidthPx() >= 8}>
         <div
-          class="absolute inset-y-0 left-0 z-20 flex cursor-ew-resize items-center justify-center select-none text-xs text-foreground/80"
+          class="pointer-events-auto absolute inset-y-0 left-0 z-20 flex cursor-ew-resize items-center justify-center select-none text-xs text-foreground/80"
           style={{ width: `${handleWidthPx()}px` }}
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -766,7 +601,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       </Show>
       <Show when={hasRightBoundary() && clipWidthPx() >= 8}>
         <div
-          class="absolute inset-y-0 right-0 z-20 flex cursor-ew-resize items-center justify-center select-none text-xs text-foreground/80"
+          class="pointer-events-auto absolute inset-y-0 right-0 z-20 flex cursor-ew-resize items-center justify-center select-none text-xs text-foreground/80"
           style={{ width: `${handleWidthPx()}px` }}
           onPointerDown={(e) => {
             e.stopPropagation();
@@ -777,15 +612,6 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
         >
           <span class="opacity-0 group-hover:opacity-100 pointer-events-none">]</span>
         </div>
-      </Show>
-
-      <Show when={props.waveformVisible !== false}>
-        <canvas
-          ref={(el) => (canvasRef = el || undefined)}
-          aria-hidden="true"
-          class="absolute left-0 pointer-events-none z-10"
-          style={waveformCanvasStyle()}
-        />
       </Show>
       <ClipFadeOverlay
         clip={fadeOverlayInput()}
@@ -798,34 +624,23 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
         crossfade={props.crossfade}
         onCommit={(fades, baseline) => props.onCommitFades(props.clip.id, fades, baseline)}
       />
-      {!props.isSelected && overlapProjection() && (
-        <>
-          <div
-            class="absolute inset-y-0 z-0 pointer-events-none bg-timeline-background"
-            style={{
-              left: `${overlapProjection()?.left ?? 0}px`,
-              width: `${overlapProjection()?.width ?? 0}px`,
-            }}
-          >
-            <div class="absolute inset-0 bg-blue-500/25" />
-          </div>
-          <div
-            class="absolute inset-y-0 z-20 pointer-events-none border-x border-blue-400"
-            style={{
-              left: `${overlapProjection()?.left ?? 0}px`,
-              width: `${overlapProjection()?.width ?? 0}px`,
-            }}
-          >
-            <div class="absolute inset-x-0 top-0 bg-blue-500/25" style={{ height: `${CLIP_TITLE_HEADER_H}px` }} />
-          </div>
-        </>
-      )}
+        <Show when={!props.isSelected && overlapProjection()}>
+          {(overlap) => (
+            <div
+              class="absolute inset-y-0 z-20 border-x border-blue-400"
+              style={{ left: `${overlap().left}px`, width: `${overlap().width}px` }}
+            >
+              <div class="absolute inset-x-0 top-0 bg-blue-500/25" style={{ height: `${CLIP_TITLE_HEADER_H}px` }} />
+            </div>
+          )}
+        </Show>
       {mediaStatusLabel() && (
         <div
-          class="absolute inset-0 z-30 flex items-center justify-center gap-1 bg-red-950/75 px-2 text-[10px] font-semibold uppercase tracking-wide text-red-100"
+          class="pointer-events-auto absolute inset-0 z-30 flex items-center bg-red-950/75 px-2 text-[10px] font-semibold uppercase tracking-wide text-red-100"
           onPointerDown={(event) => event.stopPropagation()}
           onPointerUp={(event) => event.stopPropagation()}
         >
+          <div class="sticky inset-x-0 mx-auto flex items-center gap-1">
           <span>{mediaStatusLabel()}</span>
           <button
             class="border border-red-300/40 px-1 py-0.5 text-[9px] text-red-50 hover:bg-red-300/20"
@@ -854,41 +669,9 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           >
             Remove
           </button>
+          </div>
         </div>
       )}
-      <div
-        ref={(element) => (titleBarRef = element)}
-        class="absolute left-0 right-0 top-0 z-10 cursor-grab touch-none border-b"
-        data-clip-title-bar="true"
-        style={{
-          height: `${CLIP_TITLE_HEADER_H}px`,
-          "background-color": appearance().header,
-          "border-color": appearance().separator,
-          color: appearance().text,
-        }}
-      >
-        <Show
-          when={renaming()}
-          fallback={<div class="truncate p-1 text-xs leading-none">{props.clip.name}</div>}
-        >
-          <RenameInput
-            name={props.clip.name}
-            label="Clip name"
-            maxLength={nameMaxLength}
-            class="m-0.5 h-4 w-[calc(100%-4px)] min-w-32 border border-primary bg-timeline-surface px-1 text-xs leading-none text-foreground outline-none"
-            onDone={(name) => void props.contextMenu.rename.finish({ kind: "clip", id: props.clip.id }, name)}
-          />
-        </Show>
-        <Show when={props.unplayableReason !== undefined}>
-          <span
-            data-clip-unplayable="true"
-            title={props.unplayableReason}
-            class="absolute right-0 top-0 flex h-full select-none items-center px-1 text-[10px] leading-none opacity-70"
-            style={{ "background-color": appearance().header }}
-          >
-            Silent
-          </span>
-        </Show>
       </div>
     </div>
   );

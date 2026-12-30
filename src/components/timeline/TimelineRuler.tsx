@@ -19,7 +19,10 @@ type TimelineRulerProps = {
   timeSignature: TimeSignature
   gridEnabled: boolean
   pixelsPerSecond: number
+  // The range the ruler is drawn for, and where that starts on the runway. The view is a part of it.
   visibleRange: { startSec: number; endSec: number }
+  leftPx?: number
+  viewRange?: { startSec: number; endSec: number }
   viewportWidthPx: number
   timeToX: (timeSec: number) => number
   xToTime: (x: number) => number
@@ -259,8 +262,14 @@ const TimelineRuler: Component<TimelineRulerProps> = (props) => {
   }
 
   const playheadSec = () => props.playheadSec ?? 0
-  // The handle follows the playhead but stays inside the ruler, so focusing it never scrolls the arrangement.
-  const playheadHandleLeftPx = () => Math.min(Math.max(0, props.timeToX(playheadSec()) - 6), Math.max(0, rulerWidthPx() - 12))
+
+  // The handle follows the playhead but stays inside the view, so focusing it never scrolls the arrangement.
+  const playheadHandleLeftPx = () => {
+    const view = props.viewRange ?? props.visibleRange
+    const firstPx = props.timeToX(view.startSec)
+
+    return Math.min(Math.max(firstPx, props.timeToX(playheadSec()) - 6), Math.max(firstPx, props.timeToX(view.endSec) - 12))
+  }
 
   const keyDirection = (event: KeyboardEvent) => (
     event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : undefined
@@ -395,9 +404,12 @@ const TimelineRuler: Component<TimelineRulerProps> = (props) => {
       class="sticky z-30 border-b border-border bg-timeline-surface"
       style={{
         top: `${ARRANGEMENT_OVERVIEW_HEIGHT}px`,
+        'margin-left': `${props.leftPx ?? 0}px`,
         width: `${rulerWidthPx()}px`,
         height: `${RULER_HEIGHT}px`,
         ...backgroundStyle(),
+        // As in GridOverlay: the shifted pattern must not start again inside the ruler.
+        'background-size': `calc(100% + ${barStepPx()}px) 100%`,
         'background-position': `${timelineGridPhasePx(
           props.visibleRange.startSec,
           props.pixelsPerSecond,

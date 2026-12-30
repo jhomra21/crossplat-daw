@@ -989,6 +989,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     placementTracks,
     renderTracks: resolvedRenderTracks,
     trackLookup,
+    draggedFrom,
   } = useTimelineResolvedModel({
     projectId,
     fullViewData: () => fullView.data,
@@ -2910,14 +2911,10 @@ const Timeline: Component<TimelineProps> = (props) => {
         leftBrowser={timelineBrowser()}
         durationSec={duration()}
         pixelsPerSecond={pixelsPerSecond()}
-        viewport={{
-          ...timelineViewport.viewport(),
-          previewVisibleRange: timelineViewport.previewVisibleRange,
-          commitVisibleRange: timelineViewport.commitVisibleRange,
-          onWheel: timelineViewport.onWheel,
-        }}
+        viewport={timelineViewport.view}
         sidebarWidth={sidebarWidth()}
         tracks={renderTracks()}
+        draggedFrom={draggedFrom()}
         dropAtNewTrack={dropAtNewTrack() || browserDropAtNewTrack()}
         dropTargetLane={browserDropTargetLane() ?? dropTargetLane()}
         browserDropTargetTrackId={browserDropTargetTrackId()}

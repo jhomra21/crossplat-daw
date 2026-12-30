@@ -65,10 +65,14 @@ import {
   type TimelineTrackLayout,
   type TimelineTrackLayoutRow,
 } from "~/lib/timeline-track-layout";
-import { intersectTimelineRangeWithViewport } from "~/lib/timeline-viewport-geometry";
+import { DRAWN_ROWS_MARGIN_PX, drawnSpanPx, intersectTimelineRangeWithViewport, type DrawnTimelineWindow } from "~/lib/timeline-viewport-geometry";
 import type { TrackDropTarget } from "~/lib/track-group-ops";
 import { createTimelineVerticalScrollSync } from "~/lib/timeline-vertical-scroll-sync";
+import { createClipCanvasLayer } from "./ClipCanvasLayer";
+import { DrawnWindow } from "./DrawnWindow";
 import type { BrowserVst3Tracks } from "./create-browser-vst3-disabled-tracks";
+
+const NO_CLIPS: ReadonlyArray<{ clip: RuntimeTrack["clips"][number]; track: RuntimeTrack }> = [];
 
 const createViewportRedrawState = () => {
   const [version, setVersion] = createSignal(0);
@@ -122,9 +126,9 @@ type Props = {
   pixelsPerSecond: number;
   viewport: {
     visibleRange: { startSec: number; endSec: number };
-    overscanRange: { startSec: number; endSec: number };
+    drawn: DrawnTimelineWindow;
+    runwayRange: { startSec: number; endSec: number };
     width: number;
-    pixelsPerSecond: number;
     timeToX: (timeSec: number) => number;
     xToTime: (x: number) => number;
     runwayWidth: number;
@@ -134,6 +138,7 @@ type Props = {
   };
   sidebarWidth: number;
   tracks: RuntimeTrack[];
+  draggedFrom: ReadonlyMap<string, Track["id"]>;
   dropAtNewTrack: boolean;
   dropTargetLane: number | null;
   browserDropTargetTrackId: Track["id"] | null;
@@ -278,8 +283,9 @@ export default function TimelineWorkspace(props: Props) {
 
   const observeScrollViewport = (element: HTMLDivElement) => {
     timelineScrollElement = element;
-    props.scrollRef(element);
+    // First, so its listener reads the scroll position before the time axis changes the page and makes that read a forced layout.
     verticalScrollSync.bindTimeline(element);
+    props.scrollRef(element);
     setVerticalClientHeight(element.clientHeight);
 
     viewportResizeObserver = new ResizeObserver(() => {
@@ -289,13 +295,33 @@ export default function TimelineWorkspace(props: Props) {
     viewportResizeObserver.observe(element);
   };
 
-  const verticalWaveformTrackIds = createMemo(() => new Set(trackIdsInYRange(
-    props.trackLayout.scrollingRows,
-    verticalScrollTop() - TIMELINE_HEADER_HEIGHT - LANE_HEIGHT,
-    verticalScrollTop() + verticalClientHeight() - TIMELINE_HEADER_HEIGHT + LANE_HEIGHT,
-  )));
-
   const trackById = createMemo(() => props.trackLookup.trackById);
+
+  const scrollingRowTops = createMemo(() => new Map(props.trackLayout.scrollingRows.map((row) => [row.trackId, row.topPx])));
+
+  // A dragged clip keeps its element in the lane it came from, as long as the lane under the pointer shows clips.
+  const dragged = createMemo(() => {
+    const from = new Map<string, Track["id"]>();
+    const awayByTrackId = new Map<Track["id"], Array<{ clip: RuntimeTrack["clips"][number]; track: RuntimeTrack }>>();
+
+    if (props.draggedFrom.size === 0) return { from, awayByTrackId };
+
+    for (const track of props.tracks) {
+      if (track.collapsed === true || !scrollingRowTops().has(track.id)) continue;
+
+      for (const clip of track.clips) {
+        const fromTrackId = props.draggedFrom.get(clip.id);
+
+        if (fromTrackId === undefined) continue;
+        from.set(clip.id, fromTrackId);
+
+        if (fromTrackId !== track.id) awayByTrackId.set(fromTrackId, [...awayByTrackId.get(fromTrackId) ?? [], { clip, track }]);
+      }
+    }
+
+    return { from, awayByTrackId };
+  });
+
   const frozenTracks = createFrozenTrackStatus({ projectId: () => props.automation.projectId, tracks: () => props.tracks, bpm: () => props.bpm });
 
   const visibleTracks = createMemo(() =>
@@ -354,7 +380,7 @@ export default function TimelineWorkspace(props: Props) {
     (clipId) => {
       const clip = props.trackLookup.clipById.get(clipId);
 
-      return clip !== undefined && isClipWithinRenderRange(clip, props.viewport.overscanRange);
+      return clip !== undefined && isClipWithinRenderRange(clip, props.viewport.drawn);
     },
   ));
 
@@ -365,7 +391,7 @@ export default function TimelineWorkspace(props: Props) {
       const clip = editing?.kind === "clip" ? props.trackLookup.clipById.get(editing.id) : undefined;
 
       return untrack(() => {
-        if (!clip || isClipWithinRenderRange(clip, props.viewport.overscanRange)) return undefined;
+        if (!clip || isClipWithinRenderRange(clip, props.viewport.drawn)) return undefined;
         const { startSec, endSec } = props.viewport.visibleRange;
 
         return { startSec: clip.startSec, endSec: clip.startSec + endSec - startSec };
@@ -402,6 +428,43 @@ export default function TimelineWorkspace(props: Props) {
     TIMELINE_HEADER_HEIGHT + trackAreaHeight() + stickyFooterHeight();
 
   const scrollContentHeight = () => fullHeight() + props.bottomPanelOffsetPx;
+
+  // The rows the clip canvas covers: those between the header and the footer, and a margin.
+  const drawnRows = createMemo(() => {
+    const viewSizePx = Math.max(0, verticalClientHeight() - TIMELINE_HEADER_HEIGHT - props.bottomPanelOffsetPx - stickyFooterHeight());
+
+    return drawnSpanPx({ viewStartPx: verticalScrollTop(), viewSizePx, contentSizePx: trackAreaHeight(), marginPx: DRAWN_ROWS_MARGIN_PX });
+  }, { equals: (a, b) => a.startPx === b.startPx && a.sizePx === b.sizePx });
+
+  const lanesLayer = createClipCanvasLayer({
+    window: () => ({
+      leftPx: props.viewport.drawn.leftPx,
+      widthPx: props.viewport.drawn.widthPx,
+      topPx: drawnRows().startPx,
+      heightPx: drawnRows().sizePx,
+    }),
+    devicePixelRatio: viewportRedrawState.devicePixelRatio,
+    redrawVersion: viewportRedrawState.version,
+  });
+
+  const returnsLayer = createClipCanvasLayer({
+    window: () => ({
+      leftPx: props.viewport.drawn.leftPx,
+      widthPx: props.viewport.drawn.widthPx,
+      topPx: 0,
+      heightPx: returnAreaHeight(),
+    }),
+    devicePixelRatio: viewportRedrawState.devicePixelRatio,
+    redrawVersion: viewportRedrawState.version,
+  });
+
+  const returnsHaveClips = createMemo(() => props.trackLayout.returnRows.some((row) => (trackById().get(row.trackId)?.clips.length ?? 0) > 0));
+
+  const drawnTrackIds = createMemo(() => new Set(trackIdsInYRange(
+    props.trackLayout.scrollingRows,
+    drawnRows().startPx,
+    drawnRows().startPx + drawnRows().sizePx,
+  )));
 
   const masterSelection = () =>
     props.automation.lanes.selectedTargetsByOwnerKey.master ?? {
@@ -477,9 +540,13 @@ export default function TimelineWorkspace(props: Props) {
             resolveAudioSource={props.resolveAudioSource}
             bpm={props.bpm}
             pixelsPerSecond={props.pixelsPerSecond}
-            visibleRange={props.viewport.visibleRange}
-            clipVisibleRange={props.viewport.overscanRange}
-            viewportWidthPx={props.viewport.width}
+            drawn={props.viewport.drawn}
+            runwayRange={props.viewport.runwayRange}
+            clipCanvas={laneProps.isReturn === true ? returnsLayer.canvas : lanesLayer.canvas}
+            canvasTopPx={laneProps.row.topPx}
+            laneCanvasTopPx={(trackId) => scrollingRowTops().get(trackId) ?? laneProps.row.topPx}
+            draggedFrom={dragged().from}
+            draggedAway={dragged().awayByTrackId.get(laneProps.row.trackId) ?? NO_CLIPS}
             timeToX={props.viewport.timeToX}
             clientXToTime={(clientX) => {
               const scrollElement = timelineScrollElement;
@@ -490,11 +557,10 @@ export default function TimelineWorkspace(props: Props) {
             }}
             gridEnabled={props.gridEnabled}
             gridDenominator={props.gridDenominator}
-            viewportRedrawVersion={viewportRedrawState.version()}
             devicePixelRatio={viewportRedrawState.devicePixelRatio()}
             waveformVisible={
               laneProps.isReturn === true
-              || verticalWaveformTrackIds().has(laneProps.row.trackId)
+              || drawnTrackIds().has(laneProps.row.trackId)
             }
             automation={{
               projectId: props.automation.projectId,
@@ -552,8 +618,8 @@ export default function TimelineWorkspace(props: Props) {
     get trackLookup() { return props.trackLookup; },
     get durationSec() { return props.durationSec; },
     get pixelsPerSecond() { return props.pixelsPerSecond; },
-    get visibleStartSec() { return props.viewport.visibleRange.startSec; },
-    get viewportWidthPx() { return props.viewport.width; },
+    get visibleStartSec() { return props.viewport.drawn.startSec; },
+    get viewportWidthPx() { return props.viewport.drawn.widthPx; },
     get bpm() { return props.bpm; },
     get timeSignature() { return props.timeSignature; },
     get gridDenominator() { return props.gridDenominator; },
@@ -587,6 +653,7 @@ export default function TimelineWorkspace(props: Props) {
           data-timeline-scroll-viewport="1"
           class="relative h-full w-full min-w-0 overflow-auto overscroll-x-none"
           ref={(element) => observeScrollViewport(element)}
+          style={{ "--timeline-view-width": `${props.viewport.width}px` }}
           onWheel={(event) => props.viewport.onWheel(event)}
         >
           <div
@@ -598,12 +665,9 @@ export default function TimelineWorkspace(props: Props) {
             }}
           >
             <div
-              class="relative sticky left-0 flex shrink-0 flex-col"
+              class="relative flex w-full shrink-0 flex-col"
               ref={props.timelineSurfaceRef}
-              style={{
-                width: `${props.viewport.width}px`,
-              }}
-               onPointerDown={(event) => props.onLanePointerDown(event)}
+              onPointerDown={(event) => props.onLanePointerDown(event)}
             >
               <ArrangementOverview
                 durationSec={props.durationSec}
@@ -620,10 +684,12 @@ export default function TimelineWorkspace(props: Props) {
                 timeSignature={props.timeSignature}
                 gridEnabled={props.gridEnabled}
                 pixelsPerSecond={props.pixelsPerSecond}
-                visibleRange={props.viewport.visibleRange}
-                viewportWidthPx={props.viewport.width}
-                timeToX={props.viewport.timeToX}
-                xToTime={props.viewport.xToTime}
+                visibleRange={props.viewport.drawn}
+                viewportWidthPx={props.viewport.drawn.widthPx}
+                leftPx={props.viewport.drawn.leftPx}
+                viewRange={props.viewport.visibleRange}
+                timeToX={(timeSec) => props.viewport.timeToX(timeSec) - props.viewport.drawn.leftPx}
+                xToTime={(x) => props.viewport.drawn.startSec + Math.max(0, x) / props.pixelsPerSecond}
                 onPointerDown={props.onRulerPointerDown}
                 loopEnabled={props.loopEnabled}
                 loopStartSec={props.loopStartSec}
@@ -659,10 +725,13 @@ export default function TimelineWorkspace(props: Props) {
                     );
                   }}
                 </For>
-                <TimelineOverlays
-                  timeline={overlayTimeline}
-                  recording={props.recording}
-                />
+                <lanesLayer.Layer />
+                <DrawnWindow window={props.viewport.drawn}>
+                  <TimelineOverlays
+                    timeline={overlayTimeline}
+                    recording={props.recording}
+                  />
+                </DrawnWindow>
               </div>
               <div
                 class="min-h-0 grow shrink-0"
@@ -671,13 +740,12 @@ export default function TimelineWorkspace(props: Props) {
               <div
                 class="sticky z-30 box-border shrink-0 border-t border-neutral-800 bg-timeline-background"
                 style={{
-                  width: `${props.viewport.width}px`,
                   height: `${stickyFooterHeight()}px`,
                   bottom: `${props.bottomPanelOffsetPx}px`,
                 }}
               >
                 <div
-                  class="relative overflow-hidden bg-timeline-background"
+                  class="relative overflow-clip bg-timeline-background"
                   ref={(element) => {
                     props.returnSectionRef(element);
                   }}
@@ -709,11 +777,13 @@ export default function TimelineWorkspace(props: Props) {
                       );
                     }}
                   </For>
+                  <Show when={returnsHaveClips()}><returnsLayer.Layer /></Show>
+                  <DrawnWindow window={props.viewport.drawn}>
                   <GridOverlay
                     durationSec={props.durationSec}
                     pixelsPerSecond={props.pixelsPerSecond}
-                    visibleStartSec={props.viewport.visibleRange.startSec}
-                    viewportWidthPx={props.viewport.width}
+                    visibleStartSec={props.viewport.drawn.startSec}
+                    viewportWidthPx={props.viewport.drawn.widthPx}
                     bpm={props.bpm}
                     denom={props.gridDenominator}
                     timeSignature={props.timeSignature}
@@ -727,23 +797,25 @@ export default function TimelineWorkspace(props: Props) {
                     }
                   >
                     {(marquee) => (
-                      <div
-                        class="pointer-events-none absolute z-20 border border-blue-300/60 bg-blue-400/12"
-                        style={{
-                          left: `${marquee().x}px`,
-                          top: `${marquee().y}px`,
-                          width: `${marquee().width}px`,
-                          height: `${marquee().height}px`,
-                        }}
-                      />
+                      <div class="sticky left-0 z-20 size-0">
+                        <div
+                          class="absolute border border-blue-300/60 bg-blue-400/12"
+                          style={{
+                            left: `${marquee().x}px`,
+                            top: `${marquee().y}px`,
+                            width: `${marquee().width}px`,
+                            height: `${marquee().height}px`,
+                          }}
+                        />
+                      </div>
                     )}
                   </Show>
                   <Show when={props.selection.rangeSelection()}>
                     {(range) => (
                       <Show when={intersectTimelineRangeWithViewport({
                         range: range(),
-                        visibleStartSec: props.viewport.visibleRange.startSec,
-                        viewportWidthPx: props.viewport.width,
+                        visibleStartSec: props.viewport.drawn.startSec,
+                        viewportWidthPx: props.viewport.drawn.widthPx,
                         pixelsPerSecond: props.pixelsPerSecond,
                       })}>
                         {(projection) => (
@@ -768,6 +840,7 @@ export default function TimelineWorkspace(props: Props) {
                       </Show>
                     )}
                   </Show>
+                  </DrawnWindow>
                 </div>
                 <div ref={props.masterTimelineRef}>
                   <div
@@ -775,25 +848,28 @@ export default function TimelineWorkspace(props: Props) {
                     style={{ height: `${masterBaseHeight()}px` }}
                      onPointerDown={(event) => props.onMasterPointerDown(event)}
                   >
-                    <GridOverlay
-                      durationSec={props.durationSec}
-                      pixelsPerSecond={props.pixelsPerSecond}
-                      visibleStartSec={props.viewport.visibleRange.startSec}
-                      viewportWidthPx={props.viewport.width}
-                      bpm={props.bpm}
-                      denom={props.gridDenominator}
-                      timeSignature={props.timeSignature}
-                      enabled={props.gridEnabled}
-                    />
+                    <DrawnWindow window={props.viewport.drawn}>
+                      <GridOverlay
+                        durationSec={props.durationSec}
+                        pixelsPerSecond={props.pixelsPerSecond}
+                        visibleStartSec={props.viewport.drawn.startSec}
+                        viewportWidthPx={props.viewport.drawn.widthPx}
+                        bpm={props.bpm}
+                        denom={props.gridDenominator}
+                        timeSignature={props.timeSignature}
+                        enabled={props.gridEnabled}
+                      />
+                    </DrawnWindow>
                     <div class="absolute left-0 right-0 bottom-0 h-px bg-timeline-surface-muted" />
                   </div>
                   <Show when={masterAutomationVisible()}>
                     <div
-                      class="border-t border-automation/30 bg-timeline-background/95"
+                      class="relative border-t border-automation/30 bg-timeline-background/95"
                       style={{
                         height: `${props.automation.lanes.masterHeight}px`,
                       }}
                     >
+                      <DrawnWindow window={props.viewport.drawn} interactive>
                       <AutomationLane
                         projectId={props.automation.projectId}
                         target={masterTarget()}
@@ -805,13 +881,14 @@ export default function TimelineWorkspace(props: Props) {
                         bpm={props.bpm}
                         timeSignature={props.timeSignature}
                         pixelsPerSecond={props.pixelsPerSecond}
-                        visibleStartSec={props.viewport.visibleRange.startSec}
-                        viewportWidthPx={props.viewport.width}
+                        visibleStartSec={props.viewport.drawn.startSec}
+                        viewportWidthPx={props.viewport.drawn.widthPx}
                         heightPx={props.automation.lanes.masterHeight}
                         onPreview={props.automation.envelopes.preview}
                         onCommit={props.automation.envelopes.commit}
                         onCancelPreview={props.automation.envelopes.cancelPreview}
                       />
+                      </DrawnWindow>
                     </div>
                   </Show>
                 </div>

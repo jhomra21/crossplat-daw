@@ -1,4 +1,4 @@
-import { createRenderEffect, createSignal, onCleanup, type Accessor, untrack } from 'solid-js'
+import { createEffect, createMemo, createRenderEffect, createSignal, onCleanup, type Accessor, untrack } from 'solid-js'
 
 import {
   minimumVisibleDuration,
@@ -11,11 +11,13 @@ import {
 } from '~/lib/timeline-view'
 import { WHEEL_IDLE_MS } from '~/lib/wheel-idle'
 import {
+  clampedVisibleStartSec,
   createTimelineViewport,
+  drawnTimelineWindow,
   MAX_PIXELS_PER_SECOND,
-  TIMELINE_PHYSICAL_RUNWAY_WIDTH_PX,
-  visibleStartAfterScrollDelta,
-  type TimelineViewport,
+  timelineContentWidthPx,
+  timelineRunwayOriginPx,
+  timelineRunwayWidthPx,
 } from '~/lib/timeline-viewport-geometry'
 import {
   beginPerformanceBenchmark,
@@ -74,8 +76,8 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
   let wheelCommitTimeout: ReturnType<typeof setTimeout> | undefined
   let wheelFrame: number | undefined
   let pendingWheel: { deltaY: number; deltaMode: number; clientX: number } | undefined
-  let suppressScroll = false
-  let physicalAnchor = 0
+  // The scroll position last read from or written to the element.
+  let physicalLeftPx = 0
   let viewportGeneration = 0
   const previousZoomRanges: TimelineRange[] = []
 
@@ -84,20 +86,54 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     previousZoomRanges.push(viewportOf(visibleStart, liveWidthPx).visibleRange)
   }
 
-  const physicalRunwayWidth = () => Math.max(
-    viewportWidth(),
-    TIMELINE_PHYSICAL_RUNWAY_WIDTH_PX,
-  )
-
-  const viewportOf = (startSec: number, widthPx: number): TimelineViewport => ({
-    ...createTimelineViewport({
-      visibleStartSec: startSec,
-      viewportWidthPx: widthPx,
-      pixelsPerSecond: options.pixelsPerSecond(),
-      durationSec: options.durationSec(),
-    }),
-    runwayWidth: Math.max(widthPx, TIMELINE_PHYSICAL_RUNWAY_WIDTH_PX),
+  const viewportOf = (startSec: number, widthPx: number) => createTimelineViewport({
+    visibleStartSec: startSec,
+    viewportWidthPx: widthPx,
+    pixelsPerSecond: options.pixelsPerSecond(),
+    durationSec: options.durationSec(),
   })
+
+  const contentWidthPx = () => timelineContentWidthPx(options.durationSec(), options.pixelsPerSecond(), viewportWidth())
+  const runwayWidthPx = createMemo(() => timelineRunwayWidthPx(contentWidthPx(), viewportWidth()))
+
+  const visibleStartPx = () => clampedVisibleStartSec({
+    visibleStartSec: visibleStartSec(),
+    viewportWidthPx: viewportWidth(),
+    pixelsPerSecond: options.pixelsPerSecond(),
+    durationSec: options.durationSec(),
+  }) * options.pixelsPerSecond()
+
+  // The project position of the runway's left end. It moves only when the view nears the end of a runway shorter than the project.
+  const runwayOriginPx = createMemo<number>((previous) => timelineRunwayOriginPx({
+    previousOriginPx: previous ?? 0,
+    visibleStartPx: visibleStartPx(),
+    viewportWidthPx: viewportWidth(),
+    contentWidthPx: contentWidthPx(),
+  }))
+
+  // Everything on the lanes is drawn for this window. Scrolling inside it moves finished pixels and runs no drawing code.
+  const drawn = createMemo(() => drawnTimelineWindow({
+    visibleStartPx: visibleStartPx(),
+    viewportWidthPx: viewportWidth(),
+    contentWidthPx: contentWidthPx(),
+    runwayOriginPx: runwayOriginPx(),
+    pixelsPerSecond: options.pixelsPerSecond(),
+  }), { equals: (a, b) => a.startSec === b.startSec && a.endSec === b.endSec && a.leftPx === b.leftPx && a.widthPx === b.widthPx })
+
+  const runwayRange = createMemo(() => ({
+    startSec: runwayOriginPx() / options.pixelsPerSecond(),
+    endSec: (runwayOriginPx() + runwayWidthPx()) / options.pixelsPerSecond(),
+  }), { equals: (a, b) => a.startSec === b.startSec && a.endSec === b.endSec })
+
+  // Runs after the runway has its new width, so the browser does not cut the position to the old one.
+  createEffect(
+    () => ({ leftPx: visibleStartPx() - runwayOriginPx(), runwayWidthPx: runwayWidthPx() }),
+    ({ leftPx }) => {
+      if (!element || Math.abs(leftPx - physicalLeftPx) < 0.5) return
+      physicalLeftPx = leftPx
+      element.scrollLeft = leftPx
+    },
+  )
 
   const clearWheelCommit = () => {
     if (!wheelCommitTimeout) return
@@ -105,21 +141,10 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     wheelCommitTimeout = undefined
   }
 
-  const setPhysicalAnchor = () => {
-    if (!element) return
-    const width = Math.max(0, element.clientWidth)
-    const runwayWidth = Math.max(width, TIMELINE_PHYSICAL_RUNWAY_WIDTH_PX)
-    physicalAnchor = Math.max(0, (runwayWidth - width) / 2)
-    suppressScroll = true
-    element.scrollLeft = physicalAnchor
-    suppressScroll = false
-  }
-
   const resetForPersistenceScopeChange = () => {
     clearWheelCommit()
     previousZoomRanges.length = 0
     setVisibleStartSec(0)
-    setPhysicalAnchor()
   }
 
   createRenderEffect(
@@ -131,27 +156,17 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
   const measureWidth = () => {
     if (!element) return
     setViewportWidth(Math.max(0, element.clientWidth))
-    setPhysicalAnchor()
   }
 
   const updateScrollLeft = () => {
-    if (!element || suppressScroll) return
-    const deltaPx = element.scrollLeft - physicalAnchor
+    if (!element) return
+    const leftPx = element.scrollLeft
 
-    if (Math.abs(deltaPx) < 0.5) return
+    // Our own writes come back as scroll events, rounded to device pixels.
+    if (Math.abs(leftPx - physicalLeftPx) < 0.5) return
+    physicalLeftPx = leftPx
     options.onManualNavigation?.()
-
-    const next = visibleStartAfterScrollDelta({
-      visibleStartSec: visibleStart,
-      viewportWidthPx: liveWidthPx,
-      pixelsPerSecond: options.pixelsPerSecond(),
-      durationSec: options.durationSec(),
-    }, deltaPx)
-
-    setVisibleStartSec(next)
-    // The runway is deliberately bounded. Re-centering here keeps native scroll
-    // coordinates small while retaining the user's vertical scroll position.
-    setPhysicalAnchor()
+    setVisibleStartSec((runwayOriginPx() + leftPx) / options.pixelsPerSecond())
   }
 
   const bind = (next: TimelineScrollElement) => {
@@ -165,15 +180,29 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
 
     if (next instanceof Element) observer.observe(next)
     next.addEventListener('scroll', updateScrollLeft, { passive: true })
+    physicalLeftPx = next.scrollLeft
     measureWidth()
-    setPhysicalAnchor()
   }
 
   const visibleDurationSec = () => (
     liveWidthPx / Math.max(1e-9, options.pixelsPerSecond())
   )
 
-  const viewport = () => viewportOf(visibleStartSec(), viewportWidth())
+  const viewport = createMemo(() => viewportOf(visibleStartSec(), viewportWidth()))
+
+  // Getters, not values: the live range changes on every scroll event, and a reader of the drawn window must not follow it.
+  const view = {
+    get visibleRange() { return viewport().visibleRange },
+    get drawn() { return drawn() },
+    get width() { return viewportWidth() },
+    get runwayWidth() { return runwayWidthPx() },
+    get runwayRange() { return runwayRange() },
+    timeToX: (timeSec: number) => timeSec * options.pixelsPerSecond() - runwayOriginPx(),
+    xToTime: (viewportX: number) => viewport().xToTime(viewportX),
+    previewVisibleRange: (range: TimelineRange) => { applyVisibleRange(range, false) },
+    commitVisibleRange: (range: TimelineRange) => { applyVisibleRange(range, true) },
+    onWheel: (event: TimelineWheelEvent) => onWheel(event),
+  }
 
   const applyVisibleRange = (range: TimelineRange, commit: boolean, isWheelPreview = false) => {
     options.onManualNavigation?.()
@@ -186,8 +215,6 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     if (commit) options.commitPixelsPerSecond(nextScale)
     else options.previewPixelsPerSecond(nextScale)
     setVisibleStartSec(normalizedRange.startSec)
-    // Zoom changes logical time only; physical anchor is maintained by bind,
-    // resize, reset, and native scroll paths.
 
     if (!isWheelPreview) clearWheelCommit()
     setPerformanceBenchmarkGauge('timeline.pixels-per-second', nextScale)
@@ -253,7 +280,6 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
     )
 
     setVisibleStartSec(nextStart)
-    setPhysicalAnchor()
   }
 
   const flushWheel = () => {
@@ -312,14 +338,11 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
 
   return {
     bind,
-    viewport,
+    view,
     visibleRange: () => viewport().visibleRange,
-    previewVisibleRange: (range: TimelineRange) => applyVisibleRange(range, false),
-    commitVisibleRange: (range: TimelineRange) => applyVisibleRange(range, true),
     setVisibleStart,
     usableWidth: viewportWidth,
     visibleDurationSec,
-    physicalRunwayWidth,
     zoomIn,
     zoomOut,
     zoomToSelection,

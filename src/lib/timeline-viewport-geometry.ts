@@ -28,16 +28,21 @@ type TimelineClipViewportSlice = {
 
 export type TimelineViewport = {
   visibleRange: TimelineViewportRange
-  overscanRange: TimelineViewportRange
-  width: number
-  pixelsPerSecond: number
-  timeToX: (timeSec: number) => number
   xToTime: (x: number) => number
-  runwayWidth: number
 }
 
-const TIMELINE_VIEWPORT_OVERSCAN_PX = 512
-export const TIMELINE_PHYSICAL_RUNWAY_WIDTH_PX = 200_000
+// The part of the lanes that is drawn: the view, a margin on both sides, and the step of half a margin it moves in. `leftPx` is its place on the runway.
+export type DrawnTimelineWindow = TimelineViewportRange & TimelineViewportProjection & {
+  // The latest start the view can have before the window moves.
+  viewStartMaxSec: number
+}
+
+const DRAWN_MARGIN_PX = 256
+export const DRAWN_ROWS_MARGIN_PX = 128
+
+// Browsers lose sub-pixel precision and then whole elements at large coordinates, so a wider project scrolls through a window of this width.
+export const TIMELINE_RUNWAY_MAX_WIDTH_PX = 200_000
+const RUNWAY_EDGE_PX = 20_000
 
 const finiteNonNegative = (value: number) => Number.isFinite(value) && value >= 0
 
@@ -71,24 +76,6 @@ export const visibleEndSec = (input: TimelineViewportGeometry) => (
   Math.min(safeGeometry(input).durationSec, clampedVisibleStartSec(input) + visibleDurationSec(input))
 )
 
-export const visibleStartAfterScrollDelta = (input: TimelineViewportGeometry, deltaPx: number) => {
-  const geometry = safeGeometry(input)
-  const currentStart = clampedVisibleStartSec(geometry)
-
-  const deltaSeconds = Number.isFinite(deltaPx)
-    ? deltaPx / geometry.pixelsPerSecond
-    : 0
-
-  return Math.min(
-    Math.max(0, currentStart + deltaSeconds),
-    Math.max(0, geometry.durationSec - visibleDurationSec(geometry)),
-  )
-}
-
-export const timeToViewportX = (input: TimelineViewportGeometry, timeSec: number) => (
-  (timeSec - clampedVisibleStartSec(input)) * safePixelsPerSecond(input.pixelsPerSecond)
-)
-
 export const viewportXToTime = (input: TimelineViewportGeometry, viewportX: number) => (
   clampedVisibleStartSec(input) + Math.max(0, Number.isFinite(viewportX) ? viewportX : 0) / safePixelsPerSecond(input.pixelsPerSecond)
 )
@@ -103,27 +90,74 @@ export const projectTimelineTimeToViewport = (input: TimelineViewportGeometry, t
   return Math.max(0, Math.min(geometry.viewportWidthPx, (timeSec - startSec) * geometry.pixelsPerSecond))
 }
 
+export const timelineContentWidthPx = (durationSec: number, pixelsPerSecond: number, viewportWidthPx: number) => (
+  Math.max(viewportWidthPx, durationSec * safePixelsPerSecond(pixelsPerSecond))
+)
+
+export const timelineRunwayWidthPx = (contentWidthPx: number, viewportWidthPx: number) => (
+  Math.min(contentWidthPx, Math.max(viewportWidthPx, TIMELINE_RUNWAY_MAX_WIDTH_PX))
+)
+
+export const timelineRunwayOriginPx = (input: {
+  previousOriginPx: number
+  visibleStartPx: number
+  viewportWidthPx: number
+  contentWidthPx: number
+}) => {
+  const runwayWidthPx = timelineRunwayWidthPx(input.contentWidthPx, input.viewportWidthPx)
+  const maxOriginPx = input.contentWidthPx - runwayWidthPx
+  const originPx = Math.min(input.previousOriginPx, maxOriginPx)
+  const leftPx = input.visibleStartPx - originPx
+  const maxLeftPx = runwayWidthPx - input.viewportWidthPx
+
+  const roomBefore = originPx <= 0 ? leftPx >= 0 : leftPx >= RUNWAY_EDGE_PX
+  const roomAfter = originPx >= maxOriginPx ? leftPx <= maxLeftPx : leftPx <= maxLeftPx - RUNWAY_EDGE_PX
+
+  if (roomBefore && roomAfter) return Math.max(0, originPx)
+
+  return Math.max(0, Math.min(maxOriginPx, Math.round(input.visibleStartPx - maxLeftPx / 2)))
+}
+
+// The size depends only on the view, so scrolling never resizes what is drawn.
+export const drawnSpanPx = (input: { viewStartPx: number; viewSizePx: number; contentSizePx: number; marginPx: number }) => {
+  const stepPx = input.marginPx / 2
+  const stepStartPx = Math.floor(input.viewStartPx / stepPx) * stepPx
+  const sizePx = Math.ceil(Math.min(input.contentSizePx, input.viewSizePx + stepPx + 2 * input.marginPx))
+
+  return {
+    startPx: Math.max(0, Math.min(Math.floor(input.contentSizePx - sizePx), stepStartPx - input.marginPx)),
+    sizePx,
+    viewStartMaxPx: stepStartPx + stepPx,
+  }
+}
+
+export const drawnTimelineWindow = (input: {
+  visibleStartPx: number
+  viewportWidthPx: number
+  contentWidthPx: number
+  runwayOriginPx: number
+  pixelsPerSecond: number
+}): DrawnTimelineWindow => {
+  const { startPx, sizePx, viewStartMaxPx } = drawnSpanPx({ viewStartPx: input.visibleStartPx, viewSizePx: input.viewportWidthPx, contentSizePx: input.contentWidthPx, marginPx: DRAWN_MARGIN_PX })
+
+  return {
+    startSec: startPx / input.pixelsPerSecond,
+    endSec: (startPx + sizePx) / input.pixelsPerSecond,
+    viewStartMaxSec: viewStartMaxPx / input.pixelsPerSecond,
+    leftPx: startPx - input.runwayOriginPx,
+    widthPx: sizePx,
+  }
+}
+
 export const createTimelineViewport = (input: TimelineViewportGeometry): TimelineViewport => {
   const geometry = safeGeometry(input)
   const startSec = clampedVisibleStartSec(geometry)
   const visibleDuration = visibleDurationSec(geometry)
   const endSec = Math.min(geometry.durationSec, startSec + visibleDuration)
-  const overscan = TIMELINE_VIEWPORT_OVERSCAN_PX / geometry.pixelsPerSecond
-  const visibleRange = { startSec, endSec }
-
-  const overscanRange = {
-    startSec: Math.max(0, startSec - overscan),
-    endSec: Math.min(geometry.durationSec, endSec + overscan),
-  }
 
   return {
-    visibleRange,
-    overscanRange,
-    width: geometry.viewportWidthPx,
-    pixelsPerSecond: geometry.pixelsPerSecond,
-    timeToX: (timeSec) => timeToViewportX(geometry, timeSec),
+    visibleRange: { startSec, endSec },
     xToTime: (x) => viewportXToTime(geometry, x),
-    runwayWidth: geometry.viewportWidthPx,
   }
 }
 

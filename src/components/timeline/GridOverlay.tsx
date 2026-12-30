@@ -50,6 +50,8 @@ const GridOverlay: Component<GridOverlayProps> = (props) => {
           transparent 2px,
           transparent ${major}px
         )`,
+      // Wider than the element by the largest shift, or the shifted pattern starts again inside it with a false bar line.
+      'background-size': `calc(100% + ${major}px) 100%`,
       'background-position': [
         `${timelineGridPhasePx(props.visibleStartSec, props.pixelsPerSecond, intervals().minorSec)}px 0px`,
         `${timelineGridPhasePx(props.visibleStartSec, props.pixelsPerSecond, intervals().majorSec)}px 0px`,

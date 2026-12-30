@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
 import {
+  drawnSpanPx,
   getTimelineClipViewportSlice,
   intersectTimelineRangeWithViewport,
   projectTimelineTimeToViewport,
+  timelineRunwayOriginPx,
+  timelineRunwayWidthPx,
 } from './timeline-viewport-geometry'
 import { clampSampleDetailWaveformViewport } from './sample-detail-waveform-viewport'
 
@@ -96,4 +99,42 @@ test('does not project a distant playhead outside the viewport', () => {
   expect(projectTimelineTimeToViewport(geometry, 360)).toBe(0)
   expect(projectTimelineTimeToViewport(geometry, 360 + 1_000 / 480_000)).toBe(1_000)
   expect(projectTimelineTimeToViewport(geometry, 600)).toBeNull()
+})
+
+test('a project wider than the runway keeps the view inside it, from the start to the end', () => {
+  const contentWidthPx = 1_000_000
+  const viewportWidthPx = 1_000
+  let originPx = 0
+
+  for (const step of [300, -300]) {
+    const last = contentWidthPx - viewportWidthPx
+
+    for (let moved = 0; moved <= last; moved += Math.abs(step)) {
+      const visibleStartPx = step > 0 ? moved : last - moved
+      originPx = timelineRunwayOriginPx({ previousOriginPx: originPx, visibleStartPx, viewportWidthPx, contentWidthPx })
+      const leftPx = visibleStartPx - originPx
+      const maxLeftPx = timelineRunwayWidthPx(contentWidthPx, viewportWidthPx) - viewportWidthPx
+
+      expect(leftPx).toBeGreaterThanOrEqual(0)
+      expect(leftPx).toBeLessThanOrEqual(maxLeftPx)
+
+      // The browser stops at the runway's ends, so those may only be reached where the project ends too.
+      if (leftPx < 1_000) expect(originPx).toBe(0)
+
+      if (leftPx > maxLeftPx - 1_000) expect(originPx).toBe(contentWidthPx - viewportWidthPx - maxLeftPx)
+    }
+  }
+})
+
+test('the drawn window covers the view at every position and never changes size', () => {
+  const sizes = new Set<number>()
+
+  for (let viewStartPx = 0; viewStartPx <= 9_000.4; viewStartPx += 7.3) {
+    const span = drawnSpanPx({ viewStartPx, viewSizePx: 1_000, contentSizePx: 10_000.4, marginPx: 256 })
+    sizes.add(span.sizePx)
+    expect(span.startPx).toBeLessThanOrEqual(viewStartPx)
+    expect(span.startPx + span.sizePx).toBeGreaterThanOrEqual(viewStartPx + 1_000 - 1)
+  }
+
+  expect(sizes.size).toBe(1)
 })

@@ -219,10 +219,12 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
       </Show>
       <Show when={props.timeline.marqueeRect}>
         {(rect) => (
-          <div
-            class="absolute z-50 border border-blue-400 bg-blue-400/10 pointer-events-none"
-            style={{ left: `${rect().x}px`, top: `${rect().y}px`, width: `${rect().width}px`, height: `${rect().height}px` }}
-          />
+          <div class="sticky left-0 z-50 size-0">
+            <div
+              class="absolute border border-blue-400 bg-blue-400/10"
+              style={{ left: `${rect().x}px`, top: `${rect().y}px`, width: `${rect().width}px`, height: `${rect().height}px` }}
+            />
+          </div>
         )}
       </Show>
       <Show when={insertMarkerProjection() !== null}>

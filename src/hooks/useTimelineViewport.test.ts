@@ -65,8 +65,8 @@ const flushEffects = async () => {
   await Promise.resolve()
 }
 
-describe('useTimelineViewport physical anchor maintenance', () => {
-  test('keeps wheel previews logical while lifecycle and scroll paths recenter', async () => {
+describe('useTimelineViewport scroll position', () => {
+  test('the element scrolls to the start that zoom, project and resize set, and its own scrolling is not written back', async () => {
     const previousElement = globalThis.Element
     const previousResizeObserver = globalThis.ResizeObserver
     const previousRequestAnimationFrame = globalThis.requestAnimationFrame
@@ -107,14 +107,14 @@ describe('useTimelineViewport physical anchor maintenance', () => {
 
           await flushEffects()
           expect(viewport.visibleRange()).toEqual(rangeAfterImmediateZoom)
+          expect(element.scrollLeft).toBeCloseTo(3 * 1_000 / 24)
 
           setScope('project-2')
           flushChain()
           expect(viewport.visibleRange().startSec).toBe(0)
           expect(viewport.visibleRange().endSec).toBeCloseTo(24)
 
-          const writesAfterBind = element.scrollWrites
-          expect(writesAfterBind).toBeGreaterThan(0)
+          expect(element.scrollLeft).toBe(0)
           expect(viewport.usableWidth()).toBe(1_000)
 
           const rangeBeforeWheel = viewport.visibleRange()
@@ -131,21 +131,23 @@ describe('useTimelineViewport physical anchor maintenance', () => {
           await flushEffects()
 
           expect(viewport.visibleRange()).not.toEqual(rangeBeforeWheel)
-          expect(element.scrollWrites).toBe(writesAfterBind)
+          expect(element.scrollLeft).toBeCloseTo(viewport.visibleRange().startSec * 1_000 / viewport.visibleDurationSec())
 
           element.clientWidth = 800
           TestResizeObserver.current?.dispatchResize()
           flushChain()
           expect(viewport.usableWidth()).toBe(800)
-          expect(element.scrollWrites).toBeGreaterThan(writesAfterBind)
-          const writesAfterResize = element.scrollWrites
 
+          const writesBeforeScroll = element.scrollWrites
+          const drawnBeforeScroll = viewport.view.drawn
           const rangeBeforeScroll = viewport.visibleRange()
-          element.scrollLeft += 100
+          element.scrollLeft += 2
           element.dispatchScroll()
           flushChain()
-          expect(viewport.visibleRange()).not.toEqual(rangeBeforeScroll)
-          expect(element.scrollWrites).toBeGreaterThan(writesAfterResize)
+          expect(viewport.visibleRange().startSec).toBeCloseTo(rangeBeforeScroll.startSec + 2 * viewport.visibleDurationSec() / 800)
+          // Only the test wrote: the position the browser already has is not set again.
+          expect(element.scrollWrites).toBe(writesBeforeScroll + 1)
+          expect(viewport.view.drawn).toBe(drawnBeforeScroll)
 
           dispose()
           resolve()

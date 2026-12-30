@@ -67,6 +67,7 @@ type UseTimelineResolvedModelReturn = {
   resolvedTracks: Accessor<RuntimeTrack[]>
   placementTracks: Accessor<RuntimeTrack[]>
   renderTracks: Accessor<RuntimeTrack[]>
+  draggedFrom: Accessor<ReadonlyMap<string, Track['id']>>
   trackLookup: Accessor<TimelineTrackIndex<AudioBuffer>>
 }
 
@@ -122,6 +123,22 @@ export function useTimelineResolvedModel(
     return reuseResolvedTracks(previous, withDraftClips(resolvedTracks(), draftClipEditsById))
   })
 
+  // The clips being dragged and the track each came from.
+  const draggedFrom = createMemo<ReadonlyMap<string, Track['id']>>(() => {
+    const edits = options.projection.draftClipEditsById()
+    const from = new Map<string, Track['id']>()
+
+    if (edits.size === 0) return from
+
+    for (const track of resolvedTracks()) {
+      for (const clip of track.clips) {
+        if (edits.get(clip.id)?.trackId !== undefined) from.set(clip.id, track.id)
+      }
+    }
+
+    return from
+  }, { equals: (a, b) => a.size === b.size && [...a].every(([clipId, trackId]) => b.get(clipId) === trackId) })
+
   const renderTracks = createMemo<RuntimeTrack[]>((previous = []) => {
     const previewClipsByTrackId = options.projection.previewClipsByTrackId()
 
@@ -151,6 +168,7 @@ export function useTimelineResolvedModel(
     resolvedTracks,
     placementTracks,
     renderTracks,
+    draggedFrom,
     trackLookup,
   }
 }
