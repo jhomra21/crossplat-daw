@@ -265,13 +265,10 @@ void meters() {
   Pair pair(gate);
   if (daw_audio_core_set_device_tap_node(pair.rests.core(), 2) != DAW_AUDIO_CORE_OK) std::abort();
   pair.burst(11);
-  const std::vector<float> quiet(kBlock);
-  float before = 0.0F;
-  while (!resting(pair.rests.core())) {
-    pair.step(quiet);
-    before = daw_audio_core_device_tap(pair.rests.core())->stages[0].gain_reduction_db;
-  }
-  pair.step(quiet);
+  const double rested = pair.until_rest(60.0);
+  report(rested >= 0.0, "gate", "rests with the device tap on it (seconds)", rested);
+  const float before = daw_audio_core_device_tap(pair.rests.core())->stages[0].gain_reduction_db;
+  pair.step(std::vector<float>(kBlock));
   const daw_audio_device_tap_block &tap = *daw_audio_core_device_tap(pair.rests.core());
   report(tap.stage_count == 1 && tap.stages[0].instance_id == 1, "gate", "a resting stage is still reported", tap.stage_count);
   report(before > 1.0F && tap.stages[0].gain_reduction_db == before, "gate", "with the gain it takes off (dB)", tap.stages[0].gain_reduction_db);
