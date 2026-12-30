@@ -543,8 +543,6 @@ export class DawPortableAudioCoreHost {
       return
     }
 
-    this.quietFrames = 0
-
     if (this.start && !this.playsStart(message)) this.forgetStart()
 
     if (message.type === 'recording-capture-configure') return this.configureRecordingCapture(message)
@@ -3164,7 +3162,6 @@ export class DawPortableAudioCoreHost {
 
   forgetStart() {
     this.start = null
-    this.quietFrames = 0
     this.dropStart()
   }
 

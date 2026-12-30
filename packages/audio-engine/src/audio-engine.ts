@@ -788,7 +788,7 @@ export class AudioEngine {
   }
 
   async resume() {
-    if (this.audioCtx) {
+    if (this.audioCtx && this.audioCtx.state !== 'running') {
       await this.audioCtx.resume()
     }
   }

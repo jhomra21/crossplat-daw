@@ -14,9 +14,9 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
   // old pages and prepare the target's, install the schedule and its sources, then run. It compiles the snapshot the
   // session holds, not the project: an edit that landed meanwhile is adopted by the follow after the locate.
   // `resume` is a start on the paused session: it locates, then runs the transport at the target.
-  const seekAttempt = async (sec: number, loop: AdoptionLoop, intent: number, resubmits: number, resume: boolean): Promise<PortableSeekResult> => {
+  const seekAttempt = async (sec: number, loop: AdoptionLoop, intent: number, resubmits: number, resume: boolean, adopted: Promise<unknown>): Promise<PortableSeekResult> => {
     while (playback.refreshPromise) await playback.refreshPromise
-    await playback.adoptionTail
+    await adopted
     const session = playback.active
     const audioContext = input.getAudioContext()
     const snapshot = playback.activeSnapshot
@@ -193,10 +193,11 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
 
 const queueSeek = (sec: number, loop: AdoptionLoop, intent: number, resubmits: number, resume: boolean): Promise<PortableSeekResult> => {
     playback.pendingSeeks += 1
+    const adopted = playback.adoptionTail
 
     const run = playback.seekTail
       .then((): Promise<PortableSeekResult> | PortableSeekResult =>
-        intent === playback.transportIntent ? seekAttempt(sec, loop, intent, resubmits, resume) : playback.active ? "started" : "unavailable")
+        intent === playback.transportIntent ? seekAttempt(sec, loop, intent, resubmits, resume, adopted) : playback.active ? "started" : "unavailable")
       .finally(() => {
         playback.pendingSeeks -= 1
 

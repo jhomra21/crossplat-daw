@@ -736,13 +736,13 @@ export function useTimelinePlayback(
       }
 
       const seekSequence = nativeSeekSequence
-      // An edit that lands while the start compiles is not in this fingerprint, so the follow after the commit adopts it.
-      const desiredAtStart = readDesiredScheduleFingerprint()
 
-      const commitPortableStart = (backend: Extract<ActiveAudioBackend, 'native' | 'portable-browser'>) => {
+      // `baseline` is the fingerprint of what the start plays: an edit that lands while it compiles is not in it, so the follow
+      // after the commit adopts it.
+      const commitPortableStart = (backend: Extract<ActiveAudioBackend, 'native' | 'portable-browser'>, baseline: string | undefined) => {
         backendOwnerToken += 1
         setActiveBackend(backend)
-        schedule.previewProjectionBaseline = backend === 'portable-browser' ? schedule.portableCompiledFingerprint : desiredAtStart
+        schedule.previewProjectionBaseline = baseline
         setIsPlaying(true)
         lastTracks = tracks
         lastPlayheadUiUpdateMs = 0
@@ -784,6 +784,9 @@ export function useTimelinePlayback(
           state: resumeNative ? 'prepared' : 'startup',
         }
 
+        // Reads the whole project, which a browser start has no use for.
+        const desiredAtStart = readDesiredScheduleFingerprint()
+
         const nativeStart = await nativePlayback.start({
           ...transport,
         }, compileContext)
@@ -802,7 +805,7 @@ export function useTimelinePlayback(
 
         if (nativeStart === 'started') {
           playAttemptPhase = { token, backend: 'native', state: 'active' }
-          commitPortableStart('native')
+          commitPortableStart('native', desiredAtStart)
 
           return
         }
@@ -870,7 +873,7 @@ export function useTimelinePlayback(
 
         if (portableStart === 'started') {
           playAttemptPhase = { token, backend: 'fallback', state: 'active' }
-          commitPortableStart('portable-browser')
+          commitPortableStart('portable-browser', schedule.portableCompiledFingerprint)
 
           return
         }
@@ -907,7 +910,7 @@ export function useTimelinePlayback(
 
         if (portableStart === 'started') {
           playAttemptPhase = { token, backend: 'fallback', state: 'active' }
-          commitPortableStart('portable-browser')
+          commitPortableStart('portable-browser', schedule.portableCompiledFingerprint)
 
           return
         }
@@ -925,6 +928,9 @@ export function useTimelinePlayback(
           state: 'startup',
         }
 
+        // Reads the whole project, which a browser start has no use for.
+        const desiredAtStart = readDesiredScheduleFingerprint()
+
         const nativeStart = await nativePlayback.start({
           ...transport,
         }, compileContext)
@@ -938,7 +944,7 @@ export function useTimelinePlayback(
 
         if (nativeStart === 'started') {
           playAttemptPhase = { token, backend: 'native', state: 'active' }
-          commitPortableStart('native')
+          commitPortableStart('native', desiredAtStart)
 
           return
         }
@@ -1120,7 +1126,12 @@ export function useTimelinePlayback(
             && !playing
             && !nativePlayback.isActive()
             && !portableBrowserPlayback.isActive()
-          ) setActiveBackend('idle')
+          ) {
+            setActiveBackend('idle')
+
+            // Leaves the session located where it was paused, so the next Play only has to run it.
+            if (!requiresNativeAudio && !rebuildInProgress && portableBrowserPlayback.isPrepared()) followPlayhead()
+          }
         }
       }
 

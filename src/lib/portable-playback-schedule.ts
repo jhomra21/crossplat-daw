@@ -373,8 +373,8 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
   // they started in, and install and publish at exactly that frame on the same core. A refused or late publication is retryable; content the
   // session cannot carry is unsupported. A paused session adopts the same way at the frame it stands on.
   const adoptLive = async (loop: AdoptionLoop): Promise<PortableAdoptionAttemptResult> => {
-    // A locate rebuilds the schedule the adoption would reconcile against; the follow adopts again after it.
-    if (playback.pendingSeeks > 0) return "unavailable"
+    // A locate of a running transport rebuilds the schedule the adoption would reconcile against; the follow adopts again after it.
+    if (playback.playing && playback.pendingSeeks > 0) return "unavailable"
 
     while (playback.refreshPromise) await playback.refreshPromise
     const session = playback.active
@@ -707,7 +707,11 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
     if (playback.adoptionQueued) return playback.adoptionQueued
 
-    const run = playback.adoptionTail.then(() => {
+    // On a paused session nothing would adopt again, so an adoption runs after the locates queued before it. A locate waits for
+    // the adoptions queued before it, so neither can wait for the other.
+    const located = playback.seekTail
+
+    const run = playback.adoptionTail.then(() => playback.playing ? undefined : located).then(() => {
       playback.adoptionQueued = undefined
 
       return adoptLive(playback.latestLoop)

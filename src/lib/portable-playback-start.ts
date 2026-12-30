@@ -477,6 +477,8 @@ const ensurePrepared = (transport: LivePlaybackTransport, compileContext?: LiveP
     const projectGeneration = input.getProjectGeneration?.() ?? 0
 
     if (playback.playing || (playback.active && context && playback.activeProjectGeneration === projectGeneration
+      // A Pause stops the transport on the schedule it was playing, which is not the one a start from here compiles.
+      && playback.activeTransport?.state === "paused"
       && playback.positionFrame === Math.round(transport.playheadSec * context.sampleRate))) {
       return Promise.resolve("started")
     }
