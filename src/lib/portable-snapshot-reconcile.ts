@@ -54,7 +54,7 @@ export const withAcceptedLiveInstrumentValues = (
   return { ...snapshot, mixer: { ...snapshot.mixer, fx: { ...fx, trackFx } } }
 }
 
-// What a playing portable session adopts live: track volume, mute, solo, sends and output, the mixer graph and
+// What a playing portable session adopts live: track volume, pan, mute, solo, sends and output, the mixer graph and
 // its automation, master volume, and processor or instrument edits the parameter mapper takes live. The time signature
 // and the list of what cannot play are heard by nothing here: the metronome counts beats, and what cannot play is left
 // out of the tracks and instruments already. `next` with all of that taken from `previous` fingerprints as `previous`
@@ -88,7 +88,7 @@ export const withLiveContentOf = (next: LivePlaybackSnapshot, previous: LivePlay
     tracks: next.tracks.map((track) => {
       const installed = previousTracks.get(track.id)
 
-      return installed ? { ...track, volume: installed.volume, muted: installed.muted, soloed: installed.soloed,
+      return installed ? { ...track, volume: installed.volume, pan: installed.pan, muted: installed.muted, soloed: installed.soloed,
         sends: installed.sends, outputTargetId: installed.outputTargetId } : track
     }),
     mixer: { ...next.mixer, graph: previous.mixer.graph, automationEnvelopes: previous.mixer.automationEnvelopes, fx: {
@@ -142,7 +142,8 @@ const withInstalledEffectParams = (next: readonly AudioEffectRuntimeInstance[], 
 // replaced one out, and the held notes follow `keepsInstrumentVoices`), the sidechain sources, and the parameters of the effects
 // it plays that the live path does not take (`withInstalledEffectParams`). `next` with that taken from `previous`
 // fingerprints as `previous` when nothing else changed. The tracks added or deleted are no part of the comparison
-// (`onSharedTracks`), nor are the effects those tracks and the master have inserted, removed or moved (`onKeptEffects`).
+// (`onSharedTracks`), nor are the effects those tracks and the master have inserted, removed or moved (`onKeptEffects`). Still
+// refused: an arpeggiator edit, and a sample of an instrument that becomes or ceases to be available.
 export const withSeamContentOf = (next: LivePlaybackSnapshot, previous: LivePlaybackSnapshot): LivePlaybackSnapshot => {
   const previousTracks = new Map(previous.tracks.map((track) => [track.id, track]))
 

@@ -3036,6 +3036,7 @@ type W8Edits = Pick<LivePlaybackSnapshot, 'timeSignature' | 'unplayable'> & {
   masterFx: AudioEffectRuntimeInstance[]
   synthFx: AudioEffectRuntimeInstance[]
   sidechains: LivePlaybackSnapshot['mixer']['sidechainRoutes']
+  pan?: number
   inputs: object
 }
 
@@ -3064,7 +3065,7 @@ const w8Fixture = async (initial: { bpm?: number; notes?: readonly W8Note[]; loo
       id: `short-${index}`, name: 'Short', color: '#fff', startSec: (initial.shortClipStartSec ?? 30.01) + index * (initial.shortClipIntervalSec ?? 0.05), duration: 0.04, sourceAssetKey: 'asset-w8', buffer: new TestAudioBuffer(),
     }))] }]
 
-    const tracks = [midi, ...audio]
+    const tracks = [state.pan === undefined ? midi : { ...midi, pan: state.pan }, ...audio]
     const assets = audio.length ? [{ assetId: 'asset-w8', buffer: new TestAudioBuffer(initial.audioSec) }] : []
 
     const fx = { ...base.snapshot.mixer.fx, masterFxInstances: state.masterFx, trackFx: { synth: { ...base.snapshot.mixer.fx.trackFx.synth, instances: state.synthFx } } }
@@ -3730,6 +3731,19 @@ test('master effect inserts, reorders and removals and sidechain source changes 
       { result: 'adopted', master: ['b'], keys: ['audio-w8'] },
       { result: 'adopted', master: [], keys: ['audio-w8'] },
     ])
+  } finally { f.controller.dispose() }
+})
+
+test('a pan change is adopted while playing and does not block the next edit', async () => {
+  const f = await w8Fixture()
+  const pan = () => f.graphs.at(-1)?.nodes.find((node) => node.id === 'synth')?.mixer?.pan
+
+  try {
+    expect(await f.controller.start(f.transport)).toBe('started')
+    f.state.pan = -1
+    const panned = { result: await f.adopt(f.noLoop), pan: pan() }
+    f.state.bpm = 90
+    expect({ panned, next: await f.adopt(f.noLoop) }).toEqual({ panned: { result: 'adopted', pan: -1 }, next: 'adopted' })
   } finally { f.controller.dispose() }
 })
 
