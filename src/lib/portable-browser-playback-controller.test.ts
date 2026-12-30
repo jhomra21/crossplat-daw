@@ -59,7 +59,7 @@ import { instruments } from '../../tools/effects-harness/instruments'
 import { renderInstrument } from '../../tools/effects-harness/render-instrument'
 import type { LivePlaybackSnapshot, LivePlaybackTransport } from '~/lib/live-playback-snapshot'
 import { createPortableBrowserPlaybackController, type PortableAdoptionResult } from '~/lib/portable-browser-playback-controller'
-import { playbackStoppedText } from '~/lib/engine-fault-text'
+import { editNotAppliedText, playbackStoppedText } from '~/lib/engine-fault-text'
 
 test.each(["synth", "master", "master-structural"])("3B1 r3 portable %s live gain stays live and Utility Swap is left to the schedule follow", async (schedule) => {
   const targetId = schedule === "synth" ? "synth" : "master"
@@ -3032,8 +3032,16 @@ type W8Loop = typeof noLoop
 
 const w8Note = (id: string, beat: number, length = 1): W8Note => ({ id, beat, length, pitch: 60, velocity: 0.8 })
 
-const w8Fixture = async (initial: { bpm?: number; notes?: readonly W8Note[]; loop?: W8Loop; audioStartSec?: number; audioSec?: number; shortClips?: number; shortClipStartSec?: number; shortClipIntervalSec?: number; clipSec?: number; automation?: readonly AutomationEnvelope[]; horizonSec?: number } = {}, options: { refuse?: () => boolean; failInstall?: () => boolean; failTransport?: (epoch: number, running: boolean) => boolean; failWith?: Error; onScheduleSources?: () => void; unsupportedAdoption?: () => boolean; audioContext?: AudioContext } = {}) => {
-  const state = { bpm: initial.bpm ?? 120, notes: initial.notes ?? [w8Note('note', 0)], audioStartSec: initial.audioStartSec, warped: false, repitch: false, projectGeneration: 0, automation: initial.automation ?? [], held: new Map<string, number>() }
+type W8Edits = Pick<LivePlaybackSnapshot, 'timeSignature' | 'unplayable'> & {
+  masterFx: AudioEffectRuntimeInstance[]
+  synthFx: AudioEffectRuntimeInstance[]
+  sidechains: LivePlaybackSnapshot['mixer']['sidechainRoutes']
+  inputs: object
+}
+
+const w8Fixture = async (initial: { bpm?: number; notes?: readonly W8Note[]; loop?: W8Loop; audioStartSec?: number; audioSec?: number; shortClips?: number; shortClipStartSec?: number; shortClipIntervalSec?: number; clipSec?: number; automation?: readonly AutomationEnvelope[]; horizonSec?: number } = {}, options: { refuse?: () => boolean; failInstall?: () => boolean; failTransport?: (epoch: number, running: boolean) => boolean; failWith?: Error; onScheduleSources?: () => void; unsupportedAdoption?: () => boolean; audioContext?: AudioContext; inputs?: boolean } = {}) => {
+  const edits: W8Edits = { masterFx: [], synthFx: [], sidechains: [], inputs: {} }
+  const state = { ...edits, shortClips: initial.shortClips ?? 0, bpm: initial.bpm ?? 120, notes: initial.notes ?? [w8Note('note', 0)], audioStartSec: initial.audioStartSec, warped: false, repitch: false, projectGeneration: 0, automation: initial.automation ?? [], held: new Map<string, number>() }
   const calls: string[] = []
   const graphs: AudioCoreGraphSnapshot[] = []
   const publishes: B6f5Publish[] = []
@@ -3052,15 +3060,17 @@ const w8Fixture = async (initial: { bpm?: number; notes?: readonly W8Note[]; loo
 
     const audio: RuntimeTrack[] = state.audioStartSec === undefined ? [] : [{ id: 'audio-w8', kind: 'audio', name: 'Audio', volume: 1, clips: [{
       id: 'clip-audio-w8', name: 'Audio', color: '#fff', startSec: state.audioStartSec, duration: initial.audioSec ?? 1, sourceAssetKey: 'asset-w8', buffer: new TestAudioBuffer(initial.audioSec),
-      ...(state.warped && { audioWarp: c9Stretch }), ...(state.repitch && { audioWarp: c9Repitch }) }, ...Array.from({ length: initial.shortClips ?? 0 }, (_, index) => ({
+      ...(state.warped && { audioWarp: c9Stretch }), ...(state.repitch && { audioWarp: c9Repitch }) }, ...Array.from({ length: state.shortClips }, (_, index) => ({
       id: `short-${index}`, name: 'Short', color: '#fff', startSec: (initial.shortClipStartSec ?? 30.01) + index * (initial.shortClipIntervalSec ?? 0.05), duration: 0.04, sourceAssetKey: 'asset-w8', buffer: new TestAudioBuffer(),
     }))] }]
 
     const tracks = [midi, ...audio]
     const assets = audio.length ? [{ assetId: 'asset-w8', buffer: new TestAudioBuffer(initial.audioSec) }] : []
 
-    return { ...base, snapshot: { ...base.snapshot, bpm: state.bpm, transport, tracks, assets,
-      mixer: { ...base.snapshot.mixer, fx: overlayHeldInstruments(base.snapshot.mixer.fx, state.held), graph: resolveLiveMixerGraph(tracks, base.snapshot.mixer.fx.trackFx), automationEnvelopes: state.automation } } }
+    const fx = { ...base.snapshot.mixer.fx, masterFxInstances: state.masterFx, trackFx: { synth: { ...base.snapshot.mixer.fx.trackFx.synth, instances: state.synthFx } } }
+
+    return { ...base, snapshot: { ...base.snapshot, bpm: state.bpm, transport, tracks, assets, timeSignature: state.timeSignature, unplayable: state.unplayable,
+      mixer: { ...base.snapshot.mixer, fx: overlayHeldInstruments(fx, state.held), graph: resolveLiveMixerGraph(tracks, fx.trackFx, { masterFxInstances: state.masterFx }), automationEnvelopes: state.automation, sidechainRoutes: state.sidechains } } }
   }
 
   const controller = createPortableBrowserPlaybackController({
@@ -3073,6 +3083,7 @@ const w8Fixture = async (initial: { bpm?: number; notes?: readonly W8Note[]; loo
 
       return compile(transport)
     },
+    ...(options.inputs && { compileInputs: () => state.inputs }),
     fingerprintSnapshot: b6f5Fingerprint, getProjectGeneration: () => state.projectGeneration,
     getAudioContext: () => options.audioContext ?? context, select: async () => selected, scheduleHorizonSec: initial.horizonSec,
     createPreparedStretchRepository: c9StretchRepository,
@@ -3663,6 +3674,102 @@ test('W-FB unsupported adoption is not resubmitted at position reports', async (
       .toEqual({ compiles: 1, warnings: 0, defects: 0 })
   } finally { warn.mockRestore(); error.mockRestore(); f.controller.dispose() }
 })
+
+test('an edit that cannot be carried says so once per edit and does not block the next one', async () => {
+  let refused = true
+  const f = await w8Fixture({}, { unsupportedAdoption: () => refused, inputs: true })
+
+  try {
+    expect(await f.controller.start(f.transport)).toBe('started')
+    f.state.bpm = 90
+    await f.adopt(f.noLoop)
+    await f.adopt(f.noLoop)
+    const first = [...f.faults]
+    f.state.inputs = {}
+    await f.adopt(f.noLoop)
+    refused = false
+    f.state.inputs = {}
+    expect({ first, second: f.faults, after: await f.adopt(f.noLoop) })
+      .toEqual({ first: [editNotAppliedText], second: [editNotAppliedText, editNotAppliedText], after: 'adopted' })
+  } finally { f.controller.dispose() }
+})
+
+test('master effect inserts, reorders and removals and sidechain source changes are adopted while playing', async () => {
+  const f = await w8Fixture({ audioStartSec: 0 })
+  const processors = () => f.graphs.at(-1)?.nodes.find((node) => node.id === f.graphs.at(-1)?.masterNodeId)?.processorOrder.map((processor) => processor.id)
+  const keys = () => f.graphs.at(-1)?.edges.filter((edge) => edge.sidechain).map((edge) => edge.fromNodeId)
+
+  const step = async (edit: () => void) => {
+    edit()
+    const result = await f.adopt(f.noLoop)
+
+    return { result, master: processors(), keys: keys() }
+  }
+
+  const [a, b] = [f9Utility('a'), f9Utility('b')]
+
+
+  try {
+    expect(await f.controller.start(f.transport)).toBe('started')
+    expect([
+      await step(() => { f.state.masterFx = [a] }),
+      await step(() => { f.state.masterFx = [a, b] }),
+      await step(() => { f.state.masterFx = [b, a] }),
+      await step(() => { f.state.masterFx = [b] }),
+      await step(() => { f.state.synthFx = [f9Compressor('duck')]; f.state.sidechains = [{ sourceTrackId: 'audio-w8', targetTrackId: 'synth', effectInstanceId: 'duck' }] }),
+      await step(() => { f.state.sidechains = [] }),
+      await step(() => { f.state.sidechains = [{ sourceTrackId: 'audio-w8', targetTrackId: 'synth', effectInstanceId: 'duck' }] }),
+      await step(() => { f.state.masterFx = []; f.state.bpm = 90 }),
+    ]).toEqual([
+      { result: 'adopted', master: ['a'], keys: [] },
+      { result: 'adopted', master: ['a', 'b'], keys: [] },
+      { result: 'adopted', master: ['b', 'a'], keys: [] },
+      { result: 'adopted', master: ['b'], keys: [] },
+      { result: 'adopted', master: ['b'], keys: ['audio-w8'] },
+      { result: 'adopted', master: ['b'], keys: [] },
+      { result: 'adopted', master: ['b'], keys: ['audio-w8'] },
+      { result: 'adopted', master: [], keys: ['audio-w8'] },
+    ])
+  } finally { f.controller.dispose() }
+})
+
+// Nothing audible reads either: the browser metronome counts beats, and a clip that cannot play is already left out.
+test('a time signature or unplayable list change blocks neither a refresh nor an adoption', async () => {
+  const f = await w8Fixture({ clipSec: 60 })
+
+  try {
+    expect(await f.controller.start(f.transport)).toBe('started')
+    f.state.timeSignature = { numerator: 3, denominator: 4 }
+    f.state.unplayable = [{ id: 'gone', reason: 'Its audio is not loaded.' }]
+    f.position(1_439_000, 1, 1)
+    const refreshed = await f.controller.refreshSchedule()
+    const installs = f.installs.length
+    const adopted = await f.adopt(f.noLoop)
+    f.state.bpm = 90
+    expect({ refreshed, installed: installs, adopted, next: await f.adopt(f.noLoop), faults: f.faults })
+      .toEqual({ refreshed: 'started', installed: 2, adopted: 'adopted', next: 'adopted', faults: [] })
+  } finally { f.controller.dispose() }
+})
+
+// The window that plays held what was there; the edit puts more sources in it than the engine takes, so the adoption
+// has to shorten it as a start does.
+for (const [name, initial, added, loop] of [
+  ['added clips', { shortClipStartSec: 0.5, shortClipIntervalSec: 0.09 }, 300, noLoop],
+  ['a loop switched on', { shortClips: 70, shortClipStartSec: 0.1, shortClipIntervalSec: 0.1 }, 70, { loopEnabled: true, loopStartSec: 0, loopEndSec: 8 }],
+] as const) {
+  test(`an edit is adopted when ${name} put more sources in the window than the engine takes`, async () => {
+    const f = await w8Fixture({ ...initial, audioStartSec: 0, clipSec: 60, notes: [] })
+
+    try {
+      expect(await f.controller.start(f.transport)).toBe('started')
+      f.state.shortClips = added
+      expect({ result: await f.adopt(loop), faults: f.faults, sources: (f.publishes.at(-1)?.options?.sources?.ordinary.length ?? 0) <= portableWasmMaxPendingEvents })
+        .toEqual({ result: 'adopted', faults: [], sources: true })
+      f.state.bpm = 90
+      expect(await f.adopt(loop)).toBe('adopted')
+    } finally { f.controller.dispose() }
+  })
+}
 
 // W-M3 guard: an audio clip edit that reaches the follow must never be adopted over the old sources. An adoption or an
 // unchanged answer counts only when the sources it shipped place the clip where the edit put it.
