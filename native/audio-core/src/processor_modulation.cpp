@@ -73,6 +73,16 @@ AmplitudeValues amplitude_values(const Core &core, const GraphRevision::Processo
     .stereo_phase = value(stereo, state.stereo_phase),
   };
 }
+
+AmplitudeConfig amplitude_config(const GraphRevision::Processor &processor) {
+  const daw_audio_amplitude_modulation_state &state = processor.amplitude_modulation;
+  return {.kind = processor.kind == DAW_AUDIO_PROCESSOR_KIND_TREMOLO ? AmplitudeKind::Tremolo : AmplitudeKind::AutoPan,
+    .waveform = state.waveform, .division = state.division, .sync = state.sync != 0, .invert = state.invert != 0};
+}
+
+PhaserConfig phaser_config(const daw_audio_phaser_state &state) {
+  return {.stages = state.stages, .waveform = state.waveform, .safe_bass = state.safe_bass != 0};
+}
 }  // namespace
 
 bool is_modulation_kind(uint32_t kind) {
@@ -115,24 +125,33 @@ void render_modulation_processor(
       const daw_audio_phaser_state &state = processor.phaser;
       advance_bypass(core, history.bypass, off(state.enabled));
       history.phaser.process(phaser_values(core, processor, frame),
-        {.stages = state.stages, .waveform = state.waveform, .safe_bass = state.safe_bass != 0},
-        history.bypass, input_left, input_right, *output_left, *output_right);
+        phaser_config(state), history.bypass, input_left, input_right, *output_left, *output_right);
       return;
     }
     default: {
-      const daw_audio_amplitude_modulation_state &state = processor.amplitude_modulation;
-      advance_bypass(core, history.bypass, off(state.enabled));
+      advance_bypass(core, history.bypass, off(processor.amplitude_modulation.enabled));
       // The wrapped project frame keeps a looped song's LFO on its bar; the block's start is where a mid-block loop wrap is ignored.
       const dsp::LfoTransport transport{
         .tempo_bpm = core.transport.tempo_bpm,
         .frame = project_time_frame(core) + static_cast<int64_t>(frame),
         .running = core.transport.running != 0,
       };
-      history.amplitude.process(amplitude_values(core, processor, frame),
-        {.kind = processor.kind == DAW_AUDIO_PROCESSOR_KIND_TREMOLO ? AmplitudeKind::Tremolo : AmplitudeKind::AutoPan,
-          .waveform = state.waveform, .division = state.division, .sync = state.sync != 0, .invert = state.invert != 0},
+      history.amplitude.process(amplitude_values(core, processor, frame), amplitude_config(processor),
         transport, history.bypass, input_left, input_right, *output_left, *output_right);
     }
+  }
+}
+
+void rest_modulation_processor(Core &core, const GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
+  ModulationHistory &history = core.modulation_histories[processor.history_slot];
+  switch (processor.kind) {
+    case DAW_AUDIO_PROCESSOR_KIND_CHORUS:
+    case DAW_AUDIO_PROCESSOR_KIND_FLANGER: return history.chorus.rest(delay_modulation_values(core, processor, frame), frames);
+    case DAW_AUDIO_PROCESSOR_KIND_ENSEMBLE: return history.ensemble.rest(ensemble_values(core, processor, frame), frames);
+    case DAW_AUDIO_PROCESSOR_KIND_PHASER:
+      return history.phaser.rest(phaser_values(core, processor, frame), phaser_config(processor.phaser), frames);
+    default:
+      return history.amplitude.rest(amplitude_values(core, processor, frame), amplitude_config(processor), core.transport.tempo_bpm, frames);
   }
 }
 
@@ -144,7 +163,7 @@ bool modulation_at_rest(const Core &core, const GraphRevision::Processor &proces
       return history.chorus.at_rest({.mode = static_cast<ChorusMode>(processor.delay_modulation.mode), .safe_bass = processor.delay_modulation.safe_bass != 0});
     case DAW_AUDIO_PROCESSOR_KIND_ENSEMBLE: return history.ensemble.at_rest(processor.ensemble.safe_bass != 0);
     case DAW_AUDIO_PROCESSOR_KIND_PHASER:
-      return history.phaser.at_rest({.stages = processor.phaser.stages, .safe_bass = processor.phaser.safe_bass != 0});
+      return history.phaser.at_rest(phaser_config(processor.phaser));
     default: return history.amplitude.at_rest();
   }
 }
