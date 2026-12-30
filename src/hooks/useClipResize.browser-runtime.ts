@@ -4,7 +4,7 @@ import { ConvexClient } from 'convex/browser'
 import { useClipResize } from './useClipResize'
 import { useTimelineSelectionState } from './useTimelineSelectionState'
 import { api } from '../../convex/_generated/api'
-import { resolveTimelineTracks } from '~/lib/resolve-timeline-tracks'
+import { resolveTimelineTracks, withDraftClips } from '~/lib/resolve-timeline-tracks'
 import type { ClipTimelinePatch, PendingTrackEntry } from '~/lib/resolve-timeline-tracks'
 import type { TimelineSnapshot } from '~/lib/timeline-repository/types'
 
@@ -119,7 +119,7 @@ const dispatchWindowEvent = (event: Event) => {
 const { resize, resolvedTracks } = createRoot((cleanup) => {
   dispose = cleanup
 
-  const resolve = (draftEditsById: Map<string, { duration?: number }>) => resolveTimelineTracks({
+  const resolve = (draftEditsById: Map<string, { duration?: number }>) => withDraftClips(resolveTimelineTracks({
     projectId: currentSnapshot().projectId,
     server: { localSnapshot: currentSnapshot() },
     client: {
@@ -129,13 +129,11 @@ const { resize, resolvedTracks } = createRoot((cleanup) => {
         pendingCreatesById: new Map(),
         removedIds: new Set(),
         committedEditsById: committedEdits,
-        draftEditsById,
-        previewByTrackId: new Map(),
         historyRefsById: new Map(),
       },
     },
     buffers: emptyBuffers,
-  })
+  }), draftEditsById)
 
   const committedTracks = createMemo(() => {
     return resolve(committedEdits).map((track) => (

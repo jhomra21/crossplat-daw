@@ -60,7 +60,7 @@ test('a cloud freeze that commits reaches the open timeline through the query la
           client: {
             mix: { syncMix: true, writableTrackIds: new Set(), localByTrackId: {}, pendingSharedTrackVolumes: new Map(), pendingSharedTrackPans: new Map(), pendingSharedTrackRouting: new Map(), pendingSharedMixByTrackId: new Map() },
             tracks: { pendingEntriesById: new Map(), removedIds: new Set(), pendingLocksById: new Map(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
-            clips: { pendingCreatesById: new Map(), removedIds: new Set(), committedEditsById: new Map(), draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
+            clips: { pendingCreatesById: new Map(), removedIds: new Set(), committedEditsById: new Map(), historyRefsById: new Map() },
           },
           buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
         }).filter((track) => track.freeze).map((track) => track.id)))

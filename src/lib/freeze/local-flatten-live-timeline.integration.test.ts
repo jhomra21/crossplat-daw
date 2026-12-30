@@ -62,7 +62,7 @@ test('after a local Flatten the open timeline holds audio clips on an audio trac
     client: {
       mix: { syncMix: true, writableTrackIds: new Set(), localByTrackId: {}, pendingSharedTrackVolumes: new Map(), pendingSharedTrackPans: new Map(), pendingSharedTrackRouting: new Map(), pendingSharedMixByTrackId: new Map() },
       tracks: { pendingEntriesById: projection.pendingTrackEntriesById(), removedIds: projection.removedTrackIds(), pendingLocksById: projection.pendingTrackLocksById(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
-      clips: { pendingCreatesById: projection.pendingClipCreatesById(), removedIds: projection.removedClipIds(), committedEditsById: projection.committedClipEditsById(), draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
+      clips: { pendingCreatesById: projection.pendingClipCreatesById(), removedIds: projection.removedClipIds(), committedEditsById: projection.committedClipEditsById(), historyRefsById: new Map() },
     },
     buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
   }).find((track) => track.id === seeded.keys.id)

@@ -8,7 +8,7 @@ import type { PendingTrackMixState } from '~/lib/timeline-mixer-pending'
 import type { TimelineSnapshot } from '~/lib/timeline-repository/types'
 import { cloneTimelineClip, cloneTimelineTrack } from '~/lib/timeline-clone'
 import { getDefaultClipColor } from '~/lib/clip-color'
-import { reuseEqualByKey } from '~/lib/reuse-equal'
+import { reuseEqualByKey, reuseIfSame } from '~/lib/reuse-equal'
 import { createTimelineTrackIndex } from '@daw-browser/timeline-core/track-index'
 import type { LocalMixMap } from '~/lib/timeline-storage'
 import { normalizeTrackRouting } from '@daw-browser/timeline-core/track-routing'
@@ -100,8 +100,6 @@ type ResolveTimelineTracksOptions = {
       pendingCreatesById: Map<string, { trackId: Track['id']; clip: RuntimeClip }>
       removedIds: Set<string>
       committedEditsById: Map<string, ClipTimelinePatch>
-      draftEditsById: Map<string, ClipTimelinePatch>
-      previewByTrackId: Map<Track['id'], RuntimeClip[]>
       historyRefsById: Map<string, string>
     }
   }
@@ -164,6 +162,18 @@ const normalizeMidi = (value: FullTimelineView['clips'][number]['midi']): Clip['
   }
 }
 
+// A local snapshot is replaced as a whole and its rows never change in place, so their notes are normalized once. Cloud
+// rows live in a store that is rewritten in place and are read again every time.
+const normalizedLocalMidi = new WeakMap<object, Clip['midi']>()
+
+const normalizeLocalMidi = (value: FullTimelineView['clips'][number]['midi']): Clip['midi'] => {
+  if (!value) return undefined
+
+  if (!normalizedLocalMidi.has(value)) normalizedLocalMidi.set(value, normalizeMidi(value))
+
+  return normalizedLocalMidi.get(value)
+}
+
 const getWaveformAssetKey = (projectId: string | undefined, sourceAssetKey: string | undefined) => {
   if (!projectId || !sourceAssetKey) return sourceAssetKey
 
@@ -172,9 +182,10 @@ const getWaveformAssetKey = (projectId: string | undefined, sourceAssetKey: stri
     : sourceAssetKey
 }
 
-const sortTrackClips = (track: RuntimeTrack) => {
-  track.clips.sort((left, right) => left.startSec - right.startSec)
-}
+const withSortedClips = (track: RuntimeTrack, clips: readonly RuntimeClip[]): RuntimeTrack => ({
+  ...track,
+  clips: [...clips].sort((left, right) => left.startSec - right.startSec),
+})
 
 const attachClipBuffer = (
   clip: RuntimeClip,
@@ -507,7 +518,7 @@ export function resolveTimelineTracks(options: ResolveTimelineTracksOptions): Ru
 
     if (!track || options.client.clips.removedIds.has(clipId)) continue
     const sourceKind = normalizeSourceKind(clipRow.sourceKind)
-    const midi = normalizeMidi(clipRow.midi)
+    const midi = localSnapshot ? normalizeLocalMidi(clipRow.midi) : normalizeMidi(clipRow.midi)
 
     const clip: RuntimeClip = {
       id: clipId,
@@ -563,10 +574,10 @@ export function resolveTimelineTracks(options: ResolveTimelineTracksOptions): Ru
     clipTrackIdById.set(clipId, pending.trackId)
   }
 
-  const applyClipEdits = (edits: Map<string, ClipTimelinePatch>) => {
+  const applyCommittedEdits = () => {
     const replacementsByTrack = new Map<RuntimeTrack, Map<string, RuntimeClip>>()
 
-    for (const [clipId, patch] of edits) {
+    for (const [clipId, patch] of options.client.clips.committedEditsById) {
       const currentTrackId = clipTrackIdById.get(clipId)
       const currentTrack = currentTrackId ? trackById.get(currentTrackId) : undefined
       const currentClip = clipById.get(clipId)
@@ -597,18 +608,7 @@ export function resolveTimelineTracks(options: ResolveTimelineTracksOptions): Ru
     }
   }
 
-  applyClipEdits(options.client.clips.committedEditsById)
-  applyClipEdits(options.client.clips.draftEditsById)
-
-  for (const [trackId, clips] of options.client.clips.previewByTrackId) {
-    const track = trackById.get(trackId)
-
-    if (!track) continue
-
-    for (const clip of clips) {
-      pushClipToTrack(track, attachClipBuffer(cloneTimelineClip(clip), options.projectId, options.buffers))
-    }
-  }
+  applyCommittedEdits()
 
   for (const track of projectedTracks) {
     if (options.client.tracks.pendingLocksById.has(track.id)) {
@@ -619,20 +619,76 @@ export function resolveTimelineTracks(options: ResolveTimelineTracksOptions): Ru
     track.clips = track.clips
       .filter((clip) => !options.client.clips.removedIds.has(clip.id))
       .map((clip) => attachClipBuffer(clip, options.projectId, options.buffers))
-    sortTrackClips(track)
+      .sort((left, right) => left.startSec - right.startSec)
   }
 
   return projectTrackFreezes(projectedTracks, localSnapshot ? localSnapshot.freezes ?? [] : convexTrackFreezes(options.server.data?.trackFreezes ?? []))
 }
 
+// The clips being dragged, resized or copied, laid over the resolved tracks. Only the tracks they touch are built again: a
+// drag step must not cost what the whole project does.
+export const withDraftClips = (tracks: RuntimeTrack[], editsById: ReadonlyMap<string, ClipTimelinePatch>): RuntimeTrack[] => {
+  const trackIds = new Set(tracks.map((track) => track.id))
+  const edited = new Map<string, RuntimeClip>()
+  const arrivingByTrackId = new Map<Track['id'], RuntimeClip[]>()
+
+  for (const track of tracks) {
+    for (const clip of track.clips) {
+      const patch = editsById.get(clip.id)
+      const trackId = patch?.trackId ?? track.id
+
+      if (!patch || !trackIds.has(trackId)) continue
+      const next = applyClipPatch(clip, patch)
+      edited.set(clip.id, next)
+
+      if (trackId !== track.id) arrivingByTrackId.set(trackId, [...arrivingByTrackId.get(trackId) ?? [], next])
+    }
+  }
+
+  return tracks.map((track) => {
+    const arriving = arrivingByTrackId.get(track.id) ?? []
+
+    if (arriving.length === 0 && !track.clips.some((clip) => edited.has(clip.id))) return track
+
+    const kept = track.clips.flatMap((clip) => {
+      const next = edited.get(clip.id)
+
+      if (!next) return [clip]
+
+      return (editsById.get(clip.id)?.trackId ?? track.id) === track.id ? [next] : []
+    })
+
+    return withSortedClips(track, [...kept, ...arriving])
+  })
+}
+
+export const withPreviewClips = (
+  tracks: RuntimeTrack[],
+  previewsByTrackId: ReadonlyMap<Track['id'], RuntimeClip[]>,
+  projectId: string | undefined,
+  buffers: ClipMediaCache,
+): RuntimeTrack[] => tracks.map((track) => {
+  const previews = previewsByTrackId.get(track.id)
+
+  return previews?.length
+    ? withSortedClips(track, [...track.clips, ...previews.map((clip) => attachClipBuffer(cloneTimelineClip(clip), projectId, buffers))])
+    : track
+})
+
 // A fresh resolve rebuilds every track and clip. Keeping the previous object for an unchanged one keeps the clip lanes,
-// waveforms and sidebar rows keyed on it mounted when another track changes.
+// waveforms and sidebar rows keyed on it mounted when another track changes. A clip that did change keeps its notes when
+// those are the same, which is what lets a playback fingerprint reuse their text.
 export const reuseResolvedTracks = (previous: RuntimeTrack[], next: RuntimeTrack[]): RuntimeTrack[] => {
   const previousById = new Map(previous.map((track) => [track.id, track]))
+  const previousClips = new Map(previous.flatMap((track) => track.clips.map((clip) => [clip.id, clip])))
 
   return reuseEqualByKey(previous, next.map((track) => {
-    const before = previousById.get(track.id)
+    const withNotes = track.clips.map((clip) => {
+      const midi = reuseIfSame(previousClips.get(clip.id)?.midi, clip.midi)
 
-    return before ? { ...track, clips: reuseEqualByKey(before.clips, track.clips, (clip) => clip.id) } : track
+      return midi === clip.midi ? clip : { ...clip, midi }
+    })
+
+    return { ...track, clips: reuseEqualByKey(previousById.get(track.id)?.clips ?? [], withNotes, (clip) => clip.id) }
   }), (track) => track.id)
 }

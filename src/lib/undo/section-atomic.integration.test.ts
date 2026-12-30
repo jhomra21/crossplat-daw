@@ -434,7 +434,7 @@ const resolveShown = (world: ReturnType<typeof createWorld>, overlays: { removed
     client: {
       mix: { syncMix: true, writableTrackIds: new Set(), localByTrackId: {}, pendingSharedTrackVolumes: new Map(), pendingSharedTrackPans: new Map(), pendingSharedTrackRouting: new Map(), pendingSharedMixByTrackId: new Map() },
       tracks: { pendingEntriesById: new Map(), removedIds: new Set(), pendingLocksById: new Map(), historyRefsById: new Map(), namesByHistoryRef: new Map() },
-      clips: { pendingCreatesById: overlays.creates, removedIds: overlays.removed, committedEditsById: overlays.edits, draftEditsById: new Map(), previewByTrackId: new Map(), historyRefsById: new Map() },
+      clips: { pendingCreatesById: overlays.creates, removedIds: overlays.removed, committedEditsById: overlays.edits, historyRefsById: new Map() },
     },
     buffers: { getBuffer: () => undefined, hasMedia: () => false, getMediaStatus: () => undefined },
   })

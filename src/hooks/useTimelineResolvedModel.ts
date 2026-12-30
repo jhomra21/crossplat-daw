@@ -6,6 +6,8 @@ import type { convexApi } from '~/lib/convex'
 import {
   resolveTimelineTracks,
   reuseResolvedTracks,
+  withDraftClips,
+  withPreviewClips,
   type ClipTimelinePatch,
   type PendingTrackEntry,
 } from '~/lib/resolve-timeline-tracks'
@@ -71,13 +73,7 @@ type UseTimelineResolvedModelReturn = {
 export function useTimelineResolvedModel(
   options: UseTimelineResolvedModelOptions,
 ): UseTimelineResolvedModelReturn {
-  const emptyDraftClipEditsById = new Map<string, ClipTimelinePatch>()
-  const emptyPreviewClipsByTrackId = new Map<Track['id'], RuntimeClip[]>()
-
-  function resolveTracks(input: {
-    draftClipEditsById: Map<string, ClipTimelinePatch>
-    previewClipsByTrackId: Map<Track['id'], RuntimeClip[]>
-  }): RuntimeTrack[] {
+  function resolveTracks(): RuntimeTrack[] {
     options.bufferVersion()
 
     return resolveTimelineTracks({
@@ -108,8 +104,6 @@ export function useTimelineResolvedModel(
           pendingCreatesById: options.projection.pendingClipCreatesById(),
           removedIds: options.projection.removedClipIds(),
           committedEditsById: options.projection.committedClipEditsById(),
-          draftEditsById: input.draftClipEditsById,
-          previewByTrackId: input.previewClipsByTrackId,
           historyRefsById: options.identity.clipHistoryRefsById(),
         },
       },
@@ -118,31 +112,24 @@ export function useTimelineResolvedModel(
   }
 
   // Each resolve rebuilds every track and clip; reusing the unchanged ones keeps the lanes keyed on them mounted.
-  const resolvedTracks = createMemo<RuntimeTrack[]>((previous = []) => reuseResolvedTracks(previous, resolveTracks({
-    draftClipEditsById: emptyDraftClipEditsById,
-    previewClipsByTrackId: emptyPreviewClipsByTrackId,
-  })))
+  const resolvedTracks = createMemo<RuntimeTrack[]>((previous = []) => reuseResolvedTracks(previous, resolveTracks()))
 
   const placementTracks = createMemo<RuntimeTrack[]>((previous = []) => {
     const draftClipEditsById = options.projection.draftClipEditsById()
 
     if (draftClipEditsById.size === 0) return resolvedTracks()
 
-    return reuseResolvedTracks(previous, resolveTracks({
-      draftClipEditsById,
-      previewClipsByTrackId: emptyPreviewClipsByTrackId,
-    }))
+    return reuseResolvedTracks(previous, withDraftClips(resolvedTracks(), draftClipEditsById))
   })
 
   const renderTracks = createMemo<RuntimeTrack[]>((previous = []) => {
     const previewClipsByTrackId = options.projection.previewClipsByTrackId()
 
     if (previewClipsByTrackId.size === 0) return placementTracks()
+    // A preview's media can arrive while it shows.
+    options.bufferVersion()
 
-    return reuseResolvedTracks(previous, resolveTracks({
-      draftClipEditsById: options.projection.draftClipEditsById(),
-      previewClipsByTrackId,
-    }))
+    return reuseResolvedTracks(previous, withPreviewClips(placementTracks(), previewClipsByTrackId, options.projectId(), options.buffers))
   })
 
   const trackLookup = createMemo(() => createTimelineTrackIndex(renderTracks()))
