@@ -19,6 +19,7 @@ import type { OptimisticGrantWrite } from "~/lib/optimistic-grant-scope";
 import type { DeviceRef, EffectParamsByEffect, EffectParamsCommitOptions, EffectParamsCommitPayload, EffectType } from "~/lib/undo/types";
 import type { AudioEffectChainPreset } from "~/lib/audio-effect-chain-presets";
 import { withInstrumentOverride, type ExportEffectsProjection } from "~/lib/export/export-effect-rows";
+import { sameData } from "~/lib/reuse-equal";
 import type { ExportRenderStateSnapshot } from "~/lib/desired-playback-state";
 import type { NativeBuiltInParameterPayload } from "~/lib/processor-edit-semantics";
 import type { TrackEdit } from "~/hooks/useTimelineHistory";
@@ -180,6 +181,9 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
   // One local reader serves the instrument device, audio device and all-target audio sync.
   const localEffectsView = createLocalEffectsView({ projectId: options.projectId, onError: options.onEffectError });
 
+  // Every track's devices are read again when this changes, so a clip edit, which adds no track and changes no kind, must not.
+  const deviceTracks = createMemo(() => options.tracks().map(({ id, kind }) => ({ id, kind })), { equals: sameData });
+
   const canWriteCurrentTargetEffects = createMemo(() => currentTargetId() === "master" || canWriteCurrentTrackRouting());
   const pendingWorkOwner = createPendingWorkOwner();
 
@@ -272,7 +276,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
     isOpen: options.isOpen,
     projectId: options.projectId,
     currentTargetId,
-    tracks: options.tracks,
+    tracks: deviceTracks,
     sidechainRoutes: options.sidechainRoutes,
     audioEngine: options.audioEngine,
     usesLegacyAudioEngine: options.usesLegacyAudioEngine,
@@ -294,7 +298,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       if (effects === undefined) return undefined;
       const { instruments, arpeggiators } = indexInstrumentEffectRows(effects);
 
-      return options.tracks().map((track) => ({
+      return deviceTracks().map((track) => ({
         id: track.id,
         instrument: track.kind === "instrument" ? instruments.get(track.id) : undefined,
         arp: track.kind === "instrument" ? arpeggiators.get(track.id) : undefined,
@@ -421,7 +425,7 @@ export function createEffectsPanelController(options: EffectsPanelControllerOpti
       const projection = audioEffects.snapshotExportProjection();
       const clearInstrumentTargets: string[] = [];
 
-      for (const track of options.tracks()) {
+      for (const track of deviceTracks()) {
         if (track.kind !== "instrument") continue;
         clearInstrumentTargets.push(track.id);
         const instrumentParams = instrument.readInstrumentForTarget(track.id);

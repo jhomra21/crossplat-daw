@@ -8,11 +8,13 @@ import { getLocalProject } from '~/lib/local-project-db'
 import { assertBrowserExportHasNoLiveExternalPlugins } from '@daw-browser/external-plugins'
 import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
 
+// Envelopes are replaced, never changed in place, so stored ones pass through as they are. What can come from a store that
+// changes in place, a patch or a cloud row, is copied first.
 const applyAutomationPatches = (
   envelopes: readonly AutomationEnvelope[],
   patches: readonly ExportAutomationPatch[] | undefined,
 ) => {
-  if (!patches || patches.length === 0) return envelopes.map(cloneAutomationEnvelope)
+  if (!patches || patches.length === 0) return envelopes
   const merged = new Map(envelopes.map((envelope) => [envelope.targetKey, envelope]))
 
   for (const patch of patches) {
@@ -20,7 +22,7 @@ const applyAutomationPatches = (
     else merged.delete(patch.targetKey)
   }
 
-  return Array.from(merged.values(), cloneAutomationEnvelope)
+  return [...merged.values()]
 }
 
 const createExportFx = (masterVolume: number): ExportFx => ({
@@ -89,7 +91,7 @@ export const createExportRenderStateSnapshot = async (input: {
       automationEnvelopes: applyAutomationPatches(cloudRows.automationEnvelopes.flatMap((row) => {
         const envelope = automationEnvelopeFromRow(row)
 
-        return envelope ? [envelope] : []
+        return envelope ? [cloneAutomationEnvelope(envelope)] : []
       }), automationPatches),
     }
   }

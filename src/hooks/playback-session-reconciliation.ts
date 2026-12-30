@@ -158,23 +158,41 @@ export const createScheduleReconciliation = (input: ScheduleReconciliationInput)
     return fingerprint
   }
 
+  // Text of data that is replaced instead of changed in place. An edit reads the fingerprint of the whole project several
+  // times, and the notes and automation it left alone are most of it. JSON escapes line breaks, so lines separate the texts.
+  const texts = new WeakMap<object, string>()
+
+  const textOf = <T extends object>(value: T, write: (value: T) => string = JSON.stringify) => {
+    const known = texts.get(value)
+
+    if (known !== undefined) return known
+    const text = write(value)
+    texts.set(value, text)
+
+    return text
+  }
+
+  const clipText = (clip: Track["clips"][number]) => textOf(clip, () => {
+    const buffer = "buffer" in clip && globalThis.AudioBuffer && clip.buffer instanceof AudioBuffer
+      ? clip.buffer
+      : undefined
+
+    const { midi, ...fields } = playbackClipFingerprint(clip)
+
+    return `${JSON.stringify({ ...fields, buffer: readBufferFingerprint(buffer) })}\n${midi ? textOf(midi) : ""}`
+  })
+
   // A track's compiler inputs are the fields the playback compiles read: its mixer channel (createMixerChannel), its
   // frame schedule (compilePortableFrameSchedule), its clip projection (projectPortableClipEvents) and its native
   // instruments (compileLiveNativeProjection). A name reaches only the mixer channel's label and a colour no compile, so
   // neither changes what plays.
-  const readNativePreviewTrackFingerprint = (tracks = loopOptions?.getTracks?.() ?? []) => JSON.stringify({
-    bpm: loopOptions?.bpm?.(),
-    tracks: tracks.map(({ id, kind, channelRole, groupId, volume, pan, muted, soloed, sends, outputTargetId, clips }) => ({
-      id, kind, channelRole, groupId, volume, pan, muted, soloed, sends, outputTargetId,
-      clips: clips.map((clip) => {
-        const buffer = "buffer" in clip && globalThis.AudioBuffer && clip.buffer instanceof AudioBuffer
-          ? clip.buffer
-          : undefined
-
-        return { ...playbackClipFingerprint(clip), buffer: readBufferFingerprint(buffer) }
-      }),
-    })),
-  })
+  const readNativePreviewTrackFingerprint = (tracks: readonly Track[] = loopOptions?.getTracks?.() ?? []) => [
+    `${loopOptions?.bpm?.()}`,
+    ...tracks.flatMap(({ id, kind, channelRole, groupId, volume, pan, muted, soloed, sends, outputTargetId, clips }) => [
+      JSON.stringify({ id, kind, channelRole, groupId, volume, pan, muted, soloed, sends, outputTargetId }),
+      ...clips.map(clipText),
+    ]),
+  ].join("\n")
 
   // The caller's memo may hand out a new object for unchanged content, so the identity advances only when the content
   // differs from the last one seen.
@@ -192,21 +210,25 @@ export const createScheduleReconciliation = (input: ScheduleReconciliationInput)
     return lastPlaybackInputs.identity
   }
 
-  const readDesiredScheduleFingerprint = (tracks = loopOptions?.getTracks?.() ?? []) => JSON.stringify({
-    tracks: readNativePreviewTrackFingerprint(tracks), inputs: readPlaybackInputsIdentity(), loop: getLoopParams(),
-  })
+  const readDesiredScheduleFingerprint = (tracks = loopOptions?.getTracks?.() ?? []) => (
+    `${JSON.stringify({ inputs: readPlaybackInputsIdentity(), loop: getLoopParams() })}\n${readNativePreviewTrackFingerprint(tracks)}`
+  )
 
-  const readScheduleSnapshotFingerprint = (snapshot: LivePlaybackSnapshot) => JSON.stringify({
-    ...snapshot,
-    revision: undefined,
-    processorStateSequence: undefined,
-    transport: { ...snapshot.transport, playheadSec: undefined, state: undefined },
-    tracks: readNativePreviewTrackFingerprint([...snapshot.tracks]),
-    // The resolved mixer graph is compiled from the tracks and fx above (compileLivePlaybackSnapshot); it also carries
-    // each channel's label.
-    mixer: { ...snapshot.mixer, graph: undefined },
-    assets: snapshot.assets.map((asset) => ({ ...asset, buffer: readBufferFingerprint(asset.buffer) })),
-  })
+  const readScheduleSnapshotFingerprint = (snapshot: LivePlaybackSnapshot) => [
+    JSON.stringify({
+      ...snapshot,
+      revision: undefined,
+      processorStateSequence: undefined,
+      transport: { ...snapshot.transport, playheadSec: undefined, state: undefined },
+      tracks: undefined,
+      // The resolved mixer graph is compiled from the tracks and fx (compileLivePlaybackSnapshot); it also carries each
+      // channel's label.
+      mixer: { ...snapshot.mixer, graph: undefined, automationEnvelopes: undefined },
+      assets: snapshot.assets.map((asset) => ({ ...asset, buffer: readBufferFingerprint(asset.buffer) })),
+    }),
+    ...snapshot.mixer.automationEnvelopes.map((envelope) => textOf(envelope)),
+    readNativePreviewTrackFingerprint(snapshot.tracks),
+  ].join("\n")
 
   const hasPendingAudioClipHydration = () => (loopOptions?.getTracks?.() ?? []).some((track) =>
     track.clips.some(isAudioClipHydrationPending),
