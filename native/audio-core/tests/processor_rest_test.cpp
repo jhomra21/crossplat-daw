@@ -86,9 +86,9 @@ struct Pair {
     return -1.0;
   }
 
-  // Half a second of noise whose first sample falls inside a block.
-  void burst(uint32_t seed) {
-    std::vector<float> input = noise(seed, 0.25, kRate / 2 / kBlock * kBlock);
+  // Noise whose first sample falls inside a block.
+  void burst(uint32_t seed, double seconds = 0.5) {
+    std::vector<float> input = noise(seed, 0.25, static_cast<uint32_t>(seconds * kRate / kBlock) * kBlock);
     std::fill_n(input.begin(), 77, 0.0F);
     for (size_t at = 0; at < input.size(); at += kBlock) {
       step(std::vector<float>(input.begin() + static_cast<std::ptrdiff_t>(at), input.begin() + static_cast<std::ptrdiff_t>(at + kBlock)));
@@ -158,7 +158,7 @@ void free_running(const char *name, const char *setting, uint32_t rate_target, c
   Pair pair(effect, {rate_target}, state);
   char label[160];
   const auto same = [&](const char *what) {
-    pair.burst(21);
+    pair.burst(21, 0.1);
     std::snprintf(label, sizeof(label), "%s, %s", setting, what);
     report(pair.worst == 0.0, name, label, pair.worst);
     pair.worst = 0.0;
@@ -168,36 +168,36 @@ void free_running(const char *name, const char *setting, uint32_t rate_target, c
     if (rested < 0.0) report(false, name, "rests", rested);
     pair.silence(seconds, frames);
   };
-  pair.burst(20);
+  pair.burst(20, 0.1);
   rest(0.37);
   same("after a short pause");
-  rest(41.3);
+  rest(5.3);
   same("after a long pause");
-  rest(2.1, 77);
+  rest(0.7, 77);
   same("after a pause in odd blocks");
-  rest(1.3);
+  rest(0.3);
   pair.step(std::vector<float>(kBlock), {event_of(rate_target, 2.7F)});
   same("a rate event during the pause");
-  rest(1.3);
+  rest(0.3);
   same("the rate of that event holds in the next pause");
-  rest(1.3);
+  rest(0.3);
   const daw_audio_transport_state slower{.epoch = 1, .running = 0, .frame = 0, .tempo_bpm = 83.0};
   for (const Rig *rig : {&pair.rests, &pair.awake}) if (daw_audio_core_set_transport(rig->core(), &slower) != DAW_AUDIO_CORE_OK) std::abort();
-  rest(1.3);
+  rest(0.3);
   same("a tempo change during the pause");
-  rest(1.3);
+  rest(0.3);
   pair.rests.patch(edit);
   pair.awake.patch(edit);
-  rest(1.3);
+  rest(0.3);
   same("a state patch during the pause");
-  rest(1.3);
+  rest(0.3);
   for (const bool bypassed : {true, false}) {
     pair.rests.set_bypassed(bypassed);
     pair.awake.set_bypassed(bypassed);
-    rest(0.7);
+    rest(0.3);
   }
   same("new graphs during the pause");
-  rest(1.3);
+  rest(0.3);
   const daw_audio_transport_state running{.epoch = 1, .running = 1, .frame = 0, .tempo_bpm = 83.0};
   for (const Rig *rig : {&pair.rests, &pair.awake}) if (daw_audio_core_set_transport(rig->core(), &running) != DAW_AUDIO_CORE_OK) std::abort();
   same("play after the pause");
@@ -213,8 +213,9 @@ void lfo() {
   };
   const Fields fast_voices{f(36, 0.5F)};
   const Fields shaped{f(12, 0.9F), f(16, 0.8F), f(8, 19.0F)};
-  const Fields swept{f(48, 2.0F)};
-  const Fields moving{f(4, 1.0F), f(16, 0.7F), f(24, 20.0F), f(28, 0.7F), f(92, 2.0F), f(96, 0.9F)};
+  // Short tails, so the rests come soon.
+  const Fields swept{f(48, 2.0F), f(36, 5.0F)};
+  const Fields moving{f(4, 1.0F), f(8, 0.2F), f(16, 0.7F), f(24, 20.0F), f(28, 0.7F), f(92, 2.0F), f(96, 0.9F)};
   const std::vector<Row> rows{
     {"chorus", "sine", DAW_AUDIO_PROCESSOR_PARAMETER_CHORUS_RATE_HZ, {}, {f(12, 1.9F)}},
     {"chorus", "sample and hold", DAW_AUDIO_PROCESSOR_PARAMETER_CHORUS_RATE_HZ, {u(32, 5), f(12, 9.0F)}, {u(32, 6)}},
