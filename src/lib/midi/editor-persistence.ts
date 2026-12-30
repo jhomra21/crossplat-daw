@@ -361,7 +361,7 @@ const clipMidi = (snapshot: ProjectSnapshotV2, clipId: string) => {
 const createMidiControlSurface = (projectId: string, local: boolean) => {
   if (!local) {
     return {
-      snapshotV2: () => convexClient.query(convexApi.control.snapshotV2, { projectId }),
+      snapshotV2: async () => projectSnapshotSchemaV2.parse(await convexClient.query(convexApi.control.snapshotV2, { projectId })),
       commit: (request: JsonValue) => convexClient.mutation(convexApi.control.commitV1, { request }),
     }
   }
@@ -438,10 +438,10 @@ export const createMidiEditorPersistence = (input: {
   }
 
   const snapshot = async () => {
-    const parsed = projectSnapshotSchemaV2.parse(await control.snapshotV2())
-    revision = parsed.project.revision
+    const current = await control.snapshotV2()
+    revision = current.project.revision
 
-    return parsed
+    return current
   }
 
   const attemptOperations = async (operations: readonly MidiEditorOperation[], retryAfterConflict: boolean): Promise<void> => {

@@ -79,9 +79,10 @@ export const valueOfKind = <Value extends JsonValue>(
   kind: string,
   accepts: (value: JsonValue) => value is Value,
 ) => rows.flatMap((row) => {
+  if (row.kind !== kind) return []
   const value = parseLocalProjectStoredJsonValue(row.value)
 
-  return row.kind === kind && value !== undefined && accepts(value) ? [value] : []
+  return value !== undefined && accepts(value) ? [value] : []
 })
 
 const isTrackSend = (value: JsonValue) => (
