@@ -285,8 +285,9 @@ class ReverbKernel {
       if (dynamic_) {
         const double newer = static_cast<double>(ring[static_cast<size_t>((n - whole) & line_mask_) * lines_]);
         value += line_eta_[line] * (newer - line_allpass_[line]);
-        line_allpass_[line] = dsp::flushDenormal(value);
       }
+      // Followed while the line stands still too, so the interpolation starts from the sound of that moment.
+      line_allpass_[line] = dsp::flushDenormal(value);
       value *= line_gain_[line];
       if (low_active_) {
         const double filtered = low_coefficient_[line].b0 * value + low_state_[line];
@@ -579,11 +580,13 @@ class ReverbKernel {
       low_cut_hz_ = v.low_cut_hz;
       low_cut_active_ = low_cut_hz_ > 20.0F;
       if (low_cut_active_) low_cut_ = design_biquad(true, std::min(static_cast<double>(low_cut_hz_), 0.45 * rate_));
+      else for (InputFilter &filter : input_filter_) filter.low = {};
     }
     if (v.high_cut_hz != high_cut_hz_) {
       high_cut_hz_ = v.high_cut_hz;
       high_cut_active_ = high_cut_hz_ < 20000.0F;
       if (high_cut_active_) high_cut_ = design_biquad(false, std::min(static_cast<double>(high_cut_hz_), 0.45 * rate_));
+      else for (InputFilter &filter : input_filter_) filter.high = {};
     }
     if (decay != decay_ || v.low_shelf_hz != low_shelf_hz_ || v.high_shelf_hz != high_shelf_hz_ || v.low_shelf_db != low_shelf_db_
       || v.high_shelf_db != high_shelf_db_ || c.low_shelf != low_shelf_on_ || c.high_shelf != high_shelf_on_ || c.flat != flat_) {
@@ -597,6 +600,8 @@ class ReverbKernel {
       flat_ = c.flat;
       low_active_ = low_shelf_on_ && std::fabs(static_cast<double>(low_shelf_db_)) > 0.01;
       high_active_ = high_shelf_on_ && std::fabs(static_cast<double>(high_shelf_db_)) > 0.01;
+      if (!low_active_) low_state_.fill(0.0);
+      if (!high_active_) high_state_.fill(0.0);
       dirty_ = true;
     }
   }

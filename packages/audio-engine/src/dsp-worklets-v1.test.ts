@@ -2,7 +2,7 @@
 // DSP checks as the core's harness (native/audio-core/tests/dsp_harness_*.cpp), with the same gates where the two compute alike.
 import { describe, expect, test } from 'bun:test'
 import { evaluateAsset, type EvaluatedProcessor, type ProcessorConstructor } from '../test-support/worklet-evaluate'
-import { autoFilterWorklet, compressorWorklet, delayWorklet, limiterWorklet, modulationWorklet, reverbWorklet, saturatorWorklet } from './worklet-manifest'
+import { autoFilterWorklet, compressorWorklet, delayWorklet, gateWorklet, limiterWorklet, loFiWorklet, modulationWorklet, reverbWorklet, saturatorWorklet, spectralWorklet, utilityWorklet } from './worklet-manifest'
 
 const RATE = 48_000
 const BLOCK = 128
@@ -387,4 +387,102 @@ describe('v1 chorus worklet', () => {
 
     expect(aliasDbfs(render(rig, aliasInput(), {}))).toBeGreaterThan(-36.2)
   })
+})
+
+// The table of native/audio-core/tests/switch_leftovers_test.cpp for these worklets, and its method: a twin hears the same sound and moves
+// the same switches, the first one only after the sound has died away, so whatever parts the two is left over from the sound.
+describe('v1 switches give back no old sound', () => {
+  type Row = { worklet: { modulePath: string; processorName: string }; kind?: string; name: string; state?: State; one: State; other: State; parameters?: Parameters; first?: Parameters }
+
+  const modulation = (kind: string, name: string, one: State, other: State): Row => ({ worklet: modulationWorklet, kind, name, one, other, parameters: { [`${kind}.mix`]: 1, [`${kind}.safeBassHz`]: 200 } })
+
+  const reverb = (name: string, key: string): Row => ({
+    worklet: reverbWorklet, name, one: { [key]: true }, other: { [key]: false },
+    state: { density: 'mid', lowCutOn: false, highCutOn: false, lowShelfOn: false, highShelfOn: false, chorus: false },
+    parameters: { 'reverb.wet': 1, 'reverb.decaySec': 0.3, 'reverb.lowCutHz': 200, 'reverb.highCutHz': 2000, 'reverb.lowShelfHz': 400, 'reverb.highShelfHz': 2000, 'reverb.lowShelfDb': -12, 'reverb.highShelfDb': -12, 'reverb.chorusAmountMs': 2 },
+  })
+
+  const saturator = { 'saturator.colorFrequencyHz': 200, 'saturator.colorLowDb': 9, 'saturator.colorHighDb': -9, 'saturator.dryWet': 0.5 }
+  const autoFilter = { 'autofilter.frequencyHz': 300, 'autofilter.resonance': 0.6, 'autofilter.driveDb': 6 }
+  const gate = { 'gate.thresholdDb': -20, 'gate.sidechain.frequencyHz': 100, 'gate.sidechain.q': 2 }
+  const compressor = { thresholdDb: -30, ratio: 8 }
+  const compressorFilter = { frequencyHz: 100, q: 2, filterType: 'highpass' }
+  const spectral = { 'spectral.gateThresholdDb': -40, 'spectral.binShift': 12, 'spectral.blur': 0.5, 'spectral.harmonicPercussiveBalance': 0.7, 'spectral.noiseReduction': 0.8 }
+  const delay = { 'delay.feedback': 0.3, 'delay.dryWet': 1 }
+  const lofi = { 'lofi.bitDepth': 24, 'lofi.sampleRateHz': 9000 }
+
+  const rows: Row[] = [
+    { worklet: utilityWorklet, name: 'DC', one: { dcBlock: true }, other: { dcBlock: false } },
+    { worklet: utilityWorklet, name: 'Bass Mono', one: { bassMono: true }, other: { bassMono: false } },
+    { worklet: saturatorWorklet, name: 'Color', one: { color: true }, other: { color: false }, parameters: saturator },
+    { worklet: saturatorWorklet, name: 'Hi-Quality', one: { hiQuality: true }, other: { hiQuality: false }, parameters: saturator },
+    { worklet: saturatorWorklet, name: 'Post Clip', one: { postClip: 'soft' }, other: { postClip: 'off' }, parameters: saturator },
+    { worklet: saturatorWorklet, name: 'Curve', one: { curve: 'warp' }, other: { curve: 'clip' }, parameters: saturator },
+    ...['chorus', 'flanger', 'phaser', 'ensemble'].map((kind) => modulation(kind, 'Safe Bass', { safeBass: true }, { safeBass: false })),
+    modulation('chorus', 'Vintage', { mode: 'vintage' }, { mode: 'chorus' }),
+    modulation('chorus', 'Vibrato', { mode: 'vibrato' }, { mode: 'chorus' }),
+    modulation('flanger', 'Through-zero', { mode: 'throughZero' }, { mode: 'flanger' }),
+    modulation('phaser', 'Stages', { stages: 12 }, { stages: 4 }),
+    { worklet: gateWorklet, name: 'Mode', one: { mode: 'expander' }, other: { mode: 'gate' }, parameters: gate },
+    { worklet: gateWorklet, name: 'Detector', one: { detector: 'rms' }, other: { detector: 'peak' }, parameters: gate },
+    { worklet: gateWorklet, name: 'Flip', one: { flip: true }, other: { flip: false }, parameters: gate },
+    { worklet: gateWorklet, name: 'Sidechain filter', one: { sidechain: { enabled: true, filterType: 'lowpass' } }, other: { sidechain: { enabled: false } }, parameters: gate },
+    { worklet: compressorWorklet, name: 'Detector', state: compressor, one: { detectorMode: 'rms' }, other: { detectorMode: 'peak' } },
+    { worklet: compressorWorklet, name: 'Expand', state: compressor, one: { dynamicsMode: 'expand' }, other: { dynamicsMode: 'compress' } },
+    { worklet: compressorWorklet, name: 'Sidechain filter', state: compressor, one: { sidechain: { ...compressorFilter, enabled: true } }, other: { sidechain: { ...compressorFilter, enabled: false } } },
+    { worklet: delayWorklet, name: 'Ping Pong', one: { pingPong: true }, other: { pingPong: false }, parameters: delay },
+    { worklet: delayWorklet, name: 'Filter', one: { filterEnabled: true }, other: { filterEnabled: false }, parameters: delay },
+    reverb('Lo Cut', 'lowCutOn'),
+    reverb('Hi Cut', 'highCutOn'),
+    reverb('Low shelf', 'lowShelfOn'),
+    reverb('High shelf', 'highShelfOn'),
+    reverb('Chorus', 'chorus'),
+    reverb('Spin', 'reflectionSpin'),
+    ...['gate', 'morph', 'shift-blur', 'hpss'].map((mode): Row => ({ worklet: spectralWorklet, name: `Mode ${mode}`, one: { mode }, other: { mode: mode === 'morph' ? 'hpss' : 'morph' }, parameters: spectral })),
+    { worklet: spectralWorklet, name: 'Mode noise-reduce, learned', one: { mode: 'noise-reduce' }, other: { mode: 'morph' }, parameters: spectral, first: { ...spectral, 'spectral.profileLearn': 1 } },
+    { worklet: autoFilterWorklet, name: 'Hi-Quality', one: { hiQuality: true }, other: { hiQuality: false }, parameters: autoFilter },
+    { worklet: autoFilterWorklet, name: 'Type', one: { mode: 'lowpass' }, other: { mode: 'bandpass' }, parameters: autoFilter },
+    { worklet: autoFilterWorklet, name: 'Slope', one: { slope: 24 }, other: { slope: 12 }, parameters: autoFilter },
+    { worklet: autoFilterWorklet, name: 'Clip', state: { hiQuality: true }, one: { clip: true }, other: { clip: false }, parameters: autoFilter },
+    { worklet: loFiWorklet, name: 'Pre filter', one: { preFilter: true }, other: { preFilter: false }, parameters: lofi },
+    { worklet: loFiWorklet, name: 'Post filter', one: { postFilter: true }, other: { postFilter: false }, parameters: lofi },
+  ]
+
+  const heard = async (row: Row, on: State, off: State, early: boolean) => {
+    const rig = await create(row.worklet.modulePath, row.worklet.processorName, row.kind)
+    const parameters = row.parameters ?? {}
+    let revision = 0
+
+    const set = (position: State) => {
+      const state = { enabled: true, ...row.state, ...position }
+
+      if (row.worklet === compressorWorklet) rig.processor.port.onmessage?.({ data: { type: 'params', params: state } })
+      else configure(rig.processor, ++revision, state)
+    }
+
+    const low = sine(100, 0.3, 69 * BLOCK)
+    const high = sine(1700, 0.2, 69 * BLOCK)
+    const sound = low.map((sample, n) => sample + high[n] + 0.05)
+    set(on)
+    render(rig, sound, row.first ?? parameters)
+
+    if (row.first) render(rig, sound, parameters)
+
+    if (early) set(off)
+    render(rig, new Float32Array(1200 * BLOCK), parameters)
+    set(off)
+    render(rig, new Float32Array(300 * BLOCK), parameters)
+    set(on)
+
+    return render(rig, sound, parameters)
+  }
+
+  for (const row of rows) {
+    test(`${row.kind ?? row.worklet.processorName}: ${row.name}`, async () => {
+      for (const [on, off] of [[row.one, row.other], [row.other, row.one]]) {
+        const [device, twin] = await Promise.all([true, false].map((early) => heard(row, on, off, early)))
+        expect(dB(device.reduce((most, sample, n) => Math.max(most, Math.abs(sample - twin[n])), 0) / 0.5)).toBeLessThan(-115)
+      }
+    })
+  }
 })

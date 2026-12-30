@@ -56,6 +56,8 @@ class WetFinish {
       low_[3] = flushDenormal(low_[3] + coefficient_ * (right - low_[3]));
       left -= low_[2];
       right -= low_[3];
+    } else {
+      reset();
     }
     const float mid = 0.5F * (left + right);
     const float side = 0.5F * (left - right) * width_value_;

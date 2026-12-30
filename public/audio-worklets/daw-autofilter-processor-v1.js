@@ -363,6 +363,10 @@ class AutoFilterKernel {
       }
     }
 
+    if (config.clip !== this.applied.clip) {
+      for (const channel of this.channels) channel.clipAdaa.reset()
+    }
+
     if (config.mode !== this.applied.mode || config.slope !== this.applied.slope) {
       // The new type starts from silent state and fades in over 10 ms while the old one fades out.
       const incoming = 1 - this.active

@@ -119,11 +119,13 @@ void advance_eq_bands(EqHistory &history, const daw_audio_eq_state &eq, double d
     const float gain = has_gain ? history.gain_db[index].next() * scale : 0.0F;
     const float q = history.q[index].next() * (eq.adaptive_q != 0 && has_gain ? 1.0F + std::fabs(gain) / 24.0F : 1.0F);
     std::array<float, 3> &designed = history.designed[index];
-    if (history.sections[index].count != 0 && designed[0] == frequency && designed[1] == gain && designed[2] == q) continue;
+    const bool typed = history.sections[index].count != 0 && history.designed_type[index] == eq.bands[index].type;
+    if (typed && designed[0] == frequency && designed[1] == gain && designed[2] == q) continue;
     const bool settled = !history.frequency[index].settling() && !history.gain_db[index].settling() && !history.q[index].settling()
       && !history.scale.settling();
-    if (history.sections[index].count != 0 && !event && !band_slot_due(history, index) && !settled) continue;
+    if (typed && !event && !band_slot_due(history, index) && !settled) continue;
     designed = {frequency, gain, q};
+    history.designed_type[index] = eq.bands[index].type;
     history.sections[index] = dsp::designEqBand(type, frequency, design_rate, q, gain, project_rate);
   }
   history.design_phase = (history.design_phase + 1) % kDesignInterval;
@@ -132,8 +134,14 @@ void advance_eq_bands(EqHistory &history, const daw_audio_eq_state &eq, double d
 double run_eq_curve(EqHistory &history, const daw_audio_eq_state &eq, uint32_t curve, uint32_t channel, double sample) {
   for (uint32_t band = 0; band < kBandsPerCurve; ++band) {
     const uint32_t index = curve * kBandsPerCurve + band;
-    if (!band_active(eq, index)) continue;
+    uint32_t &running = history.running[channel][band];
+    if (!band_active(eq, index)) {
+      running = 0;
+      continue;
+    }
     const dsp::EqBandSections &sections = history.sections[index];
+    for (; running < sections.count; ++running) history.filters[channel][band][running].reset();
+    running = sections.count;
     for (uint32_t section = 0; section < sections.count; ++section) {
       sample = history.filters[channel][band][section].process(sample, sections.sections[section]);
     }

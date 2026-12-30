@@ -10,6 +10,7 @@
 #include <array>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace harness {
@@ -58,9 +59,10 @@ inline uint32_t declared_latency(const HarnessEffectState &effect, uint32_t rate
 
 class Rig {
  public:
-  Rig(const HarnessEffectState &effect, uint32_t rate, std::vector<uint32_t> targets = {}, std::vector<uint8_t> state = {}, bool bypassed = false)
+  Rig(const HarnessEffectState &effect, uint32_t rate, std::vector<uint32_t> targets = {}, std::vector<uint8_t> state = {}, bool bypassed = false,
+      std::optional<uint32_t> latency = {})
       : effect_(effect), targets_(std::move(targets)), state_(state.empty() ? effect.bytes : std::move(state)),
-        latency_(declared_latency(effect, rate)), bypassed_(bypassed) {
+        latency_(latency.value_or(declared_latency(effect, rate))), bypassed_(bypassed) {
     const daw_audio_core_config config{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .max_frames_per_block = 4096, .max_channels = 2,
       .max_assets = 1, .sample_rate_hz = rate};
     if (daw_audio_core_create(&config, &core_) != DAW_AUDIO_CORE_OK) std::abort();
@@ -86,6 +88,14 @@ class Rig {
       std::fprintf(stderr, "patch failed for %s\n", effect_.name);
       std::abort();
     }
+  }
+
+  // An edit the way the desktop host sends it: a patch, or a new graph when the latency moves.
+  void edit(const std::vector<uint8_t> &state, uint32_t latency) {
+    if (latency == latency_) return patch(state);
+    state_ = state;
+    latency_ = latency;
+    publish();
   }
 
   void set_bypassed(bool bypassed) {

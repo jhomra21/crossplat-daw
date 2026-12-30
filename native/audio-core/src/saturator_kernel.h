@@ -319,6 +319,8 @@ class SaturatorKernel {
       for (Channel &channel : channels_) {
         channel.oversampler.reset();
         channel.clip_oversampler.reset();
+        channel.droop.reset();
+        channel.clip_droop.reset();
         channel.shaper.reset();
         channel.clip.reset();
       }
@@ -390,11 +392,9 @@ class SaturatorKernel {
       channel = Channel{};
       wet = 0.0;
     }
-    double dry_path = dry;
-    channel.aligned_dry = dry;
+    double dry_path = channel.delayed(dry, latency_frames(config.hi_quality, config.post_clip));
+    channel.aligned_dry = dry_path;
     if (config.hi_quality) {
-      dry_path = channel.delayed(dry, latency_frames(true, config.post_clip));
-      channel.aligned_dry = dry_path;
       double twin = dry;
       for (uint32_t stage = 0; stage < (config.post_clip != 0 ? 2U : 1U); ++stage) twin = channel.twin[stage].process(twin);
       dry_path += (twin - dry_path) * std::min(1.0, wet_mix * (1.0 / kTwinFullMix));

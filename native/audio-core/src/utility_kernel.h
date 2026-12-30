@@ -198,6 +198,7 @@ class UtilityKernel {
       }
       filter_stale_ = true;
     }
+    if (config.dc_block != config_.dc_block) reset_dc();
     config_ = config;
     if (values.gain_db != last_gain_db_) {
       last_gain_db_ = values.gain_db;

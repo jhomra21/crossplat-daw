@@ -503,6 +503,7 @@ class ReverbKernel {
       this.lowCutActive = this.lowCutHz > f(20)
 
       if (this.lowCutActive) this.lowCut = this.designBiquad(true, Math.min(this.lowCutHz, 0.45 * this.rate))
+      else for (const state of this.lowCutState) state.fill(0)
     }
 
     if (v.highCutHz !== this.highCutHz) {
@@ -510,6 +511,7 @@ class ReverbKernel {
       this.highCutActive = this.highCutHz < f(20000)
 
       if (this.highCutActive) this.highCut = this.designBiquad(false, Math.min(this.highCutHz, 0.45 * this.rate))
+      else for (const state of this.highCutState) state.fill(0)
     }
 
     if (decay !== this.decay || v.lowShelfHz !== this.lowShelfHz || v.highShelfHz !== this.highShelfHz || v.lowShelfDb !== this.lowShelfDb
@@ -524,6 +526,10 @@ class ReverbKernel {
       this.flat = c.flat
       this.lowActive = this.lowShelfOn && Math.abs(this.lowShelfDb) > 0.01
       this.highActive = this.highShelfOn && Math.abs(this.highShelfDb) > 0.01
+
+      if (!this.lowActive) this.lowState.fill(0)
+
+      if (!this.highActive) this.highState.fill(0)
       this.dirty = true
     }
   }
@@ -675,9 +681,10 @@ class ReverbKernel {
       if (this.dynamic) {
         const newer = lineRing[((n - whole) & this.lineMask) * lines + line]
         value += this.lineEta[line] * (newer - this.lineAllpass[line])
-        this.lineAllpass[line] = flushDouble(value)
       }
 
+      // As in the core: followed while the line stands still too.
+      this.lineAllpass[line] = flushDouble(value)
       value *= this.lineGain[line]
 
       if (this.lowActive) {
