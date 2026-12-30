@@ -548,11 +548,11 @@ extern "C" uint32_t daw_audio_core_wasm_graph_save_start(uint32_t frame_count) {
   return wasm_graph_initialized && save_start_state(*wasm_graph_core, frame_count) ? 1U : 0U;
 }
 
-extern "C" void daw_audio_core_wasm_graph_restore_start(void) {
-  if (wasm_graph_initialized) restore_start_state(*wasm_graph_core);
+extern "C" void daw_audio_core_wasm_graph_swap_start(void) {
+  if (wasm_graph_initialized) swap_start_state(*wasm_graph_core);
 }
 
-extern "C" void daw_audio_core_wasm_graph_keep_start(void) {
+extern "C" void daw_audio_core_wasm_graph_drop_start(void) {
   if (wasm_graph_initialized) wasm_graph_core->start_state.reset();
 }
 

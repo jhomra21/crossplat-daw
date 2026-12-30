@@ -1200,16 +1200,16 @@ struct Core {
   // One InstrumentNodeState slot per live node, left uninitialised: bind_process_transport constructs only the slots of
   // nodes that receive events, so the pages of the others are never written.
   std::unique_ptr<unsigned char[]> instrument_validation_storage{};
-  // The state from before the host rendered the song's first frames ahead of Play (save_start_state), null otherwise.
+  // The start of the song beside the state that stands (save_start_state), null when the host prepares none.
   std::unique_ptr<std::byte[]> start_state{};
   uint32_t start_state_frames = 0;
 };
 
-// Keeps the state of a stopped core, so the host can render the next `frames` frames ahead and take them back. False when the
-// core cannot be taken back: it runs, a plan is prepared or a fade is under way, or the heap has no room.
+// Copies the state of a stopped core, for the host to render the song's next `frames` frames in while the core goes on standing.
+// False when the core runs, a plan is prepared or a fade is under way, or the heap has no room.
 bool save_start_state(Core &core, uint32_t frames);
-// Puts the kept state back. Nothing but process and set_transport may have been called since the save.
-void restore_start_state(Core &core);
+// Exchanges the copy and the core's state. While the copy is kept, nothing but process and set_transport may be called.
+void swap_start_state(Core &core);
 
 struct ProcessorContract {
   uint32_t kind;

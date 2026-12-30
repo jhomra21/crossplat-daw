@@ -17,7 +17,7 @@ void copy_lines(ModulationHistory &history, StateCopy &copy, uint32_t frames) {
   history.ensemble.copy_lines(copy, frames);
 }
 
-// Owners of delay lines: the object first, because a restore needs its write position to put the lines back.
+// Owners of delay lines, with the rows of the lines.
 template <typename T, std::size_t Count>
 void copy_owned_lines(StateCopy &copy, const OwnedSlots<T, Count> &slots, uint32_t frames) {
   for (std::size_t index = 0; index < Count; ++index) {
@@ -107,11 +107,10 @@ bool save_start_state(Core &core, uint32_t frames) {
   return true;
 }
 
-void restore_start_state(Core &core) {
+void swap_start_state(Core &core) {
   if (!core.start_state) return;
-  StateCopy restore(StateCopy::Mode::kRestore, core.start_state.get());
-  copy_state(core, restore, core.start_state_frames);
-  core.start_state.reset();
+  StateCopy swap(StateCopy::Mode::kSwap, core.start_state.get());
+  copy_state(core, swap, core.start_state_frames);
 }
 
 }  // namespace daw::audio_core_internal

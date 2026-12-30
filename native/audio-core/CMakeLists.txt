@@ -252,7 +252,7 @@ if(BUILD_TESTING)
   add_executable(daw-prepared-start-test tests/prepared_start_test.cpp)
   target_compile_features(daw-prepared-start-test PRIVATE cxx_std_20)
   target_link_libraries(daw-prepared-start-test PRIVATE daw-audio-core)
-  foreach(group IN ITEMS boundaries undo)
+  foreach(group IN ITEMS boundaries beside)
     add_test(NAME daw-prepared-start-${group} COMMAND daw-prepared-start-test ${group})
   endforeach()
   # Automation inside a block, against the same automation in one-frame blocks, bit for bit.
@@ -507,8 +507,8 @@ if(DAW_AUDIO_CORE_BUILD_WASM OR DAW_AUDIO_CORE_BUILD_WASM_HARNESS)
     _daw_audio_core_wasm_graph_set_transport
     _daw_audio_core_wasm_graph_latency
     _daw_audio_core_wasm_graph_save_start
-    _daw_audio_core_wasm_graph_restore_start
-    _daw_audio_core_wasm_graph_keep_start
+    _daw_audio_core_wasm_graph_swap_start
+    _daw_audio_core_wasm_graph_drop_start
     _daw_audio_core_wasm_graph_set_device_tap_node
     _daw_audio_core_wasm_graph_device_tap
     _daw_audio_core_wasm_graph_set_spectrum

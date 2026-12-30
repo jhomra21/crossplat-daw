@@ -98,12 +98,12 @@ const firstDifference = (left: readonly number[], right: readonly number[]) => l
 
 type Song = Awaited<ReturnType<typeof openSong>>
 
-// Stands until the host has found the engine silent and kept its state. Returns the blocks the core rendered until then.
+// Stands until the host copies the state for the start. Returns the blocks the core stood until then.
 const standUntilStart = (song: Song) => {
   for (let blocks = 0; blocks < 400; blocks += 1) {
     expect(peak(song.render(1))).toBe(0)
 
-    if (song.host.start !== null) return blocks
+    if (song.host.start !== null) return blocks + 1
   }
 
   throw new Error('The host prepared no start.')
@@ -136,14 +136,14 @@ test('a prepared Play is a plain Play without the silence before it', async () =
 test('a Play while the start is still being rendered goes on from there', async () => {
   const song = await openSong()
   const stood = standUntilStart(song)
-  song.render(4)
+  song.render(16)
   const { rendered } = song.host.start
   expect(rendered).toBe(512)
   song.play()
   expect(firstDifference(song.render(playedBlocks - 4), (await plainPlay(stood)).slice(rendered))).toBe(-1)
 })
 
-test('any other message takes the prepared start back and leaves nothing of it', async () => {
+test('any other message drops the prepared start and leaves nothing of it', async () => {
   // What the live note sounded like, on each song it was played on: prepared, then plain.
   const heard: number[][] = []
 
@@ -160,14 +160,14 @@ test('any other message takes the prepared start back and leaves nothing of it',
   }
 
   for (const [name, change] of Object.entries(disturb)) {
-    for (const aheadBlocks of [4, 40]) {
+    for (const aheadBlocks of [6, 100]) {
       const song = await openSong()
       const stood = standUntilStart(song)
       song.render(aheadBlocks)
       change(song)
       expect(song.host.start).toBe(null)
       song.play()
-      expect([name, aheadBlocks, firstDifference(song.render(playedBlocks), await plainPlay(stood, change))]).toEqual([name, aheadBlocks, -1])
+      expect([name, aheadBlocks, firstDifference(song.render(playedBlocks), await plainPlay(stood + aheadBlocks, change))]).toEqual([name, aheadBlocks, -1])
     }
   }
 
