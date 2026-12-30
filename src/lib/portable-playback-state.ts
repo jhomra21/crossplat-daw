@@ -140,6 +140,7 @@ export type PreparedRuntime = {
   session: PortableSession
   prepared: Extract<PreparedPortableSession, { supported: true }>
   snapshot: LivePlaybackSnapshot
+  inputs: object | undefined
   projectGeneration: number
   epoch: number
   assetGeneration: number
@@ -162,6 +163,9 @@ export const retryWaitReports = (resubmits: number) => Math.min(2 ** resubmits, 
 
 export type PortableBrowserPlaybackControllerInput = {
   compileSnapshot: (transport: LivePlaybackTransport, context?: LivePlaybackCompileContext) => Promise<LivePlaybackSnapshotCompilation>
+  // One object for as long as nothing `compileSnapshot` reads has changed, and a new one after every change. Without it
+  // every refresh compiles the project again.
+  compileInputs?: () => object
   // The content identity of a compiled snapshot, as native adoption compares it; without it nothing is adopted live.
   fingerprintSnapshot?: (snapshot: LivePlaybackSnapshot) => string
   getAudioContext: () => AudioContext | null
@@ -212,6 +216,9 @@ export type PortablePlaybackState = {
   activeRevision: number | undefined
   activeGraph: AudioCoreGraphSnapshot | undefined
   activeSnapshot: LivePlaybackSnapshot | undefined
+  // The last compile the session can continue, and the project inputs it was asked for. A refresh of the same inputs
+  // continues from it.
+  continuation: { inputs: object; snapshot: LivePlaybackSnapshot } | undefined
   activeFrameSchedule: Extract<PreparedPortableSession, { supported: true }>["schedule"] | undefined
   activePreparedStretchAssets: readonly PortablePreparedStretch[]
   activeOrdinarySources: readonly Extract<PreparedPortableSession, { supported: true }>["sources"][number][]
@@ -286,6 +293,7 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   activeRevision: undefined,
   activeGraph: undefined,
   activeSnapshot: undefined,
+  continuation: undefined,
   activeFrameSchedule: undefined,
   activePreparedStretchAssets: [],
   activeOrdinarySources: [],

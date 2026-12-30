@@ -340,21 +340,24 @@ const thirtyTrackCompilation = (transport: LivePlaybackTransport, fileCount = 1,
 const startTransport: LivePlaybackTransport = { state: 'playing', playheadSec: 0, loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 const noLoop = { loopEnabled: false, loopStartSec: 0, loopEndSec: 0 }
 
-const startPlayback = async (input: { fileCount?: number; fileRate?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; automationEnvelopes?: readonly AutomationEnvelope[]; audioContext?: AudioContext } = {}) => {
+const startPlayback = async (input: { fileCount?: number; fileRate?: number; transport?: LivePlaybackTransport; tracks?: readonly RuntimeTrack[]; automationEnvelopes?: readonly AutomationEnvelope[]; audioContext?: AudioContext; tracksInputs?: boolean } = {}) => {
   const session = createPinningSession()
   const faults: string[] = []
   const notices: string[] = []
   const compileGate = createGate()
   let compiles = 0
   let bpm = 120
+  let automationEnvelopes = input.automationEnvelopes
+  let inputs = {}
 
   const controller = createPortableBrowserPlaybackController({
     compileSnapshot: async (transport) => {
       compiles += 1
       await compileGate.pass()
 
-      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks, input.automationEnvelopes, input.fileRate)
+      return thirtyTrackCompilation(transport, input.fileCount, bpm, input.tracks, automationEnvelopes, input.fileRate)
     },
+    compileInputs: input.tracksInputs ? () => inputs : undefined,
     fingerprintSnapshot: (snapshot) => String(snapshot.bpm),
     getAudioContext: () => input.audioContext ?? context,
     scheduleHorizonSec: 30,
@@ -445,7 +448,8 @@ const startPlayback = async (input: { fileCount?: number; fileRate?: number; tra
     }
   }
 
-  return { session, faults, notices, controller, loop: input.transport ?? startTransport, play, report, throughSeam, adopt, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value } }
+  return { session, faults, notices, controller, loop: input.transport ?? startTransport, play, report, throughSeam, adopt, playIntoRefresh, holdNextCompile: compileGate.holdNext, seek, restartReports, compiles: () => compiles, setBpm: (value: number) => { bpm = value; inputs = {} },
+    setAutomation: (envelopes: readonly AutomationEnvelope[]) => { automationEnvelopes = envelopes; inputs = {} } }
 }
 
 const expectContinuous = (playing: Awaited<ReturnType<typeof startPlayback>>, tightestFrames: number) => {
@@ -944,6 +948,90 @@ test('a dense section is refreshed with few compiles, and the window grows again
     expect(playing.compiles() - quiet).toBeLessThan(6)
   } finally { playing.controller.dispose() }
 }, 60_000)
+
+const flatVolume = (value: number): AutomationEnvelope => {
+  const target: AutomationEnvelope['target'] = { kind: 'track', trackId: 'audio-0' }
+
+  return { id: 'lane', projectId: 'project', target, targetKey: automationTargetKey(target, 'volume'), parameterId: 'volume', updatedAt: 0, enabled: true,
+    points: [{ id: 'a', timeSec: 0, value, interpolation: 'linear' }, { id: 'b', timeSec: 60, value, interpolation: 'linear' }] }
+}
+
+test('refreshes of a project nobody edited compile no new snapshot, also after a seek', async () => {
+  const playing = await startPlayback({ tracksInputs: true })
+
+  try {
+    expectContinuous(playing, await playing.play(0, 30))
+    await playing.seek(5)
+    expectContinuous(playing, await playing.play(5, 30))
+    expect(playing.compiles()).toBe(1)
+  } finally { playing.controller.dispose() }
+})
+
+test('an edit is never extended before it is adopted, and the refreshes after it continue the edited project', async () => {
+  const playing = await startPlayback({ tracksInputs: true })
+
+  try {
+    expectContinuous(playing, await playing.play(0, 5))
+    playing.setBpm(90)
+    const end = playing.session.sourcesEnd()
+    await playing.play(5, (end / sampleRate) - 5.1)
+    expect(playing.session.sourcesEnd()).toBe(end)
+    expect(await playing.adopt()).toBe('adopted')
+    const from = playing.session.positionFrame() / sampleRate
+    const compiles = playing.compiles()
+    expectContinuous(playing, await playing.play(from, 30))
+    expect(playing.compiles()).toBe(compiles)
+  } finally { playing.controller.dispose() }
+})
+
+test('an edit made while an adoption compiles is compiled by the next refresh, not taken for the content that plays', async () => {
+  const playing = await startPlayback({ tracksInputs: true })
+
+  try {
+    expectContinuous(playing, await playing.play(0, 1))
+    playing.setBpm(90)
+    const held = playing.holdNextCompile()
+    const adopting = playing.controller.adoptSchedule(noLoop)
+
+    while (!held.entered) await Bun.sleep(0)
+    // The compile that is held reads this too, but the project it was asked for is the one before it.
+    playing.setAutomation([flatVolume(0.25)])
+    held.open()
+    expect(await playing.throughSeam(adopting)).toBe('adopted')
+    const compiles = playing.compiles()
+    expectContinuous(playing, await playing.play(playing.session.positionFrame() / sampleRate, 30))
+    expect(playing.compiles()).toBe(compiles + 1)
+  } finally { playing.controller.dispose() }
+})
+
+test('a change the session takes live reaches the next refresh, and later refreshes reuse it', async () => {
+  const playing = await startPlayback({ tracksInputs: true, automationEnvelopes: [flatVolume(1)] })
+  const install = spyOn(playing.session, 'installSchedule')
+
+  try {
+    playing.setAutomation([flatVolume(0.25)])
+    expectContinuous(playing, await playing.play(0, 30))
+    expect(install.mock.calls.length).toBeGreaterThan(1)
+
+    for (const [schedule] of install.mock.calls) {
+      const values = schedule.events.flatMap((event) => 'value' in event ? [event.value] : [])
+      expect(values).toContain(0.25)
+      expect(values).not.toContain(1)
+    }
+
+    expect(playing.compiles()).toBe(2)
+  } finally { playing.controller.dispose() }
+})
+
+test('a new session for the same project compiles its own snapshot', async () => {
+  const playing = await startPlayback({ tracksInputs: true })
+
+  try {
+    playing.controller.dispose()
+    expect(await playing.controller.start(startTransport)).toBe('started')
+    expect(playing.compiles()).toBe(2)
+  } finally { playing.controller.dispose() }
+})
 
 test('an edit on a transport paused just before the end of its loop is adopted', async () => {
   const loop = { loopEnabled: true, loopStartSec: 0, loopEndSec: 60 }

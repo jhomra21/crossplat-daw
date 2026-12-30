@@ -56,21 +56,27 @@ type SnapshotClip = LivePlaybackSnapshot["tracks"][number]["clips"][number]
 const playsRender = (clip: SnapshotClip, renderedClipIds: ReadonlySet<string>) =>
   clip.audioWarp?.enabled === true && clip.audioWarp.mode === 'stretch' && renderedClipIds.has(clip.id)
 
-const isInstalledSnapshotAsset = (
+// The assets the engine holds as files. One that only rendered Stretch clips use is played from their renders instead.
+const installedSnapshotAssets = (
   snapshot: LivePlaybackSnapshot,
-  assetId: string,
   instrumentKeys: ReadonlySet<string>,
-  renderedClipIds: ReadonlySet<string>,
+  preparedStretchAssets: readonly PortablePreparedStretch[],
+  ordinaryDescriptors: ReadonlyMap<string, PortableOrdinaryDescriptor>,
 ) => {
-  const usedByStretch = snapshot.tracks.some((track) => track.clips.some((clip) => (
-    clip.sourceAssetKey === assetId && playsRender(clip, renderedClipIds)
-  )))
+  const renderedClipIds = new Set(preparedStretchAssets.map(({ clipId }) => clipId))
+  const usedByStretch = new Set<string>()
+  const usedByInstalledSource = new Set<string>()
 
-  const usedByInstalledSource = snapshot.tracks.some((track) => track.clips.some((clip) => (
-    clip.sourceAssetKey === assetId && !playsRender(clip, renderedClipIds)
-  )))
+  for (const track of snapshot.tracks) {
+    for (const clip of track.clips) {
+      if (clip.sourceAssetKey) (playsRender(clip, renderedClipIds) ? usedByStretch : usedByInstalledSource).add(clip.sourceAssetKey)
+    }
+  }
 
-  return !usedByStretch || usedByInstalledSource || instrumentKeys.has(assetId)
+  return snapshot.assets.filter(({ assetId, buffer }) => (
+    (buffer || ordinaryDescriptors.has(assetId))
+    && (!usedByStretch.has(assetId) || usedByInstalledSource.has(assetId) || instrumentKeys.has(assetId))
+  ))
 }
 
 const assetRegistry = (
@@ -78,63 +84,43 @@ const assetRegistry = (
   generation: number,
   preparedStretchAssets: readonly PortablePreparedStretch[] = [],
   ordinaryDescriptors: ReadonlyMap<string, PortableOrdinaryDescriptor> = new Map(),
-): PortableAssetRegistryInput => ({
-  projectGeneration: generation,
-  unavailableProjectAssetIds: unavailableInstrumentAssetKeys(snapshot),
-  assets: [
-    ...(() => {
-      const instrumentKeys = instrumentAssetKeys(snapshot)
-      const renderedClipIds = new Set(preparedStretchAssets.map(({ clipId }) => clipId))
+): PortableAssetRegistryInput => {
+  const instrumentKeys = instrumentAssetKeys(snapshot)
+  const installed = installedSnapshotAssets(snapshot, instrumentKeys, preparedStretchAssets, ordinaryDescriptors)
 
-      return snapshot.assets.flatMap((asset) => {
-        const buffer = asset.buffer
-        const descriptor = ordinaryDescriptors.get(asset.assetId)
+  return {
+    projectGeneration: generation,
+    unavailableProjectAssetIds: unavailableInstrumentAssetKeys(snapshot),
+    assets: [
+      ...installed.filter(({ assetId, buffer }) => buffer || !instrumentKeys.has(assetId)).map(({ assetId, buffer }, slot) => {
+        const descriptor = ordinaryDescriptors.get(assetId)
 
-        if ((!buffer && !descriptor) || !isInstalledSnapshotAsset(snapshot, asset.assetId, instrumentKeys, renderedClipIds)) return []
-
-        if (!buffer && instrumentKeys.has(asset.assetId)) return []
-
-        return [{
-          projectAssetId: asset.assetId,
-          portableAssetId: asset.assetId,
+        return {
+          projectAssetId: assetId,
+          portableAssetId: assetId,
           projectGeneration: generation,
-          handle: { slot: 0, generation },
+          handle: { slot, generation },
           decoded: {
             sampleRateHz: buffer?.sampleRate ?? descriptor?.descriptor.sampleRate ?? 0,
             channelCount: buffer?.numberOfChannels ?? descriptor?.descriptor.channelCount ?? 0,
             frameCount: buffer?.length ?? descriptor?.descriptor.frameCount ?? 0,
           },
-        }]
-      }).map((entry, slot) => ({ ...entry, handle: { ...entry.handle, slot } }))
-    })(),
-    ...[...new Map(preparedStretchAssets.map((prepared) => [prepared.portableAssetId, prepared])).values()]
-      .map((prepared, slot) => ({
-        projectAssetId: prepared.projectAssetId,
-        portableAssetId: prepared.portableAssetId,
-        projectGeneration: generation,
-        handle: { slot: installedSnapshotAssetCount(snapshot, ordinaryDescriptors, preparedStretchAssets) + slot, generation },
-        decoded: {
-          sampleRateHz: prepared.asset.sampleRateHz,
-          channelCount: prepared.asset.channelCount,
-          frameCount: prepared.asset.frameCount,
-        },
-      })),
-  ],
-})
-
-const installedSnapshotAssetCount = (
-  snapshot: LivePlaybackSnapshot,
-  ordinaryDescriptors: ReadonlyMap<string, PortableOrdinaryDescriptor>,
-  preparedStretchAssets: readonly PortablePreparedStretch[],
-) => {
-  const instrumentKeys = instrumentAssetKeys(snapshot)
-  const renderedClipIds = new Set(preparedStretchAssets.map(({ clipId }) => clipId))
-
-  return snapshot.assets.reduce((count, asset) => {
-    if (!asset.buffer && !ordinaryDescriptors.has(asset.assetId)) return count
-
-    return count + (isInstalledSnapshotAsset(snapshot, asset.assetId, instrumentKeys, renderedClipIds) ? 1 : 0)
-  }, 0)
+        }
+      }),
+      ...[...new Map(preparedStretchAssets.map((prepared) => [prepared.portableAssetId, prepared])).values()]
+        .map((prepared, slot) => ({
+          projectAssetId: prepared.projectAssetId,
+          portableAssetId: prepared.portableAssetId,
+          projectGeneration: generation,
+          handle: { slot: installed.length + slot, generation },
+          decoded: {
+            sampleRateHz: prepared.asset.sampleRateHz,
+            channelCount: prepared.asset.channelCount,
+            frameCount: prepared.asset.frameCount,
+          },
+        })),
+    ],
+  }
 }
 
 export const resolveOrdinaryDescriptors = async (
