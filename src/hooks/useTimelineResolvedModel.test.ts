@@ -1,6 +1,7 @@
 // What a clip drag shows and plays while it runs. Ways it can go wrong: the dragged clip keeps old data or an old place, a
 // cancelled drag leaves it moved, a clip dragged to another track is lost or shown twice, a buffer or a project change that
-// lands during the drag is missed, a copy preview or a freeze disappears, and clips that did not move are built again.
+// lands during the drag is missed, a copy preview or a freeze disappears, clips that did not move are built again, and the
+// dragged clip hides behind one that starts at the same time.
 import { afterEach, expect, test } from 'bun:test'
 import { createRoot, createSignal, flush } from 'solid-js'
 
@@ -82,6 +83,16 @@ test('a clip dragged to another track is there once, and a cancelled drag puts e
   expect(placed()).toEqual([['one', []], ['two', ['b@0', 'c@2', 'a@3']]])
   drag({})
   expect(model.renderTracks()).toBe(before)
+})
+
+test('a dragged clip comes after, so is drawn over, a clip that starts at the same time', () => {
+  const { drag, placed } = setup()
+  drag({ a: { trackId: 'one', startSec: 4 } })
+  expect(placed()).toEqual([['one', ['b@4', 'a@4']], ['two', ['c@2']]])
+  drag({ b: { trackId: 'one', startSec: 0 } })
+  expect(placed()).toEqual([['one', ['a@0', 'b@0']], ['two', ['c@2']]])
+  drag({ b: { trackId: 'two', startSec: 2 }, a: { trackId: 'two', startSec: 2 } })
+  expect(placed()).toEqual([['one', []], ['two', ['c@2', 'a@2', 'b@2']]])
 })
 
 test('a draft for a clip or a track that is not there changes nothing', () => {

@@ -650,15 +650,16 @@ export const withDraftClips = (tracks: RuntimeTrack[], editsById: ReadonlyMap<st
 
     if (arriving.length === 0 && !track.clips.some((clip) => edited.has(clip.id))) return track
 
-    const kept = track.clips.flatMap((clip) => {
+    const untouched = track.clips.filter((clip) => !edited.has(clip.id))
+
+    const staying = track.clips.flatMap((clip) => {
       const next = edited.get(clip.id)
 
-      if (!next) return [clip]
-
-      return (editsById.get(clip.id)?.trackId ?? track.id) === track.id ? [next] : []
+      return next && (editsById.get(clip.id)?.trackId ?? track.id) === track.id ? [next] : []
     })
 
-    return withSortedClips(track, [...kept, ...arriving])
+    // The lane draws later clips over earlier ones, so at equal starts the edited clips come last and stay visible.
+    return withSortedClips(track, [...untouched, ...staying, ...arriving])
   })
 }
 
