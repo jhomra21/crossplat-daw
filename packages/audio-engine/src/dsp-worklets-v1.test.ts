@@ -151,6 +151,21 @@ describe('v1 saturator worklet', () => {
 
     expect(aliasDbfs(render(rig, aliasInput(), { 'saturator.driveDb': 24 }))).toBeGreaterThan(-9.6)
   })
+
+  // Only the curve's own parts start afresh with a new curve: the droop filters after them never stop, so they carry their level across the
+  // change. The output for a constant 0.25 from the change on; native/audio-core/tests/saturator_test.cpp holds the same values.
+  test('a curve change keeps the droop filters running', async () => {
+    const expected = [-0.0546317, 0.0118123, -0.0213785, -0.0247366, 0.0369122, 0.2221566, 0.4338302, 0.5464099, 0.4240947, 0.3815365, 0.5088735, 0.4088114]
+    const change = 38 * BLOCK
+    const rig = await create(saturatorWorklet.modulePath, saturatorWorklet.processorName)
+    configure(rig.processor, 1, { enabled: true, curve: 'soft', postClip: 'soft' })
+
+    const output = render(rig, new Float32Array(change + BLOCK).fill(0.25), {}, (start) => {
+      if (start === change) configure(rig.processor, 2, { enabled: true, curve: 'warp', postClip: 'soft' })
+    })
+
+    expect(expected.reduce((worst, value, n) => Math.max(worst, Math.abs(output[change + n] - value)), 0)).toBeLessThan(1e-6)
+  })
 })
 
 describe('v1 delay worklet', () => {

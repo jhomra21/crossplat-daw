@@ -443,15 +443,17 @@ class SaturatorKernel {
       for (const channel of this.channels) {
         channel.oversampler.reset()
         channel.clipOversampler.reset()
-        channel.droop.reset()
-        channel.clipDroop.reset()
         channel.curveStage.reset()
         channel.clip.reset()
       }
     }
 
     if (config.hiQuality !== this.applied.hiQuality || config.postClip !== this.applied.postClip) {
-      for (const channel of this.channels) channel.twin = [new LinearStage(), new LinearStage()]
+      for (const channel of this.channels) {
+        channel.droop.reset()
+        channel.clipDroop.reset()
+        channel.twin = [new LinearStage(), new LinearStage()]
+      }
     }
 
     this.applied = { ...config }

@@ -392,7 +392,7 @@ if(BUILD_TESTING)
   else()
     target_compile_options(daw-saturator-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
   endif()
-  foreach(group unity continuity alias color postclip step dry safety)
+  foreach(group unity continuity alias color postclip step dry curve_change safety)
     add_test(NAME daw-saturator-${group} COMMAND daw-saturator-test ${group})
   endforeach()
 

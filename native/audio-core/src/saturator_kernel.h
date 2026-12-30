@@ -322,13 +322,17 @@ class SaturatorKernel {
       for (Channel &channel : channels_) {
         channel.oversampler.reset();
         channel.clip_oversampler.reset();
-        channel.droop.reset();
-        channel.clip_droop.reset();
         channel.shaper.reset();
         channel.clip.reset();
       }
     }
-    if (config.hi_quality != applied_.hi_quality || config.post_clip != applied_.post_clip) for (Channel &channel : channels_) channel.twin = {};
+    if (config.hi_quality != applied_.hi_quality || config.post_clip != applied_.post_clip) {
+      for (Channel &channel : channels_) {
+        channel.droop.reset();
+        channel.clip_droop.reset();
+        channel.twin = {};
+      }
+    }
     applied_ = config;
     drive_.setTarget(values.drive_db);
     output_.setTarget(values.output_db);
