@@ -169,6 +169,7 @@ class LimiterKernel {
       const float smooth = channel.second.push(channel.first.push(held, box_lengths_[0]), box_lengths_[1]);
       channel.gain = std::min(smooth, 1.0F + release_coefficient(channel, config.auto_release) * (channel.gain - 1.0F));
       if (config.auto_release) track_sustain(channel, smooth);
+      else channel.sustain = 0.0F;
       wet[c] = limited(channel, read);
       dry[c] = channel.dry[read];
       if (fading) {

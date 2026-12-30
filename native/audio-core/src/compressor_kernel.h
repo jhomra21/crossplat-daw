@@ -209,6 +209,8 @@ class CompressorKernel {
       // The sustain holds while the gain is still coming back, so the slow stage lasts as long as the release it governs.
       if (sign * target < kEngagedDb) sustain_ += (1.0 - sustain_) * auto_build_;
       else if (sign * envelope_db_ > kRecoveredDb) sustain_ = dsp::flushDenormal(sustain_ * auto_decay_);
+    } else {
+      sustain_ = 0.0;
     }
 
     const double gain_db = envelope_db_ + static_cast<double>(makeup) + output;

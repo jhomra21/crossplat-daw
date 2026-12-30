@@ -166,6 +166,11 @@ class PhaserKernel {
         channel.target[k] = next;
         channel.step[k] = (next - channel.coefficient[k]) / static_cast<float>(kControlFrames);
       }
+      // A stage that went off lets go of its last samples, which it would otherwise play when it comes back on.
+      if (snap) {
+        std::fill(channel.x1.begin() + config.stages, channel.x1.end(), 0.0F);
+        std::fill(channel.y1.begin() + config.stages, channel.y1.end(), 0.0F);
+      }
     }
     applied_stages_ = config.stages;
   }

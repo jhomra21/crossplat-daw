@@ -2,7 +2,7 @@
 // DSP checks as the core's harness (native/audio-core/tests/dsp_harness_*.cpp), with the same gates where the two compute alike.
 import { describe, expect, test } from 'bun:test'
 import { evaluateAsset, type EvaluatedProcessor, type ProcessorConstructor } from '../test-support/worklet-evaluate'
-import { autoFilterWorklet, delayWorklet, limiterWorklet, modulationWorklet, reverbWorklet, saturatorWorklet } from './worklet-manifest'
+import { autoFilterWorklet, compressorWorklet, delayWorklet, limiterWorklet, modulationWorklet, reverbWorklet, saturatorWorklet } from './worklet-manifest'
 
 const RATE = 48_000
 const BLOCK = 128
@@ -335,6 +335,49 @@ describe('v1 reverb worklet', () => {
     const rising = render(rig, tone, { ...alone, 'reverb.reflections': 1 })
     expect(largestStep(rising, 0, rising.length - 1)).toBeLessThan(0.5 * largestStep(tone, 0, tone.length - 1))
   })
+})
+
+describe('v1 phaser worklet', () => {
+  test('stages that went off while sound played hold nothing when they come back on', async () => {
+    const rig = await create(modulationWorklet.modulePath, modulationWorklet.processorName, 'phaser')
+    configure(rig.processor, 1, { enabled: true, stages: 12 })
+    render(rig, sine(220, 0.5, RATE / 2 + 57), {})
+    configure(rig.processor, 2, { enabled: true, stages: 4 })
+    render(rig, new Float32Array(2 * RATE), {})
+    configure(rig.processor, 3, { enabled: true, stages: 12 })
+    expect(render(rig, new Float32Array(RATE), {}).every((sample) => Math.abs(sample) < 1e-9)).toBe(true)
+  })
+})
+
+describe('v1 Auto Release', () => {
+  // Auto Release goes off in the middle of the work and comes back on after a silence, before a 30 ms burst over a quiet tone.
+  const burstAfter = async (modulePath: string, processorName: string, before: number) => {
+    const rig = await create(modulePath, processorName)
+    let revision = 0
+
+    const autoRelease = (on: boolean) => {
+      const state = { enabled: true, autoRelease: on }
+      rig.processor.port.onmessage?.({ data: { type: 'params', params: state } })
+      configure(rig.processor, ++revision, state)
+    }
+
+    const burst = sine(1000, 2, RATE).map((sample, n) => n < 1440 ? sample : 0.01 * sample)
+    autoRelease(true)
+    render(rig, sine(1000, before, 2 * RATE), {})
+    autoRelease(false)
+    render(rig, new Float32Array(4 * RATE), {})
+    autoRelease(true)
+
+    return render(rig, burst, {})
+  }
+
+  for (const { modulePath, processorName } of [compressorWorklet, limiterWorklet]) {
+    test(`${processorName} lets a burst go as one that starts there`, async () => {
+      const [fresh, used] = await Promise.all([0, 2].map((before) => burstAfter(modulePath, processorName, before)))
+      // The Limiter's released gain comes to rest a few float steps under 1.
+      expect(fresh.every((sample, n) => Math.abs(sample - used[n]) < 1e-4)).toBe(true)
+    })
+  }
 })
 
 describe('v1 chorus worklet', () => {

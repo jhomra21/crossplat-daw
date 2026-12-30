@@ -290,6 +290,8 @@ class CompressorKernel {
     if (c.autoRelease) {
       if (sign * target < ENGAGED_DB) this.sustain += (1 - this.sustain) * this.autoBuild
       else if (sign * this.envelopeDb > RECOVERED_DB) this.sustain = flushDouble(this.sustain * this.autoDecay)
+    } else {
+      this.sustain = 0
     }
 
     const gainDb = this.envelopeDb + makeup + outputDb
