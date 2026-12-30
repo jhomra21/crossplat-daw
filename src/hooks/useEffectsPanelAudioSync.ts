@@ -23,7 +23,7 @@ type UseEffectsPanelAudioSyncOptions = {
   isOpen: Accessor<boolean>;
   projectId: Accessor<string | undefined>;
   currentTargetId: Accessor<string>;
-  tracks: Accessor<Track[]>;
+  tracks: Accessor<Pick<Track, "id" | "kind">[]>;
   sidechainRoutes: Accessor<ExternalSidechainRoute[]>;
   audioEngine: Accessor<AudioEngine>;
   usesLegacyAudioEngine: Accessor<boolean>;

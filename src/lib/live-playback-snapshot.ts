@@ -298,18 +298,12 @@ const invalid = (reasons: readonly string[]): LivePlaybackSnapshotCompilation =>
   reasons,
 })
 
-const snapshotTracks = (tracks: readonly RuntimeTrack[]): RuntimeTrack[] => tracks.map((track) => {
-  const { clips, ...trackWithoutClips } = track
-
-  return {
-    ...structuredClone(trackWithoutClips),
-    clips: clips.map((clip) => {
-      const { buffer, ...clipWithoutBuffer } = clip
-
-      return { ...structuredClone(clipWithoutBuffer), buffer }
-    }),
-  }
-})
+// The clips are shared with the timeline, which replaces a clip instead of changing it: copying every note of a project
+// for each edit takes longer than a frame, and a shared clip keeps the fingerprint text it already has.
+const snapshotTracks = (tracks: readonly RuntimeTrack[]): RuntimeTrack[] => tracks.map(({ clips, ...track }) => ({
+  ...structuredClone(track),
+  clips,
+}))
 
 type LiveTrackFxMap = NonNullable<ExportFx["trackFx"]>
 
@@ -596,7 +590,7 @@ export const compileLivePlaybackSnapshot = (
           masterVolume: fx.masterVolume,
         }),
         fx,
-        automationEnvelopes: structuredClone(input.renderState.automationEnvelopes),
+        automationEnvelopes: input.renderState.automationEnvelopes,
         sidechainRoutes,
       },
       ...(unplayable.length > 0 && { unplayable }),

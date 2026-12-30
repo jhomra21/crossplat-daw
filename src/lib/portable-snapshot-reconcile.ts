@@ -111,7 +111,7 @@ const withSeamClips = (next: readonly SnapshotClip[], installed: readonly Snapsh
   return installed.map((clip) => {
     const edited = incoming.get(clip.id)
 
-    if (clip.midi || !edited) return clip
+    if (clip.midi || !edited || edited === clip) return clip
 
     const { startSec, duration, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate,
       sourceChannelCount, sampleUrl, buffer } = clip

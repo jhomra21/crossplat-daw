@@ -38,6 +38,7 @@ import { resolveNativeLivePlaybackProcessors } from '~/lib/desktop/native-live-p
 import type { NativeHostTransport, NativeScheduleProgress } from '@daw-browser/audio-engine/native-host-wire'
 import type { NativeRevisionSession, NativeRevisionReply } from '@daw-browser/desktop-protocol/native-revision'
 import type { DesktopAudioLifecycle } from '~/lib/desktop-audio-lifecycle'
+import { reuseResolvedTracks } from '~/lib/resolve-timeline-tracks'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 import { audioCoreWasmPagedAbiVersion } from '@daw-browser/audio-core-wasm'
 import {
@@ -8941,6 +8942,40 @@ test('B6f5 E5 a note and a tempo edit while playing are adopted at a seam withou
     expect({ adoptions: session?.adoptions, closed: session?.closed, same: live.liveSession() === session, playing: live.playback.isPortableBrowserPlayback(),
       sessionsAfterMark: world.sessions.filter((entry) => entry.createdSeq > mark).length, installedBpm: session?.installedBpm.slice(-2) })
       .toEqual({ adoptions: 2, closed: false, same: true, playing: true, sessionsAfterMark: 0, installedBpm: [120, 90] })
+  }, false)
+})
+
+// The fingerprint keeps the text of a clip and of its notes. The clip moves first, which writes a new clip text around the
+// notes text already kept; the note edits after it must still be seen, the way the resolved tracks deliver them.
+test('a note edit is compiled and adopted after the text of its clip and notes was kept', async () => {
+  await runB6f5(async (live) => {
+    const clipAt = (startSec: number, beat: number): RuntimeTrack['clips'][number] => ({ id: 'clip-kept', name: 'MIDI', color: '#fff', startSec, duration: 8,
+      midi: { wave: 'sine', notes: [{ id: 'note-kept', pitch: 60, beat, length: 1, velocity: 0.8 }] } })
+
+    let resolved: RuntimeTrack[] = []
+
+    const resolve = (startSec: number, beat: number) => {
+      resolved = reuseResolvedTracks(resolved, [{ ...track, kind: 'instrument', clips: [clipAt(startSec, beat)] }, b6f5TrackS])
+      live.setTracks(resolved)
+    }
+
+    resolve(0, 4)
+    await live.playFrom(1)
+    const session = live.liveSession()
+    const notes = resolved[0]?.clips[0]?.midi
+    const heard = [session?.installedNoteOns]
+
+    for (const { startSec, beat } of [{ startSec: 0.5, beat: 4 }, { startSec: 0.5, beat: 5 }, { startSec: 0.5, beat: 4 }]) {
+      const adoptions = session?.adoptions ?? 0
+      resolve(startSec, beat)
+
+      if (heard.length === 1) expect(resolved[0]?.clips[0]?.midi).toBe(notes)
+      await live.until(() => (session?.adoptions ?? 0) > adoptions)
+      await live.settle()
+      heard.push(session?.installedNoteOns)
+    }
+
+    expect({ heard, adoptions: session?.adoptions }).toEqual({ heard: [[96_000], [120_000], [144_000], [120_000]], adoptions: 3 })
   }, false)
 })
 

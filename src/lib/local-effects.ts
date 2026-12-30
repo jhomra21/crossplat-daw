@@ -1,4 +1,5 @@
 import { createLocalProjectEntityRow, openLocalProjectDb, type LocalProjectEntityRow, type LocalProjectStoredValue } from '~/lib/local-project-db'
+import { createStoredRowsReader } from '~/lib/reuse-equal'
 import { notifyLocalProjectChanged } from '~/lib/local-project-changes'
 import { AUTOMATION_ROW_KIND, EFFECT_ROW_KIND, SIDECHAIN_ROW_KIND } from '~/lib/local-project-rows'
 import { guardTrackDevicesIn } from '~/lib/freeze/local-frozen-edit-guard'
@@ -206,10 +207,12 @@ export const currentLocalEffectRows = (
   return isLocalEffectRow<JsonValue>(current) ? [current] : []
 })
 
+export const readStoredLocalEffects = createStoredRowsReader((rows: LocalProjectEntityRow[]) => currentLocalEffectRows(rows))
+
 export const listLocalEffects = async (projectId: string): Promise<LocalEffectRow<JsonValue>[]> => {
   const db = await openLocalProjectDb(projectId)
 
-  return currentLocalEffectRows(await db.getAllFromIndex('entities', 'by-kind', EFFECT_ROW_KIND))
+  return readStoredLocalEffects(projectId, await db.getAllFromIndex('entities', 'by-kind', EFFECT_ROW_KIND))
 }
 
 export const setLocalEffect = async <TParams>(
