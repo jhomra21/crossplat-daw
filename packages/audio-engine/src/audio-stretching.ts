@@ -476,14 +476,16 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
   const inputRingFrameCapacity = effective.inputRingFrameCapacity
   const inputRings = Array.from({ length: options.channelCount }, () => new Float32Array(inputRingFrameCapacity))
   const monoRing = new Float32Array(inputRingFrameCapacity)
-  let pendingChannels = Array.from({ length: options.channelCount }, () => new Float32Array(overlapFrameCount))
-  let pendingMono = new Float32Array(overlapFrameCount)
+  // The window being built and the tail of the one before it, which the next window fades out.
+  const windowChannels = Array.from({ length: options.channelCount }, () => new Float32Array(windowFrameCount))
+  const windowMono = new Float32Array(windowFrameCount)
+  const pendingChannels = Array.from({ length: options.channelCount }, () => new Float32Array(overlapFrameCount))
+  const pendingMono = new Float32Array(overlapFrameCount)
   let framesSeen = 0
   let framesEmitted = 0
   let nextOutputStart = synthesisHop
   let initialized = false
   let state: WsolaStreamState = 'active'
-  let finishedStats: WsolaSinglePassStats | undefined
   let inputPeak = 0
   let outputPeak = 0
 
@@ -507,10 +509,12 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     return monoRing[frame % inputRingFrameCapacity] ?? 0
   }
 
-  const emit = (channels: Float32Array[], frameCount: number, write: WsolaOutputWriter, signal?: AbortSignal) => {
-    if (frameCount <= 0) return
+  // Hands over the first hop of the window, as a copy of its own, and keeps the overlap after it for the next window. The caller
+  // writes the output before it asks for the next, so nothing else may use the stream until then.
+  const emitWindow = function* (frameCount: number, signal?: AbortSignal): Generator<Float32Array[]> {
     throwIfAborted(signal)
-    const output = channels.map((channel) => channel.slice(0, frameCount))
+    const emitFrameCount = Math.min(synthesisHop, frameCount)
+    const output = windowChannels.map((channel) => channel.slice(0, emitFrameCount))
 
     for (const channel of output) {
       for (let frame = 0; frame < channel.length; frame += 1) outputPeak = Math.max(outputPeak, Math.abs(channel[frame] ?? 0))
@@ -520,17 +524,30 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     state = 'emitting'
 
     try {
-      write(output)
-      framesEmitted += frameCount
+      yield output
+      framesEmitted += emitFrameCount
     } finally {
       state = previousState
     }
+
+    const remainingFrameCount = Math.min(overlapFrameCount, frameCount - emitFrameCount)
+
+    const keepTail = (window: Float32Array, pending: Float32Array) => {
+      pending.set(window.subarray(emitFrameCount, emitFrameCount + remainingFrameCount))
+      pending.fill(0, remainingFrameCount)
+    }
+
+    windowChannels.forEach((channel, index) => {
+      const pending = pendingChannels[index]
+
+      if (!pending) throw new Error('WSOLA stream output channel is missing.')
+      keepTail(channel, pending)
+    })
+    keepTail(windowMono, pendingMono)
   }
 
-  const initialize = (write: WsolaOutputWriter, signal?: AbortSignal) => {
+  const firstWindow = function* (signal?: AbortSignal) {
     const frameCount = Math.min(windowFrameCount, outputFrameCount)
-    const windowChannels = Array.from({ length: options.channelCount }, () => new Float32Array(frameCount))
-    const windowMono = new Float32Array(frameCount)
 
     for (let frame = 0; frame < frameCount; frame += 1) {
       if ((frame & 4095) === 0) throwIfAborted(signal)
@@ -545,17 +562,7 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
       windowMono[frame] = monoSampleAt(frame)
     }
 
-    const emitFrameCount = Math.min(synthesisHop, frameCount)
-    emit(windowChannels, emitFrameCount, write, signal)
-    const remainingFrameCount = Math.min(overlapFrameCount, frameCount - emitFrameCount)
-    pendingChannels = windowChannels.map((channel) => {
-      const pending = new Float32Array(overlapFrameCount)
-      pending.set(channel.subarray(emitFrameCount, emitFrameCount + remainingFrameCount))
-
-      return pending
-    })
-    pendingMono = new Float32Array(overlapFrameCount)
-    pendingMono.set(windowMono.subarray(emitFrameCount, emitFrameCount + remainingFrameCount))
+    yield* emitWindow(frameCount, signal)
     initialized = true
   }
 
@@ -587,7 +594,7 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     return Math.min(inputFrameCount, Math.max(0, maxInputStart) + Math.max(overlapFrameCount, outputWindowFrameCount))
   }
 
-  const processNextWindow = (write: WsolaOutputWriter, signal?: AbortSignal) => {
+  const nextWindow = function* (signal?: AbortSignal) {
     throwIfAborted(signal)
     const stretchRatio = outputFrameCount / inputFrameCount
     const expectedInputStart = Math.round(nextOutputStart / stretchRatio)
@@ -607,8 +614,6 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     }
 
     const frameCount = Math.min(windowFrameCount, outputFrameCount - nextOutputStart)
-    const windowChannels = Array.from({ length: options.channelCount }, () => new Float32Array(frameCount))
-    const windowMono = new Float32Array(frameCount)
 
     for (let frame = 0; frame < frameCount; frame += 1) {
       if ((frame & 4095) === 0) throwIfAborted(signal)
@@ -627,31 +632,19 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
       }
     }
 
-    const emitFrameCount = Math.min(synthesisHop, frameCount)
-    emit(windowChannels, emitFrameCount, write, signal)
-    const remainingFrameCount = Math.min(overlapFrameCount, frameCount - emitFrameCount)
-    pendingChannels = windowChannels.map((channel) => {
-      const pending = new Float32Array(overlapFrameCount)
-      pending.set(channel.subarray(emitFrameCount, emitFrameCount + remainingFrameCount))
-
-      return pending
-    })
-    pendingMono = new Float32Array(overlapFrameCount)
-    pendingMono.set(windowMono.subarray(emitFrameCount, emitFrameCount + remainingFrameCount))
+    yield* emitWindow(frameCount, signal)
     nextOutputStart += synthesisHop
   }
 
-  const drain = (write: WsolaOutputWriter, signal?: AbortSignal) => {
-    const initialFrameCount = Math.min(inputFrameCount, Math.min(windowFrameCount, outputFrameCount))
+  // The number of source frames the next window waits for.
+  const framesAwaited = () => {
+    if (!initialized) return Math.min(inputFrameCount, windowFrameCount, outputFrameCount)
 
-    if (!initialized && framesSeen >= initialFrameCount) initialize(write, signal)
-
-    while (initialized && nextOutputStart < outputFrameCount && framesSeen >= requiredSourceEndFrame()) {
-      processNextWindow(write, signal)
-    }
+    return nextOutputStart < outputFrameCount ? requiredSourceEndFrame() : Infinity
   }
 
-  const push = (channels: Float32Array[], write: WsolaOutputWriter, signal = options.signal) => {
+  // Takes in source frames and yields each output window they complete.
+  const accept = function* (channels: Float32Array[], signal?: AbortSignal) {
     if (state !== 'active') throw new Error('WSOLA stream cannot accept audio after finish.')
     throwIfAborted(signal)
 
@@ -664,8 +657,11 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
 
     if (framesSeen + frameCount > inputFrameCount) throw new Error('WSOLA stream received more source frames than declared.')
     const channelGain = 1 / options.channelCount
+    let completed = false
 
     try {
+      let awaited = framesAwaited()
+
       for (let localFrame = 0; localFrame < frameCount; localFrame += 1) {
         if ((localFrame & 4095) === 0) throwIfAborted(signal)
         let mono = 0
@@ -684,21 +680,21 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
 
         monoRing[ringIndex] = mono
         framesSeen += 1
-        drain(write, signal)
+
+        while (framesSeen >= awaited) {
+          yield* initialized ? nextWindow(signal) : firstWindow(signal)
+          awaited = framesAwaited()
+        }
       }
-    } catch (error) {
-      state = 'failed'
-      throw error
+
+      completed = true
+    } finally {
+      // Also reached when the caller's write threw and it stopped asking for output.
+      if (!completed) state = 'failed'
     }
   }
 
-  const finish = (write: WsolaOutputWriter, signal = options.signal): WsolaSinglePassStats => {
-    if (state === 'finished') {
-      if (!finishedStats) throw new Error('WSOLA stream finished without completion statistics.')
-
-      return finishedStats
-    }
-
+  const complete = function* (signal?: AbortSignal) {
     if (state === 'emitting') throw new Error('WSOLA stream output emission is already in progress.')
 
     if (state === 'finishing') throw new Error('WSOLA stream finish is already in progress.')
@@ -710,242 +706,41 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     state = 'finishing'
 
     try {
-      drain(write, signal)
-
-      while (nextOutputStart < outputFrameCount) processNextWindow(write, signal)
+      while (nextOutputStart < outputFrameCount) yield* nextWindow(signal)
 
       if (!initialized || framesEmitted !== outputFrameCount) {
         throw new Error('WSOLA stream did not produce the declared output frame count.')
       }
 
-      finishedStats = {
-        inputPeak,
-        outputPeak,
-        inputRingFrameCapacity,
-        overlapFrameCapacity: overlapFrameCount,
-      }
       state = 'finished'
-
-      return finishedStats
-    } catch (error) {
-      state = 'failed'
-      throw error
+    } finally {
+      if (state !== 'finished') state = 'failed'
     }
   }
 
-  let asyncFinishDrain: (() => Promise<void>) | undefined
+  const finishedStats = (): WsolaSinglePassStats => ({
+    inputPeak,
+    outputPeak,
+    inputRingFrameCapacity,
+    overlapFrameCapacity: overlapFrameCount,
+  })
 
   return {
-    push,
-    finish,
-    pushAsync: async (
-      channels: Float32Array[],
-      write: WsolaAsyncOutputWriter,
-      signal = options.signal,
-    ) => {
-      if (state !== 'active') throw new Error('WSOLA stream cannot accept audio after finish.')
-      throwIfAborted(signal)
-
-      if (channels.length !== options.channelCount) throw new Error('WSOLA stream channel count changed.')
-      const frameCount = channels[0]?.length ?? 0
-
-      for (const channel of channels) {
-        if (channel.length !== frameCount) throw new Error('WSOLA stream input channels must have matching frame counts.')
-      }
-
-      if (framesSeen + frameCount > inputFrameCount) throw new Error('WSOLA stream received more source frames than declared.')
-      const channelGain = 1 / options.channelCount
-
-      const emitAsync = async (output: Float32Array[], count: number) => {
-        if (count <= 0) return
-        throwIfAborted(signal)
-        const copied = output.map((channel) => channel.slice(0, count))
-
-        for (const channel of copied) {
-          for (let frame = 0; frame < channel.length; frame += 1) {
-            outputPeak = Math.max(outputPeak, Math.abs(channel[frame] ?? 0))
-          }
-        }
-
-        const previousState = state
-        state = 'emitting'
-
-        try {
-          await write(copied)
-          framesEmitted += count
-        } finally {
-          state = previousState
-        }
-      }
-
-      const initializeAsync = async () => {
-        const count = Math.min(windowFrameCount, outputFrameCount)
-        const windowChannels = Array.from({ length: options.channelCount }, () => new Float32Array(count))
-        const windowMono = new Float32Array(count)
-
-        for (let frame = 0; frame < count; frame += 1) {
-          if ((frame & 4095) === 0) throwIfAborted(signal)
-
-          for (let channel = 0; channel < options.channelCount; channel += 1) {
-            const target = windowChannels[channel]
-
-            if (!target) throw new Error('WSOLA stream output channel is missing.')
-            target[frame] = sourceSampleAt(channel, frame)
-          }
-
-          windowMono[frame] = monoSampleAt(frame)
-        }
-
-        const emitted = Math.min(synthesisHop, count)
-        await emitAsync(windowChannels, emitted)
-        const remaining = Math.min(overlapFrameCount, count - emitted)
-        pendingChannels = windowChannels.map((channel) => {
-          const pending = new Float32Array(overlapFrameCount)
-          pending.set(channel.subarray(emitted, emitted + remaining))
-
-          return pending
-        })
-        pendingMono = new Float32Array(overlapFrameCount)
-        pendingMono.set(windowMono.subarray(emitted, emitted + remaining))
-        initialized = true
-      }
-
-      const processNextAsync = async () => {
-        throwIfAborted(signal)
-        const ratio = outputFrameCount / inputFrameCount
-        const expectedInputStart = Math.round(nextOutputStart / ratio)
-        const minInputStart = Math.max(0, expectedInputStart - searchFrameCount)
-        const maxInputStart = Math.min(inputFrameCount - overlapFrameCount, expectedInputStart + searchFrameCount)
-        let bestInputStart = Math.max(0, Math.min(expectedInputStart, maxInputStart))
-        let bestScore = -Infinity
-
-        for (let inputStart = minInputStart; inputStart <= maxInputStart; inputStart += 1) {
-          const score = scoreOverlap(inputStart, signal)
-
-          if (score > bestScore) {
-            bestScore = score
-            bestInputStart = inputStart
-          }
-        }
-
-        const count = Math.min(windowFrameCount, outputFrameCount - nextOutputStart)
-        const windowChannels = Array.from({ length: options.channelCount }, () => new Float32Array(count))
-        const windowMono = new Float32Array(count)
-
-        for (let frame = 0; frame < count; frame += 1) {
-          if ((frame & 4095) === 0) throwIfAborted(signal)
-          const inputMono = monoSampleAt(bestInputStart + frame)
-          const fadeIn = overlapFrameCount > 0 ? frame / overlapFrameCount : 1
-          windowMono[frame] = frame < overlapFrameCount
-            ? (pendingMono[frame] ?? 0) * (1 - fadeIn) + inputMono * fadeIn
-            : inputMono
-
-          for (let channel = 0; channel < options.channelCount; channel += 1) {
-            const target = windowChannels[channel]
-
-            if (!target) throw new Error('WSOLA stream output channel is missing.')
-            const inputSample = sourceSampleAt(channel, bestInputStart + frame)
-            target[frame] = frame < overlapFrameCount
-              ? (pendingChannels[channel]?.[frame] ?? 0) * (1 - fadeIn) + inputSample * fadeIn
-              : inputSample
-          }
-        }
-
-        await emitAsync(windowChannels, Math.min(synthesisHop, count))
-        const remaining = Math.min(overlapFrameCount, count - Math.min(synthesisHop, count))
-        const emitted = Math.min(synthesisHop, count)
-        pendingChannels = windowChannels.map((channel) => {
-          const pending = new Float32Array(overlapFrameCount)
-          pending.set(channel.subarray(emitted, emitted + remaining))
-
-          return pending
-        })
-        pendingMono = new Float32Array(overlapFrameCount)
-        pendingMono.set(windowMono.subarray(emitted, emitted + remaining))
-        nextOutputStart += synthesisHop
-      }
-
-      const drainAsync = async () => {
-        const initial = Math.min(inputFrameCount, Math.min(windowFrameCount, outputFrameCount))
-
-        if (!initialized && framesSeen >= initial) await initializeAsync()
-
-        while (initialized && nextOutputStart < outputFrameCount && framesSeen >= requiredSourceEndFrame()) {
-          await processNextAsync()
-        }
-      }
-
-      asyncFinishDrain = async () => {
-        while (nextOutputStart < outputFrameCount) await processNextAsync()
-      }
-
-      try {
-        for (let localFrame = 0; localFrame < frameCount; localFrame += 1) {
-          if ((localFrame & 4095) === 0) throwIfAborted(signal)
-          let mono = 0
-          const ringIndex = framesSeen % inputRingFrameCapacity
-
-          for (let channel = 0; channel < options.channelCount; channel += 1) {
-            const source = channels[channel]
-            const ring = inputRings[channel]
-
-            if (!source || !ring) throw new Error('WSOLA stream input channel is missing.')
-            const sample = source[localFrame] ?? 0
-            ring[ringIndex] = sample
-            inputPeak = Math.max(inputPeak, Math.abs(sample))
-            mono = Math.fround(mono + sample * channelGain)
-          }
-
-          monoRing[ringIndex] = mono
-          framesSeen += 1
-          await drainAsync()
-        }
-      } catch (error) {
-        state = 'failed'
-        throw error
-      }
+    push: (channels: Float32Array[], write: WsolaOutputWriter, signal = options.signal) => {
+      for (const output of accept(channels, signal)) write(output)
     },
-    finishAsync: async (
-      write: WsolaAsyncOutputWriter,
-      signal = options.signal,
-    ): Promise<WsolaSinglePassStats> => {
-      if (state === 'finished') {
-        if (!finishedStats) throw new Error('WSOLA stream finished without completion statistics.')
+    finish: (write: WsolaOutputWriter, signal = options.signal) => {
+      if (state !== 'finished') for (const output of complete(signal)) write(output)
 
-        return finishedStats
-      }
+      return finishedStats()
+    },
+    pushAsync: async (channels: Float32Array[], write: WsolaAsyncOutputWriter, signal = options.signal) => {
+      for (const output of accept(channels, signal)) await write(output)
+    },
+    finishAsync: async (write: WsolaAsyncOutputWriter, signal = options.signal) => {
+      if (state !== 'finished') for (const output of complete(signal)) await write(output)
 
-      if (state === 'emitting') throw new Error('WSOLA stream output emission is already in progress.')
-
-      if (state === 'finishing') throw new Error('WSOLA stream finish is already in progress.')
-
-      if (state === 'failed') throw new Error('WSOLA stream cannot finish after a failed completion.')
-      throwIfAborted(signal)
-
-      if (framesSeen !== inputFrameCount) throw new Error('WSOLA stream ended before every declared source frame was supplied.')
-      state = 'finishing'
-
-      try {
-        if (!asyncFinishDrain) throw new Error('WSOLA async stream support is unavailable.')
-        await asyncFinishDrain()
-
-        if (!initialized || framesEmitted !== outputFrameCount) {
-          throw new Error('WSOLA stream did not produce the declared output frame count.')
-        }
-
-        finishedStats = {
-          inputPeak,
-          outputPeak,
-          inputRingFrameCapacity,
-          overlapFrameCapacity: overlapFrameCount,
-        }
-        state = 'finished'
-
-        return finishedStats
-      } catch (error) {
-        state = 'failed'
-        throw error
-      }
+      return finishedStats()
     },
     memoryBounds: (): WsolaSinglePassMemoryBounds => ({
       inputRingFrameCapacity,
