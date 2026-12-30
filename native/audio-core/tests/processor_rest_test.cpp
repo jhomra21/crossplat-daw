@@ -4,7 +4,7 @@
 //               LFO jumps on waking, an effect that sounds on silence goes quiet, or an effect never rests at all
 //   continuous  a rested effect answers differently from one that ran all along
 //   hidden      an effect whose output is silent but whose loop still rings (Dry/Wet at 0) rests and loses, or freezes, the loop;
-//               a frozen loop stops
+//               a frozen loop stops; what a part of an effect held when it was switched off comes back after the rest
 //   changes     a parameter event, a state patch, a tempo change or a bypass that arrives while resting is missed or applied late
 //   arrivals    a control that has arrived still moves, or never counts as arrived: a delay filter that drifts on while the delay runs
 //               and stands while it rests, a move too small for Fade, an Auto Filter linked in a held attack, a tail that ends below
@@ -188,6 +188,19 @@ void hidden() {
   frozen.awake.patch(state);
   const double reverb_rest = frozen.until_rest(20.0);
   report(reverb_rest < 0.0 && frozen.last_peak > 1.0e-4F, "reverb", "a frozen tail goes on (peak)", frozen.last_peak);
+
+  Pair reflected(reverb, {DAW_AUDIO_PROCESSOR_PARAMETER_REVERB_REFLECTIONS});
+  reflected.burst(17);
+  reflected.step(noise(18, 0.25, kBlock), {event_of(DAW_AUDIO_PROCESSOR_PARAMETER_REVERB_REFLECTIONS, 0.0F)});
+  reflected.burst(19);
+  const double emptied = reflected.until_rest(60.0);
+  reflected.step(std::vector<float>(kBlock), {event_of(DAW_AUDIO_PROCESSOR_PARAMETER_REVERB_REFLECTIONS, 1.0F)});
+  float returned = 0.0F;
+  for (uint32_t block = 0; block < kRate / kBlock; ++block) {
+    reflected.step(std::vector<float>(kBlock));
+    returned = std::max(returned, reflected.last_peak);
+  }
+  report(emptied >= 0.0 && returned == 0.0F, "reverb", "Reflect up after a rest at Reflect 0 brings nothing back (peak)", returned);
 }
 
 void changes() {

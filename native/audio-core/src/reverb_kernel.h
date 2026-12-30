@@ -167,6 +167,7 @@ class ReverbKernel {
     wet_.prepare(rate_, 10.0);
     diffuse_.prepare(rate_, 20.0);
     reflect_.prepare(rate_, 20.0);
+    reflection_feed_.prepare(rate_, 5.0);
     diffusion_.prepare(rate_, 30.0);
     stereo_.prepare(rate_, 30.0);
     input_gain_.prepare(rate_, 20.0);
@@ -200,7 +201,7 @@ class ReverbKernel {
 
   // Nothing but silence has gone in and round the network for longer than all its delays together, and every control has arrived.
   bool at_rest() const {
-    for (const OnePole *smoother : {&wet_, &diffuse_, &reflect_, &diffusion_, &input_gain_, &freeze_, &stereo_}) if (smoother->current != smoother->target) return false;
+    for (const OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) if (smoother->current != smoother->target) return false;
     for (const Glide *glide : {&pre_delay_, &onset_, &size_}) if (glide->current != glide->target) return false;
     for (uint32_t line = 0; line < lines_; ++line) {
       if ((dynamic_ && !dsp::isSilent(line_allpass_[line])) || (low_active_ && !dsp::isSilent(low_state_[line]))
@@ -259,7 +260,9 @@ class ReverbKernel {
     const double tail_delay = pre_delay + onset;
     const std::array<double, 2> tail_input{read_input(0, tail_delay), read_input(1, tail_delay)};
     std::array<double, 2> early{0.0, 0.0};
-    if (reflect > 0.0) early = reflections(n, pre_delay, reflect);
+    const double reflection_feed = reflection_feed_.next();
+    if (reflect > 0.0) early = reflections(n, pre_delay, reflect, reflection_feed);
+    else silence_reflections(n);
 
     std::array<double, kMaximumChannels> bus;
     if (channels_ == 16U) run_diffuser<16>(n, tail_input, bus);
@@ -437,13 +440,13 @@ class ReverbKernel {
 
   // Feed-forward cascade: every stage adds a delayed, scaled copy of what the stages before it produced, so eight stages leave
   // 256 echoes whose level falls with their delay. The Shape sets the stage gain; Spin moves each stage's delay (see control_tick).
-  std::array<double, 2> reflections(uint32_t n, double pre_delay, double level) {
+  std::array<double, 2> reflections(uint32_t n, double pre_delay, double level, double feed) {
     std::array<double, 2> result{0.0, 0.0};
     for (uint32_t channel = 0; channel < 2; ++channel) {
       double x = read_input(channel, pre_delay);
       for (uint32_t stage = 0; stage < kReflectionStages; ++stage) {
         float *ring = reflection_[channel] + stage;
-        ring[static_cast<size_t>(n & reflection_mask_) * kReflectionStages] = static_cast<float>(x);
+        ring[static_cast<size_t>(n & reflection_mask_) * kReflectionStages] = static_cast<float>(x * feed);
         const uint32_t whole = reflection_whole_[channel][stage];
         const double newer = static_cast<double>(ring[static_cast<size_t>((n - whole) & reflection_mask_) * kReflectionStages]);
         const double older = static_cast<double>(ring[static_cast<size_t>((n - whole - 1U) & reflection_mask_) * kReflectionStages]);
@@ -452,6 +455,11 @@ class ReverbKernel {
       result[channel] = x * reflection_norm_ * level;
     }
     return result;
+  }
+
+  // While Reflect is at 0 the rings go on in time with silence, so nothing they held is heard when it comes back up.
+  void silence_reflections(uint32_t n) {
+    for (float *ring : reflection_) std::fill_n(ring + static_cast<size_t>(n & reflection_mask_) * kReflectionStages, kReflectionStages, 0.0F);
   }
 
   double dc_block(uint32_t channel, double x) {
@@ -528,6 +536,7 @@ class ReverbKernel {
     wet_.target = wet;
     diffuse_.target = std::clamp(static_cast<double>(v.diffuse), 0.0, 1.0);
     reflect_.target = std::clamp(static_cast<double>(v.reflections), 0.0, 1.0);
+    reflection_feed_.target = reflect_.target > 0.0 ? 1.0 : 0.0;
     diffusion_.target = std::clamp(static_cast<double>(v.diffusion), 0.0, 1.0);
     input_gain_.target = freeze && c.cut ? 0.0 : 1.0;
     freeze_.target = freeze ? 1.0 : 0.0;
@@ -593,7 +602,7 @@ class ReverbKernel {
   }
 
   void snap() {
-    for (OnePole *smoother : {&wet_, &diffuse_, &reflect_, &diffusion_, &input_gain_, &freeze_, &stereo_}) smoother->current = smoother->target;
+    for (OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) smoother->current = smoother->target;
     pre_delay_.current = pre_delay_.target;
     onset_.current = onset_.target;
     size_.current = size_.target;
@@ -728,6 +737,7 @@ class ReverbKernel {
   double shape_ = -1.0;
 
   OnePole wet_, diffuse_, reflect_, diffusion_, input_gain_, freeze_, stereo_;
+  OnePole reflection_feed_;  // fades what enters the reflection rings, so its first and last frame are no step in the echoes
   Glide pre_delay_, onset_, size_;
   uint32_t smooth_ = 99;
   double size_last_ = 0.0;

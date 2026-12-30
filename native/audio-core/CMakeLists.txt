@@ -360,7 +360,7 @@ if(BUILD_TESTING)
   else()
     target_compile_options(daw-reverb-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
   endif()
-  foreach(group decay shelves freeze stereo guards rates)
+  foreach(group decay shelves freeze stereo guards rates reflect-return)
     add_test(NAME daw-reverb-${group} COMMAND daw-reverb-test ${group})
   endforeach()
 

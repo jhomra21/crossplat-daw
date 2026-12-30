@@ -2,7 +2,7 @@
 // DSP checks as the core's harness (native/audio-core/tests/dsp_harness_*.cpp), with the same gates where the two compute alike.
 import { describe, expect, test } from 'bun:test'
 import { evaluateAsset, type EvaluatedProcessor, type ProcessorConstructor } from '../test-support/worklet-evaluate'
-import { autoFilterWorklet, delayWorklet, limiterWorklet, modulationWorklet, saturatorWorklet } from './worklet-manifest'
+import { autoFilterWorklet, delayWorklet, limiterWorklet, modulationWorklet, reverbWorklet, saturatorWorklet } from './worklet-manifest'
 
 const RATE = 48_000
 const BLOCK = 128
@@ -315,6 +315,25 @@ describe('v1 autofilter worklet', () => {
     run(true, 3000, 0)
     run(false, 40, 0.001)
     expect(apart).toBe(0)
+  })
+})
+
+describe('v1 reverb worklet', () => {
+  test('Reflect back up from 0 brings no old sound with it and does not click', async () => {
+    const rig = await create(reverbWorklet.modulePath, reverbWorklet.processorName)
+    configure(rig.processor, 1, { enabled: true })
+    // Starts at its peak, where an abrupt start steps furthest; every run holds whole cycles.
+    const tone = sine(100, 0.5, RATE / 2 + 120).subarray(120)
+    const alone = { 'reverb.wet': 1, 'reverb.diffuse': 0, 'reverb.decaySec': 0.2 }
+    render(rig, tone, { ...alone, 'reverb.reflections': 1 })
+    render(rig, tone, { ...alone, 'reverb.reflections': 0 })
+    render(rig, new Float32Array(RATE), { ...alone, 'reverb.reflections': 0 })
+    const silence = render(rig, new Float32Array(RATE / 2), { ...alone, 'reverb.reflections': 1 })
+    expect(silence.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0)).toBeLessThan(1e-9)
+
+    render(rig, tone, { ...alone, 'reverb.reflections': 0 })
+    const rising = render(rig, tone, { ...alone, 'reverb.reflections': 1 })
+    expect(largestStep(rising, 0, rising.length - 1)).toBeLessThan(0.5 * largestStep(tone, 0, tone.length - 1))
   })
 })
 
