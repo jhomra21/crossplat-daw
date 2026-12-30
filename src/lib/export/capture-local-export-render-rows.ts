@@ -1,6 +1,7 @@
 import { normalizeLocalAutomationEnvelopes } from "~/lib/local-automation"
-import { currentLocalEffectRows, type LocalEffectRow } from "~/lib/local-effects"
-import { openLocalProjectDb } from "~/lib/local-project-db"
+import { createStoredRowsReader } from "~/lib/reuse-equal"
+import { readStoredLocalEffects, type LocalEffectRow } from "~/lib/local-effects"
+import { openLocalProjectDb, type LocalProjectEntityRow } from "~/lib/local-project-db"
 import { AUTOMATION_ROW_KIND, EFFECT_ROW_KIND } from "~/lib/local-project-rows"
 import { effectParamsByInstanceId, type JsonValue } from "@daw-browser/shared"
 import { DEFAULT_BPM } from "@daw-browser/timeline-core/project-defaults"
@@ -11,6 +12,11 @@ type LocalExportRenderRowsSnapshot = {
   automationEnvelopes: ReturnType<typeof normalizeLocalAutomationEnvelopes>
   bpm: number
 }
+
+// A lane is migrated with the params of the effect it moves, so both kinds of rows decide what it reads as.
+const readStoredAutomation = createStoredRowsReader(({ lanes, effects }: { lanes: LocalProjectEntityRow["value"][]; effects: LocalEffectRow<JsonValue>[] }) => (
+  normalizeLocalAutomationEnvelopes(lanes, effectParamsByInstanceId(effects))
+))
 
 export const captureLocalExportRenderRowsSnapshot = async (
   projectId: string,
@@ -29,11 +35,11 @@ export const captureLocalExportRenderRowsSnapshot = async (
   const storedBpm = z.number().finite().safeParse(bpmRow?.value)
   const bpm = storedBpm.success ? storedBpm.data : DEFAULT_BPM
 
-  const effects = currentLocalEffectRows(effectRows)
+  const effects = readStoredLocalEffects(projectId, effectRows)
 
   return {
     effects,
-    automationEnvelopes: normalizeLocalAutomationEnvelopes(automationRows.map((row) => row.value), effectParamsByInstanceId(effects)),
+    automationEnvelopes: readStoredAutomation(projectId, { lanes: automationRows.map((row) => row.value), effects }),
     bpm,
   }
 }

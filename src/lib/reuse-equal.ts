@@ -1,3 +1,5 @@
+import { replaceEqualDeep } from '@tanstack/solid-query'
+
 const isObjectValue = <T>(value: T): value is T & object => typeof value === 'object' && value !== null
 
 const hasPlainPrototype = <T extends object>(value: T) => {
@@ -43,4 +45,17 @@ export const reuseEqualByKey = <T>(previous: T[], next: T[], key: (item: T) => s
   const items = next.map((item) => reuseSame(previousByKey.get(key(item)), item, same))
 
   return items.length === previous.length && items.every((item, index) => item === previous[index]) ? previous : items
+}
+
+// What `derive` makes of stored rows, for the project read last. Storage hands out new rows on every read, and checking and
+// migrating them costs many times more than comparing them, so equal rows give the result they gave before. The result is
+// shared by everyone who reads it and must not be changed in place.
+export const createStoredRowsReader = <Rows, Result>(derive: (rows: Rows) => Result) => {
+  let last: { projectId: string; rows: Rows; result: Result } | undefined
+
+  return (projectId: string, rows: Rows): Result => {
+    if (last?.projectId !== projectId || replaceEqualDeep(last.rows, rows) !== last.rows) last = { projectId, rows, result: derive(rows) }
+
+    return last.result
+  }
 }
