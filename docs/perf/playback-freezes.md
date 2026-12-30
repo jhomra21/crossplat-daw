@@ -50,6 +50,6 @@ Production builds, full interaction run, worst frame in ms:
 
 ## What is left
 
-- Dragging a clip while playing still has frames of 84 to 100 ms. Every step of the drag is an edit, and an edit compiles the project.
+- Dragging a clip while playing had frames of 84 to 100 ms. That is fixed: see `clip-drag-freezes.md`.
 - The first refresh after an edit that changes only what the session takes live (a volume, an automation lane) compiles once.
 - In plain playback one garbage collection of 19 ms and one window search of 21 ms were seen in three profiled passes.
