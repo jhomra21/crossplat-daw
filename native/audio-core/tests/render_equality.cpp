@@ -6,7 +6,8 @@
 //   steady   nothing moves                      events   values on the first, a middle and the last frame, two on one frame
 //   lines    a value on every frame             turns    a line in every other block, so moving and settled blocks alternate
 //   tables   parameter blocks, one value per block or per frame, some with events beside them
-//   patches  settings change between blocks, also while automation plays
+//   settings settings change between blocks and nothing else moves
+//   patches  the same while automation plays
 //   bursts   the same with pauses in which every glide ends
 //   bypass   Bypass and the device's own switch
 //   chain    devices are added, removed, moved and replaced while the old ones fade
@@ -81,6 +82,8 @@ const std::vector<Row> &rows() {
       {"autofilter", "peak, no Hi-Quality", swept + Fields{u(8, 0), u(4, 4), u(68, 1), u(40, 2)}, 0},
       {"autofilter", "24 dB, no Hi-Quality", {u(8, 0), u(60, 1), f(28, 4.0F), u(72, 1)}, 0},
       {"saturator", "colour", color},
+      // Differs from the row above in a switch only, so a patch between the two moves nothing else.
+      {"saturator", "colour, hard", color + Fields{u(8, DAW_AUDIO_SATURATOR_CURVE_HARD)}},
       {"saturator", "warp, half wet", {u(8, DAW_AUDIO_SATURATOR_CURVE_WARP), f(20, 18.0F), f(28, 0.5F)}},
       {"saturator", "bass, nearly dry", color + Fields{u(8, DAW_AUDIO_SATURATOR_CURVE_BASS), f(28, 0.03F)}},
       {"saturator", "soft post clip, analog", color + Fields{u(8, DAW_AUDIO_SATURATOR_CURVE_ANALOG), u(16, 1), f(20, 20.0F)}, 6},
@@ -135,8 +138,8 @@ struct Sort {
   const char *name;
   uint32_t actions;
 };
-constexpr std::array<Sort, 13> kSorts{{{"steady", 0}, {"events", kEvents}, {"lines", kLines}, {"turns", kLines | kTurns}, {"tables", kTables},
-  {"patches", kPatches | kEvents}, {"bursts", kPatches | kEvents | kBursts}, {"bypass", kBypass}, {"chain", kChain}, {"taps", kTaps | kEvents}, {"input", kInput | kBypass}, {"song", kSong},
+constexpr std::array<Sort, 14> kSorts{{{"steady", 0}, {"events", kEvents}, {"lines", kLines}, {"turns", kLines | kTurns}, {"tables", kTables},
+  {"settings", kPatches}, {"patches", kPatches | kEvents}, {"bursts", kPatches | kEvents | kBursts}, {"bypass", kBypass}, {"chain", kChain}, {"taps", kTaps | kEvents}, {"input", kInput | kBypass}, {"song", kSong},
   {"all", kEvents | kLines | kTables | kPatches | kBypass | kChain | kTaps | kInput | kSong}}};
 constexpr std::array<uint32_t, 4> kBlocks{128, 77, 1, 0};  // 0: a new size every block
 
