@@ -2,11 +2,8 @@ import { createEffect, createSignal, onCleanup } from 'solid-js'
 
 import { isLocalId, type NormalizedLegacyMidiClip, bestEffort } from '@daw-browser/shared'
 import type { Clip } from '@daw-browser/timeline-core/types'
-import {
-  createMidiEditorPersistence,
-  type MidiEditorPersistenceError,
-  type MidiEditorOperation,
-} from '~/lib/midi/editor-persistence'
+import { createMidiEditorPersistence, type MidiEditorPersistenceError } from '~/lib/midi/editor-persistence'
+import type { MidiEditorOperation } from '~/lib/midi/midi-editor-operations'
 import { z } from 'zod'
 import type { TrackEdit } from '~/hooks/useTimelineHistory'
 
@@ -36,6 +33,7 @@ export const canPersistMidiEditor = (
 
 export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) {
   let saveTimer: number | null = null
+  let saveQueued = false
   let adapter: ReturnType<typeof createMidiEditorPersistence> | undefined
   // The note edit is in history as soon as it is made, so Undo waits for the save still to come.
   let settleUnsaved: (() => void) | undefined
@@ -85,9 +83,8 @@ export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) 
         onCommitted: (midi) => {
           setPendingVersion((version) => version + 1)
 
-          if (isLocalId('project', projectId) && options.projectId() === projectId && options.clipId() === clipId) {
-            options.onLocalMidiSaved?.(clipId, midi)
-          }
+          // Also with the editor closed or on another clip by now: the timeline has no other way to these notes.
+          if (isLocalId('project', projectId) && options.projectId() === projectId) options.onLocalMidiSaved?.(clipId, midi)
         },
         onError: retainError,
         onSettled: () => setPendingVersion((version) => version + 1),
@@ -134,6 +131,18 @@ export function useMidiEditorPersistence(options: MidiEditorPersistenceOptions) 
     if (!settleUnsaved) void options.trackEdit?.(new Promise<void>((resolve) => { settleUnsaved = resolve }))
     setError()
     setPendingVersion((version) => version + 1)
+
+    // A local save runs beside the page and ends with it, so it starts at once: after the operations of this edit.
+    if (isLocalId('project', options.projectId() ?? '')) {
+      if (saveQueued) return
+      saveQueued = true
+      queueMicrotask(() => {
+        saveQueued = false
+        bestEffort(flush(), 'a failed save is reported through the persistence error signal')
+      })
+
+      return
+    }
 
     if (saveTimer) clearTimeout(saveTimer)
     saveTimer = window.setTimeout(() => {

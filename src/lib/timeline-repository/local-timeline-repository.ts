@@ -492,7 +492,8 @@ const flushScheduledLocalTimelineWrites = async (projectId?: string) => {
   await flushEntityWriteQueues(projectId)
 }
 
-const trackRepositoryWrite = <T>(projectId: string, write: () => Promise<T>): Promise<T> => {
+/** Runs a write in the order of the repository's own, which put back whole rows they read before. */
+export const trackRepositoryWrite = <T>(projectId: string, write: () => Promise<T>): Promise<T> => {
   const previous = projectMutationTails.get(projectId) ?? Promise.resolve()
   const operation = previous.catch(() => undefined).then(write)
   const tail = operation.then(() => undefined, () => undefined)

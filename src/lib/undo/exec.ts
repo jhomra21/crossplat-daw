@@ -1,6 +1,7 @@
 import { buildLocalClip } from '~/lib/clip-create'
 import type { ProjectControlClient } from '~/lib/project-control-client'
-import { commitMidiEditorOperations, flushMidiProjectWrites, type MidiEditorOperation } from '~/lib/midi/editor-persistence'
+import { commitMidiEditorOperations, flushMidiProjectWrites } from '~/lib/midi/editor-persistence'
+import type { MidiEditorOperation } from '~/lib/midi/midi-editor-operations'
 import type { MidiEditorNote } from '~/lib/midi-editor-grid'
 import type { OptimisticGrantScope } from '~/lib/optimistic-grant-scope'
 import type { convexApi, convexClient } from '~/lib/convex'
@@ -438,13 +439,12 @@ async function applyClipMidiNotesEntry(entry: Extract<HistoryEntry, { type: 'cli
   // Pending editor writes must land first, or they would re-apply on top of this replay.
   await flushMidiProjectWrites(deps.projectId)
 
-  const midi = await commitMidiEditorOperations({
+  await commitMidiEditorOperations({
     projectId: deps.projectId,
     clipId,
     operations: entry.data.changes.map((change) => midiNoteReplayOperation(change, direction)),
+    onCommitted: (midi) => deps.actions.commitClipMidi(clipId, midi),
   })
-
-  deps.actions.commitClipMidi(clipId, midi)
 }
 
 async function applyClipColorEntry(entry: Extract<HistoryEntry, { type: 'clip-color' }>, deps: Deps, direction: HistoryDirection) {

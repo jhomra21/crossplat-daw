@@ -61,6 +61,7 @@ class LocalEntityWriteQueue {
   private flushPromise: Promise<void> | null = null
   private retryDelayMs = 0
   private holders = 0
+  private otherWrites = 0
   private readonly statusState = createWriteStatus()
   private readonly listeners = new Set<(status: LocalEntityWriteStatus) => void>()
 
@@ -78,6 +79,22 @@ class LocalEntityWriteQueue {
       if (!held) return
       held = false
       this.holders -= 1
+      this.unregisterIfIdle()
+    }
+  }
+
+  /** Counts a write that is made elsewhere into the project's status, until the returned function is called. */
+  public beginOtherWrite(): () => void {
+    this.otherWrites += 1
+    this.setStatus(this.statusState.status() === 'failed' ? 'failed' : 'saving')
+    let open = true
+
+    return () => {
+      if (!open) return
+      open = false
+      this.otherWrites -= 1
+
+      if (!this.hasPendingWrites() && this.otherWrites === 0) this.setStatus('saved')
       this.unregisterIfIdle()
     }
   }
@@ -157,7 +174,7 @@ class LocalEntityWriteQueue {
 
   // A queue with pending or failed writes stays registered, so a reopen shares it instead of racing its retry.
   private unregisterIfIdle() {
-    if (this.holders === 0 && !this.hasPendingWrites() && queuesByProject.get(this.projectId) === this) {
+    if (this.holders === 0 && this.otherWrites === 0 && !this.hasPendingWrites() && queuesByProject.get(this.projectId) === this) {
       queuesByProject.delete(this.projectId)
     }
   }
@@ -199,7 +216,7 @@ class LocalEntityWriteQueue {
         ])
         await tx.done
         this.retryDelayMs = 0
-        this.setStatus(this.puts.size > 0 || this.deletes.size > 0 ? 'saving' : 'saved')
+        this.setStatus(this.puts.size > 0 || this.deletes.size > 0 || this.otherWrites > 0 ? 'saving' : 'saved')
       } catch (error) {
         for (const write of puts) {
           const key = entityKey(write.kind, write.id)
