@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  flush,
   onCleanup,
   untrack,
   createRenderEffect,
@@ -18,6 +19,7 @@ import { TIMELINE_HEADER_HEIGHT, timelineContentEndSec, timelineDurationSec } fr
 import { useTimelineViewport } from "~/hooks/useTimelineViewport";
 import { useTimelineKeyboard } from "~/hooks/useTimelineKeyboard";
 import { useProjectLoadGate } from "~/hooks/useProjectLoadGate";
+import { createPlaybackTracks } from "~/hooks/create-playback-tracks";
 import { createUnplayableClips } from "~/hooks/create-unplayable-clips";
 import { createTimelineLoopSelectionCommand } from "~/hooks/create-timeline-loop-selection";
 import { createTimelineFreezeCommands } from "~/hooks/create-timeline-freeze-commands";
@@ -344,6 +346,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   });
 
   const [renderTracks, setRenderTracks] = createSignal<Track[]>([]);
+  const playbackTracks = createPlaybackTracks(projectId, renderTracks);
   const recordingTargetLock = createRecordingTargetLock(renderTracks);
   onCleanup(recordingTargetLock.release);
   const [bufferVersion, setBufferVersion] = createSignal(0);
@@ -514,7 +517,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     projectId,
     userId,
     fullView,
-    renderTracks,
+    renderTracks: playbackTracks,
     bpm,
     timeSignature,
     sidechainRoutes,
@@ -687,7 +690,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   } = usePlayheadControls({
     audioEngine,
     requiresNativeAudio,
-    tracks: renderTracks,
+    tracks: playbackTracks,
     bpm,
     resolveAudioSource,
     loopEnabled,
@@ -929,7 +932,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   getPlaybackCompileInputs = createPlaybackCompileInputs({
     projectId,
-    tracks: renderTracks,
+    tracks: playbackTracks,
     // Everything else `compilePlaybackSnapshot` reads. The effect and automation rows it takes from storage show here too.
     read: () => ({
       userId: userId(),
@@ -1035,10 +1038,11 @@ const Timeline: Component<TimelineProps> = (props) => {
     const match = trackLookup().clipEntryById.get(clipId);
 
     if (!match) return;
-    projection.replaceLocalClip(match.trackId, {
+    // The caller stops projecting its pending edit next. Without the flush, playback could read the notes from before it.
+    flush(() => projection.replaceLocalClip(match.trackId, {
       ...match.clip,
       midi,
-    });
+    }));
   };
 
   // Cloud project metadata is owner-only, including when written through the shared control path.
@@ -1881,7 +1885,7 @@ const Timeline: Component<TimelineProps> = (props) => {
   const rescheduleLoopPlayback = () => {
     // Prepared browser or native sessions adopt changes through their desired schedule.
     if (!isPortableBrowserPlaybackPrepared() && isPlaying() && !isNativePlaybackPrepared()) {
-      void restartTimelineSchedule(renderTracks()).catch((cause: unknown) => {
+      void restartTimelineSchedule(playbackTracks()).catch((cause: unknown) => {
         console.error("[Timeline] failed to reschedule loop playback", cause);
       });
     }
@@ -2250,7 +2254,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     openEffectsForTarget,
     captureStructuralPlaybackIntent,
     syncPlaybackBackend,
-    renderTracks,
+    renderTracks: playbackTracks,
     nativePlaybackEnabled: () => appPreferences.audio.preferences().nativePlaybackEnabled,
     captureVstState: async (instanceId) => desktopBridge()?.audioHost?.session.captureVstState(instanceId),
     persistState: persistVstState,
@@ -2618,15 +2622,15 @@ const Timeline: Component<TimelineProps> = (props) => {
   const onStructuralPlaybackChange = createInstrumentPlaybackChange({
     mountedProjectGeneration, awaitPlaybackPreparation, preparedInstrument, isStructuralRebuildInProgress,
     isPreparingPlayback, isPlaying, isNativePlaybackPrepared, isPortableBrowserPlaybackPrepared,
-    syncPlaybackBackend, renderTracks, captureStructuralPlaybackIntent,
+    syncPlaybackBackend, renderTracks: playbackTracks, captureStructuralPlaybackIntent,
   });
 
   const applyPortableProcessor = createApplyPortableProcessor({
-    liveProcessorControl, isNativePlaybackPrepared, isPortableBrowserPlaybackPrepared, syncPlaybackBackend, renderTracks,
+    liveProcessorControl, isNativePlaybackPrepared, isPortableBrowserPlaybackPrepared, syncPlaybackBackend, renderTracks: playbackTracks,
   });
 
   const onMixedReorderCommitted = createMixedReorderCommitted({
-    isNativePlaybackPrepared, isPortableBrowserPlaybackPrepared, isPlaying, syncPlaybackBackend, renderTracks,
+    isNativePlaybackPrepared, isPortableBrowserPlaybackPrepared, isPlaying, syncPlaybackBackend, renderTracks: playbackTracks,
     captureStructuralPlaybackIntent,
   });
 
@@ -2673,7 +2677,7 @@ const Timeline: Component<TimelineProps> = (props) => {
       drumRackBufferSync: sampledInstrumentSession.drumRackBufferSync,
       retryNativeInstrumentPreparation: async (identity: NativeInstrumentRetryIdentity) => {
         if (projectId() !== identity.projectId) return;
-        await restartTimelineSchedule(renderTracks(), {
+        await restartTimelineSchedule(playbackTracks(), {
           rebuildBackend: true,
           resumePlayback: isPlaying(),
           playheadSec: playheadSec(),
@@ -2731,7 +2735,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         const intent = playbackIntent ?? captureStructuralPlaybackIntent();
 
         if (!isPlaying() && !isNativePlaybackPrepared()) return;
-        void syncPlaybackBackend(renderTracks(), intent).catch((cause: unknown) => {
+        void syncPlaybackBackend(playbackTracks(), intent).catch((cause: unknown) => {
           console.error("[Timeline] failed to apply an external processor update to native playback", cause);
         });
       },

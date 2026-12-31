@@ -29,6 +29,7 @@ type MidiAdapter = {
   clipId: string
   flush: () => Promise<void>
   discard: () => void
+  hasOverlay: () => boolean
   project: (midi: NormalizedLegacyMidiClip) => NormalizedLegacyMidiClip
 }
 
@@ -103,20 +104,27 @@ export const projectMidiProjectTracks = (
   tracks: RuntimeTrack[],
 ): RuntimeTrack[] => {
   const adapters = new Map(
-    Array.from(midiAdapters.get(adapterKey(projectId)) ?? [], (adapter) => [adapter.clipId, adapter]),
+    Array.from(midiAdapters.get(adapterKey(projectId)) ?? []).flatMap((adapter) => adapter.hasOverlay() ? [[adapter.clipId, adapter] as const] : []),
   )
 
-  if (adapters.size === 0) return tracks
+  let changed = false
 
-  return tracks.map((track) => ({
-    ...track,
-    clips: track.clips.map((clip) => {
-      if (!clip.midi) return clip
-      const adapter = adapters.get(clip.id)
+  // Playback and the clip lookup follow this list: what no pending edit touches stays the same object.
+  const projected = tracks.map((track) => {
+    if (!track.clips.some((clip) => clip.midi && adapters.has(clip.id))) return track
+    changed = true
 
-      return adapter ? { ...clip, midi: adapter.project(normalizeLegacyMidiClip(clip.midi)) } : clip
-    }),
-  }))
+    return {
+      ...track,
+      clips: track.clips.map((clip) => {
+        const adapter = clip.midi ? adapters.get(clip.id) : undefined
+
+        return clip.midi && adapter ? { ...clip, midi: adapter.project(normalizeLegacyMidiClip(clip.midi)) } : clip
+      }),
+    }
+  })
+
+  return changed ? projected : tracks
 }
 
 export const discardMidiProjectWrites = (projectId: string): void => {
@@ -428,6 +436,7 @@ export const createMidiEditorPersistence = (input: {
     clipId: input.clipId,
     flush,
     discard,
+    hasOverlay: () => authoritativeMidi !== undefined || pendingOperations().length > 0,
     project,
   })
 
