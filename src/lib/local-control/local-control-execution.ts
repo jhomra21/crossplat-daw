@@ -1072,9 +1072,10 @@ export const executeLocalControlRequestInTransactionV1 = (
     ))
 
     if (removedExternalRows.length > 0) {
+      // The plan puts back every row it is given, so it gets the rows the request leaves, not those it found.
       const deletionPlan = planLocalExternalProcessorDeletion({
         selectedExternalRows: removedExternalRows,
-        retainedMixedEffectRows: [...context.rows.entities, ...restoredExternalEntities.values()]
+        retainedMixedEffectRows: model.entities
           .filter((row) => row.kind === 'effect' || row.kind === externalPluginEntityKind),
       })
 
