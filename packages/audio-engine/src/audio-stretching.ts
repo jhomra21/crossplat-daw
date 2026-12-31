@@ -465,6 +465,50 @@ const validatePipelineRequest = (source: WsolaPcmSource, config: WsolaStretchCon
   }
 }
 
+// Of the candidate positions in `search`, the first whose following frames correlate best with `tail`, or -1 when none has a score.
+const bestOverlapPosition = (search: Float32Array, tail: Float32Array, candidateCount: number) => {
+  let tailEnergy = 0
+  let bestPosition = -1
+  let bestScore = -Infinity
+
+  for (const sample of tail) tailEnergy += sample * sample
+
+  for (let position = 0; position < candidateCount; position += 1) {
+    let correlation = 0
+    let energy = 0
+
+    for (let frame = 0; frame < tail.length; frame += 1) {
+      const sample = search[position + frame] ?? 0
+      correlation += sample * (tail[frame] ?? 0)
+      energy += sample * sample
+    }
+
+    const score = energy <= 0 || tailEnergy <= 0 ? 0 : correlation / Math.sqrt(energy * tailEnergy)
+
+    if (score > bestScore) {
+      bestScore = score
+      bestPosition = position
+    }
+  }
+
+  return bestPosition
+}
+
+const peakOf = (samples: Float32Array) => {
+  let peak = 0
+
+  for (const sample of samples) peak = Math.max(peak, Math.abs(sample))
+
+  return peak
+}
+
+const fadeOver = (window: Float32Array, tail: Float32Array, frameCount: number) => {
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    const fadeIn = frame / tail.length
+    window[frame] = (tail[frame] ?? 0) * (1 - fadeIn) + (window[frame] ?? 0) * fadeIn
+  }
+}
+
 export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOptions) {
   const effective = validateStreamRequest(options)
   const inputFrameCount = options.inputFrameCount
@@ -481,6 +525,7 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
   const windowMono = new Float32Array(windowFrameCount)
   const pendingChannels = Array.from({ length: options.channelCount }, () => new Float32Array(overlapFrameCount))
   const pendingMono = new Float32Array(overlapFrameCount)
+  const searchMono = new Float32Array(2 * searchFrameCount + overlapFrameCount)
   let framesSeen = 0
   let framesEmitted = 0
   let nextOutputStart = synthesisHop
@@ -489,24 +534,32 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
   let inputPeak = 0
   let outputPeak = 0
 
-  const sourceSampleAt = (channel: number, frame: number) => {
-    if (frame < 0 || frame >= inputFrameCount) return 0
+  // Copies source frames out of a ring; frames outside the source are silent.
+  const readRing = (ring: Float32Array, startFrame: number, frameCount: number, target: Float32Array) => {
+    const endFrame = Math.min(inputFrameCount, startFrame + frameCount)
 
-    if (frame < framesSeen - inputRingFrameCapacity) throw new Error('WSOLA stream source history was overwritten before use.')
+    if (startFrame < framesSeen - inputRingFrameCapacity) throw new Error('WSOLA stream source history was overwritten before use.')
 
-    if (frame >= framesSeen) throw new Error('WSOLA stream requested source audio before it was supplied.')
+    if (endFrame > framesSeen) throw new Error('WSOLA stream requested source audio before it was supplied.')
 
-    return inputRings[channel]?.[frame % inputRingFrameCapacity] ?? 0
+    for (let frame = startFrame; frame < endFrame;) {
+      const ringIndex = frame % inputRingFrameCapacity
+      const run = Math.min(endFrame - frame, inputRingFrameCapacity - ringIndex)
+      target.set(ring.subarray(ringIndex, ringIndex + run), frame - startFrame)
+      frame += run
+    }
+
+    target.fill(0, Math.max(0, endFrame - startFrame), frameCount)
   }
 
-  const monoSampleAt = (frame: number) => {
-    if (frame < 0 || frame >= inputFrameCount) return 0
+  const readWindow = (startFrame: number, frameCount: number) => {
+    inputRings.forEach((ring, index) => {
+      const window = windowChannels[index]
 
-    if (frame < framesSeen - inputRingFrameCapacity) throw new Error('WSOLA stream analysis history was overwritten before use.')
-
-    if (frame >= framesSeen) throw new Error('WSOLA stream requested analysis audio before it was supplied.')
-
-    return monoRing[frame % inputRingFrameCapacity] ?? 0
+      if (!window) throw new Error('WSOLA stream output channel is missing.')
+      readRing(ring, startFrame, frameCount, window)
+    })
+    readRing(monoRing, startFrame, frameCount, windowMono)
   }
 
   // Hands over the first hop of the window, as a copy of its own, and keeps the overlap after it for the next window. The caller
@@ -516,10 +569,7 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     const emitFrameCount = Math.min(synthesisHop, frameCount)
     const output = windowChannels.map((channel) => channel.slice(0, emitFrameCount))
 
-    for (const channel of output) {
-      for (let frame = 0; frame < channel.length; frame += 1) outputPeak = Math.max(outputPeak, Math.abs(channel[frame] ?? 0))
-    }
-
+    for (const channel of output) outputPeak = Math.max(outputPeak, peakOf(channel))
     const previousState = state
     state = 'emitting'
 
@@ -548,41 +598,9 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
 
   const firstWindow = function* (signal?: AbortSignal) {
     const frameCount = Math.min(windowFrameCount, outputFrameCount)
-
-    for (let frame = 0; frame < frameCount; frame += 1) {
-      if ((frame & 4095) === 0) throwIfAborted(signal)
-
-      for (let channel = 0; channel < options.channelCount; channel += 1) {
-        const target = windowChannels[channel]
-
-        if (!target) throw new Error('WSOLA stream output channel is missing.')
-        target[frame] = sourceSampleAt(channel, frame)
-      }
-
-      windowMono[frame] = monoSampleAt(frame)
-    }
-
+    readWindow(0, frameCount)
     yield* emitWindow(frameCount, signal)
     initialized = true
-  }
-
-  const scoreOverlap = (inputStart: number, signal?: AbortSignal) => {
-    let correlation = 0
-    let inputEnergy = 0
-    let outputEnergy = 0
-
-    for (let frame = 0; frame < overlapFrameCount; frame += 1) {
-      if ((frame & 255) === 0) throwIfAborted(signal)
-      const inputSample = monoSampleAt(inputStart + frame)
-      const outputSample = pendingMono[frame] ?? 0
-      correlation += inputSample * outputSample
-      inputEnergy += inputSample * inputSample
-      outputEnergy += outputSample * outputSample
-    }
-
-    if (inputEnergy <= 0 || outputEnergy <= 0) return 0
-
-    return correlation / Math.sqrt(inputEnergy * outputEnergy)
   }
 
   const requiredSourceEndFrame = () => {
@@ -600,38 +618,22 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     const expectedInputStart = Math.round(nextOutputStart / stretchRatio)
     const minInputStart = Math.max(0, expectedInputStart - searchFrameCount)
     const maxInputStart = Math.min(inputFrameCount - overlapFrameCount, expectedInputStart + searchFrameCount)
-    let bestInputStart = Math.max(0, Math.min(expectedInputStart, maxInputStart))
-    let bestScore = -Infinity
+    const candidateCount = Math.max(0, maxInputStart - minInputStart + 1)
 
-    for (let inputStart = minInputStart; inputStart <= maxInputStart; inputStart += 1) {
-      throwIfAborted(signal)
-      const score = scoreOverlap(inputStart, signal)
-
-      if (score > bestScore) {
-        bestScore = score
-        bestInputStart = inputStart
-      }
-    }
-
+    if (candidateCount > 0) readRing(monoRing, minInputStart, candidateCount - 1 + overlapFrameCount, searchMono)
+    const best = bestOverlapPosition(searchMono, pendingMono, candidateCount)
+    const inputStart = best === -1 ? Math.max(0, Math.min(expectedInputStart, maxInputStart)) : minInputStart + best
     const frameCount = Math.min(windowFrameCount, outputFrameCount - nextOutputStart)
+    const fadedFrameCount = Math.min(overlapFrameCount, frameCount)
+    readWindow(inputStart, frameCount)
 
-    for (let frame = 0; frame < frameCount; frame += 1) {
-      if ((frame & 4095) === 0) throwIfAborted(signal)
-      const inputMono = monoSampleAt(bestInputStart + frame)
-      const fadeIn = overlapFrameCount > 0 ? frame / overlapFrameCount : 1
-      windowMono[frame] = frame < overlapFrameCount ? (pendingMono[frame] ?? 0) * (1 - fadeIn) + inputMono * fadeIn : inputMono
+    windowChannels.forEach((channel, index) => {
+      const pending = pendingChannels[index]
 
-      for (let channel = 0; channel < options.channelCount; channel += 1) {
-        const target = windowChannels[channel]
-
-        if (!target) throw new Error('WSOLA stream output channel is missing.')
-        const inputSample = sourceSampleAt(channel, bestInputStart + frame)
-        target[frame] = frame < overlapFrameCount
-          ? (pendingChannels[channel]?.[frame] ?? 0) * (1 - fadeIn) + inputSample * fadeIn
-          : inputSample
-      }
-    }
-
+      if (!pending) throw new Error('WSOLA stream output channel is missing.')
+      fadeOver(channel, pending, fadedFrameCount)
+    })
+    fadeOver(windowMono, pendingMono, fadedFrameCount)
     yield* emitWindow(frameCount, signal)
     nextOutputStart += synthesisHop
   }
@@ -660,31 +662,24 @@ export function createWsolaSinglePassStream(options: WsolaSinglePassStreamOption
     let completed = false
 
     try {
-      let awaited = framesAwaited()
-
-      for (let localFrame = 0; localFrame < frameCount; localFrame += 1) {
-        if ((localFrame & 4095) === 0) throwIfAborted(signal)
-        let mono = 0
+      for (let start = 0; start < frameCount;) {
         const ringIndex = framesSeen % inputRingFrameCapacity
+        const run = Math.min(frameCount - start, inputRingFrameCapacity - ringIndex, framesAwaited() - framesSeen)
+        const mono = monoRing.subarray(ringIndex, ringIndex + run)
+        mono.fill(0)
 
-        for (let channel = 0; channel < options.channelCount; channel += 1) {
-          const source = channels[channel]
-          const ring = inputRings[channel]
+        for (const [index, channel] of channels.entries()) {
+          const source = channel.subarray(start, start + run)
+          inputRings[index]?.set(source, ringIndex)
+          inputPeak = Math.max(inputPeak, peakOf(source))
 
-          if (!source || !ring) throw new Error('WSOLA stream input channel is missing.')
-          const sample = source[localFrame] ?? 0
-          ring[ringIndex] = sample
-          inputPeak = Math.max(inputPeak, Math.abs(sample))
-          mono = Math.fround(mono + sample * channelGain)
+          for (let frame = 0; frame < run; frame += 1) mono[frame] = (mono[frame] ?? 0) + (source[frame] ?? 0) * channelGain
         }
 
-        monoRing[ringIndex] = mono
-        framesSeen += 1
+        start += run
+        framesSeen += run
 
-        while (framesSeen >= awaited) {
-          yield* initialized ? nextWindow(signal) : firstWindow(signal)
-          awaited = framesAwaited()
-        }
+        while (framesSeen >= framesAwaited()) yield* initialized ? nextWindow(signal) : firstWindow(signal)
       }
 
       completed = true
