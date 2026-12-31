@@ -39,10 +39,10 @@ export const createClipCanvas = (options: {
   let vacated: ClipCanvasRect[] = [];
   let redrawAll = true;
   let canvas: HTMLCanvasElement | undefined;
-  let frame: number | undefined;
+  let scheduled = false;
 
   const draw = () => {
-    frame = undefined;
+    scheduled = false;
     const ctx = canvas?.getContext("2d");
 
     if (!canvas || !ctx) return;
@@ -119,13 +119,16 @@ export const createClipCanvas = (options: {
     redrawAll = false;
   };
 
-  // One frame for all changes of a frame: a zoom step changes every clip and the window together.
+  // Once after all effects of an update, and still in its frame: an animation frame asked for during a zoom, which runs in one itself,
+  // would draw the content a frame after the clips around it.
   const schedule = () => {
-    if (canvas && frame === undefined) frame = requestAnimationFrame(draw);
+    if (!canvas || scheduled) return;
+    scheduled = true;
+    queueMicrotask(draw);
   };
 
   onCleanup(() => {
-    if (frame !== undefined) cancelAnimationFrame(frame);
+    canvas = undefined;
   });
 
   return {

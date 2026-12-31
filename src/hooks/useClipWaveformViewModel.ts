@@ -153,7 +153,16 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
     const segments = layoutSegmentsFor(view().layout)
     const { blocks } = options
 
-    return blocks ? splitLayoutSegmentsIntoBlocks(segments, blocks.originPx(), blocks.widthPx) : segments
+    if (!blocks) return segments
+    const sampleRate = source()?.sampleRate ?? view().clip.sourceSampleRate ?? 48_000
+    const density = options.backingPixelsPerCssPixel?.() ?? 1
+
+    return segments.flatMap((segment) => {
+      const framesPerPixel = (segment.sourceEndSec - segment.sourceStartSec) * sampleRate / (Math.max(1, segment.endPx - segment.startPx) * density)
+
+      // Close up, the line runs from sample to sample, and a cut between two samples would leave a gap in it.
+      return splitLayoutSegmentsIntoBlocks([segment], blocks.originPx(), framesPerPixel <= 1 ? Infinity : blocks.widthPx)
+    })
   })
 
   const plans = createMemo<WaveformRequestPlans>(() => {
