@@ -360,3 +360,24 @@ test('a Play right after a Pause brings nothing of the song before it is due', a
   expect(peak(song.render(18))).toBe(0)
   expect(peak(song.render(10))).toBeGreaterThan(0.05)
 })
+
+test('the first block of every Play reports where in the song the output stands', async () => {
+  for (const prepared of [true, false]) {
+    const song = await openSong()
+
+    if (!prepared) song.host.saveStart = () => 0
+    song.render(200)
+    song.messages.length = 0
+    song.play()
+    const contextFrame = 1_000_000
+    song.host.process([], [[new Float32Array(128), new Float32Array(128)]], contextFrame)
+    const report = song.messages.find((message) => message.type === 'transport-position')
+    expect(report).toMatchObject({ contextFrame: contextFrame + 128, frame: prepared ? latency + 128 : 128, latencyFrames: latency })
+    song.messages.length = 0
+    song.send({ type: 'transport', requestId: 12, epoch: 1, running: false, frame: 0 })
+    song.render(1)
+    song.play()
+    song.render(1)
+    expect(song.messages.filter((message) => message.type === 'transport-position').length).toBe(1)
+  }
+})

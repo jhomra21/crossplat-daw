@@ -145,6 +145,7 @@ type Props = {
   loopStartSec: number;
   loopEndSec: number;
   playheadSec: number;
+  playheadLineSec: number;
   onLocatePlayhead: (sec: number) => void;
   locators: LocatorRulerModel;
   onSetLoopRegion: (startSec: number, endSec: number) => void;
@@ -561,7 +562,7 @@ export default function TimelineWorkspace(props: Props) {
     get loopEnabled() { return props.loopEnabled; },
     get loopStartSec() { return props.loopStartSec; },
     get loopEndSec() { return props.loopEndSec; },
-    get playheadSec() { return props.playheadSec; },
+    get playheadLineSec() { return props.playheadLineSec; },
     get dropAtNewTrack() { return props.dropAtNewTrack; },
     get marqueeRect() { return props.marqueeSurface === "scrolling" ? props.marqueeRect : null; },
     get rowLayouts() { return props.trackLayout.scrollingRows; },

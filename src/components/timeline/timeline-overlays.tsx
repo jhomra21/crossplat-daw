@@ -30,7 +30,7 @@ type TimelineOverlaysProps = {
     loopEnabled: boolean
     loopStartSec: number
     loopEndSec: number
-    playheadSec: number
+    playheadLineSec: number
     dropAtNewTrack: boolean
     marqueeRect: MarqueeRect
     rowLayouts: TimelineTrackLayoutRow[]
@@ -148,7 +148,7 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
     viewportWidthPx: props.timeline.viewportWidthPx,
     pixelsPerSecond: props.timeline.pixelsPerSecond,
     durationSec: props.timeline.durationSec,
-  }, props.timeline.playheadSec))
+  }, props.timeline.playheadLineSec))
 
   const insertMarkerOverlayRows = createMemo(() => insertMarkerRows(
     props.timeline.rowLayouts,
@@ -237,8 +237,8 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
       </Show>
       <Show when={playheadProjection() !== null}>
         <div
-          class="absolute top-0 bottom-0 z-[25] w-px bg-red-500 pointer-events-none"
-          style={{ left: `${playheadProjection() ?? 0}px` }}
+          class="absolute top-0 bottom-0 left-0 z-[25] w-px bg-red-500 pointer-events-none will-change-transform"
+          style={{ transform: `translateX(${playheadProjection() ?? 0}px)` }}
         />
       </Show>
     </>

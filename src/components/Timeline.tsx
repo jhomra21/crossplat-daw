@@ -660,6 +660,8 @@ const Timeline: Component<TimelineProps> = (props) => {
     reenableProcessorAutomation,
     usesLegacyAudioEngine,
     playheadSec,
+    playheadLineSec,
+    enginePlayheadSec,
     handlePause,
     handleStop,
     reserveStop,
@@ -1767,7 +1769,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     insertLocalClip: projection.insertLocalClip,
     removeLocalClips: projection.removeLocalClips,
     selection,
-    playheadSec,
+    playheadSec: enginePlayheadSec,
     bpm,
     uploadToR2: clipBuffers.uploadToR2,
     audioBufferCache: clipBuffers.writer,
@@ -2929,6 +2931,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         loopStartSec={loopStartSec()}
         loopEndSec={loopEndSec()}
         playheadSec={playheadSec()}
+        playheadLineSec={playheadLineSec()}
         onLocatePlayhead={locatePlayhead}
         locators={locators.ruler}
         onSetLoopRegion={(s, e) => setLoopRegion(s, e)}

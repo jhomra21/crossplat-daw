@@ -22,7 +22,7 @@ import {
   replaceSourcesAtomically,
 } from "~/lib/portable-paged-sources"
 import type { PortableSession, PortablePagedPreparation } from "~/lib/portable-paged-sources"
-import { type PortableStartResult, type PortableSessionFault, initialPositionSegments, portablePagedPreparationCapacity, type PreparedRuntime, type PortableControllerContext, safeProjectGeneration } from "~/lib/portable-playback-state"
+import { type PortableStartResult, type PortableSessionFault, initialPositionSegments, portablePagedPreparationCapacity, type PreparedRuntime, type PortableControllerContext, safeProjectGeneration, standAt } from "~/lib/portable-playback-state"
 import type { SessionLifecycle } from "~/lib/portable-playback-session"
 import type { PlaybackSeek } from "~/lib/portable-playback-seek"
 import { isPlaybackCancellation, plainEngineFaultText } from "~/lib/engine-fault-text"
@@ -261,6 +261,11 @@ const prepareRuntime = async (
 
         playback.positionSequence = position.sequence
         playback.positionFrame = position.frame
+
+        if (position.contextFrame !== undefined && position.latencyFrames !== undefined) {
+          playback.heard = { frame: position.frame, contextFrame: position.contextFrame, latencyFrames: position.latencyFrames, startFrame: playback.startFrame }
+        }
+
         positionEvents.notify()
         void releaseExpiredPreparations(playbackSession, position.frame).catch(() => undefined)
 
@@ -345,7 +350,7 @@ const commitRuntime = (runtime: PreparedRuntime, runTransport: boolean) => {
     playback.playing = runTransport
     playback.epoch = runtime.epoch
     playback.assetGeneration = runtime.assetGeneration
-    playback.positionFrame = runTransport ? runtime.requestedFrame : runtime.prepared.schedule.timeOrigin.frame
+    standAt(playback, runTransport ? runtime.requestedFrame : runtime.prepared.schedule.timeOrigin.frame)
     playback.positionSequence = 0
     playback.unsubscribeFault = runtime.unsubscribeFault
     playback.activeSourceSequence = runtime.prepared.sources.length === 0
@@ -528,7 +533,7 @@ const pause = async (playheadSec: number) => {
 
     try {
       await session.setTransport(playback.epoch, false, Math.round(playheadSec * context.sampleRate))
-      playback.positionFrame = Math.round(playheadSec * context.sampleRate)
+      standAt(playback, Math.round(playheadSec * context.sampleRate))
       // The transport now stands at the arrangement frame itself.
       playback.positionSegments = []
 

@@ -85,6 +85,8 @@ export function useTimelinePlayback(
   const [rebuildingSignal, publishRebuilding] = createSignal(rebuilding)
   const [backendSignal, publishBackend] = createSignal<ActiveAudioBackend>(liveBackend)
   const [playheadSec, setPlayheadSec] = createSignal(0)
+  // The same position for the playhead's line, which moves with every display frame; what follows it reads playheadSec.
+  const [playheadLineSec, setPlayheadLineSec] = createSignal(0)
 
   // The latest value for imperative code; read inside an effect it also subscribes to the published signal.
   const isPlaying = () => {
@@ -505,7 +507,13 @@ export function useTimelinePlayback(
     lastPublishedPlayheadSec = sec
     lastPlayheadUiUpdateMs = readNowMs()
     setPlayheadSec(sec)
+    setPlayheadLineSec(sec)
   }
+
+  // Where the engine reads the song. It runs ahead of what is heard, which is what the playhead shows.
+  const enginePlayheadSec = () => (playing && portableBrowserPlayback.isActive()
+    ? portableBrowserPlayback.currentPositionSec()
+    : undefined) ?? lastPublishedPlayheadSec
 
   // What tick would do with this position event: stop, or publish; an event inside the publish interval costs no frame.
   const playheadFrameDue = () => {
@@ -524,9 +532,11 @@ export function useTimelinePlayback(
     }
 
     if (nativePlayback.isActive() || portableBrowserPlayback.isActive()) {
+      const heardSec = nativePlayback.isActive() ? undefined : portableBrowserPlayback.heardPositionSec()
+
       const sec = nativePlayback.isActive()
         ? nativePlayback.currentPositionSec() ?? lastPublishedPlayheadSec
-        : portableBrowserPlayback.currentPositionSec() ?? lastPublishedPlayheadSec
+        : heardSec ?? portableBrowserPlayback.currentPositionSec() ?? lastPublishedPlayheadSec
 
       const nowMs = readNowMs()
 
@@ -534,8 +544,10 @@ export function useTimelinePlayback(
         nowMs - lastPlayheadUiUpdateMs >= PLAYHEAD_UI_UPDATE_INTERVAL_MS
         || Math.abs(sec - lastPublishedPlayheadSec) >= PLAYHEAD_PUBLISH_JUMP_SEC
       ) publishPlayhead(sec)
+      else if (heardSec !== undefined) setPlayheadLineSec(heardSec)
 
-      return
+      // The line moves with the sound, on every display frame for as long as a session that reports it plays.
+      return heardSec !== undefined
     }
 
     // No session is left to play: a portable fault has already stopped the transport and said why.
@@ -1090,7 +1102,7 @@ export function useTimelinePlayback(
     if (nativePlayback.isActive() || portableBrowserPlayback.isActive()) {
       const sec = nativePlayback.isActive()
         ? nativePlayback.currentPositionSec() ?? lastPublishedPlayheadSec
-        : portableBrowserPlayback.currentPositionSec() ?? lastPublishedPlayheadSec
+        : portableBrowserPlayback.heardPositionSec() ?? portableBrowserPlayback.currentPositionSec() ?? lastPublishedPlayheadSec
 
       publishPlayhead(sec)
       setIsPlaying(false)
@@ -2305,6 +2317,8 @@ export function useTimelinePlayback(
     subscribeDeviceChainLevels,
     subscribeInstrumentActivity,
     playheadSec,
+    playheadLineSec,
+    enginePlayheadSec,
     isStopped,
     handlePlay,
     playFromStopPosition,

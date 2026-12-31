@@ -3,7 +3,7 @@ import { portableWasmPagedPageFrames } from "@daw-browser/audio-engine/portable-
 import { effectiveLoopForStart, loopFramesForTransport } from "@daw-browser/audio-engine/loop-frame-schedule"
 import { fitScheduleWindow, preparedSession, windowTooLarge } from "~/lib/portable-playback-assets"
 import { loopWindowBoundaries, pagedWindowRoom, preparePagedSources, withPreparations, ordinarySourcesOf, fitPagedWindow, replaceSourcesAtomically } from "~/lib/portable-paged-sources"
-import { type PortableSeekResult, initialPositionSegments, type AdoptionLoop, maxAdoptionResubmits, portablePagedPreparationCapacity, type PortableControllerContext, safeProjectGeneration, retryWaitReports, arrangementFrame } from "~/lib/portable-playback-state"
+import { type PortableSeekResult, initialPositionSegments, type AdoptionLoop, maxAdoptionResubmits, portablePagedPreparationCapacity, type PortableControllerContext, safeProjectGeneration, retryWaitReports, arrangementFrame, standAt } from "~/lib/portable-playback-state"
 import type { SessionLifecycle } from "~/lib/portable-playback-session"
 import { isPlaybackCancellation, plainEngineFaultText } from "~/lib/engine-fault-text"
 
@@ -84,7 +84,7 @@ export const createPlaybackSeek = ({ input, stretchRepository, playback }: Porta
 
       if (superseded()) return "unavailable"
       playback.epoch = nextEpoch
-      playback.positionFrame = frame
+      standAt(playback, frame)
       playback.positionSequence = 0
       playback.positionSegments = initialPositionSegments(target, sampleRate)
       // The core cleared its sources at the epoch change, so every preparation has ended.

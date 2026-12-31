@@ -377,6 +377,7 @@ export class DawPortableAudioCoreHost {
     this.framesProcessed = 0
     this.droppedProcessorEvents = 0
     this.transportPositionSequence = 0
+    this.transportPositionDue = true
     this.deviceTapSelect = null
     this.deviceTapBlock = null
     this.deviceTapView = null
@@ -423,6 +424,7 @@ export class DawPortableAudioCoreHost {
     this.nextStart = null
     this.quietFrames = 0
     this.graphLatency = null
+    this.latencyFrames = 0
     this.saveStart = null
     this.swapStart = null
     this.dropStart = null
@@ -872,6 +874,7 @@ export class DawPortableAudioCoreHost {
 
       if (epochChanged) this.resetInstrumentEvents(true)
       this.transportRunning = message.running
+      this.transportPositionDue = message.running
       this.transportStopped = !message.running
       this.transportFrame = message.frame
       this.transportProcessOrigin = this.framesProcessed
@@ -1812,6 +1815,8 @@ export class DawPortableAudioCoreHost {
 
       return false
     }
+
+    if (this.graphLatency) this.latencyFrames = this.graphLatency()
 
     // An adoption keeps every target of the playing graph, so live edits in flight render on the next block and are
     // acknowledged then. Any other publish starts a graph that owns no live state.
@@ -3219,6 +3224,7 @@ export class DawPortableAudioCoreHost {
     this.setScheduleCursors(cursors)
     this.transportFrame += rendered
     this.transportRunning = true
+    this.transportPositionDue = true
     this.transportStopped = false
     this.transportProcessOrigin = this.framesProcessed
     this.lastTransportPositionFrame = this.transportFrame
@@ -3565,11 +3571,12 @@ export class DawPortableAudioCoreHost {
       const frame = this.currentTransportFrame()
       const cadenceFrames = Math.max(frames, Math.floor(this.sampleRate / 20))
 
-      const publishPosition = this.transportPositionSequence === 0
+      const publishPosition = this.transportPositionDue
         || frame >= this.lastTransportPositionFrame + cadenceFrames
 
       if (publishPosition) {
         this.lastTransportPositionFrame = frame
+        this.transportPositionDue = false
       this.postMessage({
         version: PROTOCOL_VERSION,
         type: 'transport-position',
@@ -3578,6 +3585,8 @@ export class DawPortableAudioCoreHost {
         sequence: ++this.transportPositionSequence,
         running: true,
         frame,
+        contextFrame: contextFrame + frames,
+        latencyFrames: this.latencyFrames,
       })
       }
     }

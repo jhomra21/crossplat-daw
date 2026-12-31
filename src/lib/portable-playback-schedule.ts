@@ -644,7 +644,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         playback.continuation = inputs && { inputs, snapshot: playback.activeSnapshot }
         playback.activeTransport = { ...transport, loopEnabled: runLoop.loopEnabled, loopStartSec: runLoop.loopStartSec, loopEndSec: runLoop.loopEndSec }
         playback.positionSegments = [
-          ...playback.positionSegments.slice(positionSegmentIndex(playback.positionSegments, playback.positionFrame)),
+          ...playback.positionSegments.slice(positionSegmentIndex(playback.positionSegments, playback.positionFrame - sampleRate)),
           { fromFrame: seamFrame, loop: loopFramesForTransport(scheduleLoop, sampleRate), deltaFrames },
         ]
         // The old sources stop at the seam, so their preparations end there; the position reports release them once the

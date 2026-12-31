@@ -168,7 +168,9 @@ export type PortableWasmStatusMessage =
   | { version: typeof portableWasmProtocolVersion; type: 'graph-published'; requestId: number; revision: number; result: 'rejected' | 'late' }
   | { version: typeof portableWasmProtocolVersion; type: 'graph-continuity'; revision: number; result: 'accepted' | 'fallback' | 'rejected' | 'capacity' }
   | { version: typeof portableWasmProtocolVersion; type: 'transport-applied'; requestId: number; epoch: number; result: 'applied' | 'rejected' }
-  | { version: typeof portableWasmProtocolVersion; type: 'transport-position'; sessionId: number; epoch: number; sequence: number; running: boolean; frame: number }
+  | { version: typeof portableWasmProtocolVersion; type: 'transport-position'; sessionId: number; epoch: number; sequence: number; running: boolean; frame: number
+    // `frame` follows the block that ends at `contextFrame`, and is heard `latencyFrames` after it.
+    contextFrame?: number; latencyFrames?: number }
   // The core's device tap block folded over the interval since the last message (little-endian, deviceTapBlockBytes long).
   | { version: typeof portableWasmProtocolVersion; type: 'device-tap'; bytes: Uint8Array }
   // One finished spectrum analysis of the selected node (little-endian, spectrumFrameHeaderBytes plus one float32 level per bin).
@@ -479,7 +481,7 @@ export const readPortableWasmTransportPositionMessage = (
     || !isProtocolBoolean(value.running)
     || !isProtocolNumber(value.frame) || !Number.isSafeInteger(value.frame) || value.frame < 0) return null
 
-  return {
+  const position: Extract<PortableWasmStatusMessage, { type: 'transport-position' }> = {
     version: portableWasmProtocolVersion,
     type: 'transport-position',
     sessionId: value.sessionId,
@@ -488,6 +490,13 @@ export const readPortableWasmTransportPositionMessage = (
     running: value.running,
     frame: value.frame,
   }
+
+  if (isProtocolNumber(value.contextFrame) && isProtocolNumber(value.latencyFrames)) {
+    position.contextFrame = value.contextFrame
+    position.latencyFrames = value.latencyFrames
+  }
+
+  return position
 }
 
 export const readPortableWasmDeviceTapMessage = (

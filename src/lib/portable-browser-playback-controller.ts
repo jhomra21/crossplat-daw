@@ -1,5 +1,5 @@
 import { createPreparedStretchArtifactRepository } from "@daw-browser/audio-engine/prepared-stretch-store"
-import { arrangementFrame, createPlaybackState, type PortableBrowserPlaybackControllerInput } from "~/lib/portable-playback-state"
+import { arrangementFrame, arrangementFrameAt, createPlaybackState, type PortableBrowserPlaybackControllerInput } from "~/lib/portable-playback-state"
 import { createSessionLifecycle } from "~/lib/portable-playback-session"
 import { createPlaybackSeek } from "~/lib/portable-playback-seek"
 import { createPlaybackStart } from "~/lib/portable-playback-start"
@@ -9,6 +9,7 @@ import { createPlaybackLive } from "~/lib/portable-playback-live"
 import { createPlaybackDeviceTap } from "~/lib/portable-playback-device-tap"
 import { createPlaybackMeters } from "~/lib/portable-playback-meters"
 import { createPlaybackSpectrum } from "~/lib/portable-playback-spectrum"
+import { heardFrame } from "~/lib/heard-position"
 import { createPositionEvents } from "~/lib/playback-position-events"
 
 export type { PortableAdoptionResult, PortableLiveNoteHandle, PortableRecordingDiagnostics } from "~/lib/portable-playback-state"
@@ -85,6 +86,15 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
       return playback.pendingSeekSec ?? (context
         ? arrangementFrame(playback) / context.sampleRate
         : undefined)
+    },
+    // What leaves the output device now: the engine reads the song ahead of it by the effects' delay and the device's.
+    // Undefined until the running transport has reported once.
+    heardPositionSec: () => {
+      const context = input.getAudioContext()
+
+      if (!context || !playback.heard || playback.pendingSeekSec !== undefined) return undefined
+
+      return arrangementFrameAt(playback.positionSegments, heardFrame(playback.heard, context, performance.now())) / context.sampleRate
     },
   }
 }

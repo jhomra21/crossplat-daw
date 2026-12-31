@@ -23,6 +23,7 @@ import type { PlaybackDeviceTap } from "~/lib/portable-playback-device-tap"
 import type { PlaybackMeters } from "~/lib/portable-playback-meters"
 import type { PlaybackSpectrum } from "~/lib/portable-playback-spectrum"
 import type { PositionEvents } from "~/lib/playback-position-events"
+import type { HeardAnchor } from "~/lib/heard-position"
 
 export type PortableStartResult = "started" | "unavailable"
 
@@ -203,6 +204,9 @@ export type PortablePlaybackState = {
   // must not: the worklet answers a paged call under any other generation as stale, or releases every asset.
   assetGeneration: number
   positionFrame: number
+  // Where the transport last stood or started, and the newest report since then of what is heard of it.
+  startFrame: number
+  heard: HeardAnchor | undefined
   // Oldest first; the segment in effect is the last one that starts at or before the reported raw frame.
   positionSegments: readonly PositionSegment[]
   positionSequence: number
@@ -283,6 +287,8 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   epoch: 0,
   assetGeneration: 0,
   positionFrame: 0,
+  startFrame: 0,
+  heard: undefined,
   positionSegments: [],
   positionSequence: 0,
   activeSourceSequence: 0,
@@ -327,6 +333,12 @@ export const createPlaybackState = (): PortablePlaybackState => ({
   nextLiveNoteSequence: 1_000_000,
   lastUnavailableMessage: undefined,
 })
+
+export const standAt = (playback: PortablePlaybackState, frame: number) => {
+  playback.positionFrame = frame
+  playback.startFrame = frame
+  playback.heard = undefined
+}
 
 export const arrangementFrame = (playback: PortablePlaybackState) => arrangementFrameAt(playback.positionSegments, playback.positionFrame)
 
