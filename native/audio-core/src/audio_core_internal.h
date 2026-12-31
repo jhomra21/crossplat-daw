@@ -1075,7 +1075,7 @@ struct Core {
     std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS> values{};
   };
   OwnedSlots<ProcessorOverrides, kProcessorRuntimeSlots> processor_overrides{};
-  // Callback. While the transport is stopped, a processor that has nothing to play skips its blocks (see render_chain_segment).
+  // Callback. While the transport is stopped, a processor that has nothing to play skips its blocks but for its LFOs (see render_chain_segment).
   // Whatever may change what it plays clears its entry, and it runs again until it has proved silent anew.
   struct ProcessorRest {
     uint32_t silent_frames = 0;
@@ -1413,6 +1413,14 @@ bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &proce
 bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+void rest_utility_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_time_effect_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_reverb_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 bool valid_sample_source_event(const daw_audio_sample_source_event &event);
 float asset_sample(
   const Core &core,

@@ -245,7 +245,7 @@ if(BUILD_TESTING)
   add_executable(daw-processor-rest-test tests/processor_rest_test.cpp)
   target_compile_features(daw-processor-rest-test PRIVATE cxx_std_20)
   target_link_libraries(daw-processor-rest-test PRIVATE daw-audio-core)
-  foreach(group IN ITEMS effects continuous hidden changes arrivals transport meters sidechain)
+  foreach(group IN ITEMS effects continuous lfo waking hidden changes arrivals transport meters sidechain)
     add_test(NAME daw-processor-rest-${group} COMMAND daw-processor-rest-test ${group})
   endforeach()
   # The song's first frames rendered ahead of Play, against a plain Play: one ctest per group.

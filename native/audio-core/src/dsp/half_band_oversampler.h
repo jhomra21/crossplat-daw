@@ -43,6 +43,13 @@ class HalfBandOversampler2x {
     return quiet(input_) && quiet(even_) && quiet(odd_);
   }
 
+  // Moves on by `frames` of silence while silent, so a later sound meets the taps in the order it would have.
+  void skip(uint32_t frames) {
+    inputWrite_ += frames;
+    evenWrite_ += frames;
+    oddWrite_ += frames;
+  }
+
   // One base-rate sample in, two doubled-rate samples out (in time order).
   Pair up(float x) {
     input_[inputWrite_++ & kMask] = x;

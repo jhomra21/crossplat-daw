@@ -268,8 +268,7 @@ bool chain_silent(Core &core, uint32_t node_index, uint32_t frame_begin, uint32_
   return true;
 }
 
-// Whether a processor may rest this block. A running transport is left out because the free-running LFOs of a resting processor
-// stand still, which a render of the song must not hear.
+// Whether a processor may rest this block. A running transport is left out: the song may bring a sound or an automation at any frame.
 bool may_rest(const Core &core, const GraphRevision &graph, uint32_t processor_index) {
   const uint32_t slot = graph.processors[processor_index].control_slot;
   return core.transport.running == 0 && !graph.processors[processor_index].detached
@@ -327,7 +326,8 @@ bool render_chain_segment(
     const bool silent_input = may_rest(core, graph, run[0].processor_index) && chain_silent(core, node_index, frame_begin, frame_end);
     if (!silent_input) rest = {};
     if (rest.resting) {
-      // The silence that came in stays in place as the output; a gate still shows the gain it takes off.
+      // The silence that came in stays in place as the output; the LFOs and control steps go on, and a gate still shows the gain it takes off.
+      rest_processor(core, first, frame_begin, frame_end - frame_begin);
       if (taps[0] != nullptr && taps[0]->dynamics) taps[0]->gain_reduction_db = dynamics_gain_reduction_db(core, first);
       continue;
     }

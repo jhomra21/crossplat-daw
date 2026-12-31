@@ -86,19 +86,15 @@ class AmplitudeModulationKernel {
       mean_ = mean_shaped(config.waveform, exponent_);
     }
 
-    const double base = config.sync ? dsp::lfoSyncRateHz(config.division, transport.tempo_bpm) : values.rate_hz;
+    const double base = rate_hz(values, config, transport.tempo_bpm);
     const bool locked = config.sync && transport.running;
     const double cycles = locked ? static_cast<double>(transport.frame) / sampleRate_ * base : 0.0;
-    const bool stepped = config.waveform == kSquare || config.waveform == kSampleAndHold;
     const float input[2] = {std::isfinite(inLeft) ? inLeft : 0.0F, std::isfinite(inRight) ? inRight : 0.0F};
     float shaped[2];
     for (uint32_t c = 0; c < 2; ++c) {
       const double offset = static_cast<double>(phase) + (c == 1 ? static_cast<double>(stereo) : 0.0);
-      float lfo = locked ? dsp::lfoAtPhase(config.waveform, cycles + offset, 0) : clock_.shape(config.waveform, offset);
-      if (config.invert) lfo = -lfo;
-      const float unipolar = std::clamp(0.5F + 0.5F * lfo, 0.0F, 1.0F);
-      const float bent = exponent_ == 1.0F ? unipolar : std::pow(unipolar, exponent_);
-      slew_[c] = stepped ? slew_[c] + slew_coefficient_ * (bent - slew_[c]) : bent;
+      const float bent = bend(config, locked ? dsp::lfoAtPhase(config.waveform, cycles + offset, 0) : clock_.shape(config.waveform, offset));
+      slew_[c] = stepped(config) ? slewed(c, bent) : bent;
       shaped[c] = slew_[c];
     }
     clock_.advance(base / sampleRate_);
@@ -127,12 +123,51 @@ class AmplitudeModulationKernel {
     outRight = out[1];
   }
 
+  // `frames` of silence at rest and with the transport stopped: only the LFO goes on, and the slew that follows its steps.
+  void rest(const AmplitudeValues &values, const AmplitudeConfig &config, double tempo_bpm, uint32_t frames) {
+    const double cycles = rate_hz(values, config, tempo_bpm) / sampleRate_;
+    frame_ += frames;
+    const double phase = static_cast<double>(phase_.target());
+    const double offset[2] = {phase, phase + static_cast<double>(stereo_.target())};
+    if (!stepped(config)) {
+      // A smooth LFO is not slewed, but a stepped one that takes over with the next sound starts from its last value.
+      clock_.advance(cycles, frames - 1U);
+      for (uint32_t c = 0; c < 2; ++c) slew_[c] = bend(config, clock_.shape(config.waveform, offset[c]));
+      return clock_.advance(cycles);
+    }
+    float lfo[2] = {clock_.shape(config.waveform, offset[0]), clock_.shape(config.waveform, offset[1])};
+    float bent[2] = {bend(config, lfo[0]), bend(config, lfo[1])};
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+      for (uint32_t c = 0; c < 2; ++c) {
+        const float next = clock_.shape(config.waveform, offset[c]);
+        if (next != lfo[c]) bent[c] = bend(config, next);
+        lfo[c] = next;
+        slew_[c] = slewed(c, bent[c]);
+      }
+      clock_.advance(cycles);
+    }
+  }
+
   // Only a gain is applied, so there is no signal to hold.
   bool at_rest() const { return !depth_.settling() && !shape_.settling() && !phase_.settling() && !stereo_.settling(); }
 
  private:
   static constexpr double kSmoothMs = 12.0;
   static constexpr double kSlewMs = 2.0;
+
+  static bool stepped(const AmplitudeConfig &config) { return config.waveform == kSquare || config.waveform == kSampleAndHold; }
+
+  static double rate_hz(const AmplitudeValues &values, const AmplitudeConfig &config, double tempo_bpm) {
+    return config.sync ? dsp::lfoSyncRateHz(config.division, tempo_bpm) : values.rate_hz;
+  }
+
+  // The LFO as a unipolar value bent by Shape.
+  float bend(const AmplitudeConfig &config, float lfo) const {
+    const float unipolar = std::clamp(0.5F + 0.5F * (config.invert ? -lfo : lfo), 0.0F, 1.0F);
+    return exponent_ == 1.0F ? unipolar : std::pow(unipolar, exponent_);
+  }
+
+  float slewed(uint32_t channel, float bent) const { return slew_[channel] + slew_coefficient_ * (bent - slew_[channel]); }
 
   void initialize(const AmplitudeValues &values) {
     depth_.reset(values.depth);
