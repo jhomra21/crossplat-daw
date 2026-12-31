@@ -53,10 +53,9 @@ const session = (browser: Browser) => {
     lastKeydown: async () => (await read(keydownsSchema, 'window.__renameFixture.keydowns()')).at(-1),
     keydowns: () => read(keydownsSchema, 'window.__renameFixture.keydowns()'),
     ids: () => read(z.object({ keys: z.string(), drums: z.string(), intro: z.string(), verse: z.string(), blip: z.string(), coda: z.string() }), 'window.__renameFixture.ids'),
-    // The arrangement scrolls natively and recentres its runway after a move; moving the scroll position is what dragging its scrollbar does.
+    // Moving the scroll position is what dragging the arrangement's scrollbar does.
     scrollTimeline: async (to: 'start' | 'end') => {
       const area = `document.querySelector('[data-timeline-scroll-viewport]')`
-      await browser('wait', '--fn', `${area}.scrollLeft > 1000`)
       await browser('eval', `${area}.scrollLeft = ${to === 'start' ? '0' : `${area}.scrollWidth`}`)
     },
     box: (selector: string) => read(z.object({ width: z.number(), height: z.number() }), `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { width: r.width, height: r.height } })()`),

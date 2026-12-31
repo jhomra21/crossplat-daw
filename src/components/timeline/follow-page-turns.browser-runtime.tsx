@@ -7,6 +7,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { ColorModeProvider } from '@kobalte/core/color-mode'
 import Timeline from '~/components/Timeline'
+import { clipPaintedShare } from '~/test-support/clip-canvas-pixels'
 import { AppPreferencesProvider } from '~/context/app-preferences'
 import { MidiAccessProvider } from '~/context/midi-access'
 import { defaultAppPreferences } from '~/lib/preferences/app-preferences'
@@ -21,6 +22,9 @@ const sampleRate = 8000
 const assetSec = 30
 const clipCount = 3
 const sampleEveryMs = 50
+
+// The blocks of 512 px that a view and its margins can touch.
+const blocksPerView = Math.ceil((window.innerWidth + 640) / 512) + 1
 
 const sineWav = () => {
   const frames = sampleRate * assetSec
@@ -57,15 +61,15 @@ const followOn = () => followButton()?.getAttribute('aria-pressed') === 'true'
 const toggleFollow = () => followButton()?.click()
 const handle = () => document.querySelector('[aria-label="Playhead position"]')
 
-// Where the playhead handle sits across the ruler (0 = left edge, 1 = right edge), or null while it is out of the view.
+// Where the playhead handle sits across the view (0 = left edge, 1 = right edge). The ruler is wider than the view.
 const handleFraction = () => {
   const element = handle()
-  const ruler = element?.parentElement?.getBoundingClientRect()
+  const view = document.querySelector('[data-timeline-scroll-viewport]')?.getBoundingClientRect()
 
-  if (!element || !ruler) return null
+  if (!element || !view) return null
   const box = element.getBoundingClientRect()
 
-  return (box.left + box.width / 2 - ruler.left) / ruler.width
+  return (box.left + box.width / 2 - view.left) / view.width
 }
 
 const inView = () => {
@@ -76,18 +80,8 @@ const inView = () => {
 
 const playheadSec = () => Number(handle()?.getAttribute('aria-valuenow') ?? 0)
 
-// Share of each visible waveform canvas that holds paint. The clips are a loud sine, so a drawn waveform fills most of the lane.
-const paintedFractions = () => [...document.querySelectorAll<HTMLCanvasElement>('[data-timeline-clip-id] canvas')].map((canvas) => {
-  const context = canvas.getContext('2d')
-
-  if (!context || canvas.width === 0) return 0
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
-  let painted = 0
-
-  for (let index = 3; index < pixels.length; index += 4) if ((pixels[index] ?? 0) > 0) painted++
-
-  return painted / (canvas.width * canvas.height)
-})
+// Share of each clip that holds paint. The clips are a loud sine, so a drawn waveform fills most of the lane.
+const paintedFractions = () => Array.from({ length: clipCount }, (_, index) => clipPaintedShare(`clip-${index}`))
 
 // Samples while `ms` elapse; `onSample` sees every sample, and the result is how many samples saw the playhead out of the view.
 const watch = async (ms: number, onSample: () => void = () => {}) => {
@@ -133,7 +127,7 @@ const scenarios = async () => {
   press('button[aria-label="Play"]')
 
   while (playheadSec() === 0) await sleep(sampleEveryMs)
-  const before = { turns: turns(), requests: count('waveform.requests'), rasters: count('waveform.raster-calls'), resizes: count('waveform.canvas-resizes'), canvases: canvasesAdded }
+  const before = { turns: turns(), requests: count('waveform.requests-started'), rasters: count('waveform.raster-calls'), canvases: canvasesAdded }
   const landings: number[] = []
   const blankAfterTurn: number[] = []
   let seenTurns = turns()
@@ -156,16 +150,15 @@ const scenarios = async () => {
     }
   })
 
-  const played = { turns: turns() - before.turns, requests: count('waveform.requests') - before.requests, rasters: count('waveform.raster-calls') - before.rasters, resizes: count('waveform.canvas-resizes') - before.resizes, canvases: canvasesAdded - before.canvases }
+  const played = { turns: turns() - before.turns, requests: count('waveform.requests-started') - before.requests, rasters: count('waveform.raster-calls') - before.rasters, canvases: canvasesAdded - before.canvases }
   Object.assign(measured, { ...played, outOfViewSamples: outDuringPlay, landings, blankAfterTurn, trace, playheadSecAfterPlay: playheadSec(), clipPx: document.querySelector('[data-timeline-clip-id="clip-0"]')?.getBoundingClientRect().width, viewportW: window.innerWidth, rulerWidthPx: handle()?.parentElement?.getBoundingClientRect().width ?? 0 })
   results['the-page-turns-at-least-three-times'] = played.turns >= 3
   results['the-playhead-stays-in-the-view'] = outDuringPlay <= 3
   results['a-turn-lands-the-playhead-near-the-left-edge'] = landings.length > 0 && landings.every((fraction) => fraction >= 0 && fraction <= 0.3)
   results['waveforms-are-painted-after-every-turn'] = blankAfterTurn.length > 0 && blankAfterTurn.every((fraction) => fraction > 0.2)
   results['a-turn-creates-no-canvas'] = played.canvases === 0
-  results['a-turn-requests-at-most-one-tile-set-per-clip'] = played.requests <= played.turns * clipCount * 2
+  results['a-turn-loads-at-most-the-blocks-it-shows'] = played.requests <= (played.turns + 1) * clipCount * blocksPerView
   results['a-turn-rasters-each-clip-at-most-three-times'] = played.rasters <= (played.turns + 1) * clipCount * 3
-  results['a-turn-resizes-each-clip-canvas-at-most-once'] = played.resizes <= (played.turns + 1) * clipCount
 
   // Zooming while it plays keeps the playhead in the view.
   wheelZoom(-240)

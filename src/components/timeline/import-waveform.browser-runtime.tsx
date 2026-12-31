@@ -11,6 +11,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { ColorModeProvider } from '@kobalte/core/color-mode'
 import Timeline from '~/components/Timeline'
+import { clipCanvasPixels } from '~/test-support/clip-canvas-pixels'
 import { AppPreferencesProvider } from '~/context/app-preferences'
 import { MidiAccessProvider } from '~/context/midi-access'
 import { defaultAppPreferences } from '~/lib/preferences/app-preferences'
@@ -57,13 +58,12 @@ const formats = async () => [
 
 const clips = () => [...document.querySelectorAll<HTMLElement>('[data-timeline-clip-id]')]
 
-// Share of the clip canvas rows that are painted across most of their width: a flat centre line fills a few rows, a waveform a band.
+// Share of the clip's rows on the canvas that are painted across most of their width: a flat centre line fills a few rows, a waveform a band.
 const waveformRows = (clipId: string) => {
-  const canvas = document.querySelector<HTMLCanvasElement>('[data-timeline-clip-id="' + clipId + '"] canvas')
-  const context = canvas?.getContext('2d')
+  const image = clipCanvasPixels(clipId)
 
-  if (!canvas || !context) return 0
-  const { data: pixels, width, height } = context.getImageData(0, 0, canvas.width, canvas.height)
+  if (!image) return 0
+  const { data: pixels, width, height } = image
   let rows = 0
 
   for (let y = 0; y < height; y++) {

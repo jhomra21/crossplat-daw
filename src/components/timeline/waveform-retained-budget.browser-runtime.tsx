@@ -7,6 +7,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query'
 import { ColorModeProvider } from '@kobalte/core/color-mode'
 import Timeline from '~/components/Timeline'
+import { clipPaintedShare } from '~/test-support/clip-canvas-pixels'
 import { AppPreferencesProvider } from '~/context/app-preferences'
 import { MidiAccessProvider } from '~/context/midi-access'
 import { defaultAppPreferences } from '~/lib/preferences/app-preferences'
@@ -107,22 +108,21 @@ const runFixture = async () => {
 
         if (viewport instanceof HTMLElement) viewport.scrollTop = top
       },
-      // Each clip's vertical overlap with the viewport and whether its waveform canvas is mounted and sized.
-      clipCanvases: () => {
-        const viewport = document.querySelector('[data-timeline-scroll-viewport="1"]')?.getBoundingClientRect()
-
+      // Which clips can be seen, so not those under the header or the bottom panel, and which of them have paint on the shared canvas.
+      paintedClips: () => {
         return [...document.querySelectorAll('[data-timeline-clip-id]')].map((clip) => {
           const box = clip.getBoundingClientRect()
-          const canvas = clip.querySelector('canvas')
+          const onScreen = [box.top + 2, box.bottom - 2].some((y) => document.elementFromPoint(box.left + 200, y)?.closest('[data-timeline-clip-id]') === clip)
 
-          return {
-            onScreen: viewport !== undefined && box.bottom > viewport.top && box.top < viewport.bottom,
-            hasCanvas: canvas !== null,
-            drawn: canvas !== null && canvas.width > 0 && canvas.height > 0,
-          }
+          return { onScreen, drawn: onScreen && clipPaintedShare(clip.getAttribute('data-timeline-clip-id') ?? '') > 0 }
         })
       },
-      // The viewport scrolls by deltas around a recentred anchor, so a jump takes more than one step.
+      // How much taller than the viewport the clip canvas is, in pixels.
+      canvasOverscanPx: () => {
+        const heightOf = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height ?? 0
+
+        return heightOf('canvas[data-clip-canvas]') - heightOf('[data-timeline-scroll-viewport="1"]')
+      },
       scrollStepTowardSec: (sec: number) => {
         const viewport = document.querySelector('[data-timeline-scroll-viewport="1"]')
 

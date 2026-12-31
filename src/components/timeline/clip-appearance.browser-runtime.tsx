@@ -81,7 +81,7 @@ const fadeEverywhere = { fadeInSec: 1, fadeOutSec: 1.2, fadeInCurve: 0, fadeOutC
 
 const clipEl = (id: string) => document.querySelector<HTMLElement>('[data-timeline-clip-id="' + id + '"]')
 const groupLane = (groupId: string) => document.querySelector<HTMLElement>('[data-timeline-track-lane="' + groupId + '"]')
-const bodyColor = (id: string) => getComputedStyle(clipEl(id) ?? document.body).backgroundColor
+const bodyColor = (id: string) => getComputedStyle(clipEl(id)?.querySelector('[data-clip-body]') ?? document.body).backgroundColor
 
 const main = async () => {
   const project = await createLocalProject('Clip appearance ' + crypto.randomUUID())

@@ -185,7 +185,8 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   const sliceLeftPx = () => Math.round((paintSlice()?.startSec ?? 0) * props.pixelsPerSecond);
 
   // The view can pass the clip's start before the window is drawn again, and the name then stays at the view's edge.
-  const nameFollowsView = createMemo(() => props.clip.startSec < props.mounted.viewStartMaxSec);
+  // Not in a row that is out of sight: every sticky name costs the browser a layer.
+  const nameFollowsView = createMemo(() => props.waveformVisible !== false && props.clip.startSec < props.mounted.viewStartMaxSec);
 
   const handleWidthPx = () =>
     clipWidthPx() < 18 ? 2 : clipWidthPx() < 28 ? 3 : 6;
@@ -610,8 +611,9 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
           </span>
         </Show>
       </div>
-      {/* Above the canvas with the waveforms (z-21) and below the loop region and the playhead (z-25). It paints nothing at rest. */}
-      <div class="pointer-events-none absolute inset-px z-22 overflow-clip">
+      {/* Above the canvas with the waveforms (z-21) and below the loop region and the playhead (z-25). It paints nothing at rest, but the browser
+          keeps a layer for it, so it is left out where nobody can see or focus anything in it. */}
+      <div class={["pointer-events-none absolute inset-px z-22 overflow-clip", { invisible: props.waveformVisible === false && !props.isSelected && !mediaStatusLabel() }]}>
       <Show when={hasLeftBoundary() && clipWidthPx() >= 8}>
         <div
           class="pointer-events-auto absolute inset-y-0 left-0 z-20 flex cursor-ew-resize items-center justify-center select-none text-xs text-foreground/80"
