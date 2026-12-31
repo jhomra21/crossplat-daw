@@ -701,7 +701,7 @@ const Timeline: Component<TimelineProps> = (props) => {
 
       if (!isLocalId("project", currentProjectId)) return true;
 
-      const liveProcessor = (await listLocalExternalProcessors(currentProjectId))
+      const liveProcessor = (await localExternalProcessors.read(currentProjectId))
         .find((processor) => !processor.bypassed && processor.health.state !== "degraded");
 
       if (!liveProcessor) return true;
