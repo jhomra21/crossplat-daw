@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { createDefaultChorusParams, createDefaultSpectralParams, createDefaultTremoloParams } from '@daw-browser/shared'
-import { encodeChorusProcessorState, encodeSpectralProcessorState, encodeTremoloProcessorState } from '@daw-browser/audio-core-contract'
+import { createDefaultChorusParams, createDefaultDelayParams, createDefaultSpectralParams, createDefaultTremoloParams } from '@daw-browser/shared'
+import { encodeChorusProcessorState, encodeDelayProcessorState, encodeSpectralProcessorState, encodeTremoloProcessorState, processorSchemaVersion } from '@daw-browser/audio-core-contract'
 import type { PortableWasmStatusMessage } from './portable-wasm-protocol'
 
 // While the transport stands, the v2 host renders the song's first frames ahead, so Play is heard without the effects' delay.
@@ -264,4 +264,99 @@ test('an LFO on the beat has the phase of the song, and a song without a free on
   const prepared = song.render(playedBlocks - latency / 128)
   expect(firstDifference(prepared, (await plainPlay(stood, undefined, syncedLfo)).slice(latency))).toBe(-1)
   expect(firstDifference(prepared, (await plainPlay(stood + 1_000, undefined, syncedLfo)).slice(latency))).toBe(-1)
+})
+
+// What a Pause does with the song that waits in the delay compensation. It could: play on for the length of the delay, click where
+// it is cut, leave a hole in an effect's tail, come back at the next Play, stay cut from a song that only moves elsewhere while it
+// plays, or change the start of a later Play.
+const heldNoteBlock = 32
+
+// The synth alone, so all that is heard waits 2,048 frames for the clip's effect.
+const playKeys = async (keysEffects: ProcessorOrder = []) => {
+  const song = await openSong(keysEffects)
+  song.send({ type: 'replace-sources', requestId: 7, revision: 1, epoch: 1, ordinary: [], prepared: [] })
+  const save = song.host.saveStart
+  song.host.saveStart = () => 0
+  song.play()
+  const played = song.render(heldNoteBlock)
+  expect(peak(played.slice(-512))).toBeGreaterThan(0.05)
+
+  return { song, save, played }
+}
+
+const pauseSong = (song: Song, frame = heldNoteBlock * 128) => song.send({ type: 'transport', requestId: 10, epoch: 1, running: false, frame })
+const steepest = (samples: readonly number[]) => samples.reduce((most, sample, index) => index === 0 ? 0 : Math.max(most, Math.abs(sample - (samples[index - 1] ?? 0))), 0)
+
+const echo: ProcessorOrder = [{ ...effect, id: 'echo', instanceId: 34, kind: 'delay', kindId: 13, stateVersion: processorSchemaVersion('delay'),
+  state: encodeDelayProcessorState({ ...createDefaultDelayParams(), syncLeft: false, syncRight: false, timeLeftMs: 5, timeRightMs: 5, feedback: 0.9, dryWet: 0.5 }) }]
+
+test('a Pause is silent within 8 ms, without a click', async () => {
+  const { song, played } = await playKeys()
+  pauseSong(song)
+  const after = song.render(40)
+  expect(peak(after.slice(384))).toBe(0)
+  expect(steepest([...played.slice(-1), ...after])).toBeLessThan(steepest(played.slice(-512)) * 1.5)
+})
+
+test('an effect rings on through a Pause without a hole', async () => {
+  const { song, played } = await playKeys(echo)
+  pauseSong(song)
+  const after = song.render(40)
+  const windows = Array.from({ length: 10 }, (_, index) => peak(after.slice(index * 480, (index + 1) * 480)))
+  windows.reduce((previous, level) => {
+    expect(level).toBeGreaterThan(0.001)
+    expect(level).toBeLessThan(previous * 1.1)
+
+    return level
+  }, peak(played.slice(-480)))
+})
+
+test('what a Pause dropped does not come back at the next Play', async () => {
+  const { song } = await playKeys()
+  pauseSong(song, 20_000)
+  song.render(4)
+  song.send({ type: 'transport', requestId: 11, epoch: 1, running: true, frame: 20_000 })
+  expect(peak(song.render(40))).toBeLessThan(1e-6)
+})
+
+test('a song that moves while it plays keeps what waits in the delay', async () => {
+  const { song } = await playKeys()
+  song.send({ type: 'transport', requestId: 10, epoch: 2, running: false, frame: 20_000 })
+  song.render(4)
+  song.send({ type: 'transport', requestId: 11, epoch: 2, running: true, frame: 20_000 })
+  expect(peak(song.render(8))).toBeGreaterThan(0.05)
+})
+
+test('a start prepared after a Pause sounds like a plain Play', async () => {
+  const { song, save } = await playKeys(echo)
+  pauseSong(song, 0)
+  song.host.saveStart = save
+  song.render(600)
+  const stood = startedAt(song)
+  song.play()
+  const plain = (await playKeys(echo)).song
+  pauseSong(plain, 0)
+  plain.render(stood - heldNoteBlock)
+  plain.play()
+  const prepared = song.render(40)
+  expect(peak(prepared)).toBeGreaterThan(0.05)
+  expect(firstDifference(prepared, plain.render(playedBlocks).slice(latency))).toBe(-1)
+})
+
+test('a Pause also drops the song that waits inside an effect', async () => {
+  const song = await openSong()
+  song.host.saveStart = () => 0
+  song.play()
+  expect(peak(song.render(heldNoteBlock).slice(-512))).toBeGreaterThan(0.05)
+  pauseSong(song)
+  expect(peak(song.render(40).slice(384))).toBeLessThan(1e-4)
+})
+
+test('a Play right after a Pause brings nothing of the song before it is due', async () => {
+  const { song } = await playKeys()
+  pauseSong(song, 0)
+  song.render(20)
+  song.play()
+  expect(peak(song.render(18))).toBe(0)
+  expect(peak(song.render(10))).toBeGreaterThan(0.05)
 })

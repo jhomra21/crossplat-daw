@@ -953,6 +953,23 @@ struct Core {
   std::array<TapRingOwner, kTapHistorySlots> tap_ring_owners{};
   std::array<std::atomic<uint64_t>, kTapHistorySlots> tap_ring_adopted_at{};
   uint64_t graph_write_frame = 0;
+  // A Pause drops the song that waits in the delay compensation: the edges fade over to what their sources sound like now, so the
+  // tails go on. They go back to their delays when a Play, a live note or a live input needs them, or once nothing is heard.
+  struct DelayCut {
+    bool on = false;
+    float level = 0.0F;
+    uint64_t paused_at = 0;
+    uint64_t ended_at = 0;
+    uint32_t quiet_frames = 0;
+    void end(uint64_t frame) {
+      if (!on) return;
+      on = false;
+      ended_at = frame;
+      // Nothing was cut yet.
+      if (level == 0.0F) paused_at = 0;
+    }
+  };
+  DelayCut delay_cut{};
   // Callback writes; control observes only these release/acquire snapshots.
   std::atomic<uint64_t> completed_graph_frame{0};
   std::atomic<uint32_t> latency_budget{0};

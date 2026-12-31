@@ -115,6 +115,59 @@ float graph_tap_sample(
   return source;
 }
 
+float delay_cut_level(const Core::DelayCut &cut, const GraphRevision &graph, uint32_t frames) {
+  const float step = static_cast<float>(frames) / graph.fade_frames;
+  return cut.on ? std::min(1.0F, cut.level + step) : std::max(0.0F, cut.level - step);
+}
+
+// -80 dB
+constexpr float kQuietLevel = 1e-4F;
+
+// A delay the two fades fit in. A shorter one plays out.
+bool cuts_delay(const GraphRevision &graph, uint32_t delay) { return delay > 2u * graph.fade_frames; }
+
+// `source` is what the edge sounds like with its delay.
+float cut_edge_sample(Core &core, const GraphRevision &graph, uint32_t edge_index, uint32_t channel, uint32_t frame, float source) {
+  const Core::DelayCut &cut = core.delay_cut;
+  const uint32_t delay = graph.read_heads[edge_index].stopped_delay;
+  if (cut.paused_at == 0 || !cuts_delay(graph, delay)) return source;
+  const uint64_t absolute = core.graph_write_frame + frame;
+  if (!cut.on) {
+    // The dropped song is still in the line. The first frames of what follows it are left out too: the ends of the released notes.
+    const uint64_t since = absolute - std::min<uint64_t>(absolute, cut.paused_at + graph.fade_frames + delay);
+    if (since < graph.fade_frames) source *= static_cast<float>(since) / graph.fade_frames;
+  }
+  const float level = delay_cut_level(cut, graph, frame + 1u);
+  if (level == 0.0F) return source;
+  // Once the cut has ended the source may play something new, which is not due yet: what it played last fades out backwards.
+  const uint32_t undelayed = cut.on ? 0u : static_cast<uint32_t>(2u * (absolute - cut.ended_at) + 1u);
+  return source * (1.0F - level) + graph_tap_sample(core, graph, edge_index, channel, frame, undelayed) * level;
+}
+
+// The song that waits in a processor's own latency when a Pause comes. Its tail follows it out.
+float cut_latency_gain(const Core &core, const GraphRevision &graph, uint32_t latency, uint32_t frame) {
+  if (core.delay_cut.paused_at == 0 || !cuts_delay(graph, latency)) return 1.0F;
+  const uint64_t since = core.graph_write_frame + frame - core.delay_cut.paused_at;
+  if (since < graph.fade_frames) return 1.0F - static_cast<float>(since + 1u) / graph.fade_frames;
+  if (since < latency) return 0.0F;
+  return std::min(1.0F, static_cast<float>(since - latency) / graph.fade_frames);
+}
+
+void advance_delay_cut(Core &core, const GraphRevision &graph, const daw_audio_core_process_block &block) {
+  Core::DelayCut &cut = core.delay_cut;
+  if (!cut.on && cut.level == 0.0F) return;
+  cut.level = delay_cut_level(cut, graph, block.frame_count);
+  for (uint32_t channel = 0; channel < block.channel_count; ++channel) {
+    const float *samples = block.outputs[channel];
+    if (std::any_of(samples, samples + block.frame_count, [](float sample) { return std::fabs(sample) >= kQuietLevel; })) {
+      cut.quiet_frames = 0;
+      return;
+    }
+  }
+  cut.quiet_frames += block.frame_count;
+  if (cut.on && cut.quiet_frames >= graph.minimum_latency) cut = {.paused_at = cut.paused_at};
+}
+
 void advance_edge_ramps(Core &core, const GraphRevision &graph, uint32_t frame_count) {
   for (uint32_t edge = 0; edge < graph.total_edge_count(); ++edge) {
     Core::EdgeRamp &ramp = core.edge_ramps[core.edge_ramp_bank][edge];
@@ -144,6 +197,7 @@ float graph_edge_sample(
   } else {
     source = graph_tap_sample(core, graph, edge_index, channel, frame, head.delay);
   }
+  source = cut_edge_sample(core, graph, edge_index, channel, frame, source);
   const Core::EdgeRamp &ramp = core.edge_ramps[core.edge_ramp_bank][edge_index];
   source *= edge_ramp_gain(ramp, edge.gain, ramp.elapsed + frame + 1u);
   if (source_index >= graph.node_count) source *= ghost_edge_fade_gain(core, graph, edge_index, frame);
@@ -258,6 +312,11 @@ void render_chain_frame(
   }
   left = std::isfinite(processed_left) ? processed_left : 0.0F;
   right = std::isfinite(processed_right) ? processed_right : 0.0F;
+  if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) {
+    const float gain = cut_latency_gain(core, graph, processor.spectral.fft_size, frame);
+    left *= gain;
+    right *= gain;
+  }
 }
 
 bool chain_silent(Core &core, uint32_t node_index, uint32_t frame_begin, uint32_t frame_end) {
@@ -934,6 +993,7 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
       block.outputs[channel][frame] = *graph_stage_sample(core, kGraphOutputStage, graph.master_index, graph_channel, frame) * gain;
     }
   }
+  advance_delay_cut(core, graph, block);
   core.graph_write_frame += block.frame_count;
   core.completed_graph_frame.store(core.graph_write_frame, std::memory_order_release);
 }

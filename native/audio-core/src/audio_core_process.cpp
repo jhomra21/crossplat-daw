@@ -373,6 +373,19 @@ extern "C" uint32_t daw_audio_core_rejected_instrument_event_index(
 }
 namespace {
 
+bool plays_live(const daw_audio_core_process_block &block) {
+  for (uint32_t index = 0; index < block.instrument_event_count; ++index) {
+    if (block.instrument_events[index].type == DAW_AUDIO_INSTRUMENT_EVENT_NOTE_ON) return true;
+  }
+  for (uint32_t channel = 0; channel < block.channel_count; ++channel) {
+    for (uint32_t bus = 0; bus < block.input_bus_count; ++bus) {
+      const float *input = block.inputs == nullptr ? nullptr : block.inputs[bus * block.channel_count + channel];
+      if (input != nullptr && std::any_of(input, input + block.frame_count, [](float sample) { return sample != 0.0F; })) return true;
+    }
+  }
+  return false;
+}
+
 static daw_audio_core_result process_block(
   daw_audio_core_handle core_handle,
   const daw_audio_core_process_block *block,
@@ -419,6 +432,7 @@ static daw_audio_core_result process_block(
     return (block->parameter_block_count > 0 || block->event_count > 0 || block->instrument_event_count > 0)
       && block->graph_revision != (*core->published_graph).revision ? DAW_AUDIO_CORE_STALE_REVISION : DAW_AUDIO_CORE_INVALID_ARGUMENT;
   }
+  if (core->delay_cut.on && plays_live(*block)) core->delay_cut.end(core->graph_write_frame);
   if ((*core->published_graph).revision == core->published_revision) {
     prepare_active_source_ranges(*core, &(*core->published_graph));
     process_graph(*core, *block);
@@ -502,7 +516,12 @@ extern "C" daw_audio_core_result daw_audio_core_set_transport(
   } else if (core->transport.running != 0 && state->running == 0) {
     // A pause keeps the epoch, so no scheduled note-off follows: release the sounding voices through their tails.
     release_instrument_voices(*core);
+    // A locate of a running transport changes the epoch: its old place is heard until the new one arrives.
+    if (core->published_graph->minimum_latency > 0) {
+      core->delay_cut = {.on = true, .level = core->delay_cut.level, .paused_at = core->graph_write_frame};
+    }
   }
+  if (state->running != 0) core->delay_cut.end(core->graph_write_frame);
   // Synced delays and LFOs follow the tempo while stopped too.
   if (state->tempo_bpm != core->transport.tempo_bpm) core->processor_rest.fill({});
   core->transport = *state;

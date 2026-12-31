@@ -27,6 +27,7 @@
 #include "../src/audio_core_recording.cpp"
 #include "../src/audio_core_slots.cpp"
 #include "../src/audio_core_sources.cpp"
+#include "../src/audio_core_start_state.cpp"
 #include "../src/audio_core_validation.cpp"
 #include "../src/audio_core_wasm.cpp"
 #include "../src/processor_autofilter.cpp"

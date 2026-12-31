@@ -36,6 +36,7 @@ void copy_state(Core &core, StateCopy &copy, uint32_t frames) {
   copy.object(*core.active_sample_sources);
   copy.object(core.utility_history);
   copy.object(core.graph_write_frame);
+  copy.object(core.delay_cut);
   copy.object(core.completed_graph_frame);
   copy.object(core.latency_budget);
   copy.object(core.latency_shrunk_revision);
@@ -96,7 +97,8 @@ bool fades_under_way(const Core &core) {
 }  // namespace
 
 bool save_start_state(Core &core, uint32_t index, uint32_t frames) {
-  if (core.published_revision == 0 || core.prepared_revision != 0 || core.transport.running != 0 || fades_under_way(core)) return false;
+  if (core.published_revision == 0 || core.prepared_revision != 0 || core.transport.running != 0 || core.delay_cut.on || core.delay_cut.level > 0.0F
+    || fades_under_way(core)) return false;
   StateCopy measure;
   copy_state(core, measure, frames);
   auto &slot = core.start_states[index];
