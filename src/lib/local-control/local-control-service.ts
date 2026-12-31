@@ -43,6 +43,7 @@ import { withLocalProjectAssetLock, withLocalStorageRootLock } from '~/lib/local
 import {
   executeLocalControlRequestInTransactionV1,
   isRecoverableAction,
+  localControlActionValues,
   localControlPlannerCapabilities,
   rewriteLocalControlActionReferences,
 } from './local-control-execution'
@@ -837,7 +838,7 @@ export const createLocalControlService = (input: {
       }
 
       const recoveries = loadedRecoveries(context.rows.recoveries, request.projectId, request.actions, Date.now())
-      const controlPlan = plan(context.snapshot, request, recoveries)
+      const controlPlan = plan(context.snapshot, { ...request, actions: localControlActionValues(request.actions) }, recoveries)
       validateLocalDestructivePreflight(context, request, controlPlan, recoveries, actor.subject)
 
       const lockedReason = input.refuseRecordingTargetChange?.(
