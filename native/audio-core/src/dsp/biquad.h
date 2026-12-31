@@ -26,6 +26,8 @@ class Biquad {
  public:
   void reset() { s1_ = s2_ = State(0); }
 
+  bool silent() const { return isSilent(s1_) && isSilent(s2_); }
+
   State process(State input, const BiquadCoefficients &c) {
     const State y = static_cast<State>(c.b0) * input + s1_;
     s1_ = flushDenormal(static_cast<State>(c.b1) * input - static_cast<State>(c.a1) * y + s2_);

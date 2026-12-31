@@ -28,6 +28,8 @@ class DelayRing {
 
   uint32_t capacity() const { return mask_ + 1; }
 
+  bool silent() const { return std::all_of(buffer_.begin(), buffer_.end(), [](T sample) { return isSilent(sample); }); }
+
   void push(T value) { buffer_[write_++ & mask_] = value; }
 
   T read(uint32_t age) const { return buffer_[(write_ - 1 - std::min(age, mask_)) & mask_]; }

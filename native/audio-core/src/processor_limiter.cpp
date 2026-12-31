@@ -31,4 +31,8 @@ void render_limiter_processor(
   advance_bypass(core, history.bypass, processor.bypassed != 0 || state.enabled == 0);
   history.kernel.process(values, config, history.bypass, input_left, input_right, *output_left, *output_right);
 }
+
+bool limiter_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.limiter_histories[processor.limiter_slot].kernel.at_rest(processor.limiter.auto_release != 0);
+}
 }  // namespace daw::audio_core_internal

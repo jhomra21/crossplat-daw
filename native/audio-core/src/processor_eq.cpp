@@ -200,4 +200,28 @@ void render_eq_processor(
   *output_left = finish(channels[0], dry[0]);
   *output_right = finish(channels[1], dry[1]);
 }
+
+void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {
+  EqHistory &history = core.eq_histories[processor.history_slot];
+  history.design_phase = (history.design_phase + frames) % kDesignInterval;
+}
+
+bool eq_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  const EqHistory &history = core.eq_histories[processor.history_slot];
+  const daw_audio_eq_state &eq = processor.eq;
+  const bool two_curves = eq.mode == DAW_AUDIO_EQ_MODE_LEFT_RIGHT || eq.mode == DAW_AUDIO_EQ_MODE_MID_SIDE;
+  if (history.scale.settling() || history.output_db.settling()) return false;
+  for (uint32_t channel = 0; channel < 2; ++channel) {
+    if (eq.high_quality != 0 && !history.oversamplers[channel].silent()) return false;
+    for (uint32_t band = 0; band < kBandsPerCurve; ++band) {
+      const uint32_t index = (two_curves ? channel : 0U) * kBandsPerCurve + band;
+      if (!band_active(eq, index)) continue;
+      if (history.frequency[index].settling() || history.gain_db[index].settling() || history.q[index].settling()) return false;
+      for (uint32_t section = 0; section < history.sections[index].count; ++section) {
+        if (!history.filters[channel][band][section].silent()) return false;
+      }
+    }
+  }
+  return true;
+}
 }  // namespace daw::audio_core_internal

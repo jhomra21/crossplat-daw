@@ -253,6 +253,26 @@ void sidechain() {
   }
 }
 
+// Auto Release comes back on long after it went off in the middle of the work: a burst is let go as by one that starts there.
+void held() {
+  currentName = "held";
+  std::vector<std::vector<float>> outputs;
+  for (const double before : {0.0, 1.0}) {
+    Rig rig;
+    rig.config.auto_release = true;
+    rig.run(sine(96000, 1000.0, 48000.0, before));
+    rig.config.auto_release = false;
+    rig.run(std::vector<float>(480000));
+    rig.config.auto_release = true;
+    std::vector<float> burst = sine(48000, 1000.0, 48000.0, 1.0);
+    for (size_t n = 1440; n < burst.size(); ++n) burst[n] *= 0.01F;
+    outputs.push_back(rig.run(burst));
+  }
+  double apart = 0.0;
+  for (size_t n = 0; n < outputs[0].size(); ++n) apart = std::max(apart, static_cast<double>(std::fabs(outputs[0][n] - outputs[1][n])));
+  expectAtMost("burst after Auto Release came back on, against a fresh one", apart, 1.0e-6);
+}
+
 void latency() {
   currentName = "latency";
   for (const double rate : kRates) for (const float lookahead : {0.0F, 1.0F, 10.0F}) {
@@ -396,7 +416,7 @@ void cpu() {
 int main(int argc, char **argv) {
   struct Group { const char *name; void (*run)(); };
   const Group groups[] = {{"detector", detector}, {"safety", safety}, {"smoothing", smoothing}, {"sidechain", sidechain},
-    {"latency", latency}, {"release", release}, {"makeup", makeup}, {"expand", expand}, {"cpu", cpu}};
+    {"latency", latency}, {"release", release}, {"makeup", makeup}, {"expand", expand}, {"cpu", cpu}, {"held", held}};
   for (const Group &group : groups) {
     if (argc > 1 && std::strcmp(argv[1], group.name) != 0) continue;
     std::printf("%s\n", group.name);

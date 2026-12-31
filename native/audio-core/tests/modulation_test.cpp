@@ -414,12 +414,39 @@ void click() {
   }
   expectTrue("infinite_input_stays_finite", finite);
 }
+
+// Stages that went off while sound played come back on after a silence: what they held may not be heard.
+void stages() {
+  currentName = "stages";
+  PhaserKernel kernel;
+  kernel.prepare(48000.0);
+  PhaserValues values;
+  PhaserConfig config;
+  config.stages = 12;
+  Noise noise;
+  float left, right;
+  const auto play = [&](int frames, bool sounding) {
+    double peak = 0.0;
+    for (int i = 0; i < frames; ++i) {
+      const float x = sounding ? 0.5F * noise.next() : 0.0F;
+      kernel.process(values, config, 0.0F, x, x, left, right);
+      peak = std::max<double>(peak, std::fabs(left));
+    }
+    return peak;
+  };
+  play(24000, true);
+  config.stages = 4;
+  play(4800, true);
+  play(240000, false);
+  config.stages = 12;
+  expectAtMost("peak_after_12_4_12", play(48000, false), 1.0e-9);
+}
 }  // namespace
 
 int main(int argc, char **argv) {
   struct Group { const char *name; void (*run)(); };
   const Group groups[] = {{"loop", loop}, {"level", level}, {"feedback", feedback}, {"latency", latency}, {"safety", safety},
-    {"stereo", stereo}, {"average", average}, {"pan", pan}, {"sync", sync}, {"click", click}};
+    {"stereo", stereo}, {"average", average}, {"pan", pan}, {"sync", sync}, {"click", click}, {"stages", stages}};
   for (const Group &group : groups) {
     if (argc > 1 && std::strcmp(argv[1], group.name) != 0) continue;
     group.run();

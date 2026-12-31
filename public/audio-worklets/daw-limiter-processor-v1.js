@@ -417,6 +417,7 @@ class LimiterKernel {
       channel.gain = Math.min(smooth, f(1 + f(this.releaseCoefficient(channel, autoRelease, releaseCoefficient) * f(channel.gain - 1))))
 
       if (autoRelease) this.trackSustain(channel, smooth)
+      else channel.sustain = 0
       wet[c] = this.limited(channel, read)
       dry[c] = channel.dry[read]
 

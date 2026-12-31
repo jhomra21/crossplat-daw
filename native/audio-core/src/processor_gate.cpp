@@ -58,4 +58,8 @@ void render_gate_processor(
   advance_bypass(core, history.bypass, processor.bypassed != 0 || state.enabled == 0);
   history.kernel.process(values, config, history.bypass, input_left, input_right, sidechain_left, sidechain_right, *output_left, *output_right);
 }
+
+bool gate_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.gate_histories[processor.gate_slot].kernel.at_rest();
+}
 }  // namespace daw::audio_core_internal
