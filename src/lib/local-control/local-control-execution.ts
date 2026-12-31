@@ -78,6 +78,11 @@ export const localControlPlannerCapabilities: Readonly<ControlPlannerCapabilitie
   externalVstRecovery: 'supported',
 })
 
+// What a plan of these actions stores: JSON text has no -0, so a -0 in an action becomes 0.
+export const localControlActionValues = (actions: readonly ControlActionV1[]): ControlActionV1[] => (
+  JSON.parse(JSON.stringify(actions))
+)
+
 export const rewriteLocalControlActionReferences = (
   action: ControlActionV1,
   ids: ReadonlyMap<string, string>,
@@ -498,7 +503,7 @@ const assertReadsBack = (
 
 export const executeLocalControlRequestInTransactionV1 = (
   context: LocalControlTransactionResult,
-  // `plan` is the caller's plan of exactly these actions against this snapshot.
+  // `plan` is the caller's plan of exactly these actions, as `localControlActionValues` gives them, against this snapshot.
   input: { projectId: string; actions: ControlActionV1[]; actorSubject?: string; plan?: ControlPlanV1 },
 ) => {
   const request = parseControlPreviewRequestV1({
@@ -589,7 +594,10 @@ export const executeLocalControlRequestInTransactionV1 = (
   // both are the same plan.
   const oneAction = request.actions.length === 1 && !restores
 
-  const fullPlan = oneAction && input.plan ? input.plan : planControlRequestV1(context.snapshot, request, recoveryById, {
+  const fullPlan = oneAction && input.plan ? input.plan : planControlRequestV1(context.snapshot, {
+    ...request,
+    actions: localControlActionValues(request.actions),
+  }, recoveryById, {
     trace: oneAction ? undefined : {
       onActionPlanned: (entry) => {
         fullActionSnapshots.set(entry.actionIndex, {
