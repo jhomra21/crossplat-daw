@@ -1415,10 +1415,7 @@ void render_chorus_block(Core &core, GraphRevision::Processor &processor, const 
 void render_phaser_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_reverb_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
-void render_time_effect_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float sidechain_left, float sidechain_right,
-  float *output_left, float *output_right);
+void render_delay_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_gate_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_spectral_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
