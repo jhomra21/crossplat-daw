@@ -107,8 +107,9 @@ export const hasStretchClips = (snapshot: LivePlaybackSnapshot) => snapshot.trac
 )))
 
 // The clips of a track the seam carries, as `installed` has them: every MIDI clip, and of the audio clips their start,
-// duration, trim offset, gain, fades, warp and the asset they play, and their addition or deletion. A warped clip's
-// Stretch artifact is prepared for the candidate before the seam, so its placement and warp are carried like any other.
+// duration, left pad, trim offset, gain, fades, warp and the asset they play, and their addition or deletion. A warped
+// clip's Stretch artifact is prepared for the candidate before the seam, so its placement and warp are carried like any
+// other. A trim of an audio clip's start also writes its `midiOffsetBeats`, which only a MIDI clip plays.
 const withSeamClips = (next: readonly SnapshotClip[], installed: readonly SnapshotClip[]): SnapshotClip[] => {
   const incoming = new Map(next.map((clip) => [clip.id, clip]))
 
@@ -117,11 +118,11 @@ const withSeamClips = (next: readonly SnapshotClip[], installed: readonly Snapsh
 
     if (clip.midi || !edited || edited === clip) return clip
 
-    const { startSec, duration, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate,
-      sourceChannelCount, sampleUrl, buffer } = clip
+    const { startSec, duration, leftPadSec, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate,
+      sourceChannelCount, sampleUrl, buffer, midiOffsetBeats } = clip
 
-    return { ...edited, startSec, duration, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec,
-      sourceSampleRate, sourceChannelCount, sampleUrl, buffer }
+    return { ...edited, startSec, duration, leftPadSec, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec,
+      sourceSampleRate, sourceChannelCount, sampleUrl, buffer, midiOffsetBeats }
   })
 }
 

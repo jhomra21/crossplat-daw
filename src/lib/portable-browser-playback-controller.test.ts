@@ -3037,6 +3037,7 @@ type W8Edits = Pick<LivePlaybackSnapshot, 'timeSignature' | 'unplayable'> & {
   synthFx: AudioEffectRuntimeInstance[]
   sidechains: LivePlaybackSnapshot['mixer']['sidechainRoutes']
   pan?: number
+  audioTrim?: Pick<RuntimeTrack['clips'][number], 'startSec' | 'duration' | 'bufferOffsetSec' | 'leftPadSec' | 'midiOffsetBeats'>
   inputs: object
 }
 
@@ -3061,7 +3062,7 @@ const w8Fixture = async (initial: { bpm?: number; notes?: readonly W8Note[]; loo
 
     const audio: RuntimeTrack[] = state.audioStartSec === undefined ? [] : [{ id: 'audio-w8', kind: 'audio', name: 'Audio', volume: 1, clips: [{
       id: 'clip-audio-w8', name: 'Audio', color: '#fff', startSec: state.audioStartSec, duration: initial.audioSec ?? 1, sourceAssetKey: 'asset-w8', buffer: new TestAudioBuffer(initial.audioSec),
-      ...(state.warped && { audioWarp: c9Stretch }), ...(state.repitch && { audioWarp: c9Repitch }) }, ...Array.from({ length: state.shortClips }, (_, index) => ({
+      ...(state.warped && { audioWarp: c9Stretch }), ...(state.repitch && { audioWarp: c9Repitch }), ...state.audioTrim }, ...Array.from({ length: state.shortClips }, (_, index) => ({
       id: `short-${index}`, name: 'Short', color: '#fff', startSec: (initial.shortClipStartSec ?? 30.01) + index * (initial.shortClipIntervalSec ?? 0.05), duration: 0.04, sourceAssetKey: 'asset-w8', buffer: new TestAudioBuffer(),
     }))] }]
 
@@ -3744,6 +3745,27 @@ test('a pan change is adopted while playing and does not block the next edit', a
     const panned = { result: await f.adopt(f.noLoop), pan: pan() }
     f.state.bpm = 90
     expect({ panned, next: await f.adopt(f.noLoop) }).toEqual({ panned: { result: 'adopted', pan: -1 }, next: 'adopted' })
+  } finally { f.controller.dispose() }
+})
+
+// A trim of an audio clip's start also writes midiOffsetBeats, and takes up a left pad before it takes audio.
+test('a start trim of an audio clip is adopted while playing and does not block the next edit', async () => {
+  const f = await w8Fixture({ audioStartSec: 0, audioSec: 30, clipSec: 60 })
+  const audio = () => f.publishes.at(-1)?.options?.sources?.ordinary.find((source) => source.assetId === 'asset-w8')
+
+  try {
+    expect(await f.controller.start(f.transport)).toBe('started')
+    f.state.audioTrim = { startSec: 10, duration: 20, leftPadSec: 2, bufferOffsetSec: 0 }
+    expect(await f.adopt(f.noLoop)).toBe('adopted')
+    const padded = audio()?.startFrame
+    f.state.audioTrim = { startSec: 11, duration: 19, leftPadSec: 1, bufferOffsetSec: 0 }
+    const padTrim = await f.adopt(f.noLoop)
+    f.state.audioTrim = { startSec: 13, duration: 17, leftPadSec: 0, bufferOffsetSec: 1, midiOffsetBeats: 4 }
+    const audioTrim = await f.adopt(f.noLoop)
+    const trimmed = audio()?.startFrame
+    f.state.bpm = 90
+    expect({ padded, padTrim, audioTrim, trimmed, next: await f.adopt(f.noLoop), faults: f.faults })
+      .toEqual({ padded: 12 * 48_000, padTrim: 'adopted', audioTrim: 'adopted', trimmed: 13 * 48_000, next: 'adopted', faults: [] })
   } finally { f.controller.dispose() }
 })
 
