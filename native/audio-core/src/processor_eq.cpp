@@ -288,27 +288,27 @@ void render_eq_block(Core &core, GraphRevision::Processor &processor, const Proc
   const double design_rate = project_rate * (eq.high_quality != 0 ? 2.0 : 1.0);
   EqStages chain;
   bool all_read = false;
-  for (uint32_t index = 0; index < block.frames;) {
-    const uint32_t frame = block.frame + index;
-    resolve_processor_parameter_frame(core, processor, frame);
+  EqControl last;
+  const auto control = [&](uint32_t frame) {
     const EqEvents events = events_on_frame(core, processor, frame);
     // The first event of a block has every band read what may have changed before the block. After it only events bring a new
     // value, unless one differs from frame to frame.
     aim_eq_smoothers(core, processor, history, frame, events.any && !all_read ? ~0U : events.bands);
     all_read = (all_read || events.any) && !core.parameter_resolve_due[processor.control_slot];
-    const EqControl control = advance_eq_bands(history, eq, design_rate, project_rate, events.any);
-    if (index == 0 || control.redesigned) line_up_stages(history, eq, chain);
+    last = advance_eq_bands(history, eq, design_rate, project_rate, events.any);
+    if (frame == block.frame || last.redesigned) line_up_stages(history, eq, chain);
     const float output_db = history.output_db.next();
     if (output_db != history.output_gain_db) {
       history.output_gain_db = output_db;
       history.output_gain = std::pow(10.0F, output_db / 20.0F);
     }
-    const bool settled = !control.stale && processor_parameters_settled(core, processor) && eq_settled(core, processor, history, frame);
-    const uint32_t end = settled ? block.frames : index + 1;
-    run_eq_frames(core, processor, history, chain, block, index, end);
-    history.design_phase = (history.design_phase + (end - index - 1)) % kDesignInterval;
-    index = end;
-  }
+  };
+  const auto still = [&](uint32_t frame) { return !last.stale && eq_settled(core, processor, history, frame); };
+  const auto run = [&](uint32_t begin, uint32_t end) {
+    run_eq_frames(core, processor, history, chain, block, begin, end);
+    history.design_phase = (history.design_phase + (end - begin - 1)) % kDesignInterval;
+  };
+  render_processor_block(core, processor, block, control, still, run);
 }
 
 void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {

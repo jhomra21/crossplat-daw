@@ -10,12 +10,17 @@ namespace daw::audio_core::dsp {
 // The compiler treats an expression of them as it treats one of doubles, down to where it fuses a product into a sum, so
 // each channel gets the bits it would get alone. Stereo(x) is x in both channels, Stereo{l, r} one value for each.
 using Stereo = double __attribute__((ext_vector_type(2)));
+using StereoFloat = float __attribute__((ext_vector_type(2)));
 
 inline Stereo flushDenormal(Stereo value) {
   return __builtin_elementwise_abs(value) < Stereo(denormalFloor<double>()) ? Stereo(0.0) : value;
 }
+inline StereoFloat flushDenormal(StereoFloat value) {
+  return __builtin_elementwise_abs(value) < StereoFloat(denormalFloor<float>()) ? StereoFloat(0.0F) : value;
+}
 
 inline bool isSilent(Stereo value) { return isSilent(value[0]) && isSilent(value[1]); }
+inline bool isSilent(StereoFloat value) { return isSilent(value[0]) && isSilent(value[1]); }
 
 // Resets only the channels of `block` in which a value is not finite.
 template <class Block>

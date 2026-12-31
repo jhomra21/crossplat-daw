@@ -1338,8 +1338,24 @@ void resolve_processor_parameter_frame(
   GraphRevision::Processor &processor,
   uint32_t frame);
 // Whether every later frame of the block resolves to the values the last one did: no event is left to take and no
-// value differs from frame to frame. A block renderer may only skip its controls while this holds.
+// value differs from frame to frame.
 bool processor_parameters_settled(const Core &core, const GraphRevision::Processor &processor);
+
+// The loop of every block renderer. `control(frame)` reads the parameters of a frame and moves the glides on by it, `still(frame)`
+// tells whether doing that again with the same values would change nothing, and `run(begin, end)` renders those frames of the
+// block. The controls run once for the rest of the block when nothing is left to move, and otherwise on every frame.
+// What comes from outside is asked here, for all effects at once.
+template <class Control, class Still, class Run>
+void render_processor_block(
+  Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block, Control control, Still still, Run run) {
+  for (uint32_t index = 0; index < block.frames;) {
+    resolve_processor_parameter_frame(core, processor, block.frame + index);
+    control(block.frame + index);
+    const uint32_t end = processor_parameters_settled(core, processor) && still(block.frame + index) ? block.frames : index + 1;
+    run(index, end);
+    index = end;
+  }
+}
 void prepare_processor_parameter_cache(
   Core &core,
   GraphRevision::Processor &processor);
@@ -1382,16 +1398,7 @@ void render_compressor_processor(
 void render_limiter_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_autofilter_processor(
-  Core &core,
-  GraphRevision::Processor &processor,
-  uint32_t frame,
-  float input_left,
-  float input_right,
-  float,
-  float,
-  float *output_left,
-  float *output_right);
+void render_autofilter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_lofi_processor(
   Core &core,
   GraphRevision::Processor &processor,
