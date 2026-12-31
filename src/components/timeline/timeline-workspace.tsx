@@ -127,6 +127,7 @@ type Props = {
   viewport: {
     visibleRange: { startSec: number; endSec: number };
     drawn: DrawnTimelineWindow;
+    mounted: DrawnTimelineWindow;
     runwayRange: { startSec: number; endSec: number };
     width: number;
     timeToX: (timeSec: number) => number;
@@ -380,7 +381,7 @@ export default function TimelineWorkspace(props: Props) {
     (clipId) => {
       const clip = props.trackLookup.clipById.get(clipId);
 
-      return clip !== undefined && isClipWithinRenderRange(clip, props.viewport.drawn);
+      return clip !== undefined && isClipWithinRenderRange(clip, props.viewport.mounted);
     },
   ));
 
@@ -391,7 +392,7 @@ export default function TimelineWorkspace(props: Props) {
       const clip = editing?.kind === "clip" ? props.trackLookup.clipById.get(editing.id) : undefined;
 
       return untrack(() => {
-        if (!clip || isClipWithinRenderRange(clip, props.viewport.drawn)) return undefined;
+        if (!clip || isClipWithinRenderRange(clip, props.viewport.mounted)) return undefined;
         const { startSec, endSec } = props.viewport.visibleRange;
 
         return { startSec: clip.startSec, endSec: clip.startSec + endSec - startSec };
@@ -541,6 +542,7 @@ export default function TimelineWorkspace(props: Props) {
             bpm={props.bpm}
             pixelsPerSecond={props.pixelsPerSecond}
             drawn={props.viewport.drawn}
+            mounted={props.viewport.mounted}
             runwayRange={props.viewport.runwayRange}
             clipCanvas={laneProps.isReturn === true ? returnsLayer.canvas : lanesLayer.canvas}
             canvasTopPx={laneProps.row.topPx}

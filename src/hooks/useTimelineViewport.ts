@@ -15,6 +15,7 @@ import {
   createTimelineViewport,
   drawnTimelineWindow,
   MAX_PIXELS_PER_SECOND,
+  MOUNTED_PHASE_PX,
   timelineContentWidthPx,
   timelineRunwayOriginPx,
   timelineRunwayWidthPx,
@@ -112,13 +113,19 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
   }))
 
   // Everything on the lanes is drawn for this window. Scrolling inside it moves finished pixels and runs no drawing code.
-  const drawn = createMemo(() => drawnTimelineWindow({
+  const windowAt = (phasePx: number) => createMemo(() => drawnTimelineWindow({
     visibleStartPx: visibleStartPx(),
     viewportWidthPx: viewportWidth(),
     contentWidthPx: contentWidthPx(),
     runwayOriginPx: runwayOriginPx(),
     pixelsPerSecond: options.pixelsPerSecond(),
+    phasePx,
   }), { equals: (a, b) => a.startSec === b.startSec && a.endSec === b.endSec && a.leftPx === b.leftPx && a.widthPx === b.widthPx })
+
+  const drawn = windowAt(0)
+
+  // The clips that have an element. It moves between two moves of the drawn window, so a scroll does not do both in one frame.
+  const mounted = windowAt(MOUNTED_PHASE_PX)
 
   const runwayRange = createMemo(() => ({
     startSec: runwayOriginPx() / options.pixelsPerSecond(),
@@ -194,6 +201,7 @@ export function useTimelineViewport(options: UseTimelineViewportOptions) {
   const view = {
     get visibleRange() { return viewport().visibleRange },
     get drawn() { return drawn() },
+    get mounted() { return mounted() },
     get width() { return viewportWidth() },
     get runwayWidth() { return runwayWidthPx() },
     get runwayRange() { return runwayRange() },

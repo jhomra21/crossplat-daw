@@ -38,6 +38,9 @@ export type DrawnTimelineWindow = TimelineViewportRange & TimelineViewportProjec
 }
 
 const DRAWN_MARGIN_PX = 256
+
+// Half a step.
+export const MOUNTED_PHASE_PX = 64
 export const DRAWN_ROWS_MARGIN_PX = 128
 
 // Browsers lose sub-pixel precision and then whole elements at large coordinates, so a wider project scrolls through a window of this width.
@@ -118,10 +121,11 @@ export const timelineRunwayOriginPx = (input: {
   return Math.max(0, Math.min(maxOriginPx, Math.round(input.visibleStartPx - maxLeftPx / 2)))
 }
 
-// The size depends only on the view, so scrolling never resizes what is drawn.
-export const drawnSpanPx = (input: { viewStartPx: number; viewSizePx: number; contentSizePx: number; marginPx: number }) => {
+// The size depends only on the view, so scrolling never resizes what is drawn. `phasePx` shifts the positions at which the span moves.
+export const drawnSpanPx = (input: { viewStartPx: number; viewSizePx: number; contentSizePx: number; marginPx: number; phasePx?: number }) => {
+  const phasePx = input.phasePx ?? 0
   const stepPx = input.marginPx / 2
-  const stepStartPx = Math.floor(input.viewStartPx / stepPx) * stepPx
+  const stepStartPx = Math.floor((input.viewStartPx + phasePx) / stepPx) * stepPx - phasePx
   const sizePx = Math.ceil(Math.min(input.contentSizePx, input.viewSizePx + stepPx + 2 * input.marginPx))
 
   return {
@@ -137,8 +141,9 @@ export const drawnTimelineWindow = (input: {
   contentWidthPx: number
   runwayOriginPx: number
   pixelsPerSecond: number
+  phasePx?: number
 }): DrawnTimelineWindow => {
-  const { startPx, sizePx, viewStartMaxPx } = drawnSpanPx({ viewStartPx: input.visibleStartPx, viewSizePx: input.viewportWidthPx, contentSizePx: input.contentWidthPx, marginPx: DRAWN_MARGIN_PX })
+  const { startPx, sizePx, viewStartMaxPx } = drawnSpanPx({ viewStartPx: input.visibleStartPx, viewSizePx: input.viewportWidthPx, contentSizePx: input.contentWidthPx, marginPx: DRAWN_MARGIN_PX, phasePx: input.phasePx })
 
   return {
     startSec: startPx / input.pixelsPerSecond,

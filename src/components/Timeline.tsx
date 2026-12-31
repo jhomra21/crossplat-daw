@@ -2957,7 +2957,8 @@ const Timeline: Component<TimelineProps> = (props) => {
             void splitClipAtInsertMarker(clipId);
           },
           canSplitClip: canSplitClipAtInsertMarker,
-          consolidate: consolidateCommand(),
+          // A getter: planning the command is work, and every clip reads this object for its name editor.
+          get consolidate() { return consolidateCommand(); },
           rename,
         }}
         ensureClipBuffer={clipBuffers.preload}

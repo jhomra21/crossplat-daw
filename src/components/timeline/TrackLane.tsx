@@ -51,6 +51,7 @@ type TrackLaneProps = {
   timeSignature: TimeSignature
   pixelsPerSecond: number
   drawn: DrawnTimelineWindow
+  mounted: DrawnTimelineWindow
   runwayRange: TimelineViewportRange
   clipCanvas: ClipCanvas
   // The lane's place on the clip canvas, and that of any other lane.
@@ -180,12 +181,15 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
     }
   })
 
-  const laneClips = createMemo(() => [
+  const laneEntries = createMemo(() => [
     ...props.track.clips
       .filter((clip) => (props.draggedFrom.get(clip.id) ?? props.track.id) === props.track.id)
       .map((clip) => ({ clip, track: props.track })),
     ...props.draggedAway,
-  ].filter(({ clip }) => isClipWithinRenderRange(clip, props.drawn)))
+  ])
+
+  // Apart from the entries, so a move of the window hands the clips that stay the same entry and none of them is updated.
+  const laneClips = createMemo(() => laneEntries().filter(({ clip }) => isClipWithinRenderRange(clip, props.mounted)))
 
   const createCrossfade = (clipId: string, side: ClipFadeSide, overshootSec: number) => {
     const { limits, incomingByOutgoing, clips } = crossfades()
@@ -358,7 +362,7 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
               timeSignature={props.timeSignature}
               pixelsPerSecond={props.pixelsPerSecond}
               gridIntervals={gridIntervals()}
-              drawn={props.drawn}
+              mounted={props.mounted}
               runwayRange={props.runwayRange}
               canvas={props.clipCanvas}
               canvasTopPx={props.laneCanvasTopPx(entry().track.id)}

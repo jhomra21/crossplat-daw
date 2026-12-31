@@ -2,9 +2,11 @@ import { DEFAULT_BPM } from "@daw-browser/timeline-core/project-defaults";
 import {
   normalizeClipFades,
   normalizedFadeGainAtClipTime,
+  type ClipFades,
 } from "@daw-browser/timeline-core/clip-fades";
 import { drawWaveformSignal } from "@daw-browser/waveforms/draw-waveform-signal";
-import type { useClipWaveformViewModel } from "~/hooks/useClipWaveformViewModel";
+import type { WaveformPainterContext } from "@daw-browser/waveforms/types";
+import type { ClipWaveformSegment, useClipWaveformViewModel } from "~/hooks/useClipWaveformViewModel";
 import type { clipAppearance } from "~/lib/clip-appearance";
 import { getMidiPreviewNoteLayout, getVisibleMidiNoteProjection } from "~/lib/timeline-midi-rendering";
 import type { RuntimeClip } from "~/lib/timeline-runtime-types";
@@ -31,8 +33,10 @@ type ClipContent = {
   // The lane grid's divisions, absent when the grid is off; the clip body repeats them as faint lines.
   gridIntervals: TimelineGridIntervals | undefined;
   appearance: ReturnType<typeof clipAppearance>;
-  waveform: ReturnType<typeof useClipWaveformViewModel>;
-  scaleY: number;
+  waveformLayout: ReturnType<ReturnType<typeof useClipWaveformViewModel>["layout"]>;
+  // From the clip's start; the slice begins this many pixels into it.
+  waveformPath: Path2D | undefined;
+  sliceLeftPx: number;
 };
 
 // The same absolute times as the lane grid (GridOverlay): the content starts one border pixel inside the clip.
@@ -92,8 +96,8 @@ const paintNotes = (ctx: CanvasRenderingContext2D, content: ClipContent, notes: 
 };
 
 const paintAudio = (ctx: CanvasRenderingContext2D, content: ClipContent) => {
-  const { clip, slice, appearance, waveform, scaleY } = content;
-  const { drawCols, audioStartPx, audioEndPx } = waveform.layout();
+  const { slice, appearance, waveformPath } = content;
+  const { drawCols, audioStartPx, audioEndPx } = content.waveformLayout;
 
   if (drawCols <= 0) {
     // Waveform not ready: keep the clip colour and draw only the centre line.
@@ -110,9 +114,8 @@ const paintAudio = (ctx: CanvasRenderingContext2D, content: ClipContent) => {
 
   if (audioEndPx < slice.widthPx) ctx.fillRect(Math.max(0, audioEndPx), 0, slice.widthPx - Math.max(0, audioEndPx), CLIP_CONTENT_HEIGHT_PX);
   paintGridLines(ctx, content);
-  const segments = waveform.segments();
 
-  if (segments.length === 0) {
+  if (!waveformPath) {
     ctx.strokeStyle = appearance.grid;
 
     for (let x = audioStartPx; x < audioEndPx; x += 6) {
@@ -125,35 +128,51 @@ const paintAudio = (ctx: CanvasRenderingContext2D, content: ClipContent) => {
     return;
   }
 
-  const fades = normalizeClipFades(clip.fades, clip.duration);
+  ctx.fillStyle = appearance.content;
+  ctx.translate(-content.sliceLeftPx, 0);
+  ctx.fill(waveformPath);
+  ctx.translate(content.sliceLeftPx, 0);
+};
+
+// The outline of one block of the clip's waveform, from the clip's start.
+export const waveformOutline = (input: {
+  segment: ClipWaveformSegment;
+  duration: number;
+  fades: ClipFades | undefined;
+  scaleY: number;
+}) => {
+  const { segment } = input;
+  const path = new Path2D();
+
+  const recorder: WaveformPainterContext = {
+    fillStyle: "",
+    beginPath: () => {},
+    fill: () => {},
+    moveTo: (x, y) => path.moveTo(x, y),
+    lineTo: (x, y) => path.lineTo(x, y),
+    arc: (...arc) => path.arc(...arc),
+  };
+
+  const fades = normalizeClipFades(input.fades, input.duration);
   const hasFade = fades.fadeInStartSec > 0 || fades.fadeInSec > 0 || fades.fadeOutSec > 0 || fades.fadeOutEndSec > 0;
+  const secPerFrame = (segment.canvasEndSec - segment.canvasStartSec) / Math.max(1, segment.sourceEndFrame - segment.sourceStartFrame);
 
-  for (const segment of segments) {
-    const secPerFrame = (segment.canvasEndSec - segment.canvasStartSec) / Math.max(1, segment.sourceEndFrame - segment.sourceStartFrame);
+  drawWaveformSignal(recorder, {
+    data: segment.data,
+    sourceStartFrame: segment.sourceStartFrame,
+    sourceEndFrame: segment.sourceEndFrame,
+    startPx: segment.startPx,
+    endPx: segment.endPx,
+    topY: AUDIO_WAVEFORM_PADDING_Y,
+    contentH: CLIP_HEIGHT_PX - CLIP_TITLE_HEADER_H - 2 * AUDIO_WAVEFORM_PADDING_Y,
+    channelCount: Math.max(1, segment.data.channels.length),
+    style: resolveWaveformPaintStyle({ color: "", backingScaleY: input.scaleY, pointRadius: segment.pointRadius }),
+    fadeScaleAtSourceFrame: hasFade
+      ? (frame) => normalizedFadeGainAtClipTime(fades, input.duration, segment.canvasStartSec + (frame - segment.sourceStartFrame) * secPerFrame)
+      : undefined,
+  });
 
-    drawWaveformSignal(ctx, {
-      data: segment.data,
-      sourceStartFrame: segment.sourceStartFrame,
-      sourceEndFrame: segment.sourceEndFrame,
-      startPx: segment.startPx,
-      endPx: segment.endPx,
-      topY: AUDIO_WAVEFORM_PADDING_Y,
-      contentH: CLIP_HEIGHT_PX - CLIP_TITLE_HEADER_H - 2 * AUDIO_WAVEFORM_PADDING_Y,
-      channelCount: Math.max(1, segment.data.channels.length),
-      style: resolveWaveformPaintStyle({
-        color: appearance.content,
-        backingScaleY: scaleY,
-        pointRadius: segment.pointRadius,
-      }),
-      fadeScaleAtSourceFrame: hasFade
-        ? (frame) => normalizedFadeGainAtClipTime(
-          fades,
-          clip.duration,
-          segment.canvasStartSec + (frame - segment.sourceStartFrame) * secPerFrame,
-        )
-        : undefined,
-    });
-  }
+  return path;
 };
 
 // The clip's waveform or notes, with the origin at the content's top left corner.

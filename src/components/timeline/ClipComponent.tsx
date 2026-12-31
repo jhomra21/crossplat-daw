@@ -4,6 +4,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  mapArray,
   Show,
   untrack,
 } from "solid-js";
@@ -46,6 +47,7 @@ import {
   CLIP_HEIGHT_PX,
   CLIP_TITLE_HEADER_H,
   paintClipContent,
+  waveformOutline,
 } from "./clip-content-painter";
 import { isClipMovePress } from "./clip-gesture-target";
 import type { TimelineRenameModel } from "./create-timeline-rename";
@@ -97,7 +99,7 @@ type ClipComponentProps = {
   pixelsPerSecond: number;
   // The lane grid's divisions at this zoom, absent when the grid is off; the clip body repeats them as faint lines.
   gridIntervals?: TimelineGridIntervals;
-  drawn: DrawnTimelineWindow;
+  mounted: DrawnTimelineWindow;
   // What the runway holds; a clip reaching past it is cut there.
   runwayRange: TimelineViewportRange;
   timeToX: (timeSec: number) => number;
@@ -118,6 +120,7 @@ type ClipComponentProps = {
 
 const MIN_CLIP_PX = 1;
 const GHOST_OPACITY = 0.6;
+const SLICE_BLOCK_PX = 512;
 const DOUBLE_TAP_MS = 700;
 const DOUBLE_TAP_DISTANCE_PX = 8;
 const SELECTED_TAP_MS = 700;
@@ -169,17 +172,20 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   const hasLeftBoundary = () => renderSlice()?.hasLeftBoundary === true;
   const hasRightBoundary = () => renderSlice()?.hasRightBoundary === true;
 
-  // The part of the clip inside the drawn window, in seconds from the clip's start.
+  // The part of the clip that is drawn, in seconds from the clip's start: whole blocks, so most window moves leave it as it is.
   const paintSlice = createMemo(() => {
-    const { clip, drawn, pixelsPerSecond } = props;
-    const startSec = Math.max(0, Math.floor((drawn.startSec - clip.startSec) * pixelsPerSecond)) / pixelsPerSecond;
-    const endSec = Math.min(clip.duration, drawn.endSec - clip.startSec);
+    const { clip, mounted, pixelsPerSecond } = props;
+    const blockSec = SLICE_BLOCK_PX / pixelsPerSecond;
+    const startSec = Math.max(0, Math.floor((mounted.startSec - clip.startSec) / blockSec)) * blockSec;
+    const endSec = Math.min(clip.duration, Math.ceil((mounted.endSec - clip.startSec) / blockSec) * blockSec);
 
     return endSec > startSec ? { startSec, endSec, widthPx: (endSec - startSec) * pixelsPerSecond } : null;
   }, { equals: (a, b) => a?.startSec === b?.startSec && a?.endSec === b?.endSec && a?.widthPx === b?.widthPx });
 
+  const sliceLeftPx = () => Math.round((paintSlice()?.startSec ?? 0) * props.pixelsPerSecond);
+
   // The view can pass the clip's start before the window is drawn again, and the name then stays at the view's edge.
-  const nameFollowsView = () => props.clip.startSec < props.drawn.viewStartMaxSec;
+  const nameFollowsView = createMemo(() => props.clip.startSec < props.mounted.viewStartMaxSec);
 
   const handleWidthPx = () =>
     clipWidthPx() < 18 ? 2 : clipWidthPx() < 28 ? 3 : 6;
@@ -219,6 +225,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     visibleRange: () => paintSlice() ?? { startSec: 0, endSec: 0 },
     priorityRange: () => paintSlice() ?? { startSec: 0, endSec: 0 },
     waveformVisible: () => props.waveformVisible !== false,
+    blocks: { widthPx: SLICE_BLOCK_PX, originPx: sliceLeftPx },
     backingPixelsPerCssPixel: () => props.devicePixelRatio,
   });
 
@@ -350,6 +357,25 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     );
   };
 
+  const waveformOutlines = mapArray(waveform.segments, (segment) => createMemo(() => waveformOutline({
+    segment,
+    duration: props.clip.duration,
+    fades: props.clip.fades,
+    scaleY: props.devicePixelRatio,
+  })));
+
+  // One path, because blocks filled one by one would show a seam where they meet.
+  const waveformPath = createMemo(() => {
+    const outlines = waveformOutlines();
+
+    if (outlines.length === 0) return undefined;
+    const path = new Path2D();
+
+    for (const outline of outlines) path.addPath(outline());
+
+    return path;
+  });
+
   const contentRect = () => {
     const slice = paintSlice();
 
@@ -366,7 +392,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
   const repaintContent = untrack(() => props.canvas).add({
     rect: contentRect,
     order: () => props.paintOrder,
-    paint: (ctx, scaleY) => {
+    paint: (ctx) => {
       const slice = paintSlice();
 
       if (!slice) return;
@@ -381,8 +407,9 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
         slice,
         gridIntervals: props.gridIntervals,
         appearance: appearance(),
-        waveform,
-        scaleY,
+        waveformLayout: waveform.layout(),
+        waveformPath: waveformPath(),
+        sliceLeftPx: sliceLeftPx(),
       };
 
       measurePerformanceBenchmark("waveform.raster", () => paintClipContent(ctx, content));
@@ -397,7 +424,7 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
       void appearance();
       void props.bpm;
       void props.gridIntervals;
-      void waveform.segments();
+      void waveformPath();
     },
     () => repaintContent(),
   );

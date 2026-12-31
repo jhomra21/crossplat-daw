@@ -505,29 +505,33 @@ export default function AutomationLane(props: AutomationLaneProps) {
           )}
         </For>
       </svg>
-      <Show when={readout()}>
-        {(label) => (
-          <div class="pointer-events-none absolute right-2 top-1 rounded border border-red-500/40 bg-background/90 px-2 py-1 text-[10px] text-red-100 shadow-lg shadow-black/30">
-            {label()}
-          </div>
-        )}
-      </Show>
-      <Show when={selectedPoint()}>
-        {(point) => (
-          <button
-            type="button"
-            class="absolute bottom-1 right-2 rounded border border-red-500/40 bg-background/90 px-2 py-1 text-[10px] uppercase tracking-wide text-red-100 hover:border-red-400"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => {
-              event.stopPropagation()
-              toggleSelectedInterpolation()
-            }}
-            title="Toggle interpolation (I)"
-          >
-            {point().interpolation === 'hold' ? 'Hold' : 'Linear'}
-          </button>
-        )}
-      </Show>
+      <div class="pointer-events-none absolute inset-0">
+        <div class="sticky left-0 h-full w-(--timeline-view-width)">
+          <Show when={readout()}>
+            {(label) => (
+              <div class="absolute right-2 top-1 rounded border border-red-500/40 bg-background/90 px-2 py-1 text-[10px] text-red-100 shadow-lg shadow-black/30">
+                {label()}
+              </div>
+            )}
+          </Show>
+          <Show when={selectedPoint()}>
+            {(point) => (
+              <button
+                type="button"
+                class="pointer-events-auto absolute bottom-1 right-2 rounded border border-red-500/40 bg-background/90 px-2 py-1 text-[10px] uppercase tracking-wide text-red-100 hover:border-red-400"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  toggleSelectedInterpolation()
+                }}
+                title="Toggle interpolation (I)"
+              >
+                {point().interpolation === 'hold' ? 'Hold' : 'Linear'}
+              </button>
+            )}
+          </Show>
+        </div>
+      </div>
     </div>
   )
 

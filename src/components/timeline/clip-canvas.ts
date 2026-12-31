@@ -9,7 +9,7 @@ export type ClipPainter = {
   // Clips with a higher order are painted over those with a lower one.
   order: () => number;
   // Called with the origin at the rectangle's corner and the drawing clipped to it.
-  paint: (ctx: CanvasRenderingContext2D, scaleY: number) => void;
+  paint: (ctx: CanvasRenderingContext2D) => void;
 };
 
 // Canvas memory grows with the window; past this many device pixels the content is drawn at a lower resolution instead.
@@ -109,7 +109,7 @@ export const createClipCanvas = (options: {
       // The clip's body lies over the clips below it, so their content must not show through.
       ctx.clearRect(rect.leftPx, rect.topPx, rect.widthPx, rect.heightPx);
       ctx.translate(rect.leftPx, rect.topPx);
-      painter.paint(ctx, scale);
+      painter.paint(ctx);
       ctx.restore();
     }
 

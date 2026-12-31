@@ -3,7 +3,7 @@ import { pointRadiusForPixelsPerSample } from '@daw-browser/waveforms/lod'
 import type { WaveformSourceData } from '@daw-browser/waveforms/types'
 import { getAudioBufferSessionIdentity } from '@daw-browser/audio-engine/media-pages'
 import { getAudioClipTimeMap } from '@daw-browser/timeline-core/audio-clip-time-map'
-import { getAudioWaveformLayout } from '~/lib/audio-waveform-layout'
+import { getAudioWaveformLayout, splitLayoutSegmentsIntoBlocks } from '~/lib/audio-waveform-layout'
 import {
   createWaveformRequestPlans,
   projectRetainedWaveformData,
@@ -30,9 +30,13 @@ type ClipWaveformViewModelOptions = {
   readonly waveformVisible?: Accessor<boolean>
   readonly backingPixelsPerCssPixel?: Accessor<number>
   readonly retainedBudget?: RetainedWaveformBudget
+  // With this, the segments are cut into blocks of this many pixels and placed from the clip's start instead of the visible range's.
+  readonly blocks?: { readonly widthPx: number; readonly originPx: Accessor<number> }
 }
 
-type ClipWaveformSegment = {
+export type ClipWaveformSegment = {
+  readonly key: string
+  readonly tile: Retained | undefined
   readonly startPx: number
   readonly endPx: number
   readonly canvasStartSec: number
@@ -145,7 +149,12 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
     return { clip, assetKey, layout }
   }))
 
-  const displaySegments = createMemo(() => layoutSegmentsFor(view().layout))
+  const displaySegments = createMemo(() => {
+    const segments = layoutSegmentsFor(view().layout)
+    const { blocks } = options
+
+    return blocks ? splitLayoutSegmentsIntoBlocks(segments, blocks.originPx(), blocks.widthPx) : segments
+  })
 
   const plans = createMemo<WaveformRequestPlans>(() => {
     const current = view()
@@ -362,7 +371,8 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
     retained.clear()
   })
 
-  const segments = createMemo<ClipWaveformSegment[]>(() => {
+  // A segment whose place and data are unchanged stays the same object, so what is drawn from it can be kept.
+  const segments = createMemo<ClipWaveformSegment[]>((previous) => {
     const current = view()
     const currentSource = source()
     const currentState = generation()
@@ -382,16 +392,25 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
 
     if (!map) return []
 
-    return projectRetainedWaveformData({
-      retainedByKey: currentGeneration.entries,
-      segments: plans().segments,
-      map,
-      backingPixelsPerCssPixel: options.backingPixelsPerCssPixel?.() ?? 1,
-    }).map((projected) => {
-      const segmentWidth = Math.max(1, projected.endPx - projected.startPx)
-      const frameSpan = Math.max(1, projected.sourceEndFrame - projected.sourceStartFrame)
+    const density = options.backingPixelsPerCssPixel?.() ?? 1
+    const drawn = new Map(previous?.map((segment) => [segment.key, segment]))
 
-      return {
+    return plans().segments.flatMap((plan) => {
+      const { startPx, endPx, sourceStartSec, sourceEndSec } = plan.segment
+      const key = [plan.requestKey, startPx, endPx, sourceStartSec, sourceEndSec, density].join(':')
+      const tile = currentGeneration.entries.get(plan.requestKey)
+      const same = drawn.get(key)
+
+      if (same && tile && same.tile === tile) return [same]
+
+      return projectRetainedWaveformData({
+        retainedByKey: currentGeneration.entries,
+        segments: [plan],
+        map,
+        backingPixelsPerCssPixel: density,
+      }).map((projected) => ({
+        key,
+        tile,
         startPx: projected.startPx,
         endPx: projected.endPx,
         canvasStartSec: projected.canvasStartSec,
@@ -400,9 +419,10 @@ export function useClipWaveformViewModel(options: ClipWaveformViewModelOptions) 
         sourceEndFrame: projected.sourceEndFrame,
         data: projected.data,
         pointRadius: pointRadiusForPixelsPerSample(
-          (segmentWidth * (options.backingPixelsPerCssPixel?.() ?? 1)) / frameSpan,
+          Math.max(1, projected.endPx - projected.startPx) * density
+            / Math.max(1, projected.sourceEndFrame - projected.sourceStartFrame),
         ),
-      }
+      }))
     })
   })
 

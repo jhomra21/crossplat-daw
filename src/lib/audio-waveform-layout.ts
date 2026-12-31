@@ -51,6 +51,9 @@ export type ProjectedWaveformData = CroppedWaveformData & {
 
 const roundSeconds = (value: number) => Math.round(value * 1_000_000_000) / 1_000_000_000
 
+// A width that is whole apart from rounding error must not lose its last pixel.
+const wholePixels = (value: number) => Math.floor(value + 1e-6)
+
 const clampSource = (value: number, start: number, end: number) => (
   Math.max(start, Math.min(end, value))
 )
@@ -155,6 +158,36 @@ export const cropWaveformDataToSourceRange = (input: {
   }
 }
 
+// Cuts the segments at every `blockPx` pixels from the clip's start and counts their pixels from there,
+// so a block is the same whichever part of the clip was laid out. `originPx` is where the layout begins.
+export const splitLayoutSegmentsIntoBlocks = (
+  segments: readonly AudioWaveformLayoutSegment[],
+  originPx: number,
+  blockPx: number,
+): AudioWaveformLayoutSegment[] => segments.flatMap((segment) => {
+  const startPx = originPx + segment.startPx
+  const endPx = originPx + segment.endPx
+  const at = (from: number, to: number, px: number) => roundSeconds(from + (to - from) * (px - startPx) / (endPx - startPx))
+  const blocks: AudioWaveformLayoutSegment[] = []
+
+  for (let left = startPx; left < endPx;) {
+    const right = Math.min(endPx, (Math.floor(left / blockPx) + 1) * blockPx)
+
+    blocks.push({
+      drawCols: right - left,
+      startPx: left,
+      endPx: right,
+      sourceStartSec: at(segment.sourceStartSec, segment.sourceEndSec, left),
+      sourceEndSec: at(segment.sourceStartSec, segment.sourceEndSec, right),
+      canvasStartSec: at(segment.canvasStartSec, segment.canvasEndSec, left),
+      canvasEndSec: at(segment.canvasStartSec, segment.canvasEndSec, right),
+    })
+    left = right
+  }
+
+  return blocks
+})
+
 export function getAudioWaveformLayout(
   clip: Clip<AudioBuffer>,
   cssW: number,
@@ -196,11 +229,11 @@ export function getAudioWaveformLayout(
   const windowEndSec = window ? Math.min(map.timelineEndSec, canvasEndSec) : map.timelineStartSec + map.timelineDurationSec
   const windowDurationSec = Math.max(1e-6, canvasEndSec - canvasStartSec)
   const pixelsPerWindowSecond = window ? cssW / windowDurationSec : legacyPixelsPerSecond
-  const padPx = Math.max(0, Math.floor((windowStartSec - canvasStartSec) * pixelsPerWindowSecond))
+  const padPx = Math.max(0, wholePixels((windowStartSec - canvasStartSec) * pixelsPerWindowSecond))
 
   const drawCols = Math.max(
     0,
-    Math.min(cssW - padPx, Math.floor((windowEndSec - windowStartSec) * pixelsPerWindowSecond)),
+    Math.min(cssW - padPx, wholePixels((windowEndSec - windowStartSec) * pixelsPerWindowSecond)),
   )
 
   const sourceStartSec = window ? roundSeconds(map.timelineToSourceSec(windowStartSec)) : roundSeconds(map.sourceStartSec)
@@ -223,8 +256,8 @@ export function getAudioWaveformLayout(
     const timelineEndSec = segment.timelineEndSec
     const segmentWindowStart = Math.max(timelineStartSec, canvasStartSec)
     const segmentWindowEnd = Math.min(timelineEndSec, canvasEndSec)
-    const segmentStartPx = Math.floor((segmentWindowStart - canvasStartSec) * pixelsPerWindowSecond)
-    const segmentEndPx = Math.floor((segmentWindowEnd - canvasStartSec) * pixelsPerWindowSecond)
+    const segmentStartPx = wholePixels((segmentWindowStart - canvasStartSec) * pixelsPerWindowSecond)
+    const segmentEndPx = wholePixels((segmentWindowEnd - canvasStartSec) * pixelsPerWindowSecond)
     const segmentDrawCols = Math.max(0, segmentEndPx - segmentStartPx)
 
     if (segmentDrawCols <= 0) return []
