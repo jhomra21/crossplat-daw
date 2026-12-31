@@ -313,6 +313,7 @@ extern "C" daw_audio_core_result daw_audio_core_apply_staged_processor_state_pat
       current.autofilter = staged.autofilter;
       current.lofi = staged.lofi;
       core->processor_overrides[current.history_slot].count = 0;
+      core->processor_rest[current.history_slot] = {};
       result = DAW_AUDIO_CORE_OK;
       break;
     }
@@ -502,6 +503,8 @@ extern "C" daw_audio_core_result daw_audio_core_set_transport(
     // A pause keeps the epoch, so no scheduled note-off follows: release the sounding voices through their tails.
     release_instrument_voices(*core);
   }
+  // Synced delays and LFOs follow the tempo while stopped too.
+  if (state->tempo_bpm != core->transport.tempo_bpm) core->processor_rest.fill({});
   core->transport = *state;
   core->transport_running.store(state->running != 0, std::memory_order_release);
   if (state->running == 0) {

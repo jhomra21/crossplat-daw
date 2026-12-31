@@ -102,6 +102,18 @@ class EnsembleKernel {
     outRight = out[1];
   }
 
+  // `frames` of silence at rest: only the LFOs go on.
+  void rest(const EnsembleValues &values, uint32_t frames) {
+    slow_.advance(static_cast<double>(values.rate_hz) / sampleRate_, frames);
+    fast_.advance(static_cast<double>(values.fast_rate_hz) / sampleRate_, frames);
+  }
+
+  // The lines hold only input.
+  bool at_rest(bool safeBass) const {
+    for (const auto *smoother : {&delay_, &depth_, &spread_, &mix_, &fast_depth_}) if (smoother->settling()) return false;
+    return finish_.at_rest(safeBass);
+  }
+
  private:
   static constexpr double kSmoothMs = 12.0;
   static constexpr float kVoiceGain = 0.57735026918962576451F;  // 1 / sqrt(3)

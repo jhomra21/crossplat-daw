@@ -56,4 +56,11 @@ void render_time_effect_processor(
   *output_right = right + (dry_right - right) * history.bypass;
 }
 
+void rest_time_effect_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {
+  core.delay_histories[processor.delay_slot].kernel.rest(frames);
+}
+
+bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.delay_histories[processor.delay_slot].kernel.at_rest();
+}
 }  // namespace daw::audio_core_internal

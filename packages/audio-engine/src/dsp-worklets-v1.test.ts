@@ -2,7 +2,7 @@
 // DSP checks as the core's harness (native/audio-core/tests/dsp_harness_*.cpp), with the same gates where the two compute alike.
 import { describe, expect, test } from 'bun:test'
 import { evaluateAsset, type EvaluatedProcessor, type ProcessorConstructor } from '../test-support/worklet-evaluate'
-import { autoFilterWorklet, delayWorklet, limiterWorklet, modulationWorklet, saturatorWorklet } from './worklet-manifest'
+import { autoFilterWorklet, compressorWorklet, delayWorklet, limiterWorklet, modulationWorklet, reverbWorklet, saturatorWorklet } from './worklet-manifest'
 
 const RATE = 48_000
 const BLOCK = 128
@@ -22,7 +22,7 @@ const create = async (modulePath: string, processorName: string, processorKind?:
   return { processor, Processor }
 }
 
-type State = Record<string, boolean | number | string>
+type State = { [key: string]: boolean | number | string | State }
 
 const configure = (processor: EvaluatedProcessor, revision: number, state: State) => {
   processor.port.onmessage?.({ data: { type: 'configure', version: 1, revision, state } })
@@ -195,6 +195,22 @@ describe('v1 delay worklet', () => {
     expect(worst).toBeLessThan(0.5)
   })
 
+  test('a second after its width moved, the feedback band-pass is the one a delay made with that width has', async () => {
+    const input = Float32Array.from({ length: 2 * RATE }, (_, n) => n < RATE ? 0 : 0.25 * Math.sin(n * n))
+
+    const outputs = await Promise.all([5, 6].map(async (before) => {
+      const rig = await create(delayWorklet.modulePath, delayWorklet.processorName)
+      configure(rig.processor, 1, { enabled: true, syncLeft: false, syncRight: false, filterEnabled: true })
+
+      return render(rig, input, {
+        'delay.timeMs': 5, 'delay.timeRightMs': 5, 'delay.feedback': 0.5, 'delay.dryWet': 1, 'delay.filterHz': 1000,
+        'delay.filterWidth': Float32Array.from({ length: input.length }, (_, n) => n < 4800 ? before : 6),
+      })
+    }))
+
+    expect(outputs[0].every((sample, n) => Math.abs(sample - outputs[1][n]) < 1e-6)).toBe(true)
+  })
+
   test('sweeping Filter Hz at feedback 0.8 leaves nothing above 4 kHz (it was -91 dBFS, the gate is -100)', async () => {
     const frames = 96_000
     const rig = await create(delayWorklet.modulePath, delayWorklet.processorName)
@@ -275,6 +291,93 @@ describe('v1 autofilter worklet', () => {
 
     expect(aliasDbfs(render(rig, aliasInput(), { 'autofilter.frequencyHz': 20_000, 'autofilter.driveDb': 24 }))).toBeGreaterThan(-33.6)
   })
+
+  test('linked in the middle of a held attack and unlinked long after, both channels still filter one signal alike', async () => {
+    const rig = await create(autoFilterWorklet.modulePath, autoFilterWorklet.processorName)
+    const defaults = Object.fromEntries((rig.Processor.parameterDescriptors ?? []).map(({ name, defaultValue }) => [name, Float32Array.of(defaultValue)]))
+    const parameters = { ...defaults, 'autofilter.envelope.amountOctaves': Float32Array.of(3), 'autofilter.envelope.attackMs': Float32Array.of(500) }
+    let revision = 0
+    let apart = 0
+
+    const run = (link: boolean, blocks: number, amplitude: number) => {
+      configure(rig.processor, ++revision, { enabled: true, envelope: { hold: true, link } })
+
+      for (let block = 0; block < blocks; block += 1) {
+        const input = sine(1000, amplitude, BLOCK)
+        const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)]
+        rig.processor.process([[input, input]], [[left, right]], parameters)
+
+        if (!link) for (let n = 0; n < BLOCK; n += 1) apart = Math.max(apart, Math.abs(left[n] - right[n]))
+      }
+    }
+
+    run(false, 20, 0.5)
+    run(true, 3000, 0)
+    run(false, 40, 0.001)
+    expect(apart).toBe(0)
+  })
+})
+
+describe('v1 reverb worklet', () => {
+  test('Reflect back up from 0 brings no old sound with it and does not click', async () => {
+    const rig = await create(reverbWorklet.modulePath, reverbWorklet.processorName)
+    configure(rig.processor, 1, { enabled: true })
+    // Starts at its peak, where an abrupt start steps furthest; every run holds whole cycles.
+    const tone = sine(100, 0.5, RATE / 2 + 120).subarray(120)
+    const alone = { 'reverb.wet': 1, 'reverb.diffuse': 0, 'reverb.decaySec': 0.2 }
+    render(rig, tone, { ...alone, 'reverb.reflections': 1 })
+    render(rig, tone, { ...alone, 'reverb.reflections': 0 })
+    render(rig, new Float32Array(RATE), { ...alone, 'reverb.reflections': 0 })
+    const silence = render(rig, new Float32Array(RATE / 2), { ...alone, 'reverb.reflections': 1 })
+    expect(silence.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0)).toBeLessThan(1e-9)
+
+    render(rig, tone, { ...alone, 'reverb.reflections': 0 })
+    const rising = render(rig, tone, { ...alone, 'reverb.reflections': 1 })
+    expect(largestStep(rising, 0, rising.length - 1)).toBeLessThan(0.5 * largestStep(tone, 0, tone.length - 1))
+  })
+})
+
+describe('v1 phaser worklet', () => {
+  test('stages that went off while sound played hold nothing when they come back on', async () => {
+    const rig = await create(modulationWorklet.modulePath, modulationWorklet.processorName, 'phaser')
+    configure(rig.processor, 1, { enabled: true, stages: 12 })
+    render(rig, sine(220, 0.5, RATE / 2 + 57), {})
+    configure(rig.processor, 2, { enabled: true, stages: 4 })
+    render(rig, new Float32Array(2 * RATE), {})
+    configure(rig.processor, 3, { enabled: true, stages: 12 })
+    expect(render(rig, new Float32Array(RATE), {}).every((sample) => Math.abs(sample) < 1e-9)).toBe(true)
+  })
+})
+
+describe('v1 Auto Release', () => {
+  // Auto Release goes off in the middle of the work and comes back on after a silence, before a 30 ms burst over a quiet tone.
+  const burstAfter = async (modulePath: string, processorName: string, before: number) => {
+    const rig = await create(modulePath, processorName)
+    let revision = 0
+
+    const autoRelease = (on: boolean) => {
+      const state = { enabled: true, autoRelease: on }
+      rig.processor.port.onmessage?.({ data: { type: 'params', params: state } })
+      configure(rig.processor, ++revision, state)
+    }
+
+    const burst = sine(1000, 2, RATE).map((sample, n) => n < 1440 ? sample : 0.01 * sample)
+    autoRelease(true)
+    render(rig, sine(1000, before, 2 * RATE), {})
+    autoRelease(false)
+    render(rig, new Float32Array(4 * RATE), {})
+    autoRelease(true)
+
+    return render(rig, burst, {})
+  }
+
+  for (const { modulePath, processorName } of [compressorWorklet, limiterWorklet]) {
+    test(`${processorName} lets a burst go as one that starts there`, async () => {
+      const [fresh, used] = await Promise.all([0, 2].map((before) => burstAfter(modulePath, processorName, before)))
+      // The Limiter's released gain comes to rest a few float steps under 1.
+      expect(fresh.every((sample, n) => Math.abs(sample - used[n]) < 1e-4)).toBe(true)
+    })
+  }
 })
 
 describe('v1 chorus worklet', () => {
