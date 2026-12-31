@@ -14,6 +14,7 @@ import type { ExternalProcessor } from "@daw-browser/external-plugins";
 import { clipFadesEqual, normalizeClipFades, type ClipFades } from "@daw-browser/timeline-core/clip-fades";
 import { planCreateFade } from "@daw-browser/timeline-core/clip-crossfades";
 import { getAudioEngine } from "~/lib/audio-engine-singleton";
+import { liveParameterOfLane } from "~/lib/live-processor-control";
 import { TIMELINE_HEADER_HEIGHT, timelineContentEndSec, timelineDurationSec } from "~/lib/timeline-utils";
 import { useTimelineViewport } from "~/hooks/useTimelineViewport";
 import { useTimelineKeyboard } from "~/hooks/useTimelineKeyboard";
@@ -658,6 +659,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     liveProcessorControl,
     mappedParameterControl,
     reenableProcessorAutomation,
+    releaseLiveValue,
     usesLegacyAudioEngine,
     playheadSec,
     handlePause,
@@ -1207,6 +1209,62 @@ const Timeline: Component<TimelineProps> = (props) => {
     () => sidebarWidth(),
     () => {
       untrack(leftBrowser.clampWidthToLayout);
+    },
+  );
+
+  type MixerFader = { kind: "master" } | { kind: "track"; trackId: string };
+
+  // Sounds a mixer value without an edit. releaseMixer ends it so that later graphs are heard.
+  const previewMixer = (target: MixerFader, lane: "volume", value: number) => {
+    const live = liveParameterOfLane(target, lane);
+
+    if (live) void mappedParameterControl()?.preview({ instanceId: live.instanceId, values: [{ parameterId: live.parameterId, value }] });
+  };
+
+  // An overridden lane stays silent only under its live value, so that value is kept until Re-enable Automation.
+  const releaseMixer = (target: MixerFader, lane: "volume") => {
+    const targetKey = automationTargetKey(target, lane);
+
+    if (automation.envelopes().some((envelope) => envelope.enabled && envelope.targetKey === targetKey)) return;
+    const live = liveParameterOfLane(target, lane);
+
+    if (live) releaseLiveValue(live.instanceId, [live.parameterId]);
+  };
+
+  // Ends a gesture that commits nothing.
+  const restoreMixer = (target: MixerFader, lane: "volume", value: number) => {
+    previewMixer(target, lane, value);
+    releaseMixer(target, lane);
+  };
+
+  // The value held over an overridden lane follows the stored volume, also through an undo. Entering the override sends
+  // nothing, because the gesture that caused it sends its own values.
+  const heldVolumes = new Map<string, number>();
+
+  createEffect(
+    () => {
+      const overridden = automation.overriddenTargetKeys();
+
+      if (overridden.size === 0) return [];
+      const trackVolumes = new Map(renderTracks().map((track) => [track.id, track.volume]));
+
+      return automation.envelopes().flatMap(({ enabled, parameterId, target, targetKey }) => {
+        if (!enabled || parameterId !== "volume" || target.effectInstanceId || !overridden.has(targetKey)) return [];
+        const volume = target.kind === "master" ? masterVolume.volume() : trackVolumes.get(target.trackId);
+
+        return volume === undefined ? [] : [{ target, targetKey, volume }];
+      });
+    },
+    (faders) => {
+      const previous = new Map(heldVolumes);
+      heldVolumes.clear();
+
+      for (const { target, targetKey, volume } of faders) {
+        heldVolumes.set(targetKey, volume);
+        const held = previous.get(targetKey);
+
+        if (held !== undefined && held !== volume) previewMixer(target, "volume", volume);
+      }
     },
   );
 
@@ -3001,12 +3059,20 @@ const Timeline: Component<TimelineProps> = (props) => {
                 automationTargetKey({ kind: "master" }, "volume"),
               );
               masterVolume.previewVolume(volume);
+
+              if (masterVolume.canEdit()) previewMixer({ kind: "master" }, "volume", volume);
             },
             onVolumeChange: (volume) => {
               automation.overrideTarget(
                 automationTargetKey({ kind: "master" }, "volume"),
               );
+              releaseMixer({ kind: "master" }, "volume");
               masterVolume.commitVolume(volume);
+            },
+            onVolumeCancel: (volume) => {
+              masterVolume.previewVolume(volume);
+
+              if (masterVolume.canEdit()) restoreMixer({ kind: "master" }, "volume", volume);
             },
           },
           subscribeTrackLevels: (listener) =>
@@ -3031,12 +3097,21 @@ const Timeline: Component<TimelineProps> = (props) => {
               automationTargetKey({ kind: "track", trackId }, "volume"),
             );
             audioEngine.mixer.previewTrackVolume(trackId, volume, muted);
+            previewMixer({ kind: "track", trackId }, "volume", volume);
           },
           onVolumeChange: (trackId, volume) => {
             automation.overrideTarget(
               automationTargetKey({ kind: "track", trackId }, "volume"),
             );
+            releaseMixer({ kind: "track", trackId }, "volume");
             setTrackVolume(trackId, volume);
+          },
+          onVolumeCancel: (trackId, startVolume, muted) => {
+            // The sound returns to what the fader shows without the gesture: the stored volume, not the value an automation
+            // lane showed when the drag began.
+            const volume = renderTracks().find((track) => track.id === trackId)?.volume ?? startVolume;
+            audioEngine.mixer.previewTrackVolume(trackId, volume, muted);
+            restoreMixer({ kind: "track", trackId }, "volume", volume);
           },
           onPanPreview: (trackId, pan) => {
             automation.overrideTarget(

@@ -1309,6 +1309,7 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
     reloadLocalEnvelopes,
     overrideTarget: overrideAutomationTarget,
     reEnable: reEnableAutomation,
+    overriddenTargetKeys: overriddenAutomationTargetKeys,
     overrideCount: () => overriddenAutomationTargetKeys().size,
     heldExternalLaneTrackIds: () => trackIdsWithHeldExternalLanes(persistedAutomation.envelopes(), overriddenAutomationTargetKeys()),
     workspace,

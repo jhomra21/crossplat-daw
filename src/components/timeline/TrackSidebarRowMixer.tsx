@@ -50,7 +50,7 @@ const TrackSidebarRowMixer: Component<TrackSidebarRowMixerProps> = (props) => {
             props.model.commitTrackVolume(props.track.id, nextVolume, previousVolume)
           }
           onCancel={(previousVolume) =>
-            props.model.sidebar().onVolumePreview(
+            props.model.sidebar().onVolumeCancel(
               props.track.id,
               previousVolume,
               !!props.track.muted,

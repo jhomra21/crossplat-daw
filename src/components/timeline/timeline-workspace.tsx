@@ -230,6 +230,7 @@ type Props = {
       muted: boolean,
     ) => void;
     onVolumeChange: (trackId: Track["id"], volume: number) => void;
+    onVolumeCancel: (trackId: Track["id"], volume: number, muted: boolean) => void;
     onPanPreview: (trackId: Track["id"], pan: number) => void;
     onPanChange: (trackId: Track["id"], pan: number) => void;
     onPanCancel: (trackId: Track["id"], pan: number) => void;

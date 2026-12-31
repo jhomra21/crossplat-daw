@@ -38,13 +38,14 @@ const sidebar: TrackSidebarModel = {
   get trackById() { return new Map(tracks().map((track) => [track.id, track])) },
   trackLayout: { scrollingRows: [], returnRows: [], displayTrackIds: [], scrollingHeightPx: 0, returnHeightPx: 0 },
   scrollElement: () => undefined, contentHeightPx: 0, selectedTrackId: '', selectedTrackIds: [], sidebarWidth: 260, bottomOffsetPx: 0, stickyFooterHeightPx: 0,
-  master: { selected: false, ready: true, canEditVolume: true, volume: 1, collapsed: false, onClick: noop, onToggleCollapsed: noop, onVolumePreview: noop, onVolumeChange: noop },
+  master: { selected: false, ready: true, canEditVolume: true, volume: 1, collapsed: false, onClick: noop, onToggleCollapsed: noop, onVolumePreview: noop, onVolumeChange: noop, onVolumeCancel: noop },
   onTrackClick: noop, browserVst3Tracks: () => ({ disabled: new Set<string>(), silenced: new Set<string>() }), frozenTracks: () => new Map(),
   freeze: { forTrack: () => freezeCommand },
   canWriteTrackRouting: () => true,
   onSendPreview: updateSend,
   onSendChange: updateSend,
   onSendCancel: noop, onTrackOutputTargetChange: noop,
+  onVolumeCancel: noop,
   onVolumeChange: (trackId, volume) => {
     commits.push(volume)
     setTracks((current) => current.map((track) => track.id === trackId ? { ...track, volume } : track))

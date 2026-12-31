@@ -2215,6 +2215,13 @@ export function useTimelinePlayback(
 
       return Promise.resolve(rejectedLiveProcessorControl("unavailable"))
     },
+    // The browser host replays a live value over every later graph until it is released. Native drops it at the next
+    // publication, so there is nothing to release there.
+    releaseLiveValue: (instanceId: string, parameterIds: readonly string[]) => {
+      if (!nativePlayback.isPrepared() && portableBrowserPlayback.isPrepared()) {
+        void portableBrowserPlayback.reenableProcessorAutomation(instanceId, parameterIds)
+      }
+    },
     isPortableBrowserPlayback: portableBrowserPlayback.isActive,
     isPortableBrowserPlaybackPrepared: portableBrowserPlayback.isPrepared,
     usesLegacyAudioEngine: () => !requiresNativeAudio

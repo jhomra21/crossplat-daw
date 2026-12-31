@@ -95,6 +95,8 @@ export type TrackSidebarProps = {
       outputTargetId?: Track["id"],
     ) => void;
     onVolumeChange: (trackId: Track["id"], volume: number) => void;
+    // A volume gesture that ends without an edit: cancelled, or back where it started.
+    onVolumeCancel: (trackId: Track["id"], volume: number, muted: boolean) => void;
     onSidebarPointerDown: (e: PointerEvent) => void;
     onToggleMute: (trackId: Track["id"]) => void;
     onToggleSolo: (trackId: Track["id"]) => void;
@@ -702,7 +704,12 @@ const TrackSidebar: Component<TrackSidebarProps> = (props) => {
     volume: number,
     previousVolume: number,
   ) => {
-    if (volume === previousVolume) return;
+    if (volume === previousVolume) {
+      sidebar().onVolumeCancel(trackId, volume, !!sidebar().trackById.get(trackId)?.muted);
+
+      return;
+    }
+
     sidebar().onVolumeChange(trackId, volume);
   };
 

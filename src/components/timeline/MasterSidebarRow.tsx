@@ -33,6 +33,7 @@ export type MasterSidebarModel = {
   onToggleCollapsed: () => void;
   onVolumePreview: (volume: number) => void;
   onVolumeChange: (volume: number) => void;
+  onVolumeCancel: (volume: number) => void;
 };
 
 const MASTER_ROW_HEIGHT = Math.round(LANE_HEIGHT / 2);
@@ -86,15 +87,20 @@ const MasterSidebarRow: Component<MasterSidebarRowProps> = (props) => {
     master().onVolumePreview(nextVolume);
   };
 
+  const cancelVolume = () => {
+    master().onVolumeCancel(committedVolume());
+  };
+
   const commitVolume = (volume: number, previousVolume: number) => {
     if (!master().canEditVolume) return;
 
-    if (volume === previousVolume || volume === committedVolume()) return;
-    master().onVolumeChange(volume);
-  };
+    if (volume === previousVolume || volume === committedVolume()) {
+      cancelVolume();
 
-  const cancelVolume = () => {
-    master().onVolumePreview(committedVolume());
+      return;
+    }
+
+    master().onVolumeChange(volume);
   };
 
   const toggleAutomationVisibility = () => {

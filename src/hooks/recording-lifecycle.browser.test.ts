@@ -2173,7 +2173,7 @@ const surfaceRowModel = {
     }) },
     onToggleTrackCollapsed: noop, onTrackClick: noop, onGroupTracks: noop, onMoveTrackToGroup: noop, onUngroupTrack: noop,
     onSelectAllClipsInGroup: noop, rename: unusedTimelineRename, onSetTrackColor: noop, onResetTrackColor: noop, onAssignTrackColorToClips: noop,
-    onResetClipColors: noop, onToggleMute: noop, onToggleSolo: noop, onToggleRecordArm: noop, onDeleteTrack: noop, onVolumePreview: noop,
+    onResetClipColors: noop, onToggleMute: noop, onToggleSolo: noop, onToggleRecordArm: noop, onDeleteTrack: noop, onVolumePreview: noop, onVolumeCancel: noop,
   }),
   automation: () => ({
     lanes: { selectedTargetsByOwnerKey: {}, visibleByTrackId: {}, visibleTargetKeysByTrackId: {}, heightsByLaneOwnerKey: {}, effectInstancesByOwnerKey: {} },
