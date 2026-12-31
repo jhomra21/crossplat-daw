@@ -19,6 +19,7 @@
 #include "dsp/polyphase_iir_half_band.h"
 #include "dsp/granular_window.h"
 #include "dsp/sinc_reader.h"
+#include "dsp/stereo.h"
 #include "dsp/synth_filter.h"
 #include "dsp/synth_oscillator.h"
 
@@ -400,7 +401,7 @@ struct Core;
 bool valid_processor_parameter_target(uint32_t kind, uint32_t target);
 bool valid_processor_parameter_targets(const daw_audio_processor_descriptor &descriptor);
 
-using ProcessorRenderer = void (*)(
+using ProcessorFrameRenderer = void (*)(
   Core &core,
   GraphRevision::Processor &processor,
   uint32_t frame,
@@ -410,6 +411,27 @@ using ProcessorRenderer = void (*)(
   float sidechain_right,
   float *output_left,
   float *output_right);
+
+// The most frames a block renderer is given at once, so its scratch has a fixed size.
+constexpr uint32_t kProcessorBlockFrames = 128;
+
+// Frames [frame, frame + frames) of the block being rendered, processed in place.
+struct ProcessorBlock {
+  uint32_t frame;
+  uint32_t frames;
+  float *left;
+  float *right;
+};
+
+using ProcessorBlockRenderer = void (*)(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+
+// How a processor kind renders: a block at a time, or a frame at a time for the kinds that have no block renderer.
+struct ProcessorRenderer {
+  ProcessorFrameRenderer frame = nullptr;
+  ProcessorBlockRenderer block = nullptr;
+
+  explicit operator bool() const { return frame != nullptr || block != nullptr; }
+};
 
 struct UtilityHistory {
   daw::audio_core::UtilityKernel kernel;
@@ -444,12 +466,12 @@ struct EqHistory {
   uint32_t design_phase = 0;
   float output_gain = 1.0F;
   float output_gain_db = 0.0F;
-  std::array<std::array<std::array<dsp::Biquad<double>, dsp::kEqMaxSections>, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> filters{};
+  std::array<std::array<dsp::Biquad<dsp::Stereo>, dsp::kEqMaxSections>, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE> filters{};
   // How many of a band's sections ran last; those that join them start from silence.
   std::array<std::array<uint32_t, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> running{};
-  std::array<dsp::PolyphaseIirHalfBand2x, 2> oversamplers{};
+  dsp::PolyphaseIirHalfBand2xOf<dsp::Stereo> oversampler{};
   // Dry signal delayed by the Hi-Quality latency so bypass crossfades between aligned paths.
-  std::array<std::array<float, kDryDelay>, 2> dry{};
+  std::array<std::array<float, 2>, kDryDelay> dry{};
   uint32_t dry_index = 0;
   float bypass = 0.0F;
 };
@@ -463,7 +485,7 @@ enum class NativeGraphStageKind : uint8_t {
 struct NativeGraphStage {
   NativeGraphStageKind kind = NativeGraphStageKind::kBuiltIn;
   uint16_t processor_index = 0;
-  ProcessorRenderer renderer = nullptr;
+  ProcessorRenderer renderer;
   void *attachment = nullptr;
   daw::audio_core::NativeGraphStageRole role = daw::audio_core::NativeGraphStageRole::kEffect;
 };
@@ -495,7 +517,7 @@ inline bool initialize_native_graph_stages(NativeGraphHooks &hooks, const GraphR
       const uint16_t processor_index = graph.processor_indices[position];
       if (stage_count >= kMaximumNativeGraphStagesPerNode) return false;
       const ProcessorRenderer renderer = find_processor_renderer(graph.processors[processor_index].kind);
-      if (renderer == nullptr) return false;
+      if (!renderer) return false;
       hooks.stages[node_index][stage_count++] = {
         .kind = NativeGraphStageKind::kBuiltIn,
         .processor_index = processor_index,
@@ -1315,6 +1337,9 @@ void resolve_processor_parameter_frame(
   Core &core,
   GraphRevision::Processor &processor,
   uint32_t frame);
+// Whether every later frame of the block resolves to the values the last one did: no event is left to take and no
+// value differs from frame to frame. A block renderer may only skip its controls while this holds.
+bool processor_parameters_settled(const Core &core, const GraphRevision::Processor &processor);
 void prepare_processor_parameter_cache(
   Core &core,
   GraphRevision::Processor &processor);
@@ -1350,9 +1375,7 @@ inline uint32_t sidechain_band_type(uint32_t filter_type) {
 void render_saturator_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_eq_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
+void render_eq_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_compressor_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);

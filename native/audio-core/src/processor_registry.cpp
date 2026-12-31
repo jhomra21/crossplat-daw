@@ -4,18 +4,19 @@ namespace {
 
 struct ProcessorImplementation {
   uint32_t kind;
-  ProcessorRenderer render;
+  ProcessorFrameRenderer render;
   // Whether silence in would leave silence out and nothing would be lost by not running it. Null for the effects that may sound on
   // silence: Spectral plays a frozen spectrum, Lo-Fi adds noise.
   bool (*at_rest)(const Core &core, const GraphRevision::Processor &processor);
   // What goes on in a processor at rest: its free-running LFOs and its count of control steps. Null for the effects that have neither.
   void (*rest)(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) = nullptr;
+  ProcessorBlockRenderer render_block = nullptr;
 };
 
 constexpr std::array<ProcessorImplementation, 17> kProcessorImplementations{{
   {DAW_AUDIO_PROCESSOR_KIND_UTILITY, render_utility_processor, utility_at_rest, rest_utility_processor},
   {DAW_AUDIO_PROCESSOR_KIND_SATURATOR, render_saturator_processor, saturator_at_rest, rest_saturator_processor},
-  {DAW_AUDIO_PROCESSOR_KIND_EQ, render_eq_processor, eq_at_rest, rest_eq_processor},
+  {DAW_AUDIO_PROCESSOR_KIND_EQ, nullptr, eq_at_rest, rest_eq_processor, render_eq_block},
   {DAW_AUDIO_PROCESSOR_KIND_CHORUS, render_modulation_processor, modulation_at_rest, rest_modulation_processor},
   {DAW_AUDIO_PROCESSOR_KIND_FLANGER, render_modulation_processor, modulation_at_rest, rest_modulation_processor},
   {DAW_AUDIO_PROCESSOR_KIND_PHASER, render_modulation_processor, modulation_at_rest, rest_modulation_processor},
@@ -37,9 +38,9 @@ namespace daw::audio_core_internal {
 
 ProcessorRenderer find_processor_renderer(uint32_t kind) {
   for (const ProcessorImplementation &implementation : kProcessorImplementations) {
-    if (implementation.kind == kind) return implementation.render;
+    if (implementation.kind == kind) return {implementation.render, implementation.render_block};
   }
-  return nullptr;
+  return {};
 }
 
 bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor) {
