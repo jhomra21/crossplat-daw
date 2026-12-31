@@ -1410,9 +1410,7 @@ void render_lofi_processor(
   float,
   float *output_left,
   float *output_right);
-void render_modulation_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
+void render_amplitude_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_chorus_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_phaser_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);

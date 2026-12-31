@@ -70,37 +70,54 @@ class AmplitudeModulationKernel {
     return 1.0F / (exponent + 1.0F);
   }
 
+  // One frame: its settings, then its sound.
   void process(const AmplitudeValues &values, const AmplitudeConfig &config, const dsp::LfoTransport &transport,
     float bypass, float inLeft, float inRight, float &outLeft, float &outRight) {
+    control(values, config, transport);
+    render(bypass, inLeft, inRight, outLeft, outRight);
+  }
+
+  // Takes the settings of the next frame, and where the song is then, and moves the smoothers on by it.
+  void control(const AmplitudeValues &values, const AmplitudeConfig &config, const dsp::LfoTransport &transport) {
     if (!initialized_) initialize(values);
     depth_.setTarget(values.depth);
     shape_.setTarget(values.shape);
     phase_.setTarget(values.phase);
     stereo_.setTarget(values.stereo_phase);
-    const float depth = depth_.next();
-    const float shape = shape_.next();
-    const float phase = phase_.next();
-    const float stereo = stereo_.next();
-    if ((frame_++ & (kControlFrames - 1U)) == 0U) {
-      exponent_ = std::exp2(4.0F * (shape - 0.5F));
-      mean_ = mean_shaped(config.waveform, exponent_);
+    now_ = {.rate_hz = values.rate_hz, .depth = depth_.next(), .shape = shape_.next(), .phase = phase_.next(), .stereo_phase = stereo_.next()};
+    config_ = config;
+    transport_ = transport;
+    rate_hz_ = rate_hz(values, config, transport.tempo_bpm);
+  }
+
+  // Whether another control with the same settings would change nothing.
+  bool still() const { return !depth_.settling() && !shape_.settling() && !phase_.settling() && !stereo_.settling(); }
+
+  // One frame with the settings control() took. The song, the LFO and the steps in which the bend follows Shape go on here.
+  void render(float bypass, float inLeft, float inRight, float &outLeft, float &outRight) {
+    if ((frame_++ & (kControlFrames - 1U)) == 0U && (now_.shape != bent_shape_ || config_.waveform != bent_waveform_)) {
+      bent_shape_ = now_.shape;
+      bent_waveform_ = config_.waveform;
+      exponent_ = std::exp2(4.0F * (bent_shape_ - 0.5F));
+      mean_ = mean_shaped(bent_waveform_, exponent_);
     }
 
-    const double base = rate_hz(values, config, transport.tempo_bpm);
-    const bool locked = config.sync && transport.running;
-    const double cycles = locked ? static_cast<double>(transport.frame) / sampleRate_ * base : 0.0;
+    const float depth = now_.depth;
+    const bool locked = config_.sync && transport_.running;
+    const double cycles = locked ? static_cast<double>(transport_.frame) / sampleRate_ * rate_hz_ : 0.0;
+    ++transport_.frame;
     const float input[2] = {std::isfinite(inLeft) ? inLeft : 0.0F, std::isfinite(inRight) ? inRight : 0.0F};
     float shaped[2];
     for (uint32_t c = 0; c < 2; ++c) {
-      const double offset = static_cast<double>(phase) + (c == 1 ? static_cast<double>(stereo) : 0.0);
-      const float bent = bend(config, locked ? dsp::lfoAtPhase(config.waveform, cycles + offset, 0) : clock_.shape(config.waveform, offset));
-      slew_[c] = stepped(config) ? slewed(c, bent) : bent;
+      const double offset = static_cast<double>(now_.phase) + (c == 1 ? static_cast<double>(now_.stereo_phase) : 0.0);
+      const float bent = bend(config_, locked ? dsp::lfoAtPhase(config_.waveform, cycles + offset, 0) : clock_.shape(config_.waveform, offset));
+      slew_[c] = stepped(config_) ? slewed(c, bent) : bent;
       shaped[c] = slew_[c];
     }
-    clock_.advance(base / sampleRate_);
+    clock_.advance(rate_hz_ / sampleRate_);
 
     float gain[2];
-    if (config.kind == AmplitudeKind::Tremolo) {
+    if (config_.kind == AmplitudeKind::Tremolo) {
       const float average = std::max(1.0F - depth + depth * mean_, 0.5F);
       for (uint32_t c = 0; c < 2; ++c) gain[c] = (1.0F - depth + depth * shaped[c]) / average;
     } else {
@@ -149,7 +166,7 @@ class AmplitudeModulationKernel {
   }
 
   // Only a gain is applied, so there is no signal to hold.
-  bool at_rest() const { return !depth_.settling() && !shape_.settling() && !phase_.settling() && !stereo_.settling(); }
+  bool at_rest() const { return still(); }
 
  private:
   static constexpr double kSmoothMs = 12.0;
@@ -180,11 +197,17 @@ class AmplitudeModulationKernel {
   double sampleRate_ = 48000.0;
   bool initialized_ = false;
   dsp::ParameterSmoother<> depth_, shape_, phase_, stereo_;
+  AmplitudeValues now_;  // where the smoothers stand at this frame
+  AmplitudeConfig config_;
+  dsp::LfoTransport transport_;
+  double rate_hz_ = 0.0;
   dsp::LfoClock clock_;
   std::array<float, 2> slew_{};
   float slew_coefficient_ = 1.0F;
   float exponent_ = 1.0F;
   float mean_ = 0.5F;
+  float bent_shape_ = -1.0F;  // the Shape and the waveform the exponent and the mean stand for
+  uint32_t bent_waveform_ = 0;
   uint32_t frame_ = 0;
 };
 
