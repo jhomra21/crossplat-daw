@@ -7646,6 +7646,20 @@ test('B6f a Stop while playing or paused leaves a live paused portable session a
   })
 })
 
+test('B6f a Stop keeps the portable session, whose tails ring on, and moves it to the start', async () => {
+  for (const from of ['playing', 'paused'] as const) await runB6fLive(async (live) => {
+    if (from === 'playing') await live.playFrom(1)
+    else await live.pausedAt(1)
+    const session = live.liveSession()
+    const sessions = live.sessionCount()
+    await live.playback.handleStop()
+    await live.settle()
+    expect(live.liveSession()).toBe(session)
+    expect(live.sessionCount()).toBe(sessions)
+    expect(session?.positions.at(-1)).toMatchObject({ sec: 0, installed: true })
+  }, false)
+})
+
 test('B6f a Pause or Stop that cancels a pending Play leaves a live paused portable session', async () => {
   for (const [start, hold, action] of [['warm', 'transport', 'pause'], ['cold', 'compile', 'stop']] as const) await runB6fLive(async (live) => {
     if (start === 'warm') await live.pausedAt(1)
@@ -10624,11 +10638,17 @@ test('UD7n W-S11d-B1 an edit that lands while a paused native preview is prepari
 test('UD7n W-S11d-B2 an edit that lands while a paused portable session is preparing is adopted after the one prepare', async () => {
   await runB6f5(async (live, world) => {
     await live.pausedAt(1)
-    const mark = live.mark()
     // The session's node is created once its compile has read the desired state, so the edit lands mid-prepare.
     world.onNode = () => { world.onNode = undefined; live.edit('structural') }
 
-    await live.playback.handleStop()
+    // A Stop that cancels a Play on its way is the one that prepares a new session: any other keeps the one it has.
+    world.transportHold.armed = true
+    const play = live.playback.handlePlay(live.tracks())
+    await world.transportHold.reached.promise
+    const mark = live.mark()
+    const stop = live.playback.handleStop()
+    releaseB6fLive(world.transportHold)
+    await Promise.allSettled([play, stop])
     await live.until(() => world.sessions.some((session) => session.createdSeq > mark && session.adoptions > 0))
     await live.expectEnd(false, 0, mark, 'structural', false)
     expect(world.sessions.filter((session) => session.createdSeq > mark).map((session) => session.adoptions)).toEqual([1])

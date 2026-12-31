@@ -1157,7 +1157,12 @@ export function useTimelinePlayback(
       ? pendingStart.promise
       : undefined
 
-    const hadPendingPlay = !nativePlayback.isActive() && (hasStartUnderway() || (pendingStart !== undefined && !pendingPreview))
+    // A Play that has started keeps its phase, so a session that is running tells it from one still on its way.
+    const portableRunning = wasPlaying && portableBrowserPlayback.isActive() && !rebuildInProgress
+
+    const hadPendingPlay = !nativePlayback.isActive() && !portableRunning
+      && (hasStartUnderway() || (pendingStart !== undefined && !pendingPreview))
+
     invalidatePlayAttempt()
 
     if (pendingStop) return pendingStop
@@ -1193,8 +1198,8 @@ export function useTimelinePlayback(
           }
         }
       } else {
-        await disposePreparedBackends(undefined, "transport-stop")
-        // Stop leaves the browser's paused session live at the insert marker, as seekPrepared does for native.
+        // Stop moves the browser's paused session to the insert marker, as seekPrepared does for native: its tails ring on.
+        if (requiresNativeAudio || !portableBrowserPlayback.isPrepared()) await disposePreparedBackends(undefined, "transport-stop")
         await ensureLivePortableSession().catch(() => undefined)
       }
 
