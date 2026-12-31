@@ -1388,9 +1388,7 @@ BiquadCoefficients rbj_coefficients(uint32_t type, float frequency_hz, float q, 
 inline uint32_t sidechain_band_type(uint32_t filter_type) {
   return filter_type == 1 ? DAW_AUDIO_EQ_BAND_LOWPASS : filter_type == 2 ? DAW_AUDIO_EQ_BAND_BANDPASS : DAW_AUDIO_EQ_BAND_HIGHPASS;
 }
-void render_saturator_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
+void render_saturator_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_eq_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_compressor_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,

@@ -15,11 +15,12 @@
 //
 // Every curve has a slope of one at the origin and an asymptote near one, so switching curves does not change the level
 // of a quiet signal and Drive 0 passes it through. Arithmetic runs in double; only the smoothers round to float, so the legacy
-// worklet reproduces it.
+// worklet reproduces it. Left and right go through the filters side by side; only the curves run one channel at a time.
 #include "dsp/biquad.h"
 #include "dsp/numeric_safety.h"
 #include "dsp/parameter_smoother.h"
 #include "dsp/polyphase_iir_half_band.h"
+#include "dsp/stereo.h"
 
 #include <algorithm>
 #include <array>
@@ -35,6 +36,8 @@ struct SaturatorConfig {
   uint32_t post_clip = 0;  // 0 off, 1 soft, 2 hard
   bool hi_quality = true;
   bool color = false;
+
+  bool operator==(const SaturatorConfig &) const = default;
 };
 
 struct SaturatorValues {
@@ -48,6 +51,8 @@ struct SaturatorValues {
   float bass_threshold_db = -12.0F;
   float warp_depth = 0.5F;
   float warp_period = 0.5F;
+
+  bool operator==(const SaturatorValues &) const = default;
 };
 
 // The shaped curves, their antiderivatives (zero at the origin) and the knee they share.
@@ -157,29 +162,32 @@ class SaturatorKernel {
 
   void prepare(double sample_rate) {
     rate_ = sample_rate;
-    drive_.prepare(rate_, 10.0);
-    output_.prepare(rate_, 10.0);
-    wet_.prepare(rate_, 10.0);
-    frequency_.prepare(rate_, 20.0);
-    for (auto *smoother : {&width_, &low_, &high_, &threshold_, &depth_, &period_}) smoother->prepare(rate_, 20.0);
+    each_smoother(*this, {}, {}, [this](auto &smoother, float, double ms) { smoother.prepare(rate_, ms); });
     initialized_ = false;
     reset();
   }
 
   void reset() {
-    for (Channel &channel : channels_) channel = Channel{};
+    state_ = State{};
     frame_ = 0;
     designed_ = {};
     shelves_active_ = false;
   }
 
-  // `frames` of silence at rest: only the control steps go on, so a change that comes with the next sound takes effect in time.
-  void rest(uint32_t frames) { frame_ += frames; }
+  // Frames that pass without control(): only the count of control steps goes on, so a later change takes effect in time.
+  void skip_controls(uint32_t frames) { frame_ += frames; }
 
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
 
+  // One frame: its settings, then its sound.
   void process(const SaturatorValues &values, const SaturatorConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
+    control(values, config);
+    render(input_left, input_right, output_left, output_right);
+  }
+
+  // Takes the settings of the next frame, on the frames where they are due, and moves the smoothers on by it.
+  void control(const SaturatorValues &values, const SaturatorConfig &config) {
     const bool tick = control_due();
     if (!initialized_) initialize(values, config);
     if (tick) apply(values, config);
@@ -193,12 +201,12 @@ class SaturatorKernel {
       output_gain_ = std::pow(10.0, static_cast<double>(output_db) / 20.0);
       last_output_db_ = output_db;
     }
-    const double wet_mix = wet_.next();
+    wet_mix_ = wet_.next();
     const float threshold_db = threshold_.next();
     const float depth = depth_.next();
     const float period = period_.next();
-    const bool shape_moved = threshold_db != last_threshold_db_ || depth != last_depth_ || period != last_period_;
-    if (shape_moved) {
+    shape_moved_ = threshold_db != last_threshold_db_ || depth != last_depth_ || period != last_period_;
+    if (shape_moved_) {
       shape_.threshold = std::pow(10.0, static_cast<double>(threshold_db) / 20.0);
       shape_.depth = depth;
       shape_.period = period;
@@ -211,22 +219,49 @@ class SaturatorKernel {
     const float low = low_.next();
     const float high = high_.next();
     if (tick) design_shelves(frequency, width, low, high);
-    const std::array<double, 2> dry{std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0,
-      std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0};
-    std::array<double, 2> result{};
-    for (uint32_t c = 0; c < 2; ++c) result[c] = render_channel(channels_[c], config, dry[c], wet_mix, shape_moved);
     ++frame_;
-    output_left = static_cast<float>(result[0]);
-    output_right = static_cast<float>(result[1]);
   }
 
-  bool at_rest() const {
-    for (const auto *smoother : {&drive_, &output_, &wet_, &width_, &low_, &high_, &threshold_, &depth_, &period_}) if (smoother->settling()) return false;
-    return !frequency_.settling() && silent(channels_[0]) && silent(channels_[1]);
+  // Whether another control with the settings taken last would change nothing. The shelves follow only on the next control step.
+  bool still() const {
+    const std::array<float, 4> color{frequency_.target(), width_.target(), low_.target(), high_.target()};
+    const bool flat = color[2] == 0.0F && color[3] == 0.0F;
+    return !gliding() && (flat ? !shelves_active_ : shelves_active_ && designed_ == color);
   }
+
+  // One frame with the settings control() took.
+  void render(float input_left, float input_right, float &output_left, float &output_right) {
+    const dsp::Stereo dry{std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0,
+      std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0};
+    dsp::Stereo x = dry;
+    if (shelves_active_) for (uint32_t index = 0; index < 2; ++index) x = state_.pre[index].process(x, shelves_.pre[index]);
+    const dsp::Stereo u = x * dsp::Stereo(drive_gain_);
+    dsp::Stereo wet = applied_.hi_quality ? shape_oversampled(state_.curve, applied_.curve, u, shape_moved_) : shape_each(applied_.curve, u);
+    shape_moved_ = false;
+    if (shelves_active_) for (uint32_t index = 2; index-- > 0;) wet = state_.post[index].process(wet, shelves_.post[index]);
+    if (applied_.post_clip != 0) wet = clip_sample(wet);
+    wet *= dsp::Stereo(output_gain_);
+    for (uint32_t c = 0; c < 2; ++c) {
+      if (std::isfinite(wet[c])) continue;
+      state_.resetChannel(c);
+      wet[c] = 0.0;
+    }
+    dsp::Stereo dry_path = state_.delayed(dry, latency_frames(applied_.hi_quality, applied_.post_clip));
+    aligned_dry_ = dry_path;
+    if (applied_.hi_quality) {
+      dsp::Stereo twin = dry;
+      for (uint32_t stage = 0; stage < (applied_.post_clip != 0 ? 2U : 1U); ++stage) twin = state_.twin[stage].process(twin);
+      dry_path += (twin - dry_path) * dsp::Stereo(std::min(1.0, wet_mix_ * (1.0 / kTwinFullMix)));
+    }
+    const dsp::Stereo output = dsp::flushDenormal(dry_path + (wet - dry_path) * dsp::Stereo(wet_mix_));
+    output_left = static_cast<float>(output[0]);
+    output_right = static_cast<float>(output[1]);
+  }
+
+  bool at_rest() const { return !gliding() && silent(); }
 
   // The input of the last frame delayed by latency_frames(): what a bypassed device passes, so that bypassing keeps the track in step.
-  float aligned_dry(uint32_t channel) const { return static_cast<float>(channels_[channel].aligned_dry); }
+  float aligned_dry(uint32_t channel) const { return static_cast<float>(aligned_dry_[channel]); }
 
   // The two RBJ shelf designs of the Color curve: the pre-EQ at +gain and the post-EQ at -gain, which inverts it exactly.
   struct Shelves {
@@ -252,98 +287,124 @@ class SaturatorKernel {
   static double color_q(double width) { return 2.0 * std::pow(0.2, std::clamp(width, 0.0, 1.0)); }
 
  private:
-  // A half-band stage with the curve taken out: what the wet path does to a signal too small to shape.
+  // Every smoother with the value it follows and its time. One that is missing here follows nothing.
+  template <class Kernel, class Visit>
+  static void each_smoother(Kernel &kernel, const SaturatorValues &values, const SaturatorConfig &config, Visit visit) {
+    visit(kernel.drive_, values.drive_db, 10.0);
+    visit(kernel.output_, values.output_db, 10.0);
+    visit(kernel.wet_, values.dry_wet, 10.0);
+    visit(kernel.frequency_, values.color_frequency_hz, 20.0);
+    visit(kernel.width_, values.color_width, 20.0);
+    visit(kernel.low_, config.color ? values.color_low_db : 0.0F, 20.0);
+    visit(kernel.high_, config.color ? values.color_high_db : 0.0F, 20.0);
+    visit(kernel.threshold_, values.bass_threshold_db, 20.0);
+    visit(kernel.depth_, values.warp_depth, 20.0);
+    visit(kernel.period_, values.warp_period, 20.0);
+  }
+
+  bool gliding() const {
+    bool gliding = false;
+    each_smoother(*this, {}, {}, [&gliding](const auto &smoother, float, double) { gliding = gliding || smoother.settling(); });
+    return gliding;
+  }
+
+  using Filter = dsp::Biquad<dsp::Stereo>;
+
+  // A curve at twice the rate, between its half-band pair and with the droop of its antialiasing undone.
+  struct ShapedStage {
+    dsp::PolyphaseIirHalfBand2xOf<dsp::Stereo> oversampler;
+    Filter droop;
+    std::array<SaturatorAdaa, 2> shapers{};
+
+    bool silent() const { return oversampler.silent() && droop.silent(); }
+
+    void restart() {
+      oversampler.reset();
+      for (SaturatorAdaa &shaper : shapers) shaper.reset();
+    }
+
+    void resetChannel(uint32_t channel) {
+      oversampler.resetChannel(channel);
+      droop.resetChannel(channel);
+      shapers[channel].reset();
+    }
+  };
+
+  // The same stage with the curve taken out: what the wet path does to a signal too small to shape.
   struct LinearStage {
-    dsp::PolyphaseIirHalfBand2x oversampler;
-    dsp::Biquad<double> droop;
-    double previous = 0.0;
+    dsp::PolyphaseIirHalfBand2xOf<dsp::Stereo> oversampler;
+    Filter droop;
+    dsp::Stereo previous = dsp::Stereo(0.0);
 
     bool silent() const { return oversampler.silent() && droop.silent() && dsp::isSilent(previous); }
 
-    double process(double x) {
-      const dsp::PolyphaseIirHalfBand2x::Pair pair = oversampler.up(x);
-      const double first = 0.5 * (pair.first + previous);
-      const double second = 0.5 * (pair.second + pair.first);
+    void resetChannel(uint32_t channel) {
+      oversampler.resetChannel(channel);
+      droop.resetChannel(channel);
+      previous[channel] = 0.0;
+    }
+
+    dsp::Stereo process(dsp::Stereo x) {
+      const auto pair = oversampler.up(x);
+      const dsp::Stereo first = dsp::Stereo(0.5) * (pair.first + previous);
+      const dsp::Stereo second = dsp::Stereo(0.5) * (pair.second + pair.first);
       previous = pair.second;
       return droop.process(oversampler.down(first, second), kDroopCompensation);
     }
   };
 
-  struct Channel {
-    std::array<dsp::Biquad<double>, 2> pre{};
-    std::array<dsp::Biquad<double>, 2> post{};
-    dsp::PolyphaseIirHalfBand2x oversampler;
-    dsp::PolyphaseIirHalfBand2x clip_oversampler;
-    dsp::Biquad<double> droop;
-    dsp::Biquad<double> clip_droop;
-    SaturatorAdaa shaper;
-    SaturatorAdaa clip;
-    std::array<double, 8> dry_history{};
-    uint32_t dry_position = 0;
+  struct State {
+    std::array<Filter, 2> pre{};
+    std::array<Filter, 2> post{};
+    ShapedStage curve;
+    ShapedStage clip;
     std::array<LinearStage, 2> twin{};
-    double aligned_dry = 0.0;
+    std::array<dsp::Stereo, 8> dry_history{};
+    uint32_t dry_position = 0;
+
+    void resetChannel(uint32_t channel) {
+      for (auto *filters : {&pre, &post}) for (Filter &filter : *filters) filter.resetChannel(channel);
+      curve.resetChannel(channel);
+      clip.resetChannel(channel);
+      for (LinearStage &stage : twin) stage.resetChannel(channel);
+      for (dsp::Stereo &sample : dry_history) sample[channel] = 0.0;
+    }
 
     // The input from `frames` samples ago (frames < 8), after storing x.
-    double delayed(double x, uint32_t frames) {
+    dsp::Stereo delayed(dsp::Stereo x, uint32_t frames) {
       dry_history[dry_position] = x;
-      const double out = dry_history[(dry_position + dry_history.size() - frames) % dry_history.size()];
+      const dsp::Stereo out = dry_history[(dry_position + dry_history.size() - frames) % dry_history.size()];
       dry_position = (dry_position + 1) % dry_history.size();
       return out;
     }
   };
 
   // What the settings in use run; the short dry history holds only input.
-  bool silent(const Channel &channel) const {
-    const auto quiet = [](const std::array<dsp::Biquad<double>, 2> &sections) { return sections[0].silent() && sections[1].silent(); };
-    if (shelves_active_ && !(quiet(channel.pre) && quiet(channel.post))) return false;
+  bool silent() const {
+    const auto quiet = [](const std::array<Filter, 2> &sections) { return sections[0].silent() && sections[1].silent(); };
+    if (shelves_active_ && !(quiet(state_.pre) && quiet(state_.post))) return false;
     if (!applied_.hi_quality) return true;
-    const bool clips = applied_.post_clip != 0;
-    return channel.oversampler.silent() && channel.droop.silent() && channel.twin[0].silent()
-      && (!clips || (channel.clip_oversampler.silent() && channel.clip_droop.silent() && channel.twin[1].silent()));
+    return state_.curve.silent() && state_.twin[0].silent() && (applied_.post_clip == 0 || (state_.clip.silent() && state_.twin[1].silent()));
   }
 
   void initialize(const SaturatorValues &values, const SaturatorConfig &config) {
-    drive_.reset(values.drive_db);
-    output_.reset(values.output_db);
-    wet_.reset(values.dry_wet);
-    frequency_.reset(values.color_frequency_hz);
-    width_.reset(values.color_width);
-    low_.reset(config.color ? values.color_low_db : 0.0F);
-    high_.reset(config.color ? values.color_high_db : 0.0F);
-    threshold_.reset(values.bass_threshold_db);
-    depth_.reset(values.warp_depth);
-    period_.reset(values.warp_period);
+    each_smoother(*this, values, config, [](auto &smoother, float value, double) { smoother.reset(value); });
     applied_ = config;
     initialized_ = true;
   }
 
   void apply(const SaturatorValues &values, const SaturatorConfig &config) {
     if (config.hi_quality != applied_.hi_quality || config.curve != applied_.curve || config.post_clip != applied_.post_clip) {
-      for (Channel &channel : channels_) {
-        channel.oversampler.reset();
-        channel.clip_oversampler.reset();
-        channel.shaper.reset();
-        channel.clip.reset();
-      }
+      state_.curve.restart();
+      state_.clip.restart();
     }
     if (config.hi_quality != applied_.hi_quality || config.post_clip != applied_.post_clip) {
-      for (Channel &channel : channels_) {
-        channel.droop.reset();
-        channel.clip_droop.reset();
-        channel.twin = {};
-      }
+      state_.curve.droop.reset();
+      state_.clip.droop.reset();
+      state_.twin = {};
     }
     applied_ = config;
-    drive_.setTarget(values.drive_db);
-    output_.setTarget(values.output_db);
-    wet_.setTarget(values.dry_wet);
-    frequency_.setTarget(values.color_frequency_hz);
-    width_.setTarget(values.color_width);
-    low_.setTarget(config.color ? values.color_low_db : 0.0F);
-    high_.setTarget(config.color ? values.color_high_db : 0.0F);
-    threshold_.setTarget(values.bass_threshold_db);
-    depth_.setTarget(values.warp_depth);
-    period_.setTarget(values.warp_period);
+    each_smoother(*this, values, config, [](auto &smoother, float value, double) { smoother.setTarget(value); });
   }
 
   // Redesigned only when a Color value moved; both shelves are skipped while the curve is flat and settled.
@@ -351,8 +412,7 @@ class SaturatorKernel {
     const std::array<float, 4> now{frequency, width, low, high};
     shelves_active_ = low != 0.0F || high != 0.0F || low_.settling() || high_.settling();
     if (!shelves_active_) {
-      for (Channel &channel : channels_) for (auto &section : channel.pre) section.reset();
-      for (Channel &channel : channels_) for (auto &section : channel.post) section.reset();
+      for (auto *filters : {&state_.pre, &state_.post}) for (Filter &filter : *filters) filter.reset();
       designed_ = {};
       return;
     }
@@ -363,62 +423,40 @@ class SaturatorKernel {
     shelves_.post = {shelf(true, frequency, q, -static_cast<double>(low), rate_), shelf(false, frequency, q, -static_cast<double>(high), rate_)};
   }
 
-  double clip_sample(Channel &channel, const SaturatorConfig &config, bool hi_quality, double x) const {
-    const uint32_t curve = config.post_clip == 1 ? kAnalog : kClip;
-    if (!hi_quality) return shape_.value(curve, x);
-    const dsp::PolyphaseIirHalfBand2x::Pair pair = channel.clip_oversampler.up(x);
-    const double first = channel.clip.process(shape_, curve, pair.first, false);
-    const double second = channel.clip.process(shape_, curve, pair.second, false);
-    // The compensation and the half-band overshoot a clipped peak; Post Clip's job is to bound it, so the last word is a clamp.
-    return std::clamp(channel.clip_droop.process(channel.clip_oversampler.down(first, second), kDroopCompensation), -1.0, 1.0);
+  dsp::Stereo shape_each(uint32_t curve, dsp::Stereo x) const { return {shape_.value(curve, x[0]), shape_.value(curve, x[1])}; }
+
+  dsp::Stereo shape_oversampled(ShapedStage &stage, uint32_t curve, dsp::Stereo x, bool shape_moved) const {
+    const auto pair = stage.oversampler.up(x);
+    dsp::Stereo first;
+    dsp::Stereo second;
+    for (uint32_t c = 0; c < 2; ++c) {
+      first[c] = stage.shapers[c].process(shape_, curve, pair.first[c], shape_moved);
+      second[c] = stage.shapers[c].process(shape_, curve, pair.second[c], false);
+    }
+    return stage.droop.process(stage.oversampler.down(first, second), kDroopCompensation);
   }
 
-  double render_channel(Channel &channel, const SaturatorConfig &config, double dry, double wet_mix, bool shape_moved) {
-    double x = dry;
-    if (shelves_active_) {
-      x = channel.pre[0].process(x, shelves_.pre[0]);
-      x = channel.pre[1].process(x, shelves_.pre[1]);
-    }
-    const double u = x * drive_gain_;
-    double wet = 0.0;
-    if (config.hi_quality) {
-      const dsp::PolyphaseIirHalfBand2x::Pair pair = channel.oversampler.up(u);
-      const double first = channel.shaper.process(shape_, config.curve, pair.first, shape_moved);
-      const double second = channel.shaper.process(shape_, config.curve, pair.second, false);
-      wet = channel.droop.process(channel.oversampler.down(first, second), kDroopCompensation);
-    } else {
-      wet = shape_.value(config.curve, u);
-    }
-    if (shelves_active_) {
-      wet = channel.post[1].process(wet, shelves_.post[1]);
-      wet = channel.post[0].process(wet, shelves_.post[0]);
-    }
-    if (config.post_clip != 0) wet = clip_sample(channel, config, config.hi_quality, wet);
-    wet *= output_gain_;
-    if (!std::isfinite(wet)) {
-      channel = Channel{};
-      wet = 0.0;
-    }
-    double dry_path = channel.delayed(dry, latency_frames(config.hi_quality, config.post_clip));
-    channel.aligned_dry = dry_path;
-    if (config.hi_quality) {
-      double twin = dry;
-      for (uint32_t stage = 0; stage < (config.post_clip != 0 ? 2U : 1U); ++stage) twin = channel.twin[stage].process(twin);
-      dry_path += (twin - dry_path) * std::min(1.0, wet_mix * (1.0 / kTwinFullMix));
-    }
-    return dsp::flushDenormal(dry_path + (wet - dry_path) * wet_mix);
+  dsp::Stereo clip_sample(dsp::Stereo x) {
+    const uint32_t curve = applied_.post_clip == 1 ? kAnalog : kClip;
+    if (!applied_.hi_quality) return shape_each(curve, x);
+    // The compensation and the half-band overshoot a clipped peak; Post Clip's job is to bound it, so the last word is a clamp.
+    const dsp::Stereo clipped = shape_oversampled(state_.clip, curve, x, false);
+    return {std::clamp(clipped[0], -1.0, 1.0), std::clamp(clipped[1], -1.0, 1.0)};
   }
 
   double rate_ = 48000.0;
   bool initialized_ = false;
   SaturatorConfig applied_{};
-  std::array<Channel, 2> channels_{};
+  State state_{};
+  dsp::Stereo aligned_dry_ = dsp::Stereo(0.0);
   dsp::ParameterSmoother<> drive_, output_, wet_, width_, low_, high_, threshold_, depth_, period_;
   dsp::ParameterSmoother<dsp::SmoothDomain::Log> frequency_;
   SaturatorShape shape_{};
   Shelves shelves_{};
   std::array<float, 4> designed_{};
   bool shelves_active_ = false;
+  bool shape_moved_ = false;
+  double wet_mix_ = 1.0;
   double drive_gain_ = 1.0;
   double output_gain_ = 1.0;
   float last_drive_db_ = -1000.0F;

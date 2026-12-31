@@ -15,7 +15,7 @@ struct ProcessorImplementation {
 
 constexpr std::array<ProcessorImplementation, 17> kProcessorImplementations{{
   {DAW_AUDIO_PROCESSOR_KIND_UTILITY, render_utility_processor, utility_at_rest, rest_utility_processor},
-  {DAW_AUDIO_PROCESSOR_KIND_SATURATOR, render_saturator_processor, saturator_at_rest, rest_saturator_processor},
+  {DAW_AUDIO_PROCESSOR_KIND_SATURATOR, nullptr, saturator_at_rest, rest_saturator_processor, render_saturator_block},
   {DAW_AUDIO_PROCESSOR_KIND_EQ, nullptr, eq_at_rest, rest_eq_processor, render_eq_block},
   {DAW_AUDIO_PROCESSOR_KIND_CHORUS, render_modulation_processor, modulation_at_rest, rest_modulation_processor},
   {DAW_AUDIO_PROCESSOR_KIND_FLANGER, render_modulation_processor, modulation_at_rest, rest_modulation_processor},
