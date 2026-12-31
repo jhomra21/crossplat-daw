@@ -13,6 +13,16 @@ bool allocate_graph_stage_buffers(Core &core) {
   core.graph_stage_buffers = std::move(buffers);
   return true;
 }
+
+float dynamics_gain_reduction_db(const Core &core, const GraphRevision::Processor &processor) {
+  switch (processor.kind) {
+    case DAW_AUDIO_PROCESSOR_KIND_GATE: return std::max(0.0F, -core.gate_histories[processor.gate_slot].kernel.gain_reduction_db());
+    case DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR:
+      return std::max(0.0F, -core.compressor_histories[processor.compressor_slot].kernel.gain_reduction_db());
+    case DAW_AUDIO_PROCESSOR_KIND_LIMITER: return std::max(0.0F, core.limiter_histories[processor.limiter_slot].kernel.gain_reduction_db());
+    default: return 0.0F;
+  }
+}
 }  // namespace daw::audio_core_internal
 
 namespace {
@@ -26,17 +36,6 @@ float *graph_stage_sample(
   const std::size_t offset = (((static_cast<std::size_t>(stage) * kMaximumGraphNodes + node_index) * 2u + channel)
     * core.config.max_frames_per_block) + frame;
   return core.graph_stage_buffers.get() + offset;
-}
-
-// How much a gate, compressor or limiter is taking off at this frame, in dB (0 or above).
-float dynamics_gain_reduction_db(const Core &core, const GraphRevision::Processor &processor) {
-  switch (processor.kind) {
-    case DAW_AUDIO_PROCESSOR_KIND_GATE: return std::max(0.0F, -core.gate_histories[processor.gate_slot].kernel.gain_reduction_db());
-    case DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR:
-      return std::max(0.0F, -core.compressor_histories[processor.compressor_slot].kernel.gain_reduction_db());
-    case DAW_AUDIO_PROCESSOR_KIND_LIMITER: return std::max(0.0F, core.limiter_histories[processor.limiter_slot].kernel.gain_reduction_db());
-    default: return 0.0F;
-  }
 }
 
 bool is_dynamics_kind(uint32_t kind) {
@@ -260,14 +259,15 @@ void render_chain_frame(
   right = std::isfinite(processed_right) ? processed_right : 0.0F;
 }
 
-// One processor's frames, in place. The dynamics tap keeps the largest reduction of any frame.
+// One processor's frames, in place.
 void render_chain_block(
-  Core &core, GraphRevision &graph, const ChainItem &item, const ProcessorBlock &block, DeviceTapAccumulator *tap) {
+  Core &core, GraphRevision &graph, const ChainItem &item, ProcessorBlock block, DeviceTapAccumulator *tap) {
   GraphRevision::Processor &processor = graph.processors[item.processor_index];
   const auto measure = [&](std::array<double, 2> &square, std::array<float, 2> &peak) {
     for (uint32_t index = 0; index < block.frames; ++index) device_tap_accumulate(square, peak, block.left[index], block.right[index]);
   };
   if (tap != nullptr) measure(tap->input_square, tap->input_peak);
+  if (tap != nullptr && tap->dynamics) block.gain_reduction_db = &tap->gain_reduction_db;
   if (item.render.block != nullptr) {
     item.render.block(core, processor, block);
     for (float *channel : {block.left, block.right}) {
@@ -276,7 +276,7 @@ void render_chain_block(
   } else {
     for (uint32_t index = 0; index < block.frames; ++index) {
       render_chain_frame(core, graph, item, block.frame + index, block.left[index], block.right[index]);
-      if (tap != nullptr && tap->dynamics) tap->gain_reduction_db = std::max(tap->gain_reduction_db, dynamics_gain_reduction_db(core, processor));
+      note_gain_reduction(core, processor, block);
     }
   }
   if (tap != nullptr) measure(tap->output_square, tap->output_peak);

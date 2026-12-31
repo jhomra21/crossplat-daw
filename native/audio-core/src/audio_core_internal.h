@@ -421,6 +421,8 @@ struct ProcessorBlock {
   uint32_t frames;
   float *left;
   float *right;
+  // Where a gate, compressor or limiter keeps the largest reduction of any frame, while the device view looks at it.
+  float *gain_reduction_db = nullptr;
 };
 
 using ProcessorBlockRenderer = void (*)(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
@@ -1356,6 +1358,11 @@ void render_processor_block(
     index = end;
   }
 }
+// How much a gate, compressor or limiter is taking off at this frame, in dB (0 or above).
+float dynamics_gain_reduction_db(const Core &core, const GraphRevision::Processor &processor);
+inline void note_gain_reduction(const Core &core, const GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  if (block.gain_reduction_db != nullptr) *block.gain_reduction_db = std::max(*block.gain_reduction_db, dynamics_gain_reduction_db(core, processor));
+}
 void prepare_processor_parameter_cache(
   Core &core,
   GraphRevision::Processor &processor);
@@ -1393,9 +1400,7 @@ void render_eq_block(Core &core, GraphRevision::Processor &processor, const Proc
 void render_compressor_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
-void render_limiter_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
+void render_limiter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_autofilter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_lofi_processor(
   Core &core,
