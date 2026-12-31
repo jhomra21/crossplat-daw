@@ -120,22 +120,6 @@ void render_modulation_processor(
   ModulationHistory &history = core.modulation_histories[processor.history_slot];
   const auto off = [&](uint32_t enabled) { return processor.bypassed != 0 || enabled == 0; };
   switch (processor.kind) {
-    case DAW_AUDIO_PROCESSOR_KIND_CHORUS:
-    case DAW_AUDIO_PROCESSOR_KIND_FLANGER: {
-      const daw_audio_delay_modulation_state &state = processor.delay_modulation;
-      advance_bypass(core, history.bypass, off(state.enabled));
-      history.chorus.process(delay_modulation_values(core, processor, frame),
-        {.mode = static_cast<ChorusMode>(state.mode), .waveform = state.waveform, .safe_bass = state.safe_bass != 0},
-        history.bypass, input_left, input_right, *output_left, *output_right);
-      return;
-    }
-    case DAW_AUDIO_PROCESSOR_KIND_PHASER: {
-      const daw_audio_phaser_state &state = processor.phaser;
-      advance_bypass(core, history.bypass, off(state.enabled));
-      history.phaser.process(phaser_values(core, processor, frame),
-        phaser_config(state), history.bypass, input_left, input_right, *output_left, *output_right);
-      return;
-    }
     default: {
       advance_bypass(core, history.bypass, off(processor.amplitude_modulation.enabled));
       // The wrapped project frame keeps a looped song's LFO on its bar; the block's start is where a mid-block loop wrap is ignored.
@@ -148,6 +132,22 @@ void render_modulation_processor(
         transport, history.bypass, input_left, input_right, *output_left, *output_right);
     }
   }
+}
+
+void render_chorus_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  ChorusKernel &kernel = core.modulation_histories[processor.history_slot].chorus;
+  const daw_audio_delay_modulation_state &state = processor.delay_modulation;
+  render_modulation_block(core, processor, block, kernel, state.enabled, [&](uint32_t frame) {
+    kernel.control(delay_modulation_values(core, processor, frame),
+      {.mode = static_cast<ChorusMode>(state.mode), .waveform = state.waveform, .safe_bass = state.safe_bass != 0});
+  });
+}
+
+void render_phaser_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  PhaserKernel &kernel = core.modulation_histories[processor.history_slot].phaser;
+  render_modulation_block(core, processor, block, kernel, processor.phaser.enabled, [&](uint32_t frame) {
+    kernel.control(phaser_values(core, processor, frame), phaser_config(processor.phaser));
+  });
 }
 
 void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
