@@ -1,11 +1,5 @@
 import { sha256 } from '@noble/hashes/sha2.js'
-import { z } from 'zod'
 import {
-  isJsonBoolean,
-  isJsonNumber,
-  isJsonObject,
-  isJsonString,
-  type JsonObject,
   type JsonValue,
   type MidiClip,
   normalizeLegacyMidiClip,
@@ -29,85 +23,41 @@ import {
 import type { ProjectSnapshotV2 } from './snapshots'
 import type { RecoveryOwnershipV1 } from './recovery'
 
-const isPlainObject = (value: JsonValue): value is JsonObject => {
-  if (!isJsonObject(value)) return false
-  const prototype = Object.getPrototypeOf(value)
+const canonicalArray = (values: readonly JsonValue[]) => `[${Array.from(values, (entry) => {
+  if (entry === undefined) throw new Error('Canonical JSON does not support undefined array entries.')
 
-  return prototype === Object.prototype || prototype === null
-}
+  return canonicalJson(entry)
+}).join(',')}]`
 
-const jsonValueSchema = z.json()
-const traversableJsonObjectSchema = z.record(z.string(), z.any())
-
-const validateCanonicalJsonInput = <Value>(value: Value, arrayEntry = false): void => {
-  const tag = Object.prototype.toString.call(value)
-
-  if (tag === '[object Undefined]') {
-    if (arrayEntry) throw new Error('Canonical JSON does not support undefined array entries.')
-
-    return
-  }
-
-  if (tag === '[object Null]' || tag === '[object Boolean]' || tag === '[object String]') return
-
-  if (tag === '[object Number]') {
-    if (!Number.isFinite(z.number().parse(value))) throw new Error('Canonical JSON only supports JSON values.')
-
-    return
-  }
-
-  if (Array.isArray(value)) {
-    for (const entry of value) validateCanonicalJsonInput(entry, true)
-
-    return
-  }
-
-  if (tag !== '[object Object]') throw new Error('Canonical JSON only supports JSON values.')
+const canonicalObject = <Value>(value: Value) => {
   const prototype = Object.getPrototypeOf(value)
 
   if (prototype !== Object.prototype && prototype !== null) {
     throw new Error('Canonical JSON only supports plain JSON objects.')
   }
 
-  const record = traversableJsonObjectSchema.parse(value)
+  const texts = new Map<string, string>()
 
-  for (const entry of Object.values(record)) validateCanonicalJsonInput(entry)
-}
-
-export const canonicalJson = <Value>(value: Value): string => {
-  validateCanonicalJsonInput(value)
-  const serialized = JSON.stringify(value)
-
-  if (serialized === undefined) throw new Error('Canonical JSON only supports JSON values.')
-  const parsed = jsonValueSchema.parse(JSON.parse(serialized))
-
-  const canonicalize = (entry: JsonValue): string => {
-    if (entry === null) return 'null'
-
-    if (isJsonBoolean(entry)) return entry ? 'true' : 'false'
-
-    if (isJsonNumber(entry)) {
-      if (!Number.isFinite(entry)) throw new Error('Canonical JSON only supports finite numbers.')
-
-      return JSON.stringify(entry)
-    }
-
-    if (isJsonString(entry)) return JSON.stringify(entry)
-
-    if (Array.isArray(entry)) {
-      for (let index = 0; index < entry.length; index += 1) {
-        if (!(index in entry)) throw new Error('Canonical JSON does not support sparse arrays.')
-      }
-
-      return `[${entry.map(canonicalize).join(',')}]`
-    }
-
-    if (!isPlainObject(entry)) throw new Error('Canonical JSON only supports plain JSON objects.')
-
-    return `{${Object.keys(entry).sort().map((key) => `${JSON.stringify(key)}:${canonicalize(entry[key])}`).join(',')}}`
+  for (const [key, entry] of Object.entries(Object(value))) {
+    // Stored hashes were taken without a `__proto__` key: the schema that read the value first dropped it.
+    if (entry !== undefined && key !== '__proto__') texts.set(key, `${JSON.stringify(key)}:${canonicalJson(entry)}`)
   }
 
-  return canonicalize(parsed)
+  return `{${Array.from(texts.keys()).sort().map((key) => texts.get(key)).join(',')}}`
+}
+
+/** Sorted keys, no whitespace, absent entries left out. One pass, because whole projects are written this way. */
+export const canonicalJson = <Value>(value: Value): string => {
+  if (Array.isArray(value)) return canonicalArray(value)
+  const tag = Object.prototype.toString.call(value)
+
+  if (tag === '[object Object]') return canonicalObject(value)
+
+  if (tag === '[object String]' || tag === '[object Boolean]' || tag === '[object Null]' || (tag === '[object Number]' && Number.isFinite(value))) {
+    return JSON.stringify(value)
+  }
+
+  throw new Error('Canonical JSON only supports JSON values.')
 }
 
 const sha256Hex = (value: string) => (

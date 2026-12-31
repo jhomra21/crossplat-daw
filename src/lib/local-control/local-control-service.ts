@@ -32,15 +32,18 @@ import type { removeLocalAssetFileUnlocked } from '~/lib/local-assets'
 import { notifyLocalProjectChanged } from '~/lib/local-project-changes'
 import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
 import type { PendingWriteKind } from '~/lib/local-project-write-flushers'
-import type {
-  LocalControlApprovalRow,
-  LocalControlCommitRow,
-  LocalControlRecoveryRow,
+import {
+  getLocalProject,
+  openLocalProjectDb,
+  type LocalControlApprovalRow,
+  type LocalControlCommitRow,
+  type LocalControlRecoveryRow,
 } from '~/lib/local-project-db'
 import { withLocalProjectAssetLock, withLocalStorageRootLock } from '~/lib/local-project-asset-lock'
 import {
   executeLocalControlRequestInTransactionV1,
   isRecoverableAction,
+  localControlActionValues,
   localControlPlannerCapabilities,
   rewriteLocalControlActionReferences,
 } from './local-control-execution'
@@ -347,6 +350,11 @@ const serviceOperation = async <Value>(
   }
 }
 
+// Runs before a read, whose own transaction follows, so with nothing to clean up it needs none. Only a deleted asset leaves a row.
+const hasAssetGcRows = async (projectId: string) => (
+  await getLocalProject(projectId) !== undefined && await (await openLocalProjectDb(projectId)).count('controlAssetGc') > 0
+)
+
 const runAssetGcMaintenance = (
   projectId: string,
   removeAssetFile?: typeof removeLocalAssetFileUnlocked,
@@ -355,8 +363,8 @@ const runAssetGcMaintenance = (
 
   if (existing) return existing
 
-  const maintenance = runLocalControlAssetGc(projectId, { removeAssetFile })
-    .then(() => undefined)
+  const maintenance = hasAssetGcRows(projectId)
+    .then(async (found) => { if (found) await runLocalControlAssetGc(projectId, { removeAssetFile }) })
     .catch(() => undefined)
     .finally(() => {
       if (maintenanceByProject.get(projectId) === maintenance) maintenanceByProject.delete(projectId)
@@ -397,6 +405,9 @@ const validateLocalDestructivePreflight = (
   actorSubject: string,
 ) => {
   validateProjectedAssetGcLimit(context.rows.assetGc.length, controlPlan, request.actions, recoveries)
+
+  // Nothing else is captured, so nothing else can exceed the recovery limits.
+  if (!request.actions.some((action) => action.kind === 'recovery.restore' || isRecoverableAction(action))) return
   const plannedRefs = new Map(controlPlan.resolvedRefs.map((ref) => [ref.clientRef, ref.id]))
 
   try {
@@ -410,87 +421,93 @@ const validateLocalDestructivePreflight = (
     }, 0)
 
     const restoredRecoveries = new Map<string, { payload: RecoveryPayload }>()
-    planControlRequestV1(context.snapshot, request, recoveries, {
-      trace: {
-        onActionPlanned: (entry) => {
-          if (!entry.changed) return
-          const action = entry.action
 
-          if (action.kind === 'recovery.restore') {
-            const recoveryRow = context.rows.recoveries.find((row) => row.id === action.recovery.id)
-            const parsedRecovery = recoveryRow === undefined ? undefined : parseLocalControlRecoveryRow(recoveryRow)
+    const checkAction = (entry: Pick<ControlPlanV1['actions'][number], 'actionIndex' | 'action' | 'changed'>, beforeSnapshot: ControlPlanV1['snapshot']) => {
+      if (!entry.changed) return
+      const action = entry.action
 
-            if (parsedRecovery?.externalProcessors) {
-              retainedExternalRecoveryBytes -= localExternalRecoveryUsage(parsedRecovery.externalProcessors).byteLength
-            }
+      if (action.kind === 'recovery.restore') {
+        const recoveryRow = context.rows.recoveries.find((row) => row.id === action.recovery.id)
+        const parsedRecovery = recoveryRow === undefined ? undefined : parseLocalControlRecoveryRow(recoveryRow)
 
-            const gc = context.rows.assetGc.find((row) => row.recoveryId === action.recovery.id)
+        if (parsedRecovery?.externalProcessors) {
+          retainedExternalRecoveryBytes -= localExternalRecoveryUsage(parsedRecovery.externalProcessors).byteLength
+        }
 
-            if (gc?.claimedAt !== undefined && gc.claimedAt > Date.now() - localControlAssetGcLeaseMs) {
-              fail('validation', 'Recovery asset bytes are being deleted.', entry.actionIndex)
-            }
+        const gc = context.rows.assetGc.find((row) => row.recoveryId === action.recovery.id)
 
-            const recovery = recoveries.get(action.recovery.id)
+        if (gc?.claimedAt !== undefined && gc.claimedAt > Date.now() - localControlAssetGcLeaseMs) {
+          fail('validation', 'Recovery asset bytes are being deleted.', entry.actionIndex)
+        }
 
-            if (recovery) restoredRecoveries.set(action.recovery.id, recovery)
+        const recovery = recoveries.get(action.recovery.id)
 
-            return
-          }
+        if (recovery) restoredRecoveries.set(action.recovery.id, recovery)
 
-          if (!isRecoverableAction(action)) return
-          // Recovery capture must see the same reference form that the executor
-          // will use after resolving client references, without allocating rows.
-          const rewrittenAction = rewriteLocalControlActionReferences(action, new Map(), plannedRefs)
-          const beforeSnapshot = projectSnapshotSchemaV2.parse({ ...entry.beforeSnapshot, version: 'v2' })
+        return
+      }
 
-          const payload = captureLocalRecoveryPayload({
-            projectId: request.projectId,
-            actorSubject,
+      if (!isRecoverableAction(action)) return
+      // Recovery capture must see the same reference form that the executor
+      // will use after resolving client references, without allocating rows.
+      const rewrittenAction = rewriteLocalControlActionReferences(action, new Map(), plannedRefs)
+
+      const payload = captureLocalRecoveryPayload({
+        projectId: request.projectId,
+        actorSubject,
+        action: rewrittenAction,
+        actionIndex: entry.actionIndex,
+        snapshot: beforeSnapshot,
+        assets: resolveLocalRecoveryAssets(
+          beforeSnapshot,
+          context.rows.assets,
+          restoredRecoveries,
+        ),
+      })
+
+      if (payload !== undefined) {
+        serializeLocalRecoveryPayload(payload)
+
+        if (
+          rewrittenAction.kind === 'track.delete'
+          || rewrittenAction.kind === 'track.ungroup'
+        ) {
+          const externalProcessors = captureLocalExternalProcessorRecoveryBundles({
             action: rewrittenAction,
-            actionIndex: entry.actionIndex,
             snapshot: beforeSnapshot,
-            assets: resolveLocalRecoveryAssets(
-              beforeSnapshot,
-              context.rows.assets,
-              restoredRecoveries,
-            ),
+            entities: context.rows.entities,
+            artifacts: context.rows.externalPluginArtifacts,
           })
 
-          if (payload !== undefined) {
-            serializeLocalRecoveryPayload(payload)
+          if (externalProcessors.length > 0) {
+            const usage = localExternalRecoveryUsage(externalProcessors)
 
-            if (
-              rewrittenAction.kind === 'track.delete'
-              || rewrittenAction.kind === 'track.ungroup'
-            ) {
-              const externalProcessors = captureLocalExternalProcessorRecoveryBundles({
-                action: rewrittenAction,
-                snapshot: beforeSnapshot,
-                entities: context.rows.entities,
-                artifacts: context.rows.externalPluginArtifacts,
-              })
-
-              if (externalProcessors.length > 0) {
-                const usage = localExternalRecoveryUsage(externalProcessors)
-
-                try {
-                  validateLocalProjectExternalRecoveryBytes(retainedExternalRecoveryBytes + usage.byteLength)
-                } catch {
-                  fail('limit-exceeded', 'Local project external recovery bytes exceeded.', entry.actionIndex)
-                }
-
-                retainedExternalRecoveryBytes += usage.byteLength
-              }
+            try {
+              validateLocalProjectExternalRecoveryBytes(retainedExternalRecoveryBytes + usage.byteLength)
+            } catch {
+              fail('limit-exceeded', 'Local project external recovery bytes exceeded.', entry.actionIndex)
             }
 
-            return
+            retainedExternalRecoveryBytes += usage.byteLength
           }
+        }
 
-          fail('limit-exceeded', 'Recovery payload cannot be captured.', entry.actionIndex)
-        },
-      },
-      capabilities: localControlPlannerCapabilities,
-    })
+        return
+      }
+
+      fail('limit-exceeded', 'Recovery payload cannot be captured.', entry.actionIndex)
+    }
+
+    const [first] = controlPlan.actions
+
+    // The only action changes the snapshot itself; later ones need the project as the actions before them leave it.
+    if (first && controlPlan.actions.length === 1) checkAction(first, context.snapshot)
+    else {
+      planControlRequestV1(context.snapshot, request, recoveries, {
+        trace: { onActionPlanned: (entry) => checkAction(entry, projectSnapshotSchemaV2.parse({ ...entry.beforeSnapshot, version: 'v2' })) },
+        capabilities: localControlPlannerCapabilities,
+      })
+    }
   } catch (error) {
     if (error instanceof LocalControlServiceError) throw error
     fail('limit-exceeded', 'Recovery payload exceeds recovery limits.')
@@ -821,7 +838,7 @@ export const createLocalControlService = (input: {
       }
 
       const recoveries = loadedRecoveries(context.rows.recoveries, request.projectId, request.actions, Date.now())
-      const controlPlan = plan(context.snapshot, request, recoveries)
+      const controlPlan = plan(context.snapshot, { ...request, actions: localControlActionValues(request.actions) }, recoveries)
       validateLocalDestructivePreflight(context, request, controlPlan, recoveries, actor.subject)
 
       const lockedReason = input.refuseRecordingTargetChange?.(
@@ -853,7 +870,7 @@ export const createLocalControlService = (input: {
       }
 
       const execution = executeLocalControlRequestInTransactionV1(context, {
-        projectId: request.projectId, actions: [...request.actions], actorSubject: actor.subject,
+        projectId: request.projectId, actions: [...request.actions], actorSubject: actor.subject, plan: controlPlan,
       })
 
       if (execution.changed !== controlPlan.applied) fail('internal', 'Control execution changed-state mismatch.')
@@ -955,7 +972,7 @@ export const createLocalControlService = (input: {
     return withTransaction(request.projectId, (context) => {
       assertAvailable()
 
-      return projectSnapshotSchemaV2.parse(context.snapshot)
+      return context.snapshot
     })
   }
 
