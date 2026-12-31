@@ -592,6 +592,12 @@ class PhaserKernel {
         channel.target[k] = next
         channel.step[k] = f(f(next - channel.coefficient[k]) / CONTROL_FRAMES)
       }
+
+      // A stage that went off lets go of its last samples, which it would otherwise play when it comes back on.
+      if (snap) {
+        channel.x1.fill(0, config.stages)
+        channel.y1.fill(0, config.stages)
+      }
     }
 
     this.appliedStages = config.stages

@@ -73,6 +73,9 @@ class UtilityKernel {
     for (Channel &channel : channels_) channel.x1 = channel.y1 = 0.0;
   }
 
+  // `frames` of silence at rest: only the control steps go on, so a change that comes with the next sound takes effect in time.
+  void rest(uint32_t frames) { frame_ += frames; }
+
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
 
@@ -154,6 +157,16 @@ class UtilityKernel {
     const double a2 = (1.0 - root_two * k + k * k) * norm;
     low = dsp::BiquadCoefficients{k * k * norm, 2.0 * k * k * norm, k * k * norm, a1, a2};
     high = dsp::BiquadCoefficients{norm, -2.0 * norm, norm, a1, a2};
+  }
+
+  bool at_rest() const {
+    for (const auto *smoother : {&gain_, &audible_, &balance_, &width_, &mid_side_}) if (smoother->settling()) return false;
+    const auto quiet = [](const std::array<dsp::Biquad<double>, 2> &sections) { return sections[0].silent() && sections[1].silent(); };
+    for (const Channel &channel : channels_) {
+      if (config_.bass_mono && !(quiet(channel.low) && quiet(channel.high))) return false;
+      if (config_.dc_block && !(dsp::isSilent(channel.x1) && dsp::isSilent(channel.y1))) return false;
+    }
+    return !bass_hz_.settling();
   }
 
  private:

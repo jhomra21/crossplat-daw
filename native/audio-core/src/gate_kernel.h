@@ -105,6 +105,9 @@ class GateKernel {
   // Gain reduction of the deeper channel in dB, at most 0.
   float gain_reduction_db() const { return static_cast<float>(std::min(gain_db_[0], gain_db_[1])); }
 
+  // The gate has decided and its gain has arrived; the lookahead line holds only input.
+  bool at_rest() const { return !moving_ && (!filter_enabled_ || (filters_[0].silent() && filters_[1].silent())); }
+
   void process(const GateValues &values, const GateConfig &config, float bypass, float input_left, float input_right,
     float sidechain_left, float sidechain_right, float &output_left, float &output_right) {
     delay_ = latency_frames(config.lookahead_ms, rate_);
@@ -132,6 +135,7 @@ class GateKernel {
     const double slope = static_cast<double>(values.ratio) - 1.0;
 
     std::array<float, 2> output{};
+    moving_ = false;
     for (uint32_t channel = 0; channel < 2; ++channel) {
       const double key_level = level[channel] + (linked - level[channel]) * link;
       if (key_level > kSilence) started_[channel] = true;
@@ -152,6 +156,7 @@ class GateKernel {
         }
       }
       double &gain_db = gain_db_[channel];
+      moving_ = moving_ || gain_db != target || (open_[channel] && started_[channel]) || !dsp::isSilent(key_level);
       if (target > gain_db) gain_db = std::min(target, gain_db + attack_step);
       else if (target < gain_db) gain_db = std::max(target, gain_db - release_step);
       if (gain_db != gain_applied_db_[channel]) {
@@ -235,6 +240,7 @@ class GateKernel {
   std::array<bool, 2> open_{};
   std::array<bool, 2> started_{};
   std::array<uint32_t, 2> hold_{};
+  bool moving_ = true;
   std::array<double, 2> gain_db_{};
   std::array<double, 2> gain_applied_db_{};
   std::array<double, 2> gain_{};

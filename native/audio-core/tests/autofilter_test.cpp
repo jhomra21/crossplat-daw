@@ -510,6 +510,18 @@ void envelopeLinkAndHold() {
     const double ratio = static_cast<double>(rig.kernel.cutoff_hz(0)) / rig.kernel.cutoff_hz(1);
     expectTrue(link ? "linked envelopes give identical cutoffs for L and R" : "unlinked envelopes follow each channel", link ? std::fabs(ratio - 1.0) < 1.0e-4 : ratio > 1.5);
   }
+  // Linked in the middle of a held attack, both channels finish it together; unlinked long after, the right one has nothing left of it.
+  Rig relinked;
+  relinked.config.env_hold = true;
+  relinked.values.frequency_hz = 1000.0F;
+  relinked.values.env_amount_octaves = 3.0F;
+  relinked.values.env_attack_ms = 500.0F;
+  relinked.run(sine(2400, 1000.0, 48000.0, 0.5));
+  relinked.config.env_link = true;
+  relinked.run(std::vector<float>(480000, 0.0F));
+  relinked.config.env_link = false;
+  relinked.run(std::vector<float>(4800, 0.0F));
+  expectNear("silence after Link goes off: the right cutoff stays at the base (Hz)", relinked.kernel.cutoff_hz(1), 1000.0, 1.0);
   Rig held, free;
   held.config.env_hold = true;
   for (Rig *rig : {&held, &free}) {

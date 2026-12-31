@@ -40,6 +40,31 @@ inline void put_f32(std::vector<uint8_t> &bytes, size_t offset, float value) {
   put_u32(bytes, offset, bits);
 }
 
+// A setting at its offset in the state bytes a host sends.
+struct Field {
+  size_t offset;
+  bool real;
+  float value;
+};
+
+inline constexpr Field u(size_t offset, uint32_t value) { return {offset, false, static_cast<float>(value)}; }
+inline constexpr Field f(size_t offset, float value) { return {offset, true, value}; }
+
+using Fields = std::vector<Field>;
+
+inline Fields operator+(Fields left, const Fields &right) {
+  left.insert(left.end(), right.begin(), right.end());
+  return left;
+}
+
+inline std::vector<uint8_t> with_fields(std::vector<uint8_t> bytes, const Fields &fields) {
+  for (const Field &field : fields) {
+    if (field.real) put_f32(bytes, field.offset, field.value);
+    else put_u32(bytes, field.offset, static_cast<uint32_t>(field.value));
+  }
+  return bytes;
+}
+
 inline const HarnessEffectState &effect_named(const char *name) {
   for (const HarnessEffectState &effect : kHarnessEffectStates) if (std::strcmp(effect.name, name) == 0) return effect;
   std::fprintf(stderr, "no effect named %s\n", name);
@@ -71,6 +96,22 @@ class Rig {
   Rig &operator=(const Rig &) = delete;
 
   uint32_t latency() const { return latency_; }
+  daw_audio_core_handle core() const { return core_; }
+
+  // A state change of the running revision, as a control edit sends it.
+  void patch(const std::vector<uint8_t> &state) {
+    state_ = state;
+    const daw_audio_processor_state_patch patch{.graph_revision = revision_, .node_id = 2, .instance_id = 1, .kind = effect_.kind,
+      .state_version = effect_.schema_version, .state_size = static_cast<uint32_t>(state_.size()), .bypassed = bypassed_ ? 1U : 0U,
+      .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
+      .parameter_count = static_cast<uint32_t>(targets_.size()), .latency_frames = latency_,
+      .parameter_targets = targets_.empty() ? nullptr : targets_.data(), .state = state_.data()};
+    if (daw_audio_core_stage_processor_state_patch(core_, &patch) != DAW_AUDIO_CORE_OK
+      || daw_audio_core_apply_staged_processor_state_patch(core_) != DAW_AUDIO_CORE_OK) {
+      std::fprintf(stderr, "patch failed for %s\n", effect_.name);
+      std::abort();
+    }
+  }
 
   void set_bypassed(bool bypassed) {
     if (bypassed == bypassed_) return;

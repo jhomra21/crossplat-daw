@@ -76,17 +76,40 @@ class AutoFilterKernel {
     smooth(values);
     const float input[2] = {std::isfinite(inLeft) ? inLeft : 0.0F, std::isfinite(inRight) ? inRight : 0.0F};
     update_envelope(values, config, input);
-    const double base = config.sync ? dsp::lfoSyncRateHz(config.division, transport.tempo_bpm) : values.lfo_rate_hz;
+    const double base = lfo_rate_hz(values, config, transport.tempo_bpm);
     const bool locked = config.sync && transport.running;
     const double cycles = locked ? static_cast<double>(transport.frame) / sampleRate_ * base : 0.0;
     float output[2] = {0.0F, 0.0F};
     for (uint32_t c = 0; c < 2; ++c) {
-      const double detune = (c == 1 && config.stereo_mode == 1) ? 1.0 + values.lfo_stereo_phase : 1.0;
+      const double detune = lfo_detune(c, values, config);
       output[c] = render_channel(c, values, config, base * detune, locked, cycles * detune, input[c], bypass);
     }
     if (fading_ && ++fade_position_ >= fade_frames_) fading_ = false;
     outLeft = output[0];
     outRight = output[1];
+  }
+
+  // `frames` of silence at rest and with the transport stopped: only the LFOs go on.
+  void rest(const AutoFilterValues &values, const AutoFilterConfig &config, double tempo_bpm, uint32_t frames) {
+    const double base = lfo_rate_hz(values, config, tempo_bpm);
+    for (uint32_t c = 0; c < 2; ++c) {
+      channels_[c].clock.advance(base * lfo_detune(c, values, config) / sampleRate_, frames);
+      channels_[c].oversampler.skip(frames);
+    }
+  }
+
+  // A held attack does not count: one whose envelope is still silent is an attack to a peak below the float floor.
+  bool at_rest() const {
+    for (const auto *smoother : {&resonance_, &drive_, &mix_, &output_}) if (smoother->settling()) return false;
+    for (uint32_t c = 0; c < 2; ++c) {
+      const Channel &channel = channels_[c];
+      const Path &path = channel.paths[active_];
+      for (uint32_t stage = 0; stage <= path.slope; ++stage) {
+        if (!dsp::isSilent(path.stages[stage].ic1) || !dsp::isSilent(path.stages[stage].ic2)) return false;
+      }
+      if (!dsp::isSilent(envelope_[c]) || (applied_.hi_quality && !channel.oversampler.silent())) return false;
+    }
+    return !frequency_.settling() && !fading_;
   }
 
   float cutoff_hz(uint32_t channel) const { return channels_[channel].cutoff; }
@@ -98,6 +121,13 @@ class AutoFilterKernel {
   }
 
  private:
+  static double lfo_rate_hz(const AutoFilterValues &values, const AutoFilterConfig &config, double tempo_bpm) {
+    return config.sync ? dsp::lfoSyncRateHz(config.division, tempo_bpm) : values.lfo_rate_hz;
+  }
+  static double lfo_detune(uint32_t channel, const AutoFilterValues &values, const AutoFilterConfig &config) {
+    return channel == 1 && config.stereo_mode == 1 ? 1.0 + values.lfo_stereo_phase : 1.0;
+  }
+
   struct Stage {
     float ic1 = 0.0F;
     float ic2 = 0.0F;
@@ -122,8 +152,7 @@ class AutoFilterKernel {
     dsp::Adaa1<dsp::TanhShaper> clip_adaa;
     std::array<float, kHistoryFrames> dry{};
     uint32_t write = 0;
-    double phase = 0.0;
-    uint32_t cycle = 0;
+    dsp::LfoClock clock;
     float cutoff = 1000.0F;
     float last_cutoff = -1.0F;
     float last_q = -1.0F;
@@ -223,7 +252,11 @@ class AutoFilterKernel {
       }
       env = dsp::flushDenormal(env);
     }
-    if (config.env_link) envelope_[1] = envelope_[0];
+    if (config.env_link) {
+      envelope_[1] = envelope_[0];
+      attacking_[1] = attacking_[0];
+      held_peak_[1] = held_peak_[0];
+    }
   }
 
   // The state-variable filter is linear and stable at any fixed cutoff and Q, so with Drive 0 and Clip off it must not
@@ -310,19 +343,12 @@ class AutoFilterKernel {
     if (locked) {
       phase += cycles;
     } else {
-      phase += channel.phase;
-      cycle = channel.cycle;
+      phase += channel.clock.phase;
+      cycle = channel.clock.cycle;
     }
     const double whole = std::floor(phase);
     const float lfo = dsp::lfoShape(config.waveform, phase - whole, cycle + static_cast<uint32_t>(static_cast<int64_t>(whole)));
-    if (!locked) {
-      channel.phase += rate / sampleRate_;
-      if (channel.phase >= 1.0) {
-        const double wraps = std::floor(channel.phase);
-        channel.phase -= wraps;
-        channel.cycle += static_cast<uint32_t>(wraps);
-      }
-    }
+    if (!locked) channel.clock.advance(rate / sampleRate_);
     const float env_unit = std::clamp((20.0F * std::log10(std::fmax(envelope_[index], 1.0e-6F)) + 60.0F) / 60.0F, 0.0F, 1.0F);
     const float octaves = values.env_amount_octaves * env_unit + values.lfo_depth_octaves * lfo;
     const float cutoff = std::clamp(base_frequency_ * std::exp2(octaves), 20.0F, 0.45F * static_cast<float>(sampleRate_));
