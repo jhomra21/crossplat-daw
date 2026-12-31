@@ -6,7 +6,7 @@
 //   steady   nothing moves                      events   values on the first, a middle and the last frame, two on one frame
 //   lines    a value on every frame             turns    a line in every other block, so moving and settled blocks alternate
 //   tables   parameter blocks, one value per block or per frame, some with events beside them
-//   settings settings change between blocks and nothing else moves
+//   settings settings change between blocks, all of them or one alone, and nothing else moves
 //   patches  the same while automation plays
 //   bursts   the same with pauses in which every glide ends
 //   bypass   Bypass and the device's own switch
@@ -335,6 +335,16 @@ struct Signal {
   }
 };
 
+// `state` with one of the settings in which `other` differs, so that nothing else moves with it.
+std::vector<uint8_t> with_one_setting(std::vector<uint8_t> state, const std::vector<uint8_t> &other, Random &random) {
+  std::vector<size_t> differing;
+  for (size_t at = 0; at < state.size(); at += 4) if (std::memcmp(&state[at], &other[at], 4) != 0) differing.push_back(at);
+  if (differing.empty()) return state;
+  const size_t at = differing[random.below(static_cast<uint32_t>(differing.size()))];
+  std::memcpy(&state[at], &other[at], 4);
+  return state;
+}
+
 uint64_t render(const Row &row, const Sort &sort, uint32_t size, std::vector<float> *samples) {
   Track track(row);
   Random random{0x9E3779B9U ^ (sort.actions * 2654435761U) ^ (size * 40503U)};
@@ -371,7 +381,9 @@ uint64_t render(const Row &row, const Sort &sort, uint32_t size, std::vector<flo
         std::vector<const Row *> fitting;
         for (const Row &other : rows()) if (std::strcmp(other.effect, item.row->effect) == 0 && latency_of(other) == latency_of(*item.row)) fitting.push_back(&other);
         const Row &other = *fitting[random.below(static_cast<uint32_t>(fitting.size()))];
-        hash.add(track.patch(at, with_fields(effect_named(other.effect).bytes, other.state), item.bypassed));
+        std::vector<uint8_t> state = with_fields(effect_named(other.effect).bytes, other.state);
+        if (random.chance(50)) state = with_one_setting(item.state, state, random);
+        hash.add(track.patch(at, state, item.bypassed));
       }
       if (wants(kBypass, 5)) {
         if (random.chance(50)) hash.add(track.patch(at, item.state, !item.bypassed));
