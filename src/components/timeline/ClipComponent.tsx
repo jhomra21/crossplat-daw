@@ -358,10 +358,14 @@ const ClipComponent: Component<ClipComponentProps> = (props) => {
     );
   };
 
+  // Memos, because the clip is a new object after every edit of its track and an outline is costly.
+  const clipDuration = createMemo(() => props.clip.duration);
+  const clipFades = createMemo(() => props.clip.fades);
+
   const waveformOutlines = mapArray(waveform.segments, (segment) => createMemo(() => waveformOutline({
     segment,
-    duration: props.clip.duration,
-    fades: props.clip.fades,
+    duration: clipDuration(),
+    fades: clipFades(),
     scaleY: props.devicePixelRatio,
   })));
 
