@@ -80,6 +80,12 @@ void rest_reverb_processor(Core &core, GraphRevision::Processor &processor, uint
   core.reverb_histories[processor.reverb_slot].kernel.rest(frames);
 }
 
+bool reverb_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor) {
+  const daw_audio_reverb_state &state = processor.reverb;
+  const daw::audio_core::ReverbValues values = read_reverb_values(core, processor, 0);
+  return state.enabled != 0 && ((state.reflection_spin != 0 && values.spin_amount_ms != 0.0F) || (state.chorus != 0 && values.chorus_amount_ms != 0.0F));
+}
+
 bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor) {
   return core.reverb_histories[processor.reverb_slot].kernel.at_rest();
 }

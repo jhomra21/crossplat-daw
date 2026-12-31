@@ -156,6 +156,22 @@ void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, 
   }
 }
 
+bool modulation_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor) {
+  switch (processor.kind) {
+    case DAW_AUDIO_PROCESSOR_KIND_CHORUS:
+    case DAW_AUDIO_PROCESSOR_KIND_FLANGER:
+      return processor.delay_modulation.enabled != 0 && delay_modulation_values(core, processor, 0).depth_ms != 0.0F;
+    case DAW_AUDIO_PROCESSOR_KIND_ENSEMBLE: {
+      const EnsembleValues values = ensemble_values(core, processor, 0);
+      return processor.ensemble.enabled != 0 && (values.depth_ms != 0.0F || values.fast_depth_ms != 0.0F);
+    }
+    case DAW_AUDIO_PROCESSOR_KIND_PHASER: return processor.phaser.enabled != 0 && phaser_values(core, processor, 0).depth_octaves != 0.0F;
+    default:
+      return processor.amplitude_modulation.enabled != 0 && processor.amplitude_modulation.sync == 0
+        && amplitude_values(core, processor, 0).depth != 0.0F;
+  }
+}
+
 bool modulation_at_rest(const Core &core, const GraphRevision::Processor &processor) {
   const ModulationHistory &history = core.modulation_histories[processor.history_slot];
   switch (processor.kind) {

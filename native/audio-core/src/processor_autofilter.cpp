@@ -73,6 +73,10 @@ void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, 
     autofilter_values(core, processor, frame), autofilter_config(processor.autofilter), core.transport.tempo_bpm, frames);
 }
 
+bool autofilter_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor) {
+  return processor.autofilter.enabled != 0 && processor.autofilter.lfo_sync == 0 && autofilter_values(core, processor, 0).lfo_depth_octaves != 0.0F;
+}
+
 bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor) {
   return core.autofilter_histories[processor.history_slot].kernel.at_rest();
 }

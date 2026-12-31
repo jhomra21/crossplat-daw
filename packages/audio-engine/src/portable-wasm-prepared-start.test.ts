@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import { createDefaultSpectralParams } from '@daw-browser/shared'
-import { encodeSpectralProcessorState } from '@daw-browser/audio-core-contract'
+import { createDefaultChorusParams, createDefaultSpectralParams, createDefaultTremoloParams } from '@daw-browser/shared'
+import { encodeChorusProcessorState, encodeSpectralProcessorState, encodeTremoloProcessorState } from '@daw-browser/audio-core-contract'
 import type { PortableWasmStatusMessage } from './portable-wasm-protocol'
 
 // While the transport stands, the v2 host renders the song's first frames ahead, so Play is heard without the effects' delay.
@@ -45,6 +45,17 @@ const graph = {
   })),
 }
 
+type ProcessorOrder = { id: string, instanceId: number, kind: string, kindId: number, stateVersion: number, state: Uint8Array,
+  parameterTargets: never[], bypassed: boolean, latencyFrames: number, tailFrames: number }[]
+
+const effect = { parameterTargets: [], bypassed: false, latencyFrames: 0, tailFrames: 0 }
+
+const freeLfo: ProcessorOrder = [{ ...effect, id: 'chorus', instanceId: 32, kind: 'chorus', kindId: 4, stateVersion: 2,
+  state: encodeChorusProcessorState({ ...createDefaultChorusParams(), rateHz: 0.7 }) }]
+
+const syncedLfo: ProcessorOrder = [{ ...effect, id: 'tremolo', instanceId: 33, kind: 'tremolo', kindId: 7, stateVersion: 2,
+  state: encodeTremoloProcessorState({ ...createDefaultTremoloParams(), sync: true, division: 5 }) }]
+
 // Reproducible noise.
 const noise = () => {
   let state = 1
@@ -56,13 +67,13 @@ const noise = () => {
   })
 }
 
-const openSong = async () => {
+const openSong = async (keysEffects: ProcessorOrder = []) => {
   const { DawPortableAudioCoreHost } = await import(hostV2Url.href)
   const messages: PortableWasmStatusMessage[] = []
   const host = new DawPortableAudioCoreHost({ sampleRate: 48_000, postMessage: (message: PortableWasmStatusMessage) => messages.push(message), close: () => undefined })
   expect(await host.initialize({ wasmBytes: await Bun.file(wasmUrl).arrayBuffer(), contractHash: 'test-contract', maxFramesPerBlock: 128 })).toBe(true)
   const send = <Message extends { type: string }>(message: Message) => host.handleMessage({ version: 2, ...message })
-  send({ type: 'prepare-graph', requestId: 1, snapshot: graph })
+  send({ type: 'prepare-graph', requestId: 1, snapshot: { ...graph, nodes: graph.nodes.map((entry) => entry.id === 'keys' ? { ...entry, processorOrder: keysEffects } : entry) } })
   send({ type: 'publish-graph', requestId: 2, revision: 1 })
   send({ type: 'transport', requestId: 3, epoch: 1, running: false, frame: 0 })
   send({ type: 'install-schedule', requestId: 4, schedule: {
@@ -109,10 +120,13 @@ const standUntilStart = (song: Song) => {
   throw new Error('The host prepared no start.')
 }
 
+// How many blocks the core had stood when the start that is ready was copied from it.
+const startedAt = (song: Song) => song.host.start.savedAt / 128
+
 // The same song on a host that never prepares, after the core rendered as many blocks: a spectral effect analyses on a grid of
 // frames that goes on while the transport stands.
-const plainPlay = async (stoodBlocks: number, beforePlay: (song: Song) => void = () => undefined) => {
-  const song = await openSong()
+const plainPlay = async (stoodBlocks: number, beforePlay: (song: Song) => void = () => undefined, keysEffects: ProcessorOrder = []) => {
+  const song = await openSong(keysEffects)
   song.host.saveStart = () => 0
   song.render(stoodBlocks)
   beforePlay(song)
@@ -136,7 +150,7 @@ test('a prepared Play is a plain Play without the silence before it', async () =
 test('a Play while the start is still being rendered goes on from there', async () => {
   const song = await openSong()
   const stood = standUntilStart(song)
-  song.render(16)
+  song.render(8)
   const { rendered } = song.host.start
   expect(rendered).toBe(512)
   song.play()
@@ -187,4 +201,67 @@ test('a standing transport reports nothing of the start it prepares, and a diagn
   song.play()
   song.render(2)
   expect(song.messages.map((message) => message.type)).toEqual(['transport-applied', 'health', 'transport-position', 'transport-applied'])
+})
+
+test('a free-running LFO is never more than a second behind, and a start stands ready all the time', async () => {
+  const second = 48_000 / 128
+  const song = await openSong(freeLfo)
+  let stood = standUntilStart(song)
+  const first = stood
+  song.render(200)
+  stood += 200
+  const phases = new Set<number>()
+
+  for (let block = 0; block < 3 * second; block += 1) {
+    song.render(1)
+    stood += 1
+    expect(song.host.start.rendered).toBe(latency)
+    expect(stood - startedAt(song)).toBeLessThan(second + 50)
+    phases.add(startedAt(song))
+  }
+
+  expect(phases.size).toBeGreaterThan(2)
+  const last = startedAt(song)
+  song.play()
+  const prepared = song.render(playedBlocks - latency / 128)
+  const plain = (await plainPlay(last, undefined, freeLfo)).slice(latency)
+  expect(firstDifference(prepared, plain)).toBe(-1)
+  // The LFO has moved since the first start, so that one sounds different.
+  expect(firstDifference(prepared, (await plainPlay(first, undefined, freeLfo)).slice(latency))).not.toBe(-1)
+})
+
+test('a Play while a newer start is rendered takes the one that stands ready, and a message drops both', async () => {
+  for (const disturbed of [false, true]) {
+    const song = await openSong(freeLfo)
+    const first = standUntilStart(song)
+    let stood = first
+
+    while (song.host.nextStart === null || song.host.nextStart.rendered === 0) {
+      song.render(1)
+      stood += 1
+      expect(stood).toBeLessThan(1_000)
+    }
+
+    if (disturbed) {
+      song.send({ type: 'tempo', bpm: 120 })
+      expect([song.host.start, song.host.nextStart]).toEqual([null, null])
+      song.play()
+      expect(firstDifference(song.render(playedBlocks), await plainPlay(stood, undefined, freeLfo))).toBe(-1)
+    } else {
+      song.play()
+      expect(song.host.nextStart).toBe(null)
+      expect(firstDifference(song.render(playedBlocks - latency / 128), (await plainPlay(first, undefined, freeLfo)).slice(latency))).toBe(-1)
+    }
+  }
+})
+
+test('an LFO on the beat has the phase of the song, and a song without a free one is prepared once', async () => {
+  const song = await openSong(syncedLfo)
+  const stood = standUntilStart(song)
+  song.render(1_000)
+  expect(startedAt(song)).toBe(stood)
+  song.play()
+  const prepared = song.render(playedBlocks - latency / 128)
+  expect(firstDifference(prepared, (await plainPlay(stood, undefined, syncedLfo)).slice(latency))).toBe(-1)
+  expect(firstDifference(prepared, (await plainPlay(stood + 1_000, undefined, syncedLfo)).slice(latency))).toBe(-1)
 })

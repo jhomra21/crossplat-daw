@@ -83,10 +83,10 @@ void beside() {
     Rig rig(effect, kRate);
     stood(rig);
     Core &core = *to_core(rig.core());
-    if (!save_start_state(core, kAhead)) std::abort();
-    swap_start_state(core);
+    if (!save_start_state(core, 0, kAhead)) std::abort();
+    swap_start_state(core, 0);
     run_transport(rig.core());
-    swap_start_state(core);
+    swap_start_state(core, 0);
     Planar standing_beside{std::vector<float>(live.size()), std::vector<float>(live.size())};
     Planar playing_beside{std::vector<float>(song.size()), std::vector<float>(song.size())};
     const auto block = [&](const std::vector<float> &input, Planar &out, size_t at, size_t end) {
@@ -98,13 +98,13 @@ void beside() {
     size_t plays = 0;
     while (plays < kAhead) {
       stands = block(live, standing_beside, stands, live.size());
-      swap_start_state(core);
+      swap_start_state(core, 0);
       plays = block(song, playing_beside, plays, kAhead);
-      swap_start_state(core);
+      swap_start_state(core, 0);
     }
     const size_t compared = stands;
-    swap_start_state(core);
-    core.start_state.reset();
+    swap_start_state(core, 0);
+    core.start_states[0].reset();
     while (plays < song.size()) plays = block(song, playing_beside, plays, song.size());
 
     Planar head = standing_alone;

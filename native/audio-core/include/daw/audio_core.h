@@ -1843,11 +1843,13 @@ daw_audio_core_result daw_audio_core_wasm_graph_set_transport(
 /* The start of the song, rendered ahead of Play. latency: the frames before the published graph sounds. save_start copies the
  * state of the stopped core and returns 1, or 0 when it cannot. swap_start exchanges the copy and the core's state, so the host
  * renders the start in the copy while the core goes on standing. Until drop_start frees the copy the host may only set the
- * transport and process. */
+ * transport and process. There is room for two copies, index 0 and 1: one that is ready and one rendered to replace it, which a
+ * project needs when free_lfo_heard returns 1, as its LFOs go on while the core stands. */
 uint32_t daw_audio_core_wasm_graph_latency(void);
-uint32_t daw_audio_core_wasm_graph_save_start(uint32_t frame_count);
-void daw_audio_core_wasm_graph_swap_start(void);
-void daw_audio_core_wasm_graph_drop_start(void);
+uint32_t daw_audio_core_wasm_graph_save_start(uint32_t index, uint32_t frame_count);
+void daw_audio_core_wasm_graph_swap_start(uint32_t index);
+void daw_audio_core_wasm_graph_drop_start(uint32_t index);
+uint32_t daw_audio_core_wasm_graph_free_lfo_heard(void);
 daw_audio_core_result daw_audio_core_wasm_graph_schedule_sample_source(
   uint32_t epoch,
   uint64_t sequence,

@@ -509,6 +509,7 @@ if(DAW_AUDIO_CORE_BUILD_WASM OR DAW_AUDIO_CORE_BUILD_WASM_HARNESS)
     _daw_audio_core_wasm_graph_save_start
     _daw_audio_core_wasm_graph_swap_start
     _daw_audio_core_wasm_graph_drop_start
+    _daw_audio_core_wasm_graph_free_lfo_heard
     _daw_audio_core_wasm_graph_set_device_tap_node
     _daw_audio_core_wasm_graph_device_tap
     _daw_audio_core_wasm_graph_set_spectrum

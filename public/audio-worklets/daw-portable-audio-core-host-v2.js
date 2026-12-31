@@ -23,8 +23,12 @@ const PROCESSOR_EVENT_BYTES = 20
 // -80 dB. What the core still sounds below it, the end of a tail or the noise of an effect, may jump when Play goes over to the start.
 const START_QUIET_LEVEL = 1e-4
 
-// One block of the start for so many standing ones, which leaves the callbacks between them to catch up.
-const START_BLOCK_INTERVAL = 4
+// One block of the start for so many standing ones. A standing block with half a playing one and half the exchange of the states costs
+// about what a block of playback does, so a computer that plays the project can also prepare it.
+const START_BLOCK_INTERVAL = 2
+
+// How far the free-running LFOs of a start may fall behind before a newer start replaces it.
+const START_MAXIMUM_AGE_SECONDS = 1
 
 const MAX_PROCESSOR_OVERRIDE_TARGETS = 256
 const MAX_PROCESSOR_EVENT_ACKS = 32
@@ -415,11 +419,14 @@ export class DawPortableAudioCoreHost {
     this.transportStopped = false
     // The start of the song, rendered while the transport stands so that Play is heard at once (see prepareStart).
     this.start = null
+    // The newer start that will replace it, while it is being rendered.
+    this.nextStart = null
     this.quietFrames = 0
     this.graphLatency = null
     this.saveStart = null
     this.swapStart = null
     this.dropStart = null
+    this.freeLfoHeard = null
     this.transportFrame = 0
     this.transportProcessOrigin = 0
     this.pendingTransportRequestId = 0
@@ -1174,6 +1181,7 @@ export class DawPortableAudioCoreHost {
         exports.daw_audio_core_wasm_graph_save_start,
         exports.daw_audio_core_wasm_graph_swap_start,
         exports.daw_audio_core_wasm_graph_drop_start,
+        exports.daw_audio_core_wasm_graph_free_lfo_heard,
         exports.daw_audio_core_wasm_graph_schedule_sample_source,
         exports.daw_audio_core_wasm_graph_replace_sample_sources,
         exports.daw_audio_core_wasm_graph_register_pcm_asset,
@@ -1228,6 +1236,7 @@ export class DawPortableAudioCoreHost {
       this.saveStart = exports.daw_audio_core_wasm_graph_save_start
       this.swapStart = exports.daw_audio_core_wasm_graph_swap_start
       this.dropStart = exports.daw_audio_core_wasm_graph_drop_start
+      this.freeLfoHeard = exports.daw_audio_core_wasm_graph_free_lfo_heard
       this.deviceTapSelect = exports.daw_audio_core_wasm_graph_set_device_tap_node
       this.deviceTapBlock = exports.daw_audio_core_wasm_graph_device_tap
       this.spectrumSelect = exports.daw_audio_core_wasm_graph_set_spectrum
@@ -3104,7 +3113,8 @@ export class DawPortableAudioCoreHost {
   // The effects delay the song by the graph's latency, so a start from a standing transport is silent that long. Once the core has
   // been quiet for as long, the host renders those frames in a copy of its state, a block at a time beside the standing ones, and
   // Play goes on from the copy (playStart). The core itself stands as it always does. The copy is dropped when a message comes in,
-  // which may change what the start sounds like, or when the core sounds, as the copy would lack that.
+  // which may change what the start sounds like, or when the core sounds, as the copy would lack that. While an LFO that does not follow
+  // the song is heard, a newer copy replaces the one that is ready each time that one has aged by START_MAXIMUM_AGE_SECONDS.
   prepareStart(output, frames) {
     let quiet = true
 
@@ -3120,26 +3130,35 @@ export class DawPortableAudioCoreHost {
 
     this.quietFrames += frames
 
-    if (this.start) {
-      if (this.start.rendered < this.start.latency && this.quietFrames % (START_BLOCK_INTERVAL * frames) === 0) this.renderStartBlock(frames)
+    const rendering = this.nextStart ?? this.start
+
+    if (rendering && rendering.rendered < rendering.latency) {
+      if (this.quietFrames % (START_BLOCK_INTERVAL * frames) === 0) this.renderStartBlock(rendering, frames)
 
       return
     }
 
+    // The LFOs of the core go on while it stands and those of the start do not.
+    if (this.start && !(this.start.ages && this.framesProcessed - this.start.savedAt >= START_MAXIMUM_AGE_SECONDS * this.sampleRate)) return
+
     if (!this.schedule || this.schedule.transportEpoch !== this.transportEpoch || this.recordingCaptureActive
       || this.pendingTransportRequestId !== 0 || this.parameterByteCount > 0 || this.liveInstrumentEvents.length > 0) return
     const latency = this.graphLatency()
+    const index = this.start?.index === 0 ? 1 : 0
 
-    if (latency === 0 || this.quietFrames < latency || this.saveStart(latency) === 0) return
-    this.start = { latency, rendered: 0, cursors: this.scheduleCursors() }
+    if (latency === 0 || this.quietFrames < latency || this.saveStart(index, latency) === 0) return
+
+    const saved = { index, latency, rendered: 0, savedAt: this.framesProcessed, ages: this.freeLfoHeard() === 1, cursors: this.scheduleCursors() }
+
+    if (this.start) this.nextStart = saved
+    else this.start = saved
   }
 
   // The first block takes the frames that do not fill a whole one, so Play starts right behind the latency.
-  renderStartBlock(frames) {
-    const start = this.start
+  renderStartBlock(start, frames) {
     const count = (start.latency - start.rendered) % frames || frames
     const standing = this.scheduleCursors()
-    this.swapStart()
+    this.swapStart(start.index)
     this.setScheduleCursors(start.cursors)
     this.transportStopped = false
 
@@ -3152,15 +3171,22 @@ export class DawPortableAudioCoreHost {
     this.transportStopped = true
     start.cursors = this.scheduleCursors()
     this.setScheduleCursors(standing)
-    this.swapStart()
+    this.swapStart(start.index)
     start.rendered += count
 
-    if (result !== 0) this.forgetStart()
+    if (result !== 0) return this.forgetStart()
+
+    if (start !== this.nextStart || start.rendered < start.latency) return
+    this.dropStart(this.start.index)
+    this.start = start
+    this.nextStart = null
   }
 
   forgetStart() {
+    this.dropStart(0)
+    this.dropStart(1)
     this.start = null
-    this.dropStart()
+    this.nextStart = null
   }
 
   scheduleCursors() {
@@ -3187,11 +3213,11 @@ export class DawPortableAudioCoreHost {
   }
 
   playStart(message) {
-    this.swapStart()
-    this.dropStart()
-    this.setScheduleCursors(this.start.cursors)
-    this.transportFrame += this.start.rendered
-    this.start = null
+    const { index, cursors, rendered } = this.start
+    this.swapStart(index)
+    this.forgetStart()
+    this.setScheduleCursors(cursors)
+    this.transportFrame += rendered
     this.transportRunning = true
     this.transportStopped = false
     this.transportProcessOrigin = this.framesProcessed

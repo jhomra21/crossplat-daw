@@ -1202,15 +1202,18 @@ struct Core {
   // One InstrumentNodeState slot per live node, left uninitialised: bind_process_transport constructs only the slots of
   // nodes that receive events, so the pages of the others are never written.
   std::unique_ptr<unsigned char[]> instrument_validation_storage{};
-  // The start of the song beside the state that stands (save_start_state), null when the host prepares none.
-  std::unique_ptr<daw::audio_core::SecondState> start_state{};
+  // The starts of the song beside the state that stands (save_start_state): one that is ready and a newer one the host renders to
+  // replace it. Null when there is none.
+  std::array<std::unique_ptr<daw::audio_core::SecondState>, 2> start_states{};
 };
 
 // Copies the state of a stopped core, for the host to render the song's next `frames` frames in while the core goes on standing.
 // False when the core runs, a plan is prepared or a fade is under way, or the heap has no room.
-bool save_start_state(Core &core, uint32_t frames);
-// Exchanges the copy and the core's state. While the copy is kept, nothing but process and set_transport may be called.
-void swap_start_state(Core &core);
+bool save_start_state(Core &core, uint32_t index, uint32_t frames);
+// Exchanges the copy and the core's state. While a copy is kept, nothing but process and set_transport may be called.
+void swap_start_state(Core &core, uint32_t index);
+// Whether the project has an LFO that is heard and moves on while the transport stands, so that a start grows old.
+bool free_lfo_heard(const Core &core);
 
 struct ProcessorContract {
   uint32_t kind;
@@ -1413,6 +1416,10 @@ bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &proce
 bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor);
 bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool modulation_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor);
+bool reverb_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor);
+bool autofilter_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor);
+bool processor_free_lfo_heard(const Core &core, const GraphRevision::Processor &processor);
 void rest_utility_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);

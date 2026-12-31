@@ -544,16 +544,20 @@ extern "C" uint32_t daw_audio_core_wasm_graph_latency(void) {
   return wasm_graph_initialized ? wasm_graph_core->published_graph->minimum_latency : 0U;
 }
 
-extern "C" uint32_t daw_audio_core_wasm_graph_save_start(uint32_t frame_count) {
-  return wasm_graph_initialized && save_start_state(*wasm_graph_core, frame_count) ? 1U : 0U;
+extern "C" uint32_t daw_audio_core_wasm_graph_save_start(uint32_t index, uint32_t frame_count) {
+  return wasm_graph_initialized && save_start_state(*wasm_graph_core, index, frame_count) ? 1U : 0U;
 }
 
-extern "C" void daw_audio_core_wasm_graph_swap_start(void) {
-  if (wasm_graph_initialized) swap_start_state(*wasm_graph_core);
+extern "C" void daw_audio_core_wasm_graph_swap_start(uint32_t index) {
+  if (wasm_graph_initialized) swap_start_state(*wasm_graph_core, index);
 }
 
-extern "C" void daw_audio_core_wasm_graph_drop_start(void) {
-  if (wasm_graph_initialized) wasm_graph_core->start_state.reset();
+extern "C" void daw_audio_core_wasm_graph_drop_start(uint32_t index) {
+  if (wasm_graph_initialized) wasm_graph_core->start_states[index].reset();
+}
+
+extern "C" uint32_t daw_audio_core_wasm_graph_free_lfo_heard(void) {
+  return wasm_graph_initialized && free_lfo_heard(*wasm_graph_core) ? 1U : 0U;
 }
 
 extern "C" daw_audio_core_result daw_audio_core_wasm_graph_schedule_sample_source(

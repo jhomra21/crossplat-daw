@@ -95,13 +95,14 @@ bool fades_under_way(const Core &core) {
 
 }  // namespace
 
-bool save_start_state(Core &core, uint32_t frames) {
+bool save_start_state(Core &core, uint32_t index, uint32_t frames) {
   if (core.published_revision == 0 || core.prepared_revision != 0 || core.transport.running != 0 || fades_under_way(core)) return false;
   StateCopy measure;
   copy_state(core, measure, frames);
-  core.start_state.reset(new (std::nothrow) daw::audio_core::SecondState);
-  if (!core.start_state) return false;
-  daw::audio_core::SecondState &start = *core.start_state;
+  auto &slot = core.start_states[index];
+  slot.reset(new (std::nothrow) daw::audio_core::SecondState);
+  if (!slot) return false;
+  daw::audio_core::SecondState &start = *slot;
   start.frames = frames;
   start.bytes.reset(new (std::nothrow) std::byte[measure.size()]);
   start.objects.reset(new (std::nothrow) void *[measure.object_count()]);
@@ -110,14 +111,25 @@ bool save_start_state(Core &core, uint32_t frames) {
     copy_state(core, save, frames);
     if (save.complete()) return true;
   }
-  core.start_state.reset();
+  slot.reset();
   return false;
 }
 
-void swap_start_state(Core &core) {
-  if (!core.start_state) return;
-  StateCopy swap(StateCopy::Mode::kSwap, *core.start_state);
-  copy_state(core, swap, core.start_state->frames);
+void swap_start_state(Core &core, uint32_t index) {
+  if (!core.start_states[index]) return;
+  StateCopy swap(StateCopy::Mode::kSwap, *core.start_states[index]);
+  copy_state(core, swap, core.start_states[index]->frames);
+}
+
+bool free_lfo_heard(const Core &core) {
+  const GraphRevision &graph = *core.published_graph;
+  for (uint32_t index = 0; index < graph.processor_count; ++index) if (processor_free_lfo_heard(core, graph.processors[index])) return true;
+  for (uint32_t node = 0; node < graph.node_count; ++node) {
+    if (graph.nodes[node].kind != DAW_AUDIO_GRAPH_NODE_INSTRUMENT || graph.nodes[node].instrument.kind != DAW_AUDIO_INSTRUMENT_KIND_SYNTH) continue;
+    const daw_audio_synth_state &synth = (*core.published_instrument_configs)[node].synth;
+    if (synth.lfo_enabled != 0 && synth.lfo_free_running != 0) return true;
+  }
+  return false;
 }
 
 }  // namespace daw::audio_core_internal
