@@ -27,7 +27,7 @@ constexpr std::array<ProcessorImplementation, 17> kProcessorImplementations{{
   {DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR, render_compressor_processor, compressor_at_rest},
   {DAW_AUDIO_PROCESSOR_KIND_LIMITER, render_limiter_processor, limiter_at_rest},
   {DAW_AUDIO_PROCESSOR_KIND_DELAY, render_time_effect_processor, time_effect_at_rest, rest_time_effect_processor},
-  {DAW_AUDIO_PROCESSOR_KIND_REVERB, render_reverb_processor, reverb_at_rest, rest_reverb_processor},
+  {DAW_AUDIO_PROCESSOR_KIND_REVERB, nullptr, reverb_at_rest, rest_reverb_processor, render_reverb_block},
   {DAW_AUDIO_PROCESSOR_KIND_SPECTRAL, render_spectral_processor, nullptr},
   {DAW_AUDIO_PROCESSOR_KIND_AUTOFILTER, nullptr, autofilter_at_rest, rest_autofilter_processor, render_autofilter_block},
   {DAW_AUDIO_PROCESSOR_KIND_LOFI, render_lofi_processor, nullptr},
