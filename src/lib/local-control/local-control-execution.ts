@@ -581,9 +581,13 @@ export const executeLocalControlRequestInTransactionV1 = (
 
   assertLocalTrackFreezes(context.rows, request.actions, context.snapshot.project.tempoBpm)
 
+  // A restore takes no shortcut. The caller's plan may be from before the recovery expired, and the stored rows would hide
+  // that an asset restored over a row marked missing does not read back.
+  const restores = request.actions.some((action) => action.kind === 'recovery.restore')
+
   // Several actions are planned twice, as a whole and one after the other with real ids, and compared. For one action
   // both are the same plan.
-  const oneAction = request.actions.length === 1
+  const oneAction = request.actions.length === 1 && !restores
 
   const fullPlan = oneAction && input.plan ? input.plan : planControlRequestV1(context.snapshot, request, recoveryById, {
     trace: oneAction ? undefined : {
@@ -597,7 +601,8 @@ export const executeLocalControlRequestInTransactionV1 = (
     capabilities: localControlPlannerCapabilities,
   })
 
-  let planned = context.snapshot
+  // The project after the last action, while that action still has to be read back from the stored rows.
+  let unread: ControlPlanV1['snapshot'] | undefined
 
   for (const [actionIndex, originalAction] of request.actions.entries()) {
     if (originalAction.kind === 'recovery.restore' && invalidRecoveryIds.has(originalAction.recovery.id)) {
@@ -836,8 +841,6 @@ export const executeLocalControlRequestInTransactionV1 = (
       }
     }
 
-    planned = next
-
     if (entry.changed) {
       if (entry.timelineRangeDelete) {
         for (const creation of entry.timelineRangeDelete.clipCreates) {
@@ -917,7 +920,7 @@ export const executeLocalControlRequestInTransactionV1 = (
         }
       }
 
-      planned = originalAction.kind === 'recovery.restore'
+      const projectedNext = originalAction.kind === 'recovery.restore'
         ? materializedSnapshot({
             ...next,
             processors: [...next.processors, ...Array.from(restoredExternalEntities.values()).flatMap((row) => {
@@ -927,30 +930,28 @@ export const executeLocalControlRequestInTransactionV1 = (
             }).filter((processor) => !next.processors.some((entry) => entry.id === processor.id))],
           }, new Map(), new Map())
         : next
-    }
 
-    // The last action is read back from the rows that are stored, below.
-    if (entry.changed && actionIndex < request.actions.length - 1) {
-      const projectedNext = planned
+      if (!restores && actionIndex === request.actions.length - 1) unread = projectedNext
+      else {
+        const materialized = materializeLocalControlSnapshot({
+          entities: [...context.rows.entities, ...restoredExternalEntities.values()],
+          assets: context.rows.assets,
+          projectState: context.rows.projectState,
+        }, projectedNext, Date.now(), new Map(), new Set(context.snapshot.assets
+          .filter((asset) => !projectedNext.assets.some((entry) => entry.id === asset.id))
+          .map((asset) => asset.id)), new Set([
+          ...removedCanonicalEntityKeys(context.snapshot, projectedNext),
+          ...context.snapshot.processors
+            .filter((processor) => (
+              processor.processor.kind === 'external-vst3'
+              && !projectedNext.processors.some((entry) => entry.id === processor.id)
+            ))
+            .map((processor) => `${externalPluginEntityKind}:${processor.id}`),
+          ...Array.from(migratedLegacySynthIds, (id) => `effect:${id}`),
+        ]), migratedLegacySynthIds, sampleUrlFallbacks, historyRefFallbacks)
 
-      const materialized = materializeLocalControlSnapshot({
-        entities: [...context.rows.entities, ...restoredExternalEntities.values()],
-        assets: context.rows.assets,
-        projectState: context.rows.projectState,
-      }, projectedNext, Date.now(), new Map(), new Set(context.snapshot.assets
-        .filter((asset) => !projectedNext.assets.some((entry) => entry.id === asset.id))
-        .map((asset) => asset.id)), new Set([
-        ...removedCanonicalEntityKeys(context.snapshot, projectedNext),
-        ...context.snapshot.processors
-          .filter((processor) => (
-            processor.processor.kind === 'external-vst3'
-            && !projectedNext.processors.some((entry) => entry.id === processor.id)
-          ))
-          .map((processor) => `${externalPluginEntityKind}:${processor.id}`),
-        ...Array.from(migratedLegacySynthIds, (id) => `effect:${id}`),
-      ]), migratedLegacySynthIds, sampleUrlFallbacks, historyRefFallbacks)
-
-      assertReadsBack(projectedNext, materialized, actionIndex)
+        assertReadsBack(projectedNext, materialized, actionIndex)
+      }
     }
 
     if (originalAction.kind === 'recovery.restore' && entry.changed) {
@@ -1051,7 +1052,7 @@ export const executeLocalControlRequestInTransactionV1 = (
       }),
     ))
 
-    const plannedText = assertReadsBack(planned, model, request.actions.length - 1)
+    const readText = unread && assertReadsBack(unread, model, request.actions.length - 1)
 
     const retainedExternalKeys = new Set(model.entities
       .filter((row) => row.kind === externalPluginEntityKind)
@@ -1092,8 +1093,7 @@ export const executeLocalControlRequestInTransactionV1 = (
     context.write.controlState({
       version: 1,
       revision: finalSnapshot.project.revision,
-      // A restored external processor stands at another place in the final snapshot than in the planned one.
-      digest: restoredExternalEntities.size === 0 ? semanticTextDigest(plannedText) : semanticSnapshotDigest(finalSnapshot),
+      digest: readText === undefined ? semanticSnapshotDigest(finalSnapshot) : semanticTextDigest(readText),
       updatedAt: Date.now(),
     })
   }
