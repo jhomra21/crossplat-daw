@@ -4,23 +4,67 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <new>
+#include <type_traits>
 
 namespace daw::audio_core {
 
-// Copies state to a buffer, or exchanges the two. The same walk over the state measures it, saves it and swaps it, so the three
-// always agree.
+// A second state of the core: the bytes of what lies in the core itself, and copies of the objects its slots own. A copied object
+// shares what it points to with its original, so it is freed without its destructor.
+struct SecondState {
+  SecondState() = default;
+  SecondState(const SecondState &) = delete;
+  SecondState &operator=(const SecondState &) = delete;
+  ~SecondState() { for (std::size_t index = 0; index < object_count; ++index) ::operator delete(objects[index]); }
+
+  std::unique_ptr<std::byte[]> bytes{};
+  std::unique_ptr<void *[]> objects{};
+  std::size_t object_count = 0;
+  uint32_t frames = 0;
+};
+
+// Saves the state of the core to a second one, or exchanges the two. The same walk over the state measures it, saves it and swaps
+// it, so the three always agree.
 class StateCopy {
  public:
   enum class Mode { kMeasure, kSave, kSwap };
 
-  StateCopy(Mode mode, std::byte *buffer) : mode_(mode), buffer_(buffer) {}
+  explicit StateCopy() : mode_(Mode::kMeasure) {}
+  StateCopy(Mode mode, SecondState &second) : mode_(mode), second_(&second), buffer_(second.bytes.get()) {}
 
   std::size_t size() const { return size_; }
+  std::size_t object_count() const { return object_count_; }
+  // False when the heap had no room for an object.
+  bool complete() const { return complete_; }
 
   void bytes(void *state, std::size_t count) {
     if (mode_ == Mode::kSave) std::memcpy(buffer_ + size_, state, count);
-    if (mode_ == Mode::kSwap) std::swap_ranges(buffer_ + size_, buffer_ + size_ + count, static_cast<std::byte *>(state));
+    if (mode_ == Mode::kSwap) exchange(buffer_ + size_, static_cast<std::byte *>(state), count);
     size_ += count;
+  }
+
+  // An object a slot owns. A swap exchanges the pointers, whatever the size of the object.
+  template <typename Slots>
+  void slot(Slots &slots, std::size_t index) {
+    using T = std::remove_pointer_t<decltype(slots.find(index))>;
+    static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
+    if (mode_ == Mode::kSave) {
+      void *copy = ::operator new(sizeof(T), std::nothrow);
+      complete_ = complete_ && copy != nullptr;
+      if (!complete_) {
+        ::operator delete(copy);
+        return;
+      }
+      std::memcpy(copy, static_cast<void *>(slots.find(index)), sizeof(T));
+      second_->objects[object_count_] = copy;
+      second_->object_count = object_count_ + 1;
+    }
+    if (mode_ == Mode::kSwap) {
+      void *&held = second_->objects[object_count_];
+      held = slots.exchange(index, static_cast<T *>(held));
+    }
+    ++object_count_;
   }
 
   // The bytes of the object itself. What it points to must stay allocated where it is for as long as the buffer is used.
@@ -42,9 +86,22 @@ class StateCopy {
   }
 
  private:
+  static void exchange(std::byte *left, std::byte *right, std::size_t count) {
+    std::byte held[4096];
+    for (std::size_t done = 0; done < count; done += sizeof(held)) {
+      const std::size_t part = std::min(sizeof(held), count - done);
+      std::memcpy(held, left + done, part);
+      std::memcpy(left + done, right + done, part);
+      std::memcpy(right + done, held, part);
+    }
+  }
+
   Mode mode_;
-  std::byte *buffer_;
+  SecondState *second_ = nullptr;
+  std::byte *buffer_ = nullptr;
   std::size_t size_ = 0;
+  std::size_t object_count_ = 0;
+  bool complete_ = true;
 };
 
 }  // namespace daw::audio_core

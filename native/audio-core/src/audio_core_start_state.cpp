@@ -6,8 +6,8 @@ namespace {
 using daw::audio_core::StateCopy;
 
 template <typename T, std::size_t Count>
-void copy_owned(StateCopy &copy, const OwnedSlots<T, Count> &slots) {
-  for (std::size_t index = 0; index < Count; ++index) if (T *slot = slots.find(index)) copy.object(*slot);
+void copy_owned(StateCopy &copy, OwnedSlots<T, Count> &slots) {
+  for (std::size_t index = 0; index < Count; ++index) if (slots.find(index) != nullptr) copy.slot(slots, index);
 }
 
 void copy_lines(DelayHistory &history, StateCopy &copy, uint32_t frames) { history.kernel.copy_lines(copy, frames); }
@@ -19,12 +19,12 @@ void copy_lines(ModulationHistory &history, StateCopy &copy, uint32_t frames) {
 
 // Owners of delay lines, with the rows of the lines.
 template <typename T, std::size_t Count>
-void copy_owned_lines(StateCopy &copy, const OwnedSlots<T, Count> &slots, uint32_t frames) {
+void copy_owned_lines(StateCopy &copy, OwnedSlots<T, Count> &slots, uint32_t frames) {
   for (std::size_t index = 0; index < Count; ++index) {
     T *slot = slots.find(index);
     if (slot == nullptr) continue;
-    copy.object(*slot);
     copy_lines(*slot, copy, frames);
+    copy.slot(slots, index);
   }
 }
 
@@ -97,20 +97,27 @@ bool fades_under_way(const Core &core) {
 
 bool save_start_state(Core &core, uint32_t frames) {
   if (core.published_revision == 0 || core.prepared_revision != 0 || core.transport.running != 0 || fades_under_way(core)) return false;
-  StateCopy measure(StateCopy::Mode::kMeasure, nullptr);
+  StateCopy measure;
   copy_state(core, measure, frames);
-  core.start_state.reset(new (std::nothrow) std::byte[measure.size()]);
+  core.start_state.reset(new (std::nothrow) daw::audio_core::SecondState);
   if (!core.start_state) return false;
-  core.start_state_frames = frames;
-  StateCopy save(StateCopy::Mode::kSave, core.start_state.get());
-  copy_state(core, save, frames);
-  return true;
+  daw::audio_core::SecondState &start = *core.start_state;
+  start.frames = frames;
+  start.bytes.reset(new (std::nothrow) std::byte[measure.size()]);
+  start.objects.reset(new (std::nothrow) void *[measure.object_count()]);
+  if (start.bytes && start.objects) {
+    StateCopy save(StateCopy::Mode::kSave, start);
+    copy_state(core, save, frames);
+    if (save.complete()) return true;
+  }
+  core.start_state.reset();
+  return false;
 }
 
 void swap_start_state(Core &core) {
   if (!core.start_state) return;
-  StateCopy swap(StateCopy::Mode::kSwap, core.start_state.get());
-  copy_state(core, swap, core.start_state_frames);
+  StateCopy swap(StateCopy::Mode::kSwap, *core.start_state);
+  copy_state(core, swap, core.start_state->frames);
 }
 
 }  // namespace daw::audio_core_internal

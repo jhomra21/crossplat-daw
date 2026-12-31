@@ -3132,11 +3132,6 @@ export class DawPortableAudioCoreHost {
 
     if (latency === 0 || this.quietFrames < latency || this.saveStart(latency) === 0) return
     this.start = { latency, rendered: 0, cursors: this.scheduleCursors() }
-    this.swapStart()
-    const result = this.graphSetTransport(this.transportEpoch, 1, BigInt(this.transportFrame), this.tempoBpm)
-    this.swapStart()
-
-    if (result !== 0) this.forgetStart()
   }
 
   // The first block takes the frames that do not fill a whole one, so Play starts right behind the latency.
@@ -3148,9 +3143,9 @@ export class DawPortableAudioCoreHost {
     this.setScheduleCursors(start.cursors)
     this.transportStopped = false
 
-    const materialized = this.materializeSchedule(this.transportFrame + start.rendered, count)
+    const runs = start.rendered > 0 || this.graphSetTransport(this.transportEpoch, 1, BigInt(this.transportFrame), this.tempoBpm) === 0
 
-    const result = materialized ? this.coreProcess(count, 0, CHANNEL_COUNT, this.inputPointerOffset, this.outputPointerOffset, this.revision, 0, 0,
+    const result = runs && this.materializeSchedule(this.transportFrame + start.rendered, count) ? this.coreProcess(count, 0, CHANNEL_COUNT, this.inputPointerOffset, this.outputPointerOffset, this.revision, 0, 0,
       this.scheduleEventOffset, 4 + this.scheduleEventCount * PROCESSOR_EVENT_BYTES,
       this.scheduleInstrumentEventOffset, 4 + this.scheduleInstrumentEventCount * 48) : -1
 
@@ -3187,7 +3182,7 @@ export class DawPortableAudioCoreHost {
   }
 
   playsStart(message) {
-    return message.type === 'transport' && message.running === true && Number.isInteger(message.requestId)
+    return this.start.rendered > 0 && message.type === 'transport' && message.running === true && Number.isInteger(message.requestId)
       && message.epoch === this.transportEpoch && message.frame === this.transportFrame
   }
 

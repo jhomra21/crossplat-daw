@@ -785,6 +785,8 @@ class OwnedSlots {
     slots_[index].store(fresh, std::memory_order_release);
     return true;
   }
+  // The callback, between blocks: puts another object in the slot and returns the one it held.
+  T *exchange(std::size_t index, T *slot) { return slots_[index].exchange(slot, std::memory_order_relaxed); }
   // Control thread.
   void release(std::size_t index) { delete slots_[index].exchange(nullptr, std::memory_order_relaxed); }
 
@@ -1201,8 +1203,7 @@ struct Core {
   // nodes that receive events, so the pages of the others are never written.
   std::unique_ptr<unsigned char[]> instrument_validation_storage{};
   // The start of the song beside the state that stands (save_start_state), null when the host prepares none.
-  std::unique_ptr<std::byte[]> start_state{};
-  uint32_t start_state_frames = 0;
+  std::unique_ptr<daw::audio_core::SecondState> start_state{};
 };
 
 // Copies the state of a stopped core, for the host to render the song's next `frames` frames in while the core goes on standing.
