@@ -1415,6 +1415,7 @@ void render_lofi_processor(
 void render_modulation_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float, float, float *output_left, float *output_right);
+void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_reverb_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_time_effect_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,

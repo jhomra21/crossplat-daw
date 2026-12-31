@@ -55,43 +55,58 @@ class EnsembleKernel {
     fast_ = {};
   }
 
+  // One frame: its settings, then its sound.
   void process(const EnsembleValues &values, const EnsembleConfig &config, float bypass, float inLeft, float inRight,
     float &outLeft, float &outRight) {
+    control(values, config);
+    render(bypass, inLeft, inRight, outLeft, outRight);
+  }
+
+  // Takes the settings of the next frame and moves the smoothers on by it.
+  void control(const EnsembleValues &values, const EnsembleConfig &config) {
     if (!initialized_) initialize(values);
     delay_.setTarget(values.delay_ms);
     depth_.setTarget(values.depth_ms);
     spread_.setTarget(values.spread);
     mix_.setTarget(values.mix);
     fast_depth_.setTarget(values.fast_depth_ms);
-    const float delayMs = delay_.next();
-    const float depthMs = depth_.next();
-    const float spread = spread_.next();
-    const float mix = mix_.next();
-    const float fastDepthMs = fast_depth_.next();
+    now_ = {.delay_ms = delay_.next(), .depth_ms = depth_.next(), .rate_hz = values.rate_hz, .spread = spread_.next(), .mix = mix_.next(),
+      .fast_depth_ms = fast_depth_.next(), .fast_rate_hz = values.fast_rate_hz};
+    config_ = config;
     finish_.next(values.safe_bass_hz, values.width, values.output_db);
+  }
 
+  // Whether another control with the same settings would change nothing.
+  bool still() const {
+    for (const auto *smoother : {&delay_, &depth_, &spread_, &mix_, &fast_depth_}) if (smoother->settling()) return false;
+    return finish_.still();
+  }
+
+  // One frame with the settings control() took. The LFOs go on here.
+  void render(float bypass, float inLeft, float inRight, float &outLeft, float &outRight) {
     const float framesPerMs = static_cast<float>(sampleRate_ * 0.001);
     const float input[2] = {std::isfinite(inLeft) ? inLeft : 0.0F, std::isfinite(inRight) ? inRight : 0.0F};
     float wet[2] = {0.0F, 0.0F};
     for (uint32_t c = 0; c < 2; ++c) lines_[c].push(dsp::flushDenormal(input[c]));
     for (uint32_t voice = 0; voice < kVoices; ++voice) {
       const double third = static_cast<double>(voice) / kVoices;
-      const double offset = static_cast<double>(spread * (static_cast<float>(voice) - 1.0F) * 0.25F);
+      const double offset = static_cast<double>(now_.spread * (static_cast<float>(voice) - 1.0F) * 0.25F);
       for (uint32_t c = 0; c < 2; ++c) {
         const double shifted = third + (c == 0 ? -offset : offset);
-        const float lfo = depthMs * slow_.shape(config.waveform, shifted) + fastDepthMs * fast_.shape(config.waveform, shifted);
+        const float fast = now_.fast_depth_ms == 0.0F ? 0.0F : fast_.shape(config_.waveform, shifted);
+        const float lfo = now_.depth_ms * slow_.shape(config_.waveform, shifted) + now_.fast_depth_ms * fast;
         const float limit = static_cast<float>(lines_[c].capacity() - 4U);
-        wet[c] += lines_[c].readHermiteOrLinear(std::clamp((delayMs + lfo) * framesPerMs, 0.0F, limit));
+        wet[c] += lines_[c].readHermiteOrLinear(std::clamp((now_.delay_ms + lfo) * framesPerMs, 0.0F, limit));
       }
     }
-    slow_.advance(static_cast<double>(values.rate_hz) / sampleRate_);
-    fast_.advance(static_cast<double>(values.fast_rate_hz) / sampleRate_);
+    slow_.advance(static_cast<double>(now_.rate_hz) / sampleRate_);
+    fast_.advance(static_cast<double>(now_.fast_rate_hz) / sampleRate_);
     for (float &sample : wet) sample *= kVoiceGain;
-    finish_.apply(config.safe_bass, wet[0], wet[1]);
+    finish_.apply(config_.safe_bass, wet[0], wet[1]);
     const float gain = finish_.gain();
     float out[2];
     for (uint32_t c = 0; c < 2; ++c) {
-      const float mixed = (input[c] * (1.0F - mix) + wet[c] * mix) * gain;
+      const float mixed = (input[c] * (1.0F - now_.mix) + wet[c] * now_.mix) * gain;
       out[c] = mixed + (input[c] - mixed) * bypass;
     }
     if (!std::isfinite(out[0]) || !std::isfinite(out[1])) {
@@ -109,10 +124,7 @@ class EnsembleKernel {
   }
 
   // The lines hold only input.
-  bool at_rest(bool safeBass) const {
-    for (const auto *smoother : {&delay_, &depth_, &spread_, &mix_, &fast_depth_}) if (smoother->settling()) return false;
-    return finish_.at_rest(safeBass);
-  }
+  bool at_rest(bool safeBass) const { return still() && finish_.at_rest(safeBass); }
 
  private:
   static constexpr double kSmoothMs = 12.0;
@@ -131,6 +143,8 @@ class EnsembleKernel {
   bool initialized_ = false;
   std::array<dsp::DelayRing<float>, 2> lines_{};
   dsp::ParameterSmoother<> delay_, depth_, spread_, mix_, fast_depth_;
+  EnsembleValues now_;  // where the smoothers stand at this frame
+  EnsembleConfig config_;
   dsp::WetFinish finish_;
   dsp::LfoClock slow_;
   dsp::LfoClock fast_;

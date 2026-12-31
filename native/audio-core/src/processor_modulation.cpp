@@ -83,6 +83,21 @@ AmplitudeConfig amplitude_config(const GraphRevision::Processor &processor) {
 PhaserConfig phaser_config(const daw_audio_phaser_state &state) {
   return {.stages = state.stages, .waveform = state.waveform, .safe_bass = state.safe_bass != 0};
 }
+
+template <class Kernel, class Control>
+void render_modulation_block(
+  Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block, Kernel &kernel, uint32_t enabled, Control control) {
+  float &bypass = core.modulation_histories[processor.history_slot].bypass;
+  const bool bypassed = processor.bypassed != 0 || enabled == 0;
+  const auto still = [&](uint32_t) { return kernel.still(); };
+  const auto run = [&](uint32_t begin, uint32_t end) {
+    for (uint32_t index = begin; index < end; ++index) {
+      advance_bypass(core, bypass, bypassed);
+      kernel.render(bypass, block.left[index], block.right[index], block.left[index], block.right[index]);
+    }
+  };
+  render_processor_block(core, processor, block, control, still, run);
+}
 }  // namespace
 
 bool is_modulation_kind(uint32_t kind) {
@@ -114,13 +129,6 @@ void render_modulation_processor(
         history.bypass, input_left, input_right, *output_left, *output_right);
       return;
     }
-    case DAW_AUDIO_PROCESSOR_KIND_ENSEMBLE: {
-      const daw_audio_ensemble_state &state = processor.ensemble;
-      advance_bypass(core, history.bypass, off(state.enabled));
-      history.ensemble.process(ensemble_values(core, processor, frame), {.waveform = state.waveform, .safe_bass = state.safe_bass != 0},
-        history.bypass, input_left, input_right, *output_left, *output_right);
-      return;
-    }
     case DAW_AUDIO_PROCESSOR_KIND_PHASER: {
       const daw_audio_phaser_state &state = processor.phaser;
       advance_bypass(core, history.bypass, off(state.enabled));
@@ -140,6 +148,14 @@ void render_modulation_processor(
         transport, history.bypass, input_left, input_right, *output_left, *output_right);
     }
   }
+}
+
+void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  EnsembleKernel &kernel = core.modulation_histories[processor.history_slot].ensemble;
+  const daw_audio_ensemble_state &state = processor.ensemble;
+  render_modulation_block(core, processor, block, kernel, state.enabled, [&](uint32_t frame) {
+    kernel.control(ensemble_values(core, processor, frame), {.waveform = state.waveform, .safe_bass = state.safe_bass != 0});
+  });
 }
 
 void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
