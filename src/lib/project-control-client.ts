@@ -69,7 +69,7 @@ export const createProjectControlClient = (input: {
     })
 
     return {
-      snapshotV2: async () => projectSnapshotSchemaV2.parse(await localResult(() => local.snapshotV2({ projectId: input.projectId }))),
+      snapshotV2: () => localResult(() => local.snapshotV2({ projectId: input.projectId })),
       previewV1: async (request) => controlPreviewResultSchemaV1.parse(await localResult(() => local.preview(serializeJsonValue(parseControlPreviewRequestV1(request))))),
       requestApprovalV1: async (request) => controlApprovalResultSchemaV1.parse(await localResult(() => local.requestApproval(serializeJsonValue(parseControlApprovalRequestV1(request))))),
       commitV1: async (request) => controlCommitResultSchemaV1.parse(await localResult(() => local.commit(serializeJsonValue(parseControlCommitRequestV1(request))))),

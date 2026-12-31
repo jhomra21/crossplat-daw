@@ -66,7 +66,7 @@ import {
   validateLocalProjectExternalRecoveryBytes,
   validateLocalExternalProcessorRecoveryBundles,
 } from './local-control-recovery'
-import { semanticSnapshotDigest } from './local-control-digest'
+import { semanticSnapshotDigest, semanticSnapshotText, semanticTextDigest } from './local-control-digest'
 import { materializeMidiMappingIds } from './local-control-midi-mappings'
 import { projectLocalControlSnapshotV2 } from './local-control-projector'
 import { parseLocalControlRecoveryRow } from './local-control-rows'
@@ -77,6 +77,11 @@ const jsonValueSchema = z.json()
 export const localControlPlannerCapabilities: Readonly<ControlPlannerCapabilities> = Object.freeze({
   externalVstRecovery: 'supported',
 })
+
+// What a plan of these actions stores: JSON text has no -0, so a -0 in an action becomes 0.
+export const localControlActionValues = (actions: readonly ControlActionV1[]): ControlActionV1[] => (
+  JSON.parse(JSON.stringify(actions))
+)
 
 export const rewriteLocalControlActionReferences = (
   action: ControlActionV1,
@@ -468,9 +473,38 @@ const removedCanonicalEntityKeys = (
   return new Set(Array.from(canonicalEntityKeys(before)).filter((key) => !afterKeys.has(key)))
 }
 
+// Rows that would not read back as the project that was planned are refused before anything is stored. Returns the
+// project's semantic text.
+const assertReadsBack = (
+  expected: ControlPlanV1['snapshot'],
+  model: ReturnType<typeof materializeLocalControlSnapshot>,
+  actionIndex: number,
+) => {
+  const stored = projectLocalControlSnapshotV2({
+    projectId: expected.project.id,
+    fallbackMetadata: {
+      version: 1,
+      name: expected.project.name,
+      updatedAt: Date.now(),
+      timeSignature: expected.project.timeSignature,
+    },
+    entities: model.entities,
+    assets: model.assets,
+    projectState: model.projectState,
+    revision: expected.project.revision,
+  })
+
+  const text = semanticSnapshotText(expected)
+
+  if (text !== semanticSnapshotText(stored)) throw new Error(`Local control projection disagrees for action ${actionIndex}.`)
+
+  return text
+}
+
 export const executeLocalControlRequestInTransactionV1 = (
   context: LocalControlTransactionResult,
-  input: { projectId: string; actions: ControlActionV1[]; actorSubject?: string },
+  // `plan` is the caller's plan of exactly these actions, as `localControlActionValues` gives them, against this snapshot.
+  input: { projectId: string; actions: ControlActionV1[]; actorSubject?: string; plan?: ControlPlanV1 },
 ) => {
   const request = parseControlPreviewRequestV1({
     version: 'v1',
@@ -552,8 +586,19 @@ export const executeLocalControlRequestInTransactionV1 = (
 
   assertLocalTrackFreezes(context.rows, request.actions, context.snapshot.project.tempoBpm)
 
-  const fullPlan = planControlRequestV1(context.snapshot, request, recoveryById, {
-    trace: {
+  // A restore takes no shortcut. The caller's plan may be from before the recovery expired, and the stored rows would hide
+  // that an asset restored over a row marked missing does not read back.
+  const restores = request.actions.some((action) => action.kind === 'recovery.restore')
+
+  // Several actions are planned twice, as a whole and one after the other with real ids, and compared. For one action
+  // both are the same plan.
+  const oneAction = request.actions.length === 1 && !restores
+
+  const fullPlan = oneAction && input.plan ? input.plan : planControlRequestV1(context.snapshot, {
+    ...request,
+    actions: localControlActionValues(request.actions),
+  }, recoveryById, {
+    trace: oneAction ? undefined : {
       onActionPlanned: (entry) => {
         fullActionSnapshots.set(entry.actionIndex, {
           changed: entry.changed,
@@ -564,6 +609,9 @@ export const executeLocalControlRequestInTransactionV1 = (
     capabilities: localControlPlannerCapabilities,
   })
 
+  // The project after the last action, while that action still has to be read back from the stored rows.
+  let unread: ControlPlanV1['snapshot'] | undefined
+
   for (const [actionIndex, originalAction] of request.actions.entries()) {
     if (originalAction.kind === 'recovery.restore' && invalidRecoveryIds.has(originalAction.recovery.id)) {
       throw new Error('Recovery payload integrity check failed.')
@@ -571,7 +619,7 @@ export const executeLocalControlRequestInTransactionV1 = (
 
     const action = rewriteLocalControlActionReferences(originalAction, ids, clientRefs)
 
-    const stepPlan = planControlRequestV1(
+    const stepPlan = oneAction ? fullPlan : planControlRequestV1(
       current,
       { projectId: request.projectId, actions: [action] },
       recoveryById,
@@ -786,16 +834,19 @@ export const executeLocalControlRequestInTransactionV1 = (
     }
 
     const next = materializedSnapshot(stepPlan.snapshot, ids, instanceIds)
-    const traced = fullActionSnapshots.get(actionIndex)
 
-    if (!traced || traced.changed !== entry.changed) {
-      throw new Error(`Local control planner trace disagrees for action ${actionIndex}.`)
-    }
+    if (!oneAction) {
+      const traced = fullActionSnapshots.get(actionIndex)
 
-    const expected = materializedSnapshot(traced.afterSnapshot, ids, instanceIds)
+      if (!traced || traced.changed !== entry.changed) {
+        throw new Error(`Local control planner trace disagrees for action ${actionIndex}.`)
+      }
 
-    if (semanticSnapshotDigest(next) !== semanticSnapshotDigest(expected)) {
-      throw new Error(`Local control sequential parity disagrees for action ${actionIndex}.`)
+      const expected = materializedSnapshot(traced.afterSnapshot, ids, instanceIds)
+
+      if (semanticSnapshotText(next) !== semanticSnapshotText(expected)) {
+        throw new Error(`Local control sequential parity disagrees for action ${actionIndex}.`)
+      }
     }
 
     if (entry.changed) {
@@ -888,38 +939,27 @@ export const executeLocalControlRequestInTransactionV1 = (
           }, new Map(), new Map())
         : next
 
-      const materialized = materializeLocalControlSnapshot({
-        entities: [...context.rows.entities, ...restoredExternalEntities.values()],
-        assets: context.rows.assets,
-        projectState: context.rows.projectState,
-      }, projectedNext, Date.now(), new Map(), new Set(context.snapshot.assets
-        .filter((asset) => !projectedNext.assets.some((entry) => entry.id === asset.id))
-        .map((asset) => asset.id)), new Set([
-        ...removedCanonicalEntityKeys(context.snapshot, projectedNext),
-        ...context.snapshot.processors
-          .filter((processor) => (
-            processor.processor.kind === 'external-vst3'
-            && !projectedNext.processors.some((entry) => entry.id === processor.id)
-          ))
-          .map((processor) => `${externalPluginEntityKind}:${processor.id}`),
-        ...Array.from(migratedLegacySynthIds, (id) => `effect:${id}`),
-      ]), migratedLegacySynthIds, sampleUrlFallbacks, historyRefFallbacks)
+      if (!restores && actionIndex === request.actions.length - 1) unread = projectedNext
+      else {
+        const materialized = materializeLocalControlSnapshot({
+          entities: [...context.rows.entities, ...restoredExternalEntities.values()],
+          assets: context.rows.assets,
+          projectState: context.rows.projectState,
+        }, projectedNext, Date.now(), new Map(), new Set(context.snapshot.assets
+          .filter((asset) => !projectedNext.assets.some((entry) => entry.id === asset.id))
+          .map((asset) => asset.id)), new Set([
+          ...removedCanonicalEntityKeys(context.snapshot, projectedNext),
+          ...context.snapshot.processors
+            .filter((processor) => (
+              processor.processor.kind === 'external-vst3'
+              && !projectedNext.processors.some((entry) => entry.id === processor.id)
+            ))
+            .map((processor) => `${externalPluginEntityKind}:${processor.id}`),
+          ...Array.from(migratedLegacySynthIds, (id) => `effect:${id}`),
+        ]), migratedLegacySynthIds, sampleUrlFallbacks, historyRefFallbacks)
 
-      const projected = projectLocalControlSnapshotV2({
-        projectId: request.projectId,
-        fallbackMetadata: {
-          version: 1,
-          name: next.project.name,
-          updatedAt: Date.now(),
-          timeSignature: next.project.timeSignature,
-        },
-        entities: materialized.entities,
-        assets: materialized.assets,
-        projectState: materialized.projectState,
-        revision: context.snapshot.project.revision,
-      })
-
-      if (semanticSnapshotDigest(projectedNext) !== semanticSnapshotDigest(projected)) throw new Error(`Local control projection disagrees for action ${actionIndex}.`)
+        assertReadsBack(projectedNext, materialized, actionIndex)
+      }
     }
 
     if (originalAction.kind === 'recovery.restore' && entry.changed) {
@@ -1020,6 +1060,8 @@ export const executeLocalControlRequestInTransactionV1 = (
       }),
     ))
 
+    const readText = unread && assertReadsBack(unread, model, request.actions.length - 1)
+
     const retainedExternalKeys = new Set(model.entities
       .filter((row) => row.kind === externalPluginEntityKind)
       .map((row) => `${row.kind}\u0000${row.id}`))
@@ -1059,7 +1101,7 @@ export const executeLocalControlRequestInTransactionV1 = (
     context.write.controlState({
       version: 1,
       revision: finalSnapshot.project.revision,
-      digest: semanticSnapshotDigest(finalSnapshot),
+      digest: readText === undefined ? semanticSnapshotDigest(finalSnapshot) : semanticTextDigest(readText),
       updatedAt: Date.now(),
     })
   }
