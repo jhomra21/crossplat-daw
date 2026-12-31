@@ -11,6 +11,7 @@
 //   bursts   the same with pauses in which every glide ends
 //   bypass   Bypass and the device's own switch
 //   chain    devices are added, removed, moved and replaced while the old ones fade
+//   keys     the keys of the detectors are taken away and routed again, and so is the track they come from
 //   taps     the device view opens and closes
 //   input    silence, a constant, denormals, the largest and non-finite samples, also while Bypass fades
 //   song     stop, start, jump, tempo           all      all of it
@@ -172,16 +173,18 @@ std::vector<Parameter> parameters_of(uint32_t kind) {
   return found;
 }
 
-enum Action : uint32_t { kEvents = 1, kLines = 2, kTurns = 4, kTables = 8, kPatches = 16, kBypass = 32, kChain = 64, kTaps = 128, kInput = 256, kSong = 512, kBursts = 1024 };
+enum Action : uint32_t { kEvents = 1, kLines = 2, kTurns = 4, kTables = 8, kPatches = 16, kBypass = 32, kChain = 64, kTaps = 128, kInput = 256, kSong = 512, kBursts = 1024, kKeys = 2048 };
 
 struct Sort {
   const char *name;
   uint32_t actions;
 };
-constexpr std::array<Sort, 14> kSorts{{{"steady", 0}, {"events", kEvents}, {"lines", kLines}, {"turns", kLines | kTurns}, {"tables", kTables},
-  {"settings", kPatches}, {"patches", kPatches | kEvents}, {"bursts", kPatches | kEvents | kBursts}, {"bypass", kBypass}, {"chain", kChain}, {"taps", kTaps | kEvents}, {"input", kInput | kBypass}, {"song", kSong},
-  {"all", kEvents | kLines | kTables | kPatches | kBypass | kChain | kTaps | kInput | kSong}}};
+constexpr std::array<Sort, 15> kSorts{{{"steady", 0}, {"events", kEvents}, {"lines", kLines}, {"turns", kLines | kTurns}, {"tables", kTables},
+  {"settings", kPatches}, {"patches", kPatches | kEvents}, {"bursts", kPatches | kEvents | kBursts}, {"bypass", kBypass}, {"chain", kChain}, {"keys", kKeys}, {"taps", kTaps | kEvents}, {"input", kInput | kBypass}, {"song", kSong},
+  {"all", kEvents | kLines | kTables | kPatches | kBypass | kChain | kKeys | kTaps | kInput | kSong}}};
 constexpr std::array<uint32_t, 4> kBlocks{128, 77, 1, 0};  // 0: a new size every block
+
+enum class Keys { kRouted, kNotRouted, kNoKeyTrack };
 
 struct Device {
   uint64_t id;
@@ -221,8 +224,7 @@ class Track {
   uint32_t publish(const std::vector<Device> &next) {
     std::vector<daw_audio_processor_descriptor> processors;
     std::vector<daw_audio_graph_edge_descriptor> edges{
-      {.id = 1, .from_node_id = kTrack, .to_node_id = 3, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER},
-      {.id = 2, .from_node_id = kKey, .to_node_id = 3, .gain = 0.5F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER}};
+      {.id = 1, .from_node_id = kTrack, .to_node_id = 3, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER}};
     uint32_t latency = 0;
     for (const Device &item : next) {
       const HarnessEffectState &effect = effect_named(item.row->effect);
@@ -232,20 +234,22 @@ class Track {
         .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .latency_frames = latency_of(*item.row), .tail_frames = 0,
         .parameter_count = static_cast<uint32_t>(item.targets.size()), .parameter_targets = item.targets.empty() ? nullptr : item.targets.data(),
         .state = item.state.data()});
-      if ((effect.kind == DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR || effect.kind == DAW_AUDIO_PROCESSOR_KIND_GATE) && item.id % 2 == 0) {
+      if ((effect.kind == DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR || effect.kind == DAW_AUDIO_PROCESSOR_KIND_GATE) && item.id % 2 == 0 && keys == Keys::kRouted) {
         edges.push_back({.id = 100 + item.id, .from_node_id = kKey, .to_node_id = kTrack, .target_processor_id = item.id, .gain = 1.0F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER,
           .sidechain = 1});
       }
     }
-    edges[1].pdc_delay_frames = latency;
+    if (keys != Keys::kNoKeyTrack) {
+      edges.push_back({.id = 2, .from_node_id = kKey, .to_node_id = 3, .gain = 0.5F, .tap = DAW_AUDIO_GRAPH_EDGE_POST_FADER, .pdc_delay_frames = latency});
+    }
     const auto node = [](uint64_t id, uint32_t kind, uint32_t bus, uint32_t frames) {
       return daw_audio_graph_node_descriptor{.id = id, .kind = kind, .input_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO,
         .output_layout = DAW_AUDIO_GRAPH_LAYOUT_STEREO, .input_bus = bus, .latency_frames = frames};
     };
-    const std::array<daw_audio_graph_node_descriptor, 3> nodes{node(kTrack, DAW_AUDIO_GRAPH_NODE_SOURCE, 0, latency),
-      node(kKey, DAW_AUDIO_GRAPH_NODE_SOURCE, 1, 0), node(3, DAW_AUDIO_GRAPH_NODE_MASTER, 0, 0)};
+    std::vector<daw_audio_graph_node_descriptor> nodes{node(kTrack, DAW_AUDIO_GRAPH_NODE_SOURCE, 0, latency), node(3, DAW_AUDIO_GRAPH_NODE_MASTER, 0, 0)};
+    if (keys != Keys::kNoKeyTrack) nodes.insert(nodes.begin() + 1, node(kKey, DAW_AUDIO_GRAPH_NODE_SOURCE, 1, 0));
     const daw_audio_graph_prepare_request request{.abi_version = DAW_AUDIO_CORE_ABI_VERSION, .graph_revision = revision_ + 1,
-      .node_count = 3, .edge_count = static_cast<uint32_t>(edges.size()), .processor_count = static_cast<uint32_t>(processors.size()),
+      .node_count = static_cast<uint32_t>(nodes.size()), .edge_count = static_cast<uint32_t>(edges.size()), .processor_count = static_cast<uint32_t>(processors.size()),
       .nodes = nodes.data(), .edges = edges.data(), .processors = processors.empty() ? nullptr : processors.data()};
     uint32_t result = daw_audio_core_prepare_graph(core_, &request);
     if (result == DAW_AUDIO_CORE_OK) result = daw_audio_core_publish(core_, revision_ + 1);
@@ -294,6 +298,7 @@ class Track {
   }
 
   std::vector<Device> devices;
+  Keys keys = Keys::kRouted;
 
  private:
   daw_audio_core_handle core_ = 0;
@@ -373,6 +378,10 @@ uint64_t render(const Row &row, const Sort &sort, uint32_t size, std::vector<flo
       else if (edit == 2) std::swap(next[at], next[random.below(static_cast<uint32_t>(next.size()))]);
       else next[at] = track.device(added);
       hash.add(track.publish(next));
+    }
+    if (wants(kKeys, 8)) {
+      track.keys = std::array{Keys::kRouted, Keys::kRouted, Keys::kNotRouted, Keys::kNoKeyTrack}[random.below(4)];
+      hash.add(track.publish(std::vector<Device>(track.devices)));
     }
     if (!track.devices.empty()) {
       const size_t at = random.below(static_cast<uint32_t>(track.devices.size()));
