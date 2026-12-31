@@ -235,6 +235,54 @@ void rates() {
   }
 }
 
+// Reflect goes to 0 while sound plays and comes back up later: only what is played now may be heard, and nothing clicks.
+void reflect_return() {
+  for (const double rate : {48000.0, 192000.0}) {
+    const auto frames = [rate](double seconds) { return static_cast<size_t>(seconds * rate); };
+    ReverbValues v;
+    v.wet = 1.0F; v.decay_sec = 0.2F; v.reflections = 1.0F;
+    ReverbKernel kernel;
+    kernel.prepare(rate, 3);
+    const auto play = [&](size_t count, auto input) {
+      std::vector<double> out(count);
+      for (size_t i = 0; i < count; ++i) {
+        float l = 0.0F, r = 0.0F;
+        const float x = input(i);
+        kernel.process(v, ReverbConfig{}, x, x, l, r);
+        out[i] = l;
+      }
+      return out;
+    };
+    const auto largest = [](const std::vector<double> &x) {
+      double most = 0.0;
+      for (const double sample : x) most = std::max(most, std::fabs(sample));
+      return most;
+    };
+    const auto silence = [](size_t) { return 0.0F; };
+    // Starts at its peak, where an abrupt start steps furthest; every run holds whole cycles.
+    const double turn = 2.0 * 3.14159265358979323846 * 100.0 / rate;
+    const auto tone = [turn](size_t i) { return static_cast<float>(0.5 * std::cos(turn * static_cast<double>(i))); };
+    play(frames(0.5), tone);
+    v.reflections = 0.0F;
+    play(frames(0.5), tone);
+    play(frames(5.0), silence);
+    v.reflections = 1.0F;
+    const double old = largest(play(frames(0.5), silence));
+    expect(old < 1e-9, "Reflect back up in silence, peak", old);
+
+    // The reflections alone, over a tone that never stops: a click would step further than the tone itself ever does.
+    v.diffuse = 0.0F;
+    v.reflections = 0.0F;
+    play(frames(1.0), tone);
+    v.reflections = 1.0F;
+    const std::vector<double> rising = play(frames(1.0), tone);
+    double step = 0.0;
+    for (size_t i = 1; i < rising.size(); ++i) step = std::max(step, std::fabs(rising[i] - rising[i - 1]));
+    expect(largest(rising) > 0.01, "the reflections are back, peak", largest(rising));
+    expect(step < 0.5 * (0.5 * turn), "Reflect back up under a tone, largest step against the tone's own", step / (0.5 * turn));
+  }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -245,6 +293,7 @@ int main(int argc, char **argv) {
   else if (std::strcmp(group, "stereo") == 0) stereo();
   else if (std::strcmp(group, "guards") == 0) guards();
   else if (std::strcmp(group, "rates") == 0) rates();
+  else if (std::strcmp(group, "reflect-return") == 0) reflect_return();
   else { std::printf("unknown group '%s'\n", group); return 2; }
   return failures == 0 ? 0 : 1;
 }

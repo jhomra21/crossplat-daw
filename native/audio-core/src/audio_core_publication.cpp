@@ -763,6 +763,7 @@ extern "C" daw_audio_core_result daw_audio_core_publish(
       return DAW_AUDIO_CORE_STALE_REVISION;
     }
     hand_off_bypass(*core, *core->published_graph, *core->prepared_graph);
+    core->processor_rest.fill({});
     begin_node_dips(*core, *core->published_graph, *core->prepared_graph);
     begin_instrument_edits(*core, *core->published_graph, *core->prepared_graph);
     begin_mixer_ramps(*core, *core->published_graph, *core->prepared_graph);

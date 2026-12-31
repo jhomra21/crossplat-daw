@@ -16,6 +16,7 @@ test('the Compressor panel keeps every button label whole in 860 px and shows th
     'switching-to-gr-draws-the-current-history-at-once',
     'switching-to-output-draws-the-current-history-at-once',
     'the-frame-requests-stop-once-the-traces-are-silent',
+    'the-frame-requests-stop-while-the-core-reports-silence',
     'the-makeup-knob-shows-its-own-value-while-auto-makeup-is-off',
     'the-makeup-knob-shows-the-applied-makeup-while-auto-makeup-is-on',
     'the-panel-stays-860-px-wide',

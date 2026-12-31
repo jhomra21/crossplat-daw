@@ -1073,6 +1073,13 @@ struct Core {
     std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS> values{};
   };
   OwnedSlots<ProcessorOverrides, kProcessorRuntimeSlots> processor_overrides{};
+  // Callback. While the transport is stopped, a processor that has nothing to play skips its blocks but for its LFOs (see render_chain_segment).
+  // Whatever may change what it plays clears its entry, and it runs again until it has proved silent anew.
+  struct ProcessorRest {
+    uint32_t silent_frames = 0;
+    bool resting = false;
+  };
+  std::array<ProcessorRest, kProcessorRuntimeSlots> processor_rest{};
   // Process calls that finished. A retired slot is reusable only after the
   // epoch it retired in has completed.
   std::atomic<uint64_t> render_epoch{0};
@@ -1095,6 +1102,8 @@ struct Core {
   std::array<std::array<bool, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS>, kMaximumGraphProcessors>
     resolved_parameter_valid{};
   std::array<bool, kMaximumGraphProcessors> parameter_cache_prepared{};
+  // Set when the next frame must resolve again: a new block, an event, or per-frame values.
+  std::array<bool, kMaximumGraphProcessors> parameter_resolve_due{};
   // The processor's override table, laid out by parameter index for this block.
   std::array<std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS>, kMaximumGraphProcessors>
     override_parameter_values{};
@@ -1383,6 +1392,25 @@ void render_spectral_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
 ProcessorRenderer find_processor_renderer(uint32_t kind);
+bool utility_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool saturator_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool eq_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool modulation_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool gate_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool compressor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool limiter_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+void rest_utility_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_time_effect_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_reverb_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 bool valid_sample_source_event(const daw_audio_sample_source_event &event);
 float asset_sample(
   const Core &core,

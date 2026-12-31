@@ -56,4 +56,8 @@ void render_compressor_processor(
   advance_bypass(core, history.bypass, processor.bypassed != 0 || state.enabled == 0);
   history.kernel.process(values, config, history.bypass, input_left, input_right, sidechain_left, sidechain_right, *output_left, *output_right);
 }
+
+bool compressor_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.compressor_histories[processor.compressor_slot].kernel.at_rest(processor.compressor.auto_release != 0);
+}
 }  // namespace daw::audio_core_internal

@@ -136,12 +136,30 @@ class ChorusKernel {
     outRight = out[1];
   }
 
+  // `frames` of silence at rest: only the LFO goes on.
+  void rest(const ChorusValues &values, uint32_t frames) {
+    clock_.advance(static_cast<double>(values.rate_hz) / sampleRate_, frames);
+    frame_ += frames;
+  }
+
+  // The lines are scanned because the feedback keeps them ringing.
+  bool at_rest(const ChorusConfig &config) const {
+    for (const auto *smoother : {&delay_, &depth_, &feedback_, &stereo_, &mix_}) if (smoother->settling()) return false;
+    for (const Channel &channel : channels_) {
+      if (!channel.line.silent()) return false;
+      if (config.mode == ChorusMode::Vintage && !(channel.pre.silent() && channel.post.silent())) return false;
+    }
+    return finish_.at_rest(config.safe_bass);
+  }
+
  private:
   static constexpr double kSmoothMs = 12.0;
 
   struct Lowpass {
     float first = 0.0F;
     float second = 0.0F;
+
+    bool silent() const { return dsp::isSilent(first) && dsp::isSilent(second); }
   };
 
   struct Channel {

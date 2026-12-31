@@ -444,7 +444,11 @@ class AutoFilterKernel {
       this.envelope[c] = flushDenormal(env)
     }
 
-    if (config.envLink) this.envelope[1] = this.envelope[0]
+    if (config.envLink) {
+      this.envelope[1] = this.envelope[0]
+      this.attacking[1] = this.attacking[0]
+      this.heldPeak[1] = this.heldPeak[0]
+    }
   }
   coefficients(channel, slope, cutoff, rate) {
     if (cutoff !== channel.lastCutoff || this.q !== channel.lastQ) {
