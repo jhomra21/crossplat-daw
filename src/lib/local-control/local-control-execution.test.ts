@@ -9,7 +9,7 @@ import {
   parseRecoveryPayload,
   type ControlActionV1,
 } from '@daw-browser/control'
-import { isJsonObject } from '@daw-browser/shared'
+import { createDefaultEqParams, isJsonObject } from '@daw-browser/shared'
 
 import {
   createLocalProject,
@@ -17,7 +17,7 @@ import {
   openLocalProjectDb,
 } from '~/lib/local-project-db'
 import { z } from 'zod'
-import { listLocalExternalProcessors, persistLocalExternalProcessorState, setLocalExternalProcessor } from '~/lib/external-plugins'
+import { appendLocalExternalProcessor, listLocalExternalProcessors, persistLocalExternalProcessorState, setLocalExternalProcessor } from '~/lib/external-plugins'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { listLocalTrackFreezes } from '~/lib/freeze/local-track-freeze-store'
 import { freezeAssetRow } from '~/lib/freeze/local-freeze-test-support'
@@ -1503,6 +1503,93 @@ test('deletes and immediately recovers a local external processor artifact exact
     sha256: hash,
     payload: bytes,
   })
+})
+
+// The action fixture, whose target track holds a plug-in, with an EQ on the target and the source track and a plug-in on the group.
+const seedRemovedDevicesFixture = async () => {
+  const { projectId, ids } = await seedActionFixture()
+
+  const created = await executeLocalControlRequestV1({
+    projectId,
+    actions: [
+      { kind: 'effect.upsert', clientRef: 'target-eq', target: trackTarget(ids.target!), effectKind: 'eq' },
+      { kind: 'effect.upsert', clientRef: 'source-eq', target: trackTarget(ids.source!), effectKind: 'eq' },
+    ],
+  })
+
+  for (const entry of created.resolvedRefs) ids[entry.clientRef] = entry.id
+  const [plugin] = await listLocalExternalProcessors(projectId)
+
+  if (!plugin) throw new Error('Expected the fixture plug-in.')
+  const { index: _index, ...groupPlugin } = { ...plugin, instanceId: crypto.randomUUID(), targetId: ids.group! }
+  await appendLocalExternalProcessor(projectId, groupPlugin)
+
+  return { projectId, ids }
+}
+
+// Commits the actions and holds the stored device rows and the next read against the project that was planned.
+const commitDevicesAsPlanned = async (projectId: string, actions: ControlActionV1[]) => {
+  const { plan } = await executeLocalControlRequestV1({ projectId, actions })
+  const rows = await (await openLocalProjectDb(projectId)).getAll('entities')
+
+  const stored = rows.flatMap((row) => {
+    if (row.kind !== 'effect' && row.kind !== 'external-plugin') return []
+    const value = storedJsonObject(row.value)
+
+    return [{ id: row.id, targetId: value?.targetId, index: value?.index, params: row.kind === 'effect' ? value?.params : undefined }]
+  })
+
+  const planned = plan.snapshot.processors.map((processor) => ({
+    id: processor.id,
+    targetId: 'master' in processor.target ? 'master' : processor.target.trackId,
+    index: processor.index,
+    params: processor.processor.kind === 'external-vst3' ? undefined : processor.processor.params,
+  }))
+
+  const byId = (left: { id: string }, right: { id: string }) => left.id.localeCompare(right.id)
+  expect(stored.sort(byId)).toEqual(planned.sort(byId))
+  const read = await createLocalControlService({ actor: { subject: 'reader' } }).snapshotV2({ projectId })
+  expect(read.project.revision).toBe(plan.revision)
+
+  return stored
+}
+
+test('deleting a track with a plug-in removes its built-in devices with it', async () => {
+  const { projectId, ids } = await seedRemovedDevicesFixture()
+  const stored = await commitDevicesAsPlanned(projectId, [{ kind: 'track.delete', track: persisted(ids.target!) }])
+
+  expect(stored.some((row) => row.targetId === ids.target)).toBe(false)
+  expect(stored.some((row) => row.id === ids['source-eq'])).toBe(true)
+})
+
+test('ungrouping a group with a plug-in removes its built-in devices with it', async () => {
+  const { projectId, ids } = await seedRemovedDevicesFixture()
+  const stored = await commitDevicesAsPlanned(projectId, [{ kind: 'track.ungroup', group: persisted(ids.group!) }])
+
+  expect(stored.some((row) => row.targetId === ids.group)).toBe(false)
+  expect(stored.some((row) => row.id === ids['target-eq'])).toBe(true)
+})
+
+test('a device removed from a track that stays is gone when the request also deletes a track with a plug-in', async () => {
+  const { projectId, ids } = await seedRemovedDevicesFixture()
+
+  const stored = await commitDevicesAsPlanned(projectId, [
+    { kind: 'effect.remove', target: trackTarget(ids.source!), effectKind: 'eq', effect: persisted(ids['source-eq']!) },
+    { kind: 'track.delete', track: persisted(ids.target!) },
+  ])
+
+  expect(stored.some((row) => row.targetId === ids.source)).toBe(false)
+})
+
+test('a device changed in the request that deletes a track with a plug-in keeps its new values', async () => {
+  const { projectId, ids } = await seedRemovedDevicesFixture()
+
+  const stored = await commitDevicesAsPlanned(projectId, [
+    { kind: 'effect.upsert', target: trackTarget(ids.source!), effectKind: 'eq', effect: persisted(ids['source-eq']!), params: { ...createDefaultEqParams(), outputDb: -7 } },
+    { kind: 'track.delete', track: persisted(ids.target!) },
+  ])
+
+  expect(stored.find((row) => row.id === ids['source-eq'])?.params).toMatchObject({ outputDb: -7 })
 })
 
 test('keeps mixed external parameter edits and unrelated VST deletion recovery aligned', async () => {
