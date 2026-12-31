@@ -346,6 +346,9 @@ export class PortableWasmPlaybackSession {
     return { status: response.result }
   }
 
+  // Full-size planes the worklet handed back after a write, for the next page to be read into. At most one page of them is kept.
+  readonly sparePagePlanes: Float32Array[] = []
+
   async writeAssetPage(
     assetId: string,
     generation: number,
@@ -359,6 +362,15 @@ export class PortableWasmPlaybackSession {
     const response = await this.request({ type: 'write-asset-page', assetId, generation, pageIndex, validFrames, planes }, [...buffers])
 
     if (response.type !== 'asset-page-written') return { status: 'stale-generation' as const }
+
+    // Only a plane that owns its whole buffer: two views of one buffer cannot be sent apart.
+    for (const plane of new Set(response.planes)) {
+      if (
+        plane.length === portableWasmPagedPageFrames
+        && plane.byteLength === plane.buffer.byteLength
+        && this.sparePagePlanes.length < portableWasmPagedMaxChannels
+      ) this.sparePagePlanes.push(plane)
+    }
 
     return { status: response.result }
   }

@@ -18,6 +18,7 @@ export type PortableSession = Pick<
   pagedCapabilities?: PortableWasmPlaybackSession["pagedCapabilities"]
   registerPagedAsset?: PortableWasmPlaybackSession["registerPagedAsset"]
   writeAssetPage?: PortableWasmPlaybackSession["writeAssetPage"]
+  sparePagePlanes?: PortableWasmPlaybackSession["sparePagePlanes"]
   prepareAssetRange?: PortableWasmPlaybackSession["prepareAssetRange"]
   schedulePreparedSources?: PortableWasmPlaybackSession["schedulePreparedSources"]
   replaceSources?: PortableWasmPlaybackSession["replaceSources"]
@@ -329,6 +330,7 @@ const readPortableWasmPages = async function* (input: {
   descriptor: AudioPcmSourceDescriptor
   startFrame: number
   endFrame: number
+  sparePlanes?: Float32Array[]
   signal?: AbortSignal
 }): AsyncGenerator<DecodedAudioPage> {
   const pageFrames = portableWasmPagedPageFrames
@@ -362,7 +364,7 @@ const readPortableWasmPages = async function* (input: {
       // Allocated per output page: the consumer transfers a yielded page's buffers, so a source page that spans two output pages must not keep writing into the first.
       const planes = accumulatedPlanes ?? Array.from(
         { length: descriptor.channelCount },
-        () => new Float32Array(pageFrames),
+        () => input.sparePlanes?.pop() ?? new Float32Array(pageFrames),
       )
 
       accumulatedPlanes = planes
@@ -619,6 +621,7 @@ export const preparePagedSources = async (input: {
             descriptor: asset.descriptor,
             startFrame: firstFrame,
             endFrame,
+            sparePlanes: input.session.sparePagePlanes,
             signal: input.signal,
           })
           : asset.artifactId

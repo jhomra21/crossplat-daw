@@ -2307,7 +2307,8 @@ export class DawPortableAudioCoreHost {
       assetId: isString(message.assetId) ? message.assetId : '',
       pageIndex: message.pageIndex,
       result,
-    })
+      planes: message.planes,
+    }, Array.isArray(message.planes) ? [...new Set(message.planes.map((plane) => plane.buffer))] : [])
   }
 
   writeAssetPage(message) {

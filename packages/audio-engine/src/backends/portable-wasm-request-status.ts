@@ -129,7 +129,7 @@ export const readPortableRequestStatus = (value: PortableWireValue): PortableReq
     && isNonNegativeInteger(value.pageIndex)
     && (value.result === 'written' || value.result === 'capacity-exceeded' || value.result === 'asset-in-use'
       || value.result === 'invalid-page' || value.result === 'stale-generation')) {
-    return { version: portableWasmProtocolVersion, type: value.type, requestId: value.requestId, generation: value.generation, assetId: value.assetId, pageIndex: value.pageIndex, result: value.result }
+    return { version: portableWasmProtocolVersion, type: value.type, requestId: value.requestId, generation: value.generation, assetId: value.assetId, pageIndex: value.pageIndex, result: value.result, planes: Array.isArray(value.planes) ? value.planes.filter((plane) => plane instanceof Float32Array) : undefined }
   }
 
   if (value.type === 'asset-range-prepared'
