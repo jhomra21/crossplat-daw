@@ -187,42 +187,46 @@ struct ChainItem {
 };
 constexpr uint32_t kMaximumChainItems = kMaximumNodeChain;
 
-// One processor's sample. Its key is the signal routed to it, or its own input
-// when nothing is. A key from a deleted source fades with that source, and the
-// processor's own input takes over by the amount the keys have faded: once every
-// key is gone the detector reads exactly what it would with no key routed, with
-// no step on the way and no later publication needed.
-void render_chain_frame(
-  Core &core, GraphRevision &graph, const ChainItem &item, uint32_t frame, float &left, float &right) {
-  GraphRevision::Processor &processor = graph.processors[item.processor_index];
-  resolve_processor_parameter_frame(core, processor, frame);
-  const float own_left = processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL ? 0.0F : left;
-  const float own_right = processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL ? 0.0F : right;
-  float sidechain_left = own_left;
-  float sidechain_right = own_right;
-  const GraphRevision::Range sidechain_range = graph.sidechain_edge_ranges[item.processor_index];
-  if (sidechain_range.count > 0) {
-    sidechain_left = 0.0F;
-    sidechain_right = 0.0F;
+// The key a block of one processor listens to: the signals routed to it. A key from a
+// deleted source fades with that source, and the processor's own input takes over by
+// the amount the keys have faded: once every key is gone the detector reads exactly
+// what it would with no key routed, with no step on the way and no later publication
+// needed. A Spectral device has no use for its own input here and gets silence.
+void read_key(
+  Core &core, const GraphRevision &graph, uint32_t processor_index, const ProcessorBlock &block, float *key_left, float *key_right) {
+  const bool own = graph.processors[processor_index].kind != DAW_AUDIO_PROCESSOR_KIND_SPECTRAL;
+  const GraphRevision::Range range = graph.sidechain_edge_ranges[processor_index];
+  const uint32_t end = static_cast<uint32_t>(range.start) + range.count;
+  for (uint32_t index = 0; index < block.frames; ++index) {
+    const uint32_t frame = block.frame + index;
+    float left = 0.0F;
+    float right = 0.0F;
     float key_level = 0.0F;
-    const uint32_t sidechain_end = static_cast<uint32_t>(sidechain_range.start) + sidechain_range.count;
-    for (uint32_t sidechain_position = sidechain_range.start; sidechain_position < sidechain_end; ++sidechain_position) {
-      const uint32_t edge_index = graph.sidechain_edge_indices[sidechain_position];
-      sidechain_left += graph_edge_sample(core, graph, edge_index, 0, frame);
-      sidechain_right += graph_edge_sample(core, graph, edge_index, 1, frame);
+    for (uint32_t position = range.start; position < end; ++position) {
+      const uint32_t edge_index = graph.sidechain_edge_indices[position];
+      left += graph_edge_sample(core, graph, edge_index, 0, frame);
+      right += graph_edge_sample(core, graph, edge_index, 1, frame);
       key_level += edge_join_gain(core, graph, edge_index, frame)
         * (graph.edge_source_indices[edge_index] < graph.node_count ? 1.0F : ghost_edge_fade_gain(core, graph, edge_index, frame));
     }
     key_level = std::min(1.0F, key_level);
-    if (key_level < 1.0F) {
-      sidechain_left += own_left * (1.0F - key_level);
-      sidechain_right += own_right * (1.0F - key_level);
+    if (own && key_level < 1.0F) {
+      left += block.left[index] * (1.0F - key_level);
+      right += block.right[index] * (1.0F - key_level);
     }
+    key_left[index] = left;
+    key_right[index] = right;
   }
+}
+
+// One frame of a processor that has no block renderer.
+void render_chain_frame(
+  Core &core, GraphRevision &graph, const ChainItem &item, uint32_t frame, float sidechain_left, float sidechain_right,
+  float &left, float &right) {
+  GraphRevision::Processor &processor = graph.processors[item.processor_index];
+  resolve_processor_parameter_frame(core, processor, frame);
   float processed_left = 0.0F;
   float processed_right = 0.0F;
-  if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_GATE) core.gate_histories[processor.gate_slot].external_key = sidechain_range.count > 0;
-  if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR) core.compressor_histories[processor.compressor_slot].external_key = sidechain_range.count > 0;
   if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) record_spectral_input(core, processor.spectral_slot, left, right, sidechain_left, sidechain_right);
   if (processor.spectral_predecessor >= 0) {
     auto &old = graph.spectral_predecessors[processor.spectral_predecessor];
@@ -268,6 +272,15 @@ void render_chain_block(
   };
   if (tap != nullptr) measure(tap->input_square, tap->input_peak);
   if (tap != nullptr && tap->dynamics) block.gain_reduction_db = &tap->gain_reduction_db;
+  std::array<std::array<float, kProcessorBlockFrames>, 2> key;
+  block.external_key = graph.sidechain_edge_ranges[item.processor_index].count > 0;
+  block.key_left = block.left;
+  block.key_right = block.right;
+  if (block.external_key || processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) {
+    read_key(core, graph, item.processor_index, block, key[0].data(), key[1].data());
+    block.key_left = key[0].data();
+    block.key_right = key[1].data();
+  }
   if (item.render.block != nullptr) {
     item.render.block(core, processor, block);
     for (float *channel : {block.left, block.right}) {
@@ -275,8 +288,7 @@ void render_chain_block(
     }
   } else {
     for (uint32_t index = 0; index < block.frames; ++index) {
-      render_chain_frame(core, graph, item, block.frame + index, block.left[index], block.right[index]);
-      note_gain_reduction(core, processor, block);
+      render_chain_frame(core, graph, item, block.frame + index, block.key_left[index], block.key_right[index], block.left[index], block.right[index]);
     }
   }
   if (tap != nullptr) measure(tap->output_square, tap->output_peak);

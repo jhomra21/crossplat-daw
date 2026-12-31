@@ -109,10 +109,52 @@ class GateKernel {
   // The gate has decided and its gain has arrived; the lookahead line holds only input.
   bool at_rest() const { return !moving_ && (!filter_enabled_ || (filters_[0].silent() && filters_[1].silent())); }
 
+  // One frame: its settings, then its sound.
   void process(const GateValues &values, const GateConfig &config, float bypass, float input_left, float input_right,
     float sidechain_left, float sidechain_right, float &output_left, float &output_right) {
+    control(values, config);
+    render(bypass, input_left, input_right, sidechain_left, sidechain_right, output_left, output_right);
+  }
+
+  // Takes the settings of the next frame.
+  void control(const GateValues &values, const GateConfig &config) {
+    config_ = config;
     delay_ = latency_frames(config.lookahead_ms, rate_);
-    refresh(values);
+    if (values.threshold_db != cached_threshold_db_ || values.hysteresis_db != cached_hysteresis_db_) {
+      cached_threshold_db_ = values.threshold_db;
+      cached_hysteresis_db_ = values.hysteresis_db;
+      open_level_ = std::exp(static_cast<double>(values.threshold_db) * kDbToNeper);
+      close_level_ = std::exp((static_cast<double>(values.threshold_db) - static_cast<double>(values.hysteresis_db)) * kDbToNeper);
+    }
+    if (values.hold_ms != cached_hold_ms_) {
+      cached_hold_ms_ = values.hold_ms;
+      hold_frames_ = static_cast<uint32_t>(std::lround(static_cast<double>(values.hold_ms) * 0.001 * rate_));
+    }
+    if (values.attack_ms != cached_attack_ms_) {
+      cached_attack_ms_ = values.attack_ms;
+      attack_per_frame_ = 1.0 / std::max(1.0, rate_ * static_cast<double>(values.attack_ms) / 1000.0);
+    }
+    if (values.release_ms != cached_release_ms_) {
+      cached_release_ms_ = values.release_ms;
+      release_per_frame_ = 1.0 / std::max(1.0, rate_ * static_cast<double>(values.release_ms) / 1000.0);
+    }
+    if (values.sidechain_gain_db != cached_sidechain_gain_db_) {
+      cached_sidechain_gain_db_ = values.sidechain_gain_db;
+      sidechain_gain_ = std::exp(static_cast<double>(values.sidechain_gain_db) * kDbToNeper);
+    }
+    mix_ = std::clamp(static_cast<double>(values.sidechain_mix), 0.0, 1.0);
+    link_ = std::clamp(static_cast<double>(values.link), 0.0, 1.0);
+    floor_db_ = std::min(static_cast<double>(values.range_db), 0.0);
+    const double scale = std::max(-floor_db_, 1.0);
+    attack_step_ = scale * attack_per_frame_;
+    release_step_ = scale * release_per_frame_;
+    threshold_db_ = static_cast<double>(values.threshold_db);
+    slope_ = static_cast<double>(values.ratio) - 1.0;
+  }
+
+  // One frame with the settings control() took.
+  void render(float bypass, float input_left, float input_right, float sidechain_left, float sidechain_right,
+    float &output_left, float &output_right) {
     const std::array<float, 2> input{clean(input_left), clean(input_right)};
     const std::array<float, 2> external{clean(sidechain_left), clean(sidechain_right)};
     const uint32_t slot = write_ & kMask;
@@ -122,24 +164,18 @@ class GateKernel {
     for (uint32_t channel = 0; channel < 2; ++channel) {
       dry_[channel][slot] = input[channel];
       double key = input[channel];
-      if (config.external_key) key += mix_ * (sidechain_gain_ * static_cast<double>(external[channel]) - key);
+      if (config_.external_key) key += mix_ * (sidechain_gain_ * static_cast<double>(external[channel]) - key);
       if (filter_enabled_) key = filters_[channel].process(key, filter_coefficients_);
       mean_square_[channel] = dsp::flushDenormal(rms_decay_ * mean_square_[channel] + rms_gain_ * key * key);
-      level[channel] = config.rms ? std::sqrt(mean_square_[channel]) : peak_level(channel, key);
+      level[channel] = config_.rms ? std::sqrt(mean_square_[channel]) : peak_level(channel, key);
     }
     ++tick_;
     const double linked = std::max(level[0], level[1]);
-    const double link = std::clamp(static_cast<double>(values.link), 0.0, 1.0);
-    const double floor_db = std::min(static_cast<double>(values.range_db), 0.0);
-    const double scale = std::max(-floor_db, 1.0);
-    const double attack_step = scale * attack_per_frame_;
-    const double release_step = scale * release_per_frame_;
-    const double slope = static_cast<double>(values.ratio) - 1.0;
 
     std::array<float, 2> output{};
     moving_ = false;
     for (uint32_t channel = 0; channel < 2; ++channel) {
-      const double key_level = level[channel] + (linked - level[channel]) * link;
+      const double key_level = level[channel] + (linked - level[channel]) * link_;
       if (key_level > kSilence) started_[channel] = true;
       if (!open_[channel] && key_level >= open_level_) {
         open_[channel] = true;
@@ -150,17 +186,17 @@ class GateKernel {
         else open_[channel] = false;
       }
       double target = 0.0;
-      if (open_[channel] == config.flip) {
-        target = floor_db;
-        if (config.expander && !config.flip) {
+      if (open_[channel] == config_.flip) {
+        target = floor_db_;
+        if (config_.expander && !config_.flip) {
           const double db = kNeperToDb * std::log(std::max(key_level, kSilence));
-          target = std::clamp((db - static_cast<double>(values.threshold_db)) * slope, floor_db, 0.0);
+          target = std::clamp((db - threshold_db_) * slope_, floor_db_, 0.0);
         }
       }
       double &gain_db = gain_db_[channel];
       moving_ = moving_ || gain_db != target || (open_[channel] && started_[channel]) || !dsp::isSilent(key_level);
-      if (target > gain_db) gain_db = std::min(target, gain_db + attack_step);
-      else if (target < gain_db) gain_db = std::max(target, gain_db - release_step);
+      if (target > gain_db) gain_db = std::min(target, gain_db + attack_step_);
+      else if (target < gain_db) gain_db = std::max(target, gain_db - release_step_);
       if (gain_db != gain_applied_db_[channel]) {
         gain_applied_db_[channel] = gain_db;
         gain_[channel] = std::exp(gain_db * kDbToNeper);
@@ -195,32 +231,6 @@ class GateKernel {
     return window.value[window.head & kWindowMask];
   }
 
-  void refresh(const GateValues &values) {
-    if (values.threshold_db != cached_threshold_db_ || values.hysteresis_db != cached_hysteresis_db_) {
-      cached_threshold_db_ = values.threshold_db;
-      cached_hysteresis_db_ = values.hysteresis_db;
-      open_level_ = std::exp(static_cast<double>(values.threshold_db) * kDbToNeper);
-      close_level_ = std::exp((static_cast<double>(values.threshold_db) - static_cast<double>(values.hysteresis_db)) * kDbToNeper);
-    }
-    if (values.hold_ms != cached_hold_ms_) {
-      cached_hold_ms_ = values.hold_ms;
-      hold_frames_ = static_cast<uint32_t>(std::lround(static_cast<double>(values.hold_ms) * 0.001 * rate_));
-    }
-    if (values.attack_ms != cached_attack_ms_) {
-      cached_attack_ms_ = values.attack_ms;
-      attack_per_frame_ = 1.0 / std::max(1.0, rate_ * static_cast<double>(values.attack_ms) / 1000.0);
-    }
-    if (values.release_ms != cached_release_ms_) {
-      cached_release_ms_ = values.release_ms;
-      release_per_frame_ = 1.0 / std::max(1.0, rate_ * static_cast<double>(values.release_ms) / 1000.0);
-    }
-    if (values.sidechain_gain_db != cached_sidechain_gain_db_) {
-      cached_sidechain_gain_db_ = values.sidechain_gain_db;
-      sidechain_gain_ = std::exp(static_cast<double>(values.sidechain_gain_db) * kDbToNeper);
-    }
-    mix_ = std::clamp(static_cast<double>(values.sidechain_mix), 0.0, 1.0);
-  }
-
   double rate_ = 48000.0;
   std::array<std::array<float, kCapacity>, 2> dry_{};
   uint32_t write_ = 0;
@@ -241,6 +251,7 @@ class GateKernel {
   std::array<double, 2> gain_db_{};
   std::array<double, 2> gain_applied_db_{};
   std::array<double, 2> gain_{};
+  GateConfig config_{};
   double open_level_ = 0.0;
   double close_level_ = 0.0;
   uint32_t hold_frames_ = 0;
@@ -248,6 +259,12 @@ class GateKernel {
   double release_per_frame_ = 0.0;
   double sidechain_gain_ = 1.0;
   double mix_ = 1.0;
+  double link_ = 1.0;
+  double floor_db_ = 0.0;
+  double attack_step_ = 0.0;
+  double release_step_ = 0.0;
+  double threshold_db_ = 0.0;
+  double slope_ = 0.0;
   float cached_threshold_db_ = kUnset;
   float cached_hysteresis_db_ = kUnset;
   float cached_hold_ms_ = kUnset;

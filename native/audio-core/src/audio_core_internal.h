@@ -421,6 +421,10 @@ struct ProcessorBlock {
   uint32_t frames;
   float *left;
   float *right;
+  // What a detector listens to: the signals routed to the processor (`external_key`), or its own input.
+  const float *key_left = nullptr;
+  const float *key_right = nullptr;
+  bool external_key = false;
   // Where a gate, compressor or limiter keeps the largest reduction of any frame, while the device view looks at it.
   float *gain_reduction_db = nullptr;
 };
@@ -854,8 +858,6 @@ struct GateHistory {
   float filter_q = 0.0F;
   uint32_t filter_type = 0;
   float bypass = 0.0F;
-  // A key from another track is routed to the gate; Gain and Dry/Wet act on it.
-  bool external_key = false;
 };
 
 struct CompressorHistory {
@@ -865,8 +867,6 @@ struct CompressorHistory {
   float filter_q = 0.0F;
   uint32_t filter_type = 0;
   float bypass = 0.0F;
-  // A key from another track drives the detector; Auto Makeup is off then, as it only means something for the own signal.
-  bool external_key = false;
 };
 
 struct LimiterHistory {
@@ -1397,9 +1397,7 @@ inline uint32_t sidechain_band_type(uint32_t filter_type) {
 }
 void render_saturator_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_eq_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
-void render_compressor_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
+void render_compressor_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_limiter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_autofilter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_lofi_processor(
@@ -1423,9 +1421,7 @@ void render_time_effect_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right,
   float *output_left, float *output_right);
-void render_gate_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
+void render_gate_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_spectral_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
