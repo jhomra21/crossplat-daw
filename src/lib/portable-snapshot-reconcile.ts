@@ -54,9 +54,11 @@ export const withAcceptedLiveInstrumentValues = (
   return { ...snapshot, mixer: { ...snapshot.mixer, fx: { ...fx, trackFx } } }
 }
 
-// What a playing portable session adopts live: track volume, mute, solo, sends and output, the mixer graph and
-// its automation, master volume, and processor or instrument edits the parameter mapper takes live. `next` with all of
-// that taken from `previous` fingerprints as `previous` exactly when nothing else changed.
+// What a playing portable session adopts live: track volume, pan, mute, solo, sends and output, the mixer graph and
+// its automation, master volume, and processor or instrument edits the parameter mapper takes live. The time signature
+// and the list of what cannot play are heard by nothing here: the metronome counts beats, and what cannot play is left
+// out of the tracks and instruments already. `next` with all of that taken from `previous` fingerprints as `previous`
+// exactly when nothing else changed.
 export const withLiveContentOf = (next: LivePlaybackSnapshot, previous: LivePlaybackSnapshot): LivePlaybackSnapshot => {
   const previousTracks = new Map(previous.tracks.map((track) => [track.id, track]))
 
@@ -81,10 +83,12 @@ export const withLiveContentOf = (next: LivePlaybackSnapshot, previous: LivePlay
 
   return {
     ...next,
+    timeSignature: previous.timeSignature,
+    unplayable: previous.unplayable,
     tracks: next.tracks.map((track) => {
       const installed = previousTracks.get(track.id)
 
-      return installed ? { ...track, volume: installed.volume, muted: installed.muted, soloed: installed.soloed,
+      return installed ? { ...track, volume: installed.volume, pan: installed.pan, muted: installed.muted, soloed: installed.soloed,
         sends: installed.sends, outputTargetId: installed.outputTargetId } : track
     }),
     mixer: { ...next.mixer, graph: previous.mixer.graph, automationEnvelopes: previous.mixer.automationEnvelopes, fx: {
@@ -103,8 +107,10 @@ export const hasStretchClips = (snapshot: LivePlaybackSnapshot) => snapshot.trac
 )))
 
 // The clips of a track the seam carries, as `installed` has them: every MIDI clip, and of the audio clips their start,
-// duration, trim offset, gain, fades, warp and the asset they play, and their addition or deletion. A warped clip's
-// Stretch artifact is prepared for the candidate before the seam, so its placement and warp are carried like any other.
+// duration, left pad, trim offset, gain, fades, warp and the asset they play, and their addition or deletion. A warped
+// clip's Stretch artifact is prepared for the candidate before the seam, so its placement and warp are carried like any
+// other. A trim of an audio clip's start also writes its `midiOffsetBeats`, which only a MIDI clip plays. No compile reads
+// its history reference or whether its media has loaded, and both can change while it plays.
 const withSeamClips = (next: readonly SnapshotClip[], installed: readonly SnapshotClip[]): SnapshotClip[] => {
   const incoming = new Map(next.map((clip) => [clip.id, clip]))
 
@@ -113,11 +119,11 @@ const withSeamClips = (next: readonly SnapshotClip[], installed: readonly Snapsh
 
     if (clip.midi || !edited || edited === clip) return clip
 
-    const { startSec, duration, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate,
-      sourceChannelCount, sampleUrl, buffer } = clip
+    const { startSec, duration, leftPadSec, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec, sourceSampleRate,
+      sourceChannelCount, sampleUrl, buffer, midiOffsetBeats, historyRef, mediaReady, mediaStatus } = clip
 
-    return { ...edited, startSec, duration, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec,
-      sourceSampleRate, sourceChannelCount, sampleUrl, buffer }
+    return { ...edited, startSec, duration, leftPadSec, bufferOffsetSec, gain, fades, audioWarp, sourceAssetKey, sourceKind, sourceDurationSec,
+      sourceSampleRate, sourceChannelCount, sampleUrl, buffer, midiOffsetBeats, historyRef, mediaReady, mediaStatus }
   })
 }
 
@@ -135,11 +141,11 @@ const withInstalledEffectParams = (next: readonly AudioEffectRuntimeInstance[], 
 // What a playing session adopts at a seam, beyond what it takes live: the tempo, the loop fields, the clips of tracks it
 // already plays (`withSeamClips`, the warp and the asset a clip plays included), the assets the instruments and clips it
 // plays name, the instrument of each track it plays (an edit, another kind or another instance: the core crossfades the
-// replaced one out, and the held notes follow `keepsInstrumentVoices`), and the parameters of the effects
+// replaced one out, and the held notes follow `keepsInstrumentVoices`), the sidechain sources, and the parameters of the effects
 // it plays that the live path does not take (`withInstalledEffectParams`). `next` with that taken from `previous`
 // fingerprints as `previous` when nothing else changed. The tracks added or deleted are no part of the comparison
-// (`onSharedTracks`), nor are the effects those tracks have inserted, removed or moved (`onKeptEffects`). Still refused: a
-// sample that becomes or ceases to be available.
+// (`onSharedTracks`), nor are the effects those tracks and the master have inserted, removed or moved (`onKeptEffects`). Still
+// refused: an arpeggiator edit, and a sample of an instrument that becomes or ceases to be available.
 export const withSeamContentOf = (next: LivePlaybackSnapshot, previous: LivePlaybackSnapshot): LivePlaybackSnapshot => {
   const previousTracks = new Map(previous.tracks.map((track) => [track.id, track]))
 
@@ -164,7 +170,7 @@ export const withSeamContentOf = (next: LivePlaybackSnapshot, previous: LivePlay
 
       return installed ? { ...track, channelRole: installed.channelRole, groupId: installed.groupId, clips: withSeamClips(track.clips, installed.clips) } : track
     }),
-    mixer: { ...next.mixer, fx: { ...next.mixer.fx, masterFxInstances: withInstalledEffectParams(next.mixer.fx.masterFxInstances, previous.mixer.fx.masterFxInstances), trackFx } },
+    mixer: { ...next.mixer, sidechainRoutes: previous.mixer.sidechainRoutes, fx: { ...next.mixer.fx, masterFxInstances: withInstalledEffectParams(next.mixer.fx.masterFxInstances, previous.mixer.fx.masterFxInstances), trackFx } },
   }
 }
 
@@ -180,19 +186,21 @@ export const onSharedTracks = (snapshot: LivePlaybackSnapshot, other: LivePlayba
 // by instance id, fades a removed one over its 5 ms ghost, dips a node whose stages were reordered and moves the read
 // heads where the node's delay changed. A surviving effect's own edit stays in the comparison (`withLiveContentOf` decides
 // which are live). Both snapshots hold the tracks both sides play (`onSharedTracks`), so each track has an entry on both,
-// empty when it has no effects.
+// empty when it has no effects. The master's chain is compared the same way.
 export const onKeptEffects = (snapshot: LivePlaybackSnapshot, other: LivePlaybackSnapshot): LivePlaybackSnapshot => {
   const own = snapshot.mixer.fx.trackFx ?? {}
   const theirs = other.mixer.fx.trackFx ?? {}
 
-  const trackFx = Object.fromEntries(snapshot.tracks.map(({ id }) => {
-    const entry = own[id]
-    const kept = new Set((theirs[id]?.instances ?? []).map(runtimeInstanceKey))
+  const survivors = (instances: readonly AudioEffectRuntimeInstance[] = [], others: readonly AudioEffectRuntimeInstance[] = []) => {
+    const kept = new Set(others.map(runtimeInstanceKey))
 
-    return [id, { ...entry, instances: (entry?.instances ?? []).filter((instance) => kept.has(runtimeInstanceKey(instance))).sort((left, right) => left.id.localeCompare(right.id)) }]
-  }))
+    return instances.filter((instance) => kept.has(runtimeInstanceKey(instance))).sort((left, right) => left.id.localeCompare(right.id))
+  }
 
-  return { ...snapshot, mixer: { ...snapshot.mixer, fx: { ...snapshot.mixer.fx, trackFx } } }
+  const trackFx = Object.fromEntries(snapshot.tracks.map(({ id }) => [id, { ...own[id], instances: survivors(own[id]?.instances, theirs[id]?.instances) }]))
+  const masterFxInstances = survivors(snapshot.mixer.fx.masterFxInstances, other.mixer.fx.masterFxInstances)
+
+  return { ...snapshot, mixer: { ...snapshot.mixer, fx: { ...snapshot.mixer.fx, masterFxInstances, trackFx } } }
 }
 
 // `next` in the order the session built its graph in, with the tracks it adds after the rest. A track's place among the
