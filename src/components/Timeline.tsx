@@ -929,6 +929,14 @@ const Timeline: Component<TimelineProps> = (props) => {
   getAutomationPatches = () => automation.snapshotExportPatches();
   getPlaybackAutomationPatches = () => automation.snapshotPlaybackPatches();
 
+  const overriddenVolumeLanes = createMemo(() => {
+    const overridden = automation.overriddenTargetKeys();
+
+    return automation.envelopes().filter((envelope) => (
+      envelope.enabled && envelope.parameterId === "volume" && !envelope.target.effectInstanceId && overridden.has(envelope.targetKey)
+    ));
+  });
+
   getPlaybackCompileInputs = createPlaybackCompileInputs({
     projectId,
     tracks: renderTracks,
@@ -944,6 +952,8 @@ const Timeline: Component<TimelineProps> = (props) => {
       automation: automation.envelopes(),
       // Not `midiMapping.heldValues`: it is bound further down, so a memo that reads it here would never follow it.
       heldValues: [...automation.heldLaneValues()],
+      // A compile leaves an overridden lane out, so a start after Stop or a paused edit must not reuse one that has it.
+      overriddenVolumeLanes: overriddenVolumeLanes().map(({ targetKey }) => targetKey),
       silenced: [...browserVst3Tracks().silenced],
     }),
   });
@@ -1243,13 +1253,12 @@ const Timeline: Component<TimelineProps> = (props) => {
 
   createEffect(
     () => {
-      const overridden = automation.overriddenTargetKeys();
+      const lanes = overriddenVolumeLanes();
 
-      if (overridden.size === 0) return [];
+      if (lanes.length === 0) return [];
       const trackVolumes = new Map(renderTracks().map((track) => [track.id, track.volume]));
 
-      return automation.envelopes().flatMap(({ enabled, parameterId, target, targetKey }) => {
-        if (!enabled || parameterId !== "volume" || target.effectInstanceId || !overridden.has(targetKey)) return [];
+      return lanes.flatMap(({ target, targetKey }) => {
         const volume = target.kind === "master" ? masterVolume.volume() : trackVolumes.get(target.trackId);
 
         return volume === undefined ? [] : [{ target, targetKey, volume }];
