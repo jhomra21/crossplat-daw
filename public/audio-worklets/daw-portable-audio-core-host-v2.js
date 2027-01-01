@@ -27,6 +27,10 @@ const START_QUIET_LEVEL = 1e-4
 // about what a block of playback does, so a computer that plays the project can also prepare it.
 const START_BLOCK_INTERVAL = 2
 
+// The effects of a newly published graph work on silence until the core lets them rest, after this long (rest_after_frames). A start
+// prepared beside them would take the audio thread more time than it has.
+const GRAPH_REST_SECONDS = 0.25
+
 // How far the free-running LFOs of a start may fall behind before a newer start replaces it.
 const START_MAXIMUM_AGE_SECONDS = 1
 
@@ -423,6 +427,9 @@ export class DawPortableAudioCoreHost {
     // The newer start that will replace it, while it is being rendered.
     this.nextStart = null
     this.quietFrames = 0
+    this.graphPublishedAt = 0
+    // The transport epoch whose sources the core has: a start without them would lack the clips.
+    this.sourcesEpoch = -1
     this.graphLatency = null
     this.latencyFrames = 0
     this.saveStart = null
@@ -1830,6 +1837,7 @@ export class DawPortableAudioCoreHost {
     }
 
     this.revision = revision
+    this.graphPublishedAt = this.framesProcessed
     this.publishedSnapshot = this.preparedSnapshot
 
     // The core takes a source table only for the graph it has published, so it follows the publish. The graph cannot be
@@ -2621,6 +2629,8 @@ export class DawPortableAudioCoreHost {
     const result = this.sourceReplace(revision, epoch, allocation, bytes.byteLength)
     this.free(allocation)
 
+    if (result === CORE_OK) this.sourcesEpoch = epoch
+
     return result === CORE_OK ? null : result === CORE_CAPACITY ? 'engine-capacity' : 'engine-refused'
   }
 
@@ -2865,6 +2875,7 @@ export class DawPortableAudioCoreHost {
       previousSequence = event.sequence
     }
 
+    this.sourcesEpoch = message.epoch
     this.sourceScheduleResult(message, 'scheduled')
   }
 
@@ -3145,6 +3156,8 @@ export class DawPortableAudioCoreHost {
 
     // The LFOs of the core go on while it stands and those of the start do not.
     if (this.start && !(this.start.ages && this.framesProcessed - this.start.savedAt >= START_MAXIMUM_AGE_SECONDS * this.sampleRate)) return
+
+    if (this.sourcesEpoch !== this.transportEpoch || this.framesProcessed - this.graphPublishedAt < GRAPH_REST_SECONDS * this.sampleRate) return
 
     if (!this.schedule || this.schedule.transportEpoch !== this.transportEpoch || this.recordingCaptureActive
       || this.pendingTransportRequestId !== 0 || this.parameterByteCount > 0 || this.liveInstrumentEvents.length > 0) return

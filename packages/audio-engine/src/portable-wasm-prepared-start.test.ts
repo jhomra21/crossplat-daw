@@ -203,6 +203,21 @@ test('a standing transport reports nothing of the start it prepares, and a diagn
   expect(song.messages.map((message) => message.type)).toEqual(['transport-applied', 'health', 'transport-position', 'transport-applied'])
 })
 
+// Preparing beside a standing graph that is not at rest yet, or again and again while the pages of the clips come in, takes more time
+// than the audio thread has.
+test('a start waits until a new graph is at rest and the clips of the song are there', async () => {
+  const song = await openSong()
+  expect(standUntilStart(song) * 128).toBeGreaterThanOrEqual(12_000)
+  song.send({ type: 'transport', requestId: 8, epoch: 2, running: false, frame: 0 })
+  song.send({ type: 'install-schedule', requestId: 9, schedule: {
+    revision: 1, transportEpoch: 2, sampleRateHz: 48_000, bpm: 120, timeOrigin: { timelineSec: 0, frame: 0 }, events: [],
+  } })
+  song.render(200)
+  expect(song.host.start).toBe(null)
+  song.send({ type: 'replace-sources', requestId: 10, revision: 1, epoch: 2, ordinary: [], prepared: [] })
+  expect(standUntilStart(song)).toBe(1)
+})
+
 test('a free-running LFO is never more than a second behind, and a start stands ready all the time', async () => {
   const second = 48_000 / 128
   const song = await openSong(freeLfo)
