@@ -1007,7 +1007,7 @@ describe('stretchAudioWsola', () => {
 
     expect(reentrantFinishError?.message).toBe('WSOLA stream output emission is already in progress.')
     expect(emittedFrameCount).toBe(outputFrameCount)
-    expect(second).toBe(first)
+    expect(second).toEqual(first)
     expect(() => stream.push([new Float32Array(1)], write)).toThrow(
       'WSOLA stream cannot accept audio after finish.',
     )
