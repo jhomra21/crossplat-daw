@@ -326,6 +326,12 @@ export const readInstrumentParameterValue = (instrument: TrackInstrumentParams, 
   return undefined;
 };
 
+const withNormalizedPoints = (envelope: AutomationEnvelope): AutomationEnvelope => {
+  const descriptor = getAutomationParameterDescriptor(envelope.parameterId);
+
+  return descriptor ? { ...envelope, points: normalizeAutomationPoints(envelope.points, descriptor) } : envelope;
+};
+
 const replaceAutomationEnvelope = (
   envelopes: AutomationEnvelope[],
   targetKey: string,
@@ -539,7 +545,8 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
 
   const applyAutomationEnvelopeState = (envelope: AutomationEnvelope | undefined, targetKey: string) => {
     const current = currentEnvelopes;
-    const rows = replaceAutomationEnvelope(current, targetKey, envelope);
+    // An undo entry saved before its parameter became hold-only or whole-numbered still carries the old values.
+    const rows = replaceAutomationEnvelope(current, targetKey, envelope && withNormalizedPoints(envelope));
     setAutomationEnvelopes(rows);
     options.audioEngine.cancelAutomationSchedules(new Set([targetKey]), current);
     options.audioEngine.setAutomationEnvelopes(filterAutomationEnvelopesForScheduling(rows, currentOverriddenKeys));
@@ -860,11 +867,8 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
     const next = remoteRows.flatMap((row) => {
       const envelope = automationEnvelopeFromRow(row);
 
-      if (!envelope) return [];
-      const descriptor = getAutomationParameterDescriptor(envelope.parameterId);
-
       // A row saved before its parameter became hold-only or whole-numbered still carries the old values.
-      return [descriptor ? { ...envelope, points: normalizeAutomationPoints(envelope.points, descriptor) } : envelope];
+      return envelope ? [withNormalizedPoints(envelope)] : [];
     });
 
     setAutomationEnvelopes(next);
