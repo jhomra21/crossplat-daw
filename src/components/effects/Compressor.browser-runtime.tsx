@@ -119,17 +119,27 @@ const run = async () => {
   await report(60, () => 0.5)
   scenarios['a-held-tone-costs-at-most-one-frame-per-report'] = callbacks - beforeHeld <= 66
 
-  // The core stops reporting the tone: the traces fall to silence, and then no frame is requested.
-  for (const listener of chainListeners) listener(null)
-  let settled = false
+  const framesStop = async () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const before = callbacks
+      await sleep(250)
 
-  for (let attempt = 0; attempt < 40 && !settled; attempt++) {
-    const before = callbacks
-    await sleep(250)
-    settled = callbacks === before
+      if (callbacks === before) return true
+    }
+
+    return false
   }
 
-  scenarios['the-frame-requests-stop-once-the-traces-are-silent'] = settled
+  // Playback pauses: the core goes on reporting, silence now. The trace scrolls out, and then no frame is requested.
+  const pausedReports = setInterval(() => { for (const listener of chainListeners) listener(chainOf(0, 0)) }, 33)
+
+  scenarios['the-frame-requests-stop-while-the-core-reports-silence'] = await framesStop()
+  clearInterval(pausedReports)
+  await report(10, () => 0.5)
+
+  // The core stops reporting the tone: the traces fall to silence, and then no frame is requested.
+  for (const listener of chainListeners) listener(null)
+  scenarios['the-frame-requests-stop-once-the-traces-are-silent'] = await framesStop()
 
   Object.defineProperty(window, '__browserFixtureResults', { value: scenarios })
 }

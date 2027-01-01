@@ -27,6 +27,9 @@ constexpr T flushDenormal(T value) {
   return std::fabs(value) < denormalFloor<T>() ? T(0) : value;
 }
 
+// Whether a sample or a state is nothing a listener or a float ring would keep: under the float floor, whatever its type.
+inline bool isSilent(double value) { return std::fabs(value) < static_cast<double>(denormalFloor<float>()); }
+
 // A block's output is only trusted when finite. Otherwise the whole block returns to its clean state and the sample
 // is silence, so one bad value cannot live on in feedback state. `block.reset()` must be allocation-free.
 template <class Block, class T>
@@ -34,6 +37,14 @@ inline T finiteOrReset(Block &block, T output) {
   if (std::isfinite(output)) return output;
   block.reset();
   return T(0);
+}
+
+// The same for two values that a block takes in together: when either is not finite, both become zero.
+template <class Block, class T>
+inline void finiteOrReset(Block &block, T &first, T &second) {
+  if (std::isfinite(first) && std::isfinite(second)) return;
+  block.reset();
+  first = second = T(0);
 }
 
 #if defined(DAW_DSP_FLUSH_AARCH64) || defined(DAW_DSP_FLUSH_X86)

@@ -56,6 +56,7 @@ class ChorusKernel {
 
   void prepare(double sampleRate) {
     sampleRate_ = sampleRate;
+    bbd_delay_ms_ = -1.0F;
     for (Channel &channel : channels_) {
       channel.line.prepare(static_cast<uint32_t>(std::ceil(kMaximumLineMs * 0.001 * sampleRate)) + 8U);
       channel.dry.prepare(static_cast<uint32_t>(std::ceil(kThroughZeroDryMs * 0.001 * sampleRate)) + 8U);
@@ -77,55 +78,77 @@ class ChorusKernel {
     frame_ = 0;
   }
 
+  // One frame: its settings, then its sound.
   void process(const ChorusValues &values, const ChorusConfig &config, float bypass, float inLeft, float inRight,
     float &outLeft, float &outRight) {
+    control(values, config);
+    render(bypass, inLeft, inRight, outLeft, outRight);
+  }
+
+  // Takes the settings of the next frame and moves the smoothers on by it.
+  void control(const ChorusValues &values, const ChorusConfig &config) {
     if (!initialized_) initialize(values);
     delay_.setTarget(values.delay_ms);
     depth_.setTarget(values.depth_ms);
     feedback_.setTarget(values.feedback);
     stereo_.setTarget(values.stereo_phase);
     mix_.setTarget(values.mix);
-    const float delayMs = delay_.next();
-    const float depthMs = depth_.next();
-    const float stereo = stereo_.next();
-    const bool vibrato = config.mode == ChorusMode::Vibrato;
-    const bool vintage = config.mode == ChorusMode::Vintage;
-    const bool throughZero = config.mode == ChorusMode::ThroughZero;
-    const float smoothedFeedback = feedback_.next();
-    const float smoothedMix = mix_.next();
-    const float feedback = vibrato ? 0.0F : smoothedFeedback;
-    const float mix = vibrato ? 1.0F : smoothedMix;
+    now_ = {.delay_ms = delay_.next(), .depth_ms = depth_.next(), .rate_hz = values.rate_hz, .feedback = feedback_.next(),
+      .stereo_phase = stereo_.next(), .mix = mix_.next()};
+    if (config.mode == ChorusMode::Vibrato) {
+      now_.feedback = 0.0F;
+      now_.mix = 1.0F;
+    }
+    config_ = config;
     finish_.next(values.safe_bass_hz, values.width, values.output_db);
-    if ((frame_++ & (kControlFrames - 1U)) == 0U) bbd_coefficient_ = bbd_coefficient(delayMs);
+  }
+
+  // Whether another control with the same settings would change nothing.
+  bool still() const {
+    for (const auto *smoother : {&delay_, &depth_, &feedback_, &stereo_, &mix_}) if (smoother->settling()) return false;
+    return finish_.still();
+  }
+
+  // One frame with the settings control() took. The LFO and the steps in which Vintage follows the delay go on here.
+  void render(float bypass, float inLeft, float inRight, float &outLeft, float &outRight) {
+    const bool vintage = config_.mode == ChorusMode::Vintage;
+    const bool throughZero = config_.mode == ChorusMode::ThroughZero;
+    if ((frame_++ & (kControlFrames - 1U)) == 0U && now_.delay_ms != bbd_delay_ms_) {
+      bbd_delay_ms_ = now_.delay_ms;
+      bbd_coefficient_ = bbd_coefficient(bbd_delay_ms_);
+    }
 
     const float framesPerMs = static_cast<float>(sampleRate_ * 0.001);
-    const float tapMs = delayMs + (throughZero ? kThroughZeroDryMs : 0.0F);
+    const float tapMs = now_.delay_ms + (throughZero ? kThroughZeroDryMs : 0.0F);
     const uint32_t dryFrames = latency_frames(ChorusMode::ThroughZero, sampleRate_);
     const float input[2] = {std::isfinite(inLeft) ? inLeft : 0.0F, std::isfinite(inRight) ? inRight : 0.0F};
     float wet[2];
     float dry[2];
     for (uint32_t c = 0; c < 2; ++c) {
       Channel &channel = channels_[c];
-      const float lfo = clock_.shape(config.waveform, c == 1 ? static_cast<double>(stereo) : 0.0);
+      const float lfo = clock_.shape(config_.waveform, c == 1 ? static_cast<double>(now_.stereo_phase) : 0.0);
       const float limit = static_cast<float>(channel.line.capacity() - 4U);
-      const float frames = std::clamp((tapMs + depthMs * lfo) * framesPerMs, 0.0F, limit);
+      const float frames = std::clamp((tapMs + now_.depth_ms * lfo) * framesPerMs, 0.0F, limit);
       const float loop = std::max(frames, kMinimumLoopFrames);
       const float fed = channel.line.readHermite(loop - 1.0F);
-      float written = input[c] + feedback * fed;
+      float written = input[c] + now_.feedback * fed;
+      // Outside Vintage its low-passes follow the signal, so they come in without a step and hold nothing old.
       if (vintage) written = saturate(lowpass(channel.pre, written));
+      else channel.pre = {written, written};
       channel.line.push(dsp::flushDenormal(written));
       float tap = frames >= kMinimumLoopFrames ? fed : channel.line.readHermiteOrLinear(frames);
       if (vintage) tap = lowpass(channel.post, tap);
+      else channel.post = {tap, tap};
       wet[c] = tap;
       channel.dry.push(input[c]);
       dry[c] = throughZero ? channel.dry.read(dryFrames) : input[c];
     }
-    clock_.advance(static_cast<double>(values.rate_hz) / sampleRate_);
-    finish_.apply(config.safe_bass, wet[0], wet[1]);
+    clock_.advance(static_cast<double>(now_.rate_hz) / sampleRate_);
+    finish_.apply(config_.safe_bass, wet[0], wet[1]);
     const float gain = finish_.gain();
     float out[2];
     for (uint32_t c = 0; c < 2; ++c) {
-      const float mixed = (dry[c] * (1.0F - mix) + wet[c] * mix) * gain;
+      const float mixed = (dry[c] * (1.0F - now_.mix) + wet[c] * now_.mix) * gain;
       out[c] = mixed + (dry[c] - mixed) * bypass;
     }
     if (!std::isfinite(out[0]) || !std::isfinite(out[1])) {
@@ -136,12 +159,30 @@ class ChorusKernel {
     outRight = out[1];
   }
 
+  // `frames` of silence at rest: only the LFO goes on.
+  void rest(const ChorusValues &values, uint32_t frames) {
+    clock_.advance(static_cast<double>(values.rate_hz) / sampleRate_, frames);
+    frame_ += frames;
+  }
+
+  // The lines are scanned because the feedback keeps them ringing.
+  bool at_rest(const ChorusConfig &config) const {
+    if (!still()) return false;
+    for (const Channel &channel : channels_) {
+      if (!channel.line.silent()) return false;
+      if (config.mode == ChorusMode::Vintage && !(channel.pre.silent() && channel.post.silent())) return false;
+    }
+    return finish_.at_rest(config.safe_bass);
+  }
+
  private:
   static constexpr double kSmoothMs = 12.0;
 
   struct Lowpass {
     float first = 0.0F;
     float second = 0.0F;
+
+    bool silent() const { return dsp::isSilent(first) && dsp::isSilent(second); }
   };
 
   struct Channel {
@@ -179,9 +220,12 @@ class ChorusKernel {
   bool initialized_ = false;
   std::array<Channel, 2> channels_{};
   dsp::ParameterSmoother<> delay_, depth_, feedback_, stereo_, mix_;
+  ChorusValues now_;  // where the smoothers stand at this frame
+  ChorusConfig config_;
   dsp::WetFinish finish_;
   dsp::LfoClock clock_;
   float bbd_coefficient_ = 1.0F;
+  float bbd_delay_ms_ = -1.0F;  // the delay the coefficient stands for
   uint32_t frame_ = 0;
 };
 

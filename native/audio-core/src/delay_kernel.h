@@ -30,6 +30,7 @@ struct DelayConfig {
   std::array<bool, 2> sync{{true, true}};
   std::array<uint32_t, 2> division{{2, 2}};  // index into the division table
   std::array<uint32_t, 2> feel{{0, 0}};      // 0 straight, 1 dotted, 2 triplet
+  bool operator==(const DelayConfig &) const = default;
 };
 
 struct DelayValues {
@@ -40,6 +41,7 @@ struct DelayValues {
   float filter_hz = 1000.0F;
   float filter_width = 5.0F;  // octaves
   double tempo_bpm = 0.0;     // 0 when the host has not sent a tempo yet: kDefaultTempoBpm is used
+  bool operator==(const DelayValues &) const = default;
 };
 
 class DelayKernel {
@@ -88,45 +90,82 @@ class DelayKernel {
   void reset() {
     std::fill_n(arena_.get(), 2U * static_cast<size_t>(capacity_), 0.0F);
     write_ = 0;
+    silent_frames_ = 0;
     for (auto &state : filter_state_) state = {};
-    filter_active_ = false;
     frame_ = 0;
     initialized_ = false;
   }
 
+  // `frames` of silence at rest: only the control steps go on, so a change that comes with the next sound takes effect in time.
+  void rest(uint32_t frames) { frame_ += frames; }
+
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
 
+  // Whole lines of silence have been written, so nothing is left to repeat, and the delay stands at its time (Fade leaves a move
+  // under its threshold undone).
+  bool at_rest() const {
+    if (gliding()) return false;
+    for (const Head &head : head_) if (std::fabs(head.target - head.to) > kFadeThresholdFrames || head.t < 1.0) return false;
+    for (const FilterState &state : filter_state_) if (filter_active_ && !(dsp::isSilent(state.first) && dsp::isSilent(state.second))) return false;
+    return silent_frames_ >= capacity_;
+  }
+
+  // One frame: its settings, then its sound.
   void process(const DelayValues &values, const DelayConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
-    const std::array<double, 2> dry{
-      std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0, std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0};
+    control(values, config);
+    render(input_left, input_right, output_left, output_right);
+  }
+
+  // Takes the settings of the next frame, when they are due, and moves the smoothers, the read positions and the band-pass on by it.
+  void control(const DelayValues &values, const DelayConfig &config) {
     const bool tick = control_due();
     if (tick) apply(values, config);
     const double feedback = feedback_.next();
-    const double wet = wet_.next();
-    const double freeze = freeze_.next();
-    const double filter_amount = filter_amount_.next();
+    wet_now_ = wet_.next();
+    freeze_now_ = freeze_.next();
+    filter_amount_now_ = filter_amount_.next();
     filter_hz_value_ = filter_hz_.next();
     filter_width_value_ = filter_width_.next();
     if (tick) design_filter();
     advance_filter();
-    if (filter_amount <= 0.0 && filter_active_) {
+    if (filter_amount_now_ <= 0.0 && filter_active_) {
       for (auto &state : filter_state_) state = {};
       filter_active_ = false;
     }
-    if (filter_amount > 0.0) filter_active_ = true;
-    const double loop_gain = feedback + (1.0 - feedback) * freeze;
-    const double input_gain = 1.0 - freeze;
-    const std::array<double, 2> tap{read_tap(0, freeze), read_tap(1, freeze)};
+    if (filter_amount_now_ > 0.0) filter_active_ = true;
+    loop_gain_ = feedback + (1.0 - feedback) * freeze_now_;
+    input_gain_ = 1.0 - freeze_now_;
+    for (Head &head : head_) advance_head(head);
+  }
+
+  // Whether another control with the same settings would change nothing, now and at the next step.
+  bool still() const {
+    if (gliding() || slope_ != BandPass{} || filter_hz_value_ != designed_hz_ || filter_width_value_ != designed_width_) return false;
+    for (const Head &head : head_) if (head.to != head.target || head.t < 1.0) return false;
+    return true;
+  }
+
+  // One frame with the settings control() took.
+  void render(float input_left, float input_right, float &output_left, float &output_right) {
+    // While the settings stand still, a frame after a reset goes on from the values it would start from anyway.
+    initialized_ = true;
+    const std::array<double, 2> dry{
+      std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0, std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0};
+    const std::array<double, 2> tap{read_tap(0), read_tap(1)};
     std::array<double, 2> mixed{};
+    bool written = false;
     for (uint32_t channel = 0; channel < 2; ++channel) {
       const double source = ping_pong_ ? tap[1 - channel] : tap[channel];
       const double limited = soft_limit(source);
-      const double line_in = dry[channel] * input_gain + loop_gain * (limited + freeze * (source - limited));
-      const double shaped = filter_active_ ? line_in + filter_amount * (band_pass(channel, line_in) - line_in) : line_in;
-      arena_[static_cast<size_t>(channel) * capacity_ + (write_ & (capacity_ - 1U))] = dsp::flushDenormal(static_cast<float>(shaped));
-      mixed[channel] = dry[channel] * (1.0 - wet) + tap[channel] * wet;
+      const double line_in = dry[channel] * input_gain_ + loop_gain_ * (limited + freeze_now_ * (source - limited));
+      const double shaped = filter_active_ ? line_in + filter_amount_now_ * (band_pass(channel, line_in) - line_in) : line_in;
+      const float stored = dsp::flushDenormal(static_cast<float>(shaped));
+      arena_[static_cast<size_t>(channel) * capacity_ + (write_ & (capacity_ - 1U))] = stored;
+      written = written || stored != 0.0F;
+      mixed[channel] = dry[channel] * (1.0 - wet_now_) + tap[channel] * wet_now_;
     }
+    silent_frames_ = written ? 0U : std::min(silent_frames_ + 1U, capacity_);
     ++write_;
     ++frame_;
     output_left = static_cast<float>(dsp::finiteOrReset(*this, mixed[0]));
@@ -134,18 +173,27 @@ class DelayKernel {
   }
 
  private:
+  // A delay as the hermite read takes it: whole frames back from the last one written, and the part of a frame beyond them.
+  struct Tap {
+    uint32_t whole = 1;
+    double part = 0.0;
+  };
+
   // One channel's read position. Repitch moves `to` along its slew; Fade keeps the outgoing `from` and crossfades with t.
   struct Head {
     double target = 0.0;
     double from = 0.0;
     double to = 0.0;
     double t = 1.0;
+    Tap incoming{};
+    Tap outgoing{};
   };
 
   // The two integrator states of a zero-delay-feedback state variable filter.
   // The band-pass's damping (1 / Q) and the three products of its zero-delay-feedback solution, as they stand this frame.
   struct BandPass {
     double damping = 0.0, first = 0.0, second = 0.0, third = 0.0;
+    bool operator==(const BandPass &) const = default;
   };
 
   struct FilterState {
@@ -168,8 +216,7 @@ class DelayKernel {
       freeze_.reset(freeze);
       filter_hz_value_ = values.filter_hz;
       filter_width_value_ = values.filter_width;
-      for (uint32_t channel = 0; channel < 2; ++channel) head_[channel] = {target[channel], target[channel], target[channel], 1.0};
-      initialized_ = true;
+      for (uint32_t channel = 0; channel < 2; ++channel) head_[channel] = {.target = target[channel], .from = target[channel], .to = target[channel]};
       return;
     }
     feedback_.setTarget(values.feedback);
@@ -192,11 +239,20 @@ class DelayKernel {
     return std::clamp(ms, kMinimumDelayMs, kMaximumDelayMs) * 0.001 * rate_;
   }
 
-  // The delay a head reads at. A frozen loop reads whole frames, because a fractional read filters the content on every pass.
-  static double settled(double frames, double freeze) { return frames + freeze * (std::round(frames) - frames); }
+  bool gliding() const {
+    for (const auto *smoother : {&feedback_, &wet_, &filter_width_, &filter_amount_, &freeze_}) if (smoother->settling()) return true;
+    return filter_hz_.settling();
+  }
 
-  double read_tap(uint32_t channel, double freeze) {
-    Head &head = head_[channel];
+  // Where a delay is read. A frozen loop reads whole frames, because a fractional read filters the content on every pass.
+  // The read happens before the frame's write, so a delay of d frames is age d - 1.
+  Tap tap_at(double frames) const {
+    const double age = frames + freeze_now_ * (std::round(frames) - frames) - 1.0;
+    const uint32_t whole = static_cast<uint32_t>(age);
+    return {whole, age - whole};
+  }
+
+  void advance_head(Head &head) const {
     if (smoothing_ == 2U) {
       head.to = head.target;
       head.t = 1.0;
@@ -213,23 +269,25 @@ class DelayKernel {
     } else {
       head.t = std::min(1.0, head.t + fade_step_);
     }
-    const double incoming = hermite(channel, settled(head.to, freeze));
+    head.incoming = tap_at(head.to);
+    if (head.t < 1.0) head.outgoing = tap_at(head.from);
+  }
+
+  double read_tap(uint32_t channel) const {
+    const Head &head = head_[channel];
+    const double incoming = hermite(channel, head.incoming);
     if (head.t >= 1.0) return incoming;
-    const double outgoing = hermite(channel, settled(head.from, freeze));
-    return std::sqrt(head.t) * incoming + std::sqrt(1.0 - head.t) * outgoing;
+    return std::sqrt(head.t) * incoming + std::sqrt(1.0 - head.t) * hermite(channel, head.outgoing);
   }
 
   float sample(uint32_t channel, uint32_t age) const {
     return arena_[static_cast<size_t>(channel) * capacity_ + ((write_ - 1U - age) & (capacity_ - 1U))];
   }
 
-  // Catmull-Rom between the two samples around the delay. The read happens before this frame's write, so a delay of d frames is
-  // age d - 1; the minimum delay keeps every tap inside the written history.
-  double hermite(uint32_t channel, double delay) const {
-    const double age = delay - 1.0;
-    const uint32_t whole = static_cast<uint32_t>(age);
-    const double t = age - whole;
-    const double p0 = sample(channel, whole - 1U), p1 = sample(channel, whole), p2 = sample(channel, whole + 1U), p3 = sample(channel, whole + 2U);
+  // Catmull-Rom between the two samples around the delay. The minimum delay keeps every tap inside the written history.
+  double hermite(uint32_t channel, const Tap &tap) const {
+    const double t = tap.part;
+    const double p0 = sample(channel, tap.whole - 1U), p1 = sample(channel, tap.whole), p2 = sample(channel, tap.whole + 1U), p3 = sample(channel, tap.whole + 2U);
     const double c1 = 0.5 * (p2 - p0);
     const double c2 = p0 - 2.5 * p1 + 2.0 * p2 - 0.5 * p3;
     const double c3 = 0.5 * (p3 - p0) + 1.5 * (p1 - p2);
@@ -249,21 +307,25 @@ class DelayKernel {
   // once per tick, when a value moved, and walked to the new design over the next tick's frames: a step every kControlFrames would
   // put a line at fs / kControlFrames on everything the loop carries.
   void design_filter() {
-    if (filter_hz_value_ == designed_hz_ && filter_width_value_ == designed_width_) return;
+    if (filter_hz_value_ == designed_hz_ && filter_width_value_ == designed_width_) {
+      // The walk ends here. This also happens in the middle of a glide, whose last steps are smaller than a float can show.
+      band_pass_ = design_;
+      slope_ = {};
+      return;
+    }
     const bool first_design = designed_hz_ == 0.0F;
     designed_hz_ = filter_hz_value_;
     designed_width_ = filter_width_value_;
     const double omega = 2.0 * kPi * std::clamp(static_cast<double>(filter_hz_value_), 20.0, rate_ * 0.49) / rate_;
     const double sine = std::sin(omega);
-    BandPass target;
-    target.damping = 2.0 * std::sinh(0.5 * std::log(2.0) * filter_width_value_ * omega / sine);
+    design_.damping = 2.0 * std::sinh(0.5 * std::log(2.0) * filter_width_value_ * omega / sine);
     const double g = std::tan(0.5 * omega);
-    target.first = 1.0 / (1.0 + g * (g + target.damping));
-    target.second = g * target.first;
-    target.third = g * target.second;
-    if (first_design) band_pass_ = target;
-    slope_ = {(target.damping - band_pass_.damping) / kControlFrames, (target.first - band_pass_.first) / kControlFrames,
-      (target.second - band_pass_.second) / kControlFrames, (target.third - band_pass_.third) / kControlFrames};
+    design_.first = 1.0 / (1.0 + g * (g + design_.damping));
+    design_.second = g * design_.first;
+    design_.third = g * design_.second;
+    if (first_design) band_pass_ = design_;
+    slope_ = {(design_.damping - band_pass_.damping) / kControlFrames, (design_.first - band_pass_.first) / kControlFrames,
+      (design_.second - band_pass_.second) / kControlFrames, (design_.third - band_pass_.third) / kControlFrames};
   }
 
   void advance_filter() {
@@ -287,6 +349,7 @@ class DelayKernel {
   std::unique_ptr<float[]> arena_;
   uint32_t capacity_ = 8;
   uint32_t write_ = 0;
+  uint32_t silent_frames_ = 0;  // how long only silence has been written, up to the capacity
   std::array<Head, 2> head_{};
   dsp::ParameterSmoother<> feedback_;
   dsp::ParameterSmoother<> wet_;
@@ -294,10 +357,17 @@ class DelayKernel {
   dsp::ParameterSmoother<> filter_width_;
   dsp::ParameterSmoother<> filter_amount_;
   dsp::ParameterSmoother<> freeze_;
+  // Where the smoothers stand at this frame.
+  double wet_now_ = 0.0;
+  double freeze_now_ = 0.0;
+  double filter_amount_now_ = 0.0;
+  double loop_gain_ = 0.0;
+  double input_gain_ = 1.0;
   float filter_hz_value_ = 1000.0F;
   float filter_width_value_ = 5.0F;
   float designed_hz_ = 0.0F;
   float designed_width_ = 0.0F;
+  BandPass design_{};
   BandPass band_pass_{};
   BandPass slope_{};
   std::array<FilterState, 2> filter_state_{};

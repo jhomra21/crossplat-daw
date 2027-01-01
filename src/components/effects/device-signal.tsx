@@ -34,6 +34,9 @@ const silentInput = 1e-4
 export const reductionOf = (stage: DeviceStageLevels | undefined) =>
   stage && Math.max(stage.input.peak.left, stage.input.peak.right) > silentInput ? stage.gainReductionDb : 0
 
+export const stageSounds = (stage: DeviceStageLevels) =>
+  Math.max(stage.input.peak.left, stage.input.peak.right, stage.output.peak.left, stage.output.peak.right) > silentInput
+
 // What a painter is given each frame: the newest report of the chain and of the instrument (null once the core stops reporting),
 // the notes struck since the last frame, and the time since it.
 export type DeviceFrame = {
@@ -54,7 +57,7 @@ export type DeviceSignal = { watch: (painter: DevicePainter) => () => void }
 const paintGapMs = 1000 / 30 - 2
 
 const reportsSignal = (chain: DeviceChainLevels | null, activity: InstrumentActivity | null) =>
-  (chain?.stages.some((stage) => reductionOf(stage) > 0.01 || stage.input.peak.left > silentInput || stage.input.peak.right > silentInput || stage.output.peak.left > silentInput || stage.output.peak.right > silentInput) ?? false)
+  (chain?.stages.some(stageSounds) ?? false)
   || (activity !== null && (activity.activeVoices > 0 || activity.noteOns.length > 0 || activity.playheads.length > 0))
 
 // The signal of the device panel: it follows `trackId` (undefined while the panel is closed) and hands what the core measures to the

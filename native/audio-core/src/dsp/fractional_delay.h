@@ -28,6 +28,8 @@ class DelayRing {
 
   uint32_t capacity() const { return mask_ + 1; }
 
+  bool silent() const { return std::all_of(buffer_.begin(), buffer_.end(), [](T sample) { return isSilent(sample); }); }
+
   void push(T value) { buffer_[write_++ & mask_] = value; }
 
   T read(uint32_t age) const { return buffer_[(write_ - 1 - std::min(age, mask_)) & mask_]; }
@@ -67,7 +69,9 @@ class DelayRing {
     const float bounded = std::isnan(delay) ? 1.0F : std::clamp(delay, 1.0F, static_cast<float>(mask_ - 2));
     const uint32_t whole = static_cast<uint32_t>(bounded);
     const T fraction = static_cast<T>(bounded - static_cast<float>(whole));
-    return Taps{{read(whole + 2), read(whole + 1), read(whole), read(whole - 1)}, T(1) - fraction};
+    // The clamp keeps every age inside the ring.
+    const uint32_t at = write_ - 1 - whole;
+    return Taps{{buffer_[(at - 2) & mask_], buffer_[(at - 1) & mask_], buffer_[at & mask_], buffer_[(at + 1) & mask_]}, T(1) - fraction};
   }
 
   std::vector<T> buffer_;

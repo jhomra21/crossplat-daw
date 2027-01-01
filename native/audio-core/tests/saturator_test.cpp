@@ -2,6 +2,7 @@
 // one ctest per group (see CMakeLists.txt).
 #include "../src/saturator_kernel.h"
 
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -212,6 +213,26 @@ void dry() {
   }
 }
 
+// Only the curve's own parts start afresh with a new curve: the droop filters after them never stop, so they carry their level across
+// the change. The output for a constant 0.25 from the change on, Post Clip soft; the v1 worklet's test holds the same values.
+void curve_change() {
+  constexpr std::array<double, 12> kExpected{-0.0546317, 0.0118123, -0.0213785, -0.0247366, 0.0369122, 0.2221566, 0.4338302, 0.5464099, 0.4240947, 0.3815365,
+    0.5088735, 0.4088114};
+  constexpr size_t kChange = 4864;
+  SaturatorKernel kernel;
+  kernel.prepare(48000.0);
+  SaturatorConfig config = curve(kSoft);
+  config.post_clip = 1;
+  double worst = 0.0;
+  for (size_t i = 0; i < kChange + kExpected.size(); ++i) {
+    if (i == kChange) config.curve = kWarp;
+    float l = 0.0F, r = 0.0F;
+    kernel.process(drive(6.0), config, 0.25F, 0.25F, l, r);
+    if (i >= kChange) worst = std::fmax(worst, std::fabs(l - kExpected[i - kChange]));
+  }
+  expect(worst < 1.0e-6, "a curve change keeps the droop filters running, off by", worst);
+}
+
 // A non-finite input leaves no non-finite output, and silence stays silent.
 void safety() {
   SaturatorValues values = drive(36.0);
@@ -242,7 +263,7 @@ void safety() {
 int main(int argc, char **argv) {
   const char *group = argc > 1 ? argv[1] : "";
   const std::pair<const char *, void (*)()> groups[] = {{"unity", unity}, {"continuity", continuity}, {"alias", alias}, {"color", color},
-    {"postclip", postclip}, {"step", step}, {"dry", dry}, {"safety", safety}};
+    {"postclip", postclip}, {"step", step}, {"dry", dry}, {"curve_change", curve_change}, {"safety", safety}};
   for (const auto &[name, body] : groups) if (std::strcmp(group, name) == 0) body();
   return failures == 0 ? 0 : 1;
 }

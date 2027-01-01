@@ -222,7 +222,7 @@ void carry_node_dip(
     if (keeping_order && std::find(dip.order.begin(), kept_end, index) != kept_end) index = dip.order[taken++];
     const int32_t survivor = plan.processor_remap[index];
     if (survivor >= 0 && plan.processors[static_cast<uint32_t>(survivor)].node_index == node
-      && find_processor_renderer(plan.processors[static_cast<uint32_t>(survivor)].kind) != nullptr) {
+      && find_processor_renderer(plan.processors[static_cast<uint32_t>(survivor)].kind)) {
       order[order_count++] = static_cast<uint16_t>(survivor);
     }
   }
@@ -763,6 +763,7 @@ extern "C" daw_audio_core_result daw_audio_core_publish(
       return DAW_AUDIO_CORE_STALE_REVISION;
     }
     hand_off_bypass(*core, *core->published_graph, *core->prepared_graph);
+    core->processor_rest.fill({});
     begin_node_dips(*core, *core->published_graph, *core->prepared_graph);
     begin_instrument_edits(*core, *core->published_graph, *core->prepared_graph);
     begin_mixer_ramps(*core, *core->published_graph, *core->prepared_graph);

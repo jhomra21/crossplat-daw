@@ -107,6 +107,7 @@ class CompressorKernel {
 
   // The caller designs the detector filter (an RBJ high-pass, low-pass or band-pass) and tells the kernel when it changes.
   void set_sidechain(bool enabled, const dsp::BiquadCoefficients &coefficients) {
+    if (enabled != sidechain_enabled_) sidechain_.reset();
     sidechain_enabled_ = enabled;
     sidechain_coefficients_ = coefficients;
   }
@@ -114,8 +115,22 @@ class CompressorKernel {
   // The envelope in dB: at most 0 while compressing, the gain added (at least 0) in Expand.
   float gain_reduction_db() const { return static_cast<float>(envelope_db_); }
 
+  // The envelope is back at 0 dB and the detector has let go; the lookahead line holds only input.
+  bool at_rest(bool auto_release) const {
+    return still() && envelope_db_ == 0.0 && dsp::isSilent(mean_square_) && dsp::isSilent(peak_)
+      && (!auto_release || dsp::isSilent(sustain_)) && (!sidechain_enabled_ || sidechain_.silent());
+  }
+
+  // One frame: its settings, then its sound.
   void process(const CompressorValues &values, const CompressorConfig &config, float bypass, float input_left, float input_right,
     float sidechain_left, float sidechain_right, float &output_left, float &output_right) {
+    control(values, config);
+    render(bypass, input_left, input_right, sidechain_left, sidechain_right, output_left, output_right);
+  }
+
+  // Takes the settings of the next frame and moves the smoothers on by it.
+  void control(const CompressorValues &values, const CompressorConfig &config) {
+    config_ = config;
     delay_ = latency_frames(config.lookahead_ms, rate_);
     if (!primed_) {
       threshold_.reset(values.threshold_db);
@@ -133,8 +148,8 @@ class CompressorKernel {
     const float threshold = threshold_.next();
     const float ratio = std::max(ratio_.next(), 1.0F);
     const float knee = std::max(knee_.next(), 0.0F);
-    const float output = output_.next();
-    const float wet = wet_.next();
+    output_db_ = output_.next();
+    wet_now_ = wet_.next();
     if (threshold != curve_.threshold || ratio != curve_.ratio || knee != curve_.knee || config.expand != curve_.expand || config.rms != curve_.rms) {
       design_curve(threshold, ratio, knee, config.expand, config.rms);
     }
@@ -146,7 +161,7 @@ class CompressorKernel {
       makeup_primed_ = true;
     }
     makeup_.setTarget(makeup_target);
-    const float makeup = makeup_.next();
+    makeup_db_ = makeup_.next();
     if (values.attack_ms != cached_attack_ms_) {
       cached_attack_ms_ = values.attack_ms;
       attack_ = one_pole(values.attack_ms);
@@ -158,7 +173,17 @@ class CompressorKernel {
       release_ = {one_pole(release_ms), one_pole(release_ms * kAutoFast), one_pole(release_ms * kAutoSlow)};
       release_step_ = {slew(release_ms), slew(release_ms * kAutoFast), slew(release_ms * kAutoSlow)};
     }
+  }
 
+  // Whether another control with the same settings would change nothing.
+  bool still() const {
+    for (const auto *smoother : {&threshold_, &ratio_, &knee_, &makeup_, &output_, &wet_}) if (smoother->settling()) return false;
+    return true;
+  }
+
+  // One frame with the settings control() took.
+  void render(float bypass, float input_left, float input_right, float sidechain_left, float sidechain_right,
+    float &output_left, float &output_right) {
     const float dry_left = clean(input_left);
     const float dry_right = clean(input_right);
     double key = 0.5 * (static_cast<double>(clean(sidechain_left)) + static_cast<double>(clean(sidechain_right)));
@@ -181,35 +206,37 @@ class CompressorKernel {
     }
 
     // A level on the quiet side of the gain computer's edge needs no logarithm: the target is 0 dB there.
-    const double level = config.rms ? mean_square_ : peak_;
+    const double level = config_.rms ? mean_square_ : peak_;
     double target = 0.0;
     if (level > curve_.edge_level) {
       target = std::max(target_db(curve_.db_scale * std::log(std::max(level, curve_.floor_level))), kFloorDb);
     }
 
     // The gain leaves 0 dB downwards when compressing and upwards when expanding; the sign reads both as depth.
-    const double sign = config.expand ? -1.0 : 1.0;
+    const double sign = config_.expand ? -1.0 : 1.0;
     const bool attacking = sign * target < sign * envelope_db_;
-    if (config.linear) {
-      const double step = attacking ? attack_step_ : release_step(config.auto_release);
+    if (config_.linear) {
+      const double step = attacking ? attack_step_ : release_step(config_.auto_release);
       envelope_db_ += std::clamp(target - envelope_db_, -step, step);
     } else {
-      const double coefficient = attacking ? attack_ : release_coefficient(config.auto_release);
+      const double coefficient = attacking ? attack_ : release_coefficient(config_.auto_release);
       envelope_db_ = target + coefficient * (envelope_db_ - target);
     }
     if (std::fabs(envelope_db_) < kEnvelopeEpsilonDb) envelope_db_ = 0.0;
-    if (config.auto_release) {
+    if (config_.auto_release) {
       // The sustain holds while the gain is still coming back, so the slow stage lasts as long as the release it governs.
       if (sign * target < kEngagedDb) sustain_ += (1.0 - sustain_) * auto_build_;
       else if (sign * envelope_db_ > kRecoveredDb) sustain_ = dsp::flushDenormal(sustain_ * auto_decay_);
+    } else {
+      sustain_ = 0.0;
     }
 
-    const double gain_db = envelope_db_ + static_cast<double>(makeup) + output;
+    const double gain_db = envelope_db_ + static_cast<double>(makeup_db_) + output_db_;
     if (gain_db != gain_db_) {
       gain_db_ = gain_db;
       gain_ = std::exp(gain_db * kDbToNeper);
     }
-    const double mix = 1.0 + wet * (gain_ - 1.0);
+    const double mix = 1.0 + wet_now_ * (gain_ - 1.0);
     const float wet_left = static_cast<float>(static_cast<double>(dry_[0][read]) * mix);
     const float wet_right = static_cast<float>(static_cast<double>(dry_[1][read]) * mix);
     const float left = wet_left + (dry_[0][read] - wet_left) * bypass;
@@ -291,6 +318,10 @@ class CompressorKernel {
   dsp::ParameterSmoother<> makeup_{};
   dsp::ParameterSmoother<> output_{};
   dsp::ParameterSmoother<> wet_{};
+  CompressorConfig config_{};
+  float makeup_db_ = 0.0F;  // where the smoothers stand at this frame
+  float output_db_ = 0.0F;
+  float wet_now_ = 1.0F;
   bool primed_ = false;
   bool makeup_primed_ = false;
   Curve curve_{};

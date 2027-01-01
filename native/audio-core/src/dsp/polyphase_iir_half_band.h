@@ -1,7 +1,7 @@
 #pragma once
 
 #include "latency.h"
-#include "numeric_safety.h"
+#include "stereo.h"
 
 #include <algorithm>
 #include <array>
@@ -18,12 +18,13 @@ namespace daw::audio_core::dsp {
 //   Stopband: see kCoefficients; every added coefficient buys about 11 dB.
 //   Latency: not constant. The up + down round trip is an all-pass, so its group delay is about 2.5 base-rate frames
 //   at low frequencies and rises toward the band edge. latencyFrames() reports the low-frequency value rounded up.
-// State is double and passes through flushDenormal; a non-finite input resets the filter.
-class PolyphaseIirHalfBand2x {
+// State passes through flushDenormal; a non-finite input resets the filter. Sample is double, or Stereo for two channels.
+template <class Sample>
+class PolyphaseIirHalfBand2xOf {
  public:
   struct Pair {
-    double first;
-    double second;
+    Sample first;
+    Sample second;
   };
 
   static constexpr uint32_t kCoefficients = 6;
@@ -36,25 +37,35 @@ class PolyphaseIirHalfBand2x {
     up1_.fill(Section{});
     down0_.fill(Section{});
     down1_.fill(Section{});
-    downDelay_ = 0.0;
+    downDelay_ = Sample(0.0);
+  }
+
+  void resetChannel(uint32_t channel) {
+    const auto clear = [&](auto &sections) { for (Section &section : sections) section.state[channel] = 0.0; };
+    clear(up0_);
+    clear(up1_);
+    clear(down0_);
+    clear(down1_);
+    downDelay_[channel] = 0.0;
+  }
+
+  bool silent() const {
+    const auto quiet = [](const auto &sections) {
+      return std::all_of(sections.begin(), sections.end(), [](const Section &section) { return isSilent(section.state); });
+    };
+    return quiet(up0_) && quiet(up1_) && quiet(down0_) && quiet(down1_) && isSilent(downDelay_);
   }
 
   // One base-rate sample in, two doubled-rate samples out (in time order).
-  Pair up(double x) {
-    if (!std::isfinite(x)) {
-      reset();
-      return Pair{0.0, 0.0};
-    }
+  Pair up(Sample x) {
+    x = finiteOrReset(*this, x);
     return Pair{cascade(up0_, design().branch0, x), cascade(up1_, design().branch1, x)};
   }
 
   // Two doubled-rate samples (in time order) in, one base-rate sample out.
-  double down(double first, double second) {
-    if (!std::isfinite(first) || !std::isfinite(second)) {
-      reset();
-      return 0.0;
-    }
-    const double y = 0.5 * (cascade(down0_, design().branch0, first) + downDelay_);
+  Sample down(Sample first, Sample second) {
+    finiteOrReset(*this, first, second);
+    const Sample y = Sample(0.5) * (cascade(down0_, design().branch0, first) + downDelay_);
     downDelay_ = cascade(down1_, design().branch1, second);
     return y;
   }
@@ -64,15 +75,15 @@ class PolyphaseIirHalfBand2x {
   static constexpr uint32_t kBranch1 = kCoefficients / 2;
 
   struct Section {
-    double state = 0.0;
+    Sample state = Sample(0.0);
   };
 
   // y[n] = a x[n] + x[n-1] - a y[n-1], transposed so a single state per section carries both delays.
   template <size_t N>
-  static double cascade(std::array<Section, N> &sections, const std::array<double, N> &coefficients, double x) {
+  static Sample cascade(std::array<Section, N> &sections, const std::array<double, N> &coefficients, Sample x) {
     for (size_t i = 0; i < N; ++i) {
-      const double y = coefficients[i] * x + sections[i].state;
-      sections[i].state = flushDenormal(x - coefficients[i] * y);
+      const Sample y = Sample(coefficients[i]) * x + sections[i].state;
+      sections[i].state = flushDenormal(x - Sample(coefficients[i]) * y);
       x = y;
     }
     return x;
@@ -136,7 +147,9 @@ class PolyphaseIirHalfBand2x {
   std::array<Section, kBranch1> up1_{};
   std::array<Section, kBranch0> down0_{};
   std::array<Section, kBranch1> down1_{};
-  double downDelay_ = 0.0;
+  Sample downDelay_ = Sample(0.0);
 };
+
+using PolyphaseIirHalfBand2x = PolyphaseIirHalfBand2xOf<double>;
 
 }  // namespace daw::audio_core::dsp
