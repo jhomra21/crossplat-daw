@@ -411,8 +411,8 @@ const requireValidReorderAndGroupUpdates = (
 }
 
 const flushEntityWriteQueues = async (projectId?: string) => {
-  const queue = projectId ? getLocalEntityWriteQueueIfCreated(projectId) : undefined
-  const queues = projectId ? (queue ? [queue] : []) : getAllLocalEntityWriteQueues()
+  const queue = projectId !== undefined ? getLocalEntityWriteQueueIfCreated(projectId) : undefined
+  const queues = projectId !== undefined ? (queue ? [queue] : []) : getAllLocalEntityWriteQueues()
   await Promise.all(queues.map((queue) => queue.flush()))
 }
 
@@ -468,11 +468,12 @@ export const registerPendingLocalTimelineFlusher = (projectId: string, flush: ()
   }
 }
 
+// Without an id, every project's. The start page has an empty id, and does not wait for the project that was left.
 export const flushLocalTimelineWrites = async (projectId?: string) => {
   await flushScheduledLocalTimelineWrites(projectId)
 
   for (;;) {
-    const writes = projectId
+    const writes = projectId !== undefined
       ? Array.from(pendingRepositoryWritesByProject.get(projectId) ?? [])
       : Array.from(pendingRepositoryWritesByProject.values()).flatMap((projectWrites) => Array.from(projectWrites))
 
@@ -484,7 +485,7 @@ export const flushLocalTimelineWrites = async (projectId?: string) => {
 }
 
 const flushScheduledLocalTimelineWrites = async (projectId?: string) => {
-  const flushers = projectId
+  const flushers = projectId !== undefined
     ? Array.from(pendingLocalTimelineFlushers.get(projectId) ?? [])
     : Array.from(pendingLocalTimelineFlushers.values()).flatMap((projectFlushers) => Array.from(projectFlushers))
 
