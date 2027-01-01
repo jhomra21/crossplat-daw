@@ -267,7 +267,7 @@ test('a free-running LFO is never more than a second behind, and a start stands 
     song.render(1)
     stood += 1
     expect(song.host.start.rendered).toBe(latency)
-    expect(stood - startedAt(song)).toBeLessThan(second + 50)
+    expect(stood - startedAt(song)).toBeLessThan(second + 4 * latency / 128 + 5)
     phases.add(startedAt(song))
   }
 

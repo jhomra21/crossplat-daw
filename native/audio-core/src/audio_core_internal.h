@@ -820,6 +820,20 @@ struct SpectralHistory {
   uint64_t state_serial = 0;
   uint32_t state_mode = UINT32_MAX;
   uint32_t analysis_frames = 0;
+
+  // The bytes of this history into `copy`, without what the kernel will not read.
+  void save_to(void *copy) const {
+    const auto *self = reinterpret_cast<const std::byte *>(this);
+    auto *to = static_cast<std::byte *>(copy);
+    std::size_t done = 0;
+    for (const std::span<const std::byte> &range : kernel.unread()) {
+      if (range.empty()) continue;
+      const auto at = static_cast<std::size_t>(range.data() - self);
+      std::memcpy(to + done, self + done, at - done);
+      done = at + range.size();
+    }
+    std::memcpy(to + done, self + done, sizeof(*this) - done);
+  }
 };
 
 struct GateHistory {

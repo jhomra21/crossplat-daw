@@ -92,7 +92,9 @@ class StateCopy {
       void *copy = second_->object(object_count_, sizeof(T));
       complete_ = complete_ && copy != nullptr;
       if (!complete_) return;
-      std::memcpy(copy, static_cast<void *>(slots.find(index)), sizeof(T));
+      const T &object = *slots.find(index);
+      if constexpr (requires { object.save_to(copy); }) object.save_to(copy);
+      else std::memcpy(copy, static_cast<const void *>(&object), sizeof(T));
     }
     if (mode_ == Mode::kSwap) {
       void *&held = second_->objects[object_count_].memory;

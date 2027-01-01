@@ -27,11 +27,14 @@ const START_QUIET_LEVEL = 1e-4
 // about what a block of playback does, so a computer that plays the project can also prepare it.
 const START_BLOCK_INTERVAL = 2
 
+// The same for a newer start: the one that is ready is good until then, so it leaves the audio thread more room.
+const START_RENEWAL_BLOCK_INTERVAL = 4
+
 // The effects of a newly published graph work on silence until the core lets them rest, after this long (rest_after_frames). A start
 // prepared beside them would take the audio thread more time than it has.
 const GRAPH_REST_SECONDS = 0.25
 
-// How far the free-running LFOs of a start may fall behind before a newer start replaces it.
+// How far the free-running LFOs of a start may fall behind before a newer start is made, which replaces it once it is rendered.
 const START_MAXIMUM_AGE_SECONDS = 1
 
 const MAX_PROCESSOR_OVERRIDE_TARGETS = 256
@@ -3149,7 +3152,7 @@ export class DawPortableAudioCoreHost {
     const rendering = this.nextStart ?? this.start
 
     if (rendering && rendering.rendered < rendering.latency) {
-      if (this.quietFrames % (START_BLOCK_INTERVAL * frames) === 0) this.renderStartBlock(rendering, frames)
+      if (this.quietFrames % ((this.nextStart ? START_RENEWAL_BLOCK_INTERVAL : START_BLOCK_INTERVAL) * frames) === 0) this.renderStartBlock(rendering, frames)
 
       return
     }

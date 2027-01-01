@@ -29,7 +29,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace daw::audio_core {
 
@@ -156,6 +158,19 @@ class SpectralKernel {
       for (uint32_t bit = 0; bit < bits; ++bit) reversed |= ((index >> bit) & 1u) << (bits - 1u - bit);
       reverse_[index] = static_cast<uint16_t>(reversed);
     }
+  }
+
+  // The median windows of a channel, half of the kernel: nothing reads them before the Hpss mode has filled them, so a copy of the
+  // kernel may leave them out. Empty once they are in use.
+  std::array<std::span<const std::byte>, 2> unread() const {
+    std::array<std::span<const std::byte>, 2> ranges{};
+    for (uint32_t index = 0; index < 2; ++index) {
+      const ChannelState &state = channel_[index];
+      const auto *begin = reinterpret_cast<const std::byte *>(state.hpss_ring.data());
+      const auto *end = reinterpret_cast<const std::byte *>(state.hpss_sorted.data() + state.hpss_sorted.size());
+      if (state.hpss_count == 0) ranges[index] = {begin, end};
+    }
+    return ranges;
   }
 
   // Multiply a raw bin magnitude by this to read it in full-scale units.
