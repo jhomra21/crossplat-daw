@@ -36,24 +36,34 @@ daw::audio_core::DelayConfig delay_config(const daw_audio_delay_state &state) {
 
 }  // namespace
 
-void render_time_effect_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float,
-  float *output_left, float *output_right) {
+void render_delay_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
   DelayHistory &history = core.delay_histories[processor.delay_slot];
-  // The kernel takes its controls once per few frames, so the parameter lookups run only then.
-  if (history.kernel.control_due()) {
-    history.values = read_delay_values(core, processor, frame);
-    history.config = delay_config(processor.delay);
-  }
-  const float dry_left = std::isfinite(input_left) ? input_left : 0.0F;
-  const float dry_right = std::isfinite(input_right) ? input_right : 0.0F;
-  float left = 0.0F;
-  float right = 0.0F;
-  history.kernel.process(history.values, history.config, dry_left, dry_right, left, right);
-  advance_bypass(core, history.bypass, processor.delay.enabled == 0 || processor.bypassed != 0);
-  *output_left = left + (dry_left - left) * history.bypass;
-  *output_right = right + (dry_right - right) * history.bypass;
+  const daw::audio_core::DelayConfig config = delay_config(processor.delay);
+  const bool bypassed = processor.delay.enabled == 0 || processor.bypassed != 0;
+  const auto control = [&](uint32_t frame) {
+    // The kernel takes its controls once per few frames, so the parameter lookups run only then.
+    if (history.kernel.control_due()) {
+      history.values = read_delay_values(core, processor, frame);
+      history.config = config;
+    }
+    history.kernel.control(history.values, history.config);
+  };
+  const auto still = [&](uint32_t frame) {
+    return history.kernel.still() && history.config == config && history.values == read_delay_values(core, processor, frame);
+  };
+  const auto run = [&](uint32_t begin, uint32_t end) {
+    for (uint32_t index = begin; index < end; ++index) {
+      const float dry_left = std::isfinite(block.left[index]) ? block.left[index] : 0.0F;
+      const float dry_right = std::isfinite(block.right[index]) ? block.right[index] : 0.0F;
+      float left = 0.0F;
+      float right = 0.0F;
+      history.kernel.render(dry_left, dry_right, left, right);
+      advance_bypass(core, history.bypass, bypassed);
+      block.left[index] = left + (dry_left - left) * history.bypass;
+      block.right[index] = right + (dry_right - right) * history.bypass;
+    }
+  };
+  render_processor_block(core, processor, block, control, still, run);
 }
 
 void rest_time_effect_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {

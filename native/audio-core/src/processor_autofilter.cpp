@@ -41,30 +41,31 @@ daw::audio_core::AutoFilterConfig autofilter_config(const daw_audio_autofilter_s
 
 }  // namespace
 
-void render_autofilter_processor(
-  Core &core,
-  GraphRevision::Processor &processor,
-  uint32_t frame,
-  float input_left,
-  float input_right,
-  float,
-  float,
-  float *output_left,
-  float *output_right) {
+void render_autofilter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
   AutoFilterHistory &history = core.autofilter_histories[processor.history_slot];
   if (history.prepared_rate_hz != core.config.sample_rate_hz) {
     history.kernel.prepare(static_cast<double>(core.config.sample_rate_hz));
     history.prepared_rate_hz = core.config.sample_rate_hz;
   }
-  advance_bypass(core, history.bypass, processor.bypassed != 0 || processor.autofilter.enabled == 0);
+  const daw::audio_core::AutoFilterConfig config = autofilter_config(processor.autofilter);
+  const bool bypassed = processor.bypassed != 0 || processor.autofilter.enabled == 0;
   // The wrapped project frame keeps a looped song's LFO on its bar; the block's start is where a mid-block loop wrap is ignored.
-  const daw::audio_core::dsp::LfoTransport transport{
+  daw::audio_core::dsp::LfoTransport transport{
     .tempo_bpm = core.transport.tempo_bpm,
-    .frame = project_time_frame(core) + static_cast<int64_t>(frame),
+    .frame = project_time_frame(core) + static_cast<int64_t>(block.frame),
     .running = core.transport.running != 0,
   };
-  history.kernel.process(autofilter_values(core, processor, frame), autofilter_config(processor.autofilter), transport, history.bypass,
-    input_left, input_right, *output_left, *output_right);
+  const auto control = [&](uint32_t frame) {
+    history.kernel.control(autofilter_values(core, processor, frame), config, transport.tempo_bpm);
+  };
+  const auto still = [&](uint32_t) { return history.kernel.still(); };
+  const auto run = [&](uint32_t begin, uint32_t end) {
+    for (uint32_t index = begin; index < end; ++index, ++transport.frame) {
+      advance_bypass(core, history.bypass, bypassed);
+      history.kernel.render(transport, history.bypass, block.left[index], block.right[index], block.left[index], block.right[index]);
+    }
+  };
+  render_processor_block(core, processor, block, control, still, run);
 }
 
 void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {

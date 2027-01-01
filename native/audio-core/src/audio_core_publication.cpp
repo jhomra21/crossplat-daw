@@ -222,7 +222,7 @@ void carry_node_dip(
     if (keeping_order && std::find(dip.order.begin(), kept_end, index) != kept_end) index = dip.order[taken++];
     const int32_t survivor = plan.processor_remap[index];
     if (survivor >= 0 && plan.processors[static_cast<uint32_t>(survivor)].node_index == node
-      && find_processor_renderer(plan.processors[static_cast<uint32_t>(survivor)].kind) != nullptr) {
+      && find_processor_renderer(plan.processors[static_cast<uint32_t>(survivor)].kind)) {
       order[order_count++] = static_cast<uint16_t>(survivor);
     }
   }

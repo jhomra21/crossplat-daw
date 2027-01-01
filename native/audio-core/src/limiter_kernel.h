@@ -13,11 +13,13 @@
 #include "dsp/latency.h"
 #include "dsp/numeric_safety.h"
 #include "dsp/parameter_smoother.h"
+#include "dsp/stereo.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 namespace daw::audio_core {
 
@@ -111,9 +113,18 @@ class LimiterKernel {
     return !gain_.settling() && fade_left_ == 0 && released(channels_[0]) && released(channels_[1]);
   }
 
+  // One frame: its settings, then its sound.
   void process(const LimiterValues &values, const LimiterConfig &config, float bypass, float input_left, float input_right,
     float &output_left, float &output_right) {
-    configure(config.lookahead_ms);
+    control(values, config);
+    render(bypass, input_left, input_right, output_left, output_right);
+  }
+
+  // Takes the settings of the next frame and moves the gain knob's glide on by it.
+  void control(const LimiterValues &values, const LimiterConfig &config) {
+    wanted_delay_ = latency_frames(config.lookahead_ms, rate_);
+    auto_release_ = config.auto_release;
+    link_ = values.link;
     if (!primed_) {
       gain_.reset(values.gain_db);
       primed_ = true;
@@ -132,7 +143,15 @@ class LimiterKernel {
       cached_release_ms_ = values.release_ms;
       release_ = one_pole(values.release_ms);
     }
+  }
 
+  // Whether another control with the same settings would change nothing.
+  bool still() const { return !gain_.settling(); }
+
+  // One frame with the settings control() took. The lookahead is followed here, because a reset in the middle of a run starts it again.
+  void render(float bypass, float input_left, float input_right, float &output_left, float &output_right) {
+    // A change that arrives while the last one is still crossfading waits for it to finish.
+    if (wanted_delay_ != delay_ && fade_left_ == 0) configure(wanted_delay_);
     const std::array<float, 2> input{
       dsp::flushDenormal(std::isfinite(input_left) ? input_left : 0.0F),
       dsp::flushDenormal(std::isfinite(input_right) ? input_right : 0.0F)};
@@ -161,14 +180,16 @@ class LimiterKernel {
       const float progress = 1.0F - static_cast<float>(fade_left_--) / static_cast<float>(fade_frames_);
       fade = progress * progress * (3.0F - 2.0F * progress);
     }
+    dsp::StereoFloat averaged;
+    for (uint32_t c = 0; c < 2; ++c) averaged[c] = channels_[c].minimum.push(target[c] + (linked - target[c]) * link_, delay_ - ahead_ + 1 + hold_frames_);
+    for (uint32_t box = 0; box < 2; ++box) averaged = boxes_[box].push(averaged, box_lengths_[box]);
     std::array<float, 2> wet{};
     std::array<float, 2> dry{};
     for (uint32_t c = 0; c < 2; ++c) {
       Channel &channel = channels_[c];
-      const float held = channel.minimum.push(target[c] + (linked - target[c]) * values.link, delay_ - ahead_ + 1 + hold_frames_);
-      const float smooth = channel.second.push(channel.first.push(held, box_lengths_[0]), box_lengths_[1]);
-      channel.gain = std::min(smooth, 1.0F + release_coefficient(channel, config.auto_release) * (channel.gain - 1.0F));
-      if (config.auto_release) track_sustain(channel, smooth);
+      const float smooth = averaged[c];
+      channel.gain = std::min(smooth, 1.0F + release_coefficient(channel, auto_release_) * (channel.gain - 1.0F));
+      if (auto_release_) track_sustain(channel, smooth);
       else channel.sustain = 0.0F;
       wet[c] = limited(channel, read);
       dry[c] = channel.dry[read];
@@ -235,31 +256,33 @@ class LimiterKernel {
     float largest() const { return value[head]; }
   };
 
-  // Moving average of the last `length` pushes, started at unity gain. The sum is exact: every ring entry is a float
-  // held in a double.
+  // Moving average of the last `length` pushes of both channels, started at unity gain. The sum is exact: every ring entry is a
+  // float held in a double.
   struct Box {
     static_assert((kMaximumBox & (kMaximumBox - 1)) == 0);
-    std::array<float, kMaximumBox> ring{};
-    double sum = 0.0;
+    std::array<dsp::StereoFloat, kMaximumBox> ring{};
+    dsp::Stereo sum = dsp::Stereo(0.0);
     uint32_t index = 0;
 
     void start(uint32_t length) {
-      ring.fill(1.0F);
-      sum = static_cast<double>(length);
+      ring.fill(dsp::StereoFloat(1.0F));
+      sum = dsp::Stereo(static_cast<double>(length));
       index = 0;
     }
 
     // Keeps the pushes so far and averages the last `length` of them from now on.
     void resize(uint32_t length) {
-      sum = 0.0;
-      for (uint32_t back = 1; back <= length; ++back) sum += static_cast<double>(ring[(index - back) & (kMaximumBox - 1)]);
+      sum = dsp::Stereo(0.0);
+      for (uint32_t back = 1; back <= length; ++back) sum += widened(ring[(index - back) & (kMaximumBox - 1)]);
     }
 
-    float push(float value, uint32_t length) {
-      sum += static_cast<double>(value) - static_cast<double>(ring[(index - length) & (kMaximumBox - 1)]);
+    dsp::StereoFloat push(dsp::StereoFloat value, uint32_t length) {
+      sum += widened(value) - widened(ring[(index - length) & (kMaximumBox - 1)]);
       ring[index++ & (kMaximumBox - 1)] = value;
-      return static_cast<float>(sum / static_cast<double>(length));
+      return __builtin_convertvector(sum / dsp::Stereo(static_cast<double>(length)), dsp::StereoFloat);
     }
+
+    static dsp::Stereo widened(dsp::StereoFloat value) { return __builtin_convertvector(value, dsp::Stereo); }
   };
 
   struct Channel {
@@ -268,8 +291,6 @@ class LimiterKernel {
     std::array<float, 2 * kCapacity> gained{};
     SlidingMaximum peak{};
     SlidingMinimum minimum{};
-    Box first{};
-    Box second{};
     float gain = 1.0F;
     float sustain = 0.0F;
   };
@@ -290,6 +311,16 @@ class LimiterKernel {
   // to one after the next, so a parabola can be fitted around the largest.
   static constexpr uint32_t kGrid = kOversample + 3;
 
+  // The points that are samples themselves.
+  static constexpr bool raw(uint32_t point) { return point == 1 || point == kOversample + 1; }
+
+  using Four = float __attribute__((ext_vector_type(4)));
+  static Four four(const float *from) {
+    Four values;
+    std::memcpy(&values, from, sizeof(values));
+    return values;
+  }
+
   struct Coefficients {
     std::array<std::array<float, kMaximumTaps>, kGrid> point{};
     float bound = 1.0F;  // largest sum of |tap| over the points: no interpolated value exceeds bound * max |x|
@@ -303,7 +334,7 @@ class LimiterKernel {
     constexpr double kPi = 3.14159265358979323846;
     coefficients_.bound = 1.0F;
     for (uint32_t i = 0; i < kGrid; ++i) {
-      if (i == 1 || i == kOversample + 1) continue;  // the raw samples
+      if (raw(i)) continue;
       double sum = 0.0;
       std::array<double, kMaximumTaps> weights{};
       for (uint32_t j = 0; j < kPast + ahead; ++j) {
@@ -331,23 +362,20 @@ class LimiterKernel {
     if (largest * coefficients_.bound <= ceiling_ * kDetectorMargin) return largest * coefficients_.bound;
     const uint32_t taps = kPast + ahead_;
     const float *window = channel.gained.data() + ((write_ - (taps - 1)) & kMask);
-    std::array<float, kGrid> grid{};
+    // Each point sums every fourth product on its own, and the points go through the window together, four samples at a time.
+    std::array<Four, kGrid> partial{};
+    uint32_t j = 0;
+    for (; j + 4 <= taps; j += 4) {
+      const Four samples = four(window + j);
+      for (uint32_t i = 0; i < kGrid; ++i) if (!raw(i)) partial[i] += samples * four(coefficients_.point[i].data() + j);
+    }
+    for (uint32_t lane = 0; j < taps; ++j, ++lane) {
+      for (uint32_t i = 0; i < kGrid; ++i) if (!raw(i)) partial[i][lane] += window[j] * coefficients_.point[i][j];
+    }
+    std::array<float, kGrid> grid;
+    for (uint32_t i = 0; i < kGrid; ++i) grid[i] = std::fabs((partial[i][0] + partial[i][1]) + (partial[i][2] + partial[i][3]));
     grid[1] = std::fabs(window[kPast - 1]);
     grid[kOversample + 1] = std::fabs(window[kPast]);
-    for (uint32_t i = 0; i < kGrid; ++i) {
-      if (i == 1 || i == kOversample + 1) continue;
-      const float *point = coefficients_.point[i].data();
-      std::array<float, 4> partial{};
-      uint32_t j = 0;
-      for (; j + 4 <= taps; j += 4) {
-        partial[0] += window[j] * point[j];
-        partial[1] += window[j + 1] * point[j + 1];
-        partial[2] += window[j + 2] * point[j + 2];
-        partial[3] += window[j + 3] * point[j + 3];
-      }
-      for (uint32_t lane = 0; j < taps; ++j, ++lane) partial[lane] += window[j] * point[j];
-      grid[i] = std::fabs((partial[0] + partial[1]) + (partial[2] + partial[3]));
-    }
     uint32_t at = 1;
     for (uint32_t i = 2; i <= kOversample + 1; ++i) if (grid[i] > grid[at]) at = i;
     // The vertex of the parabola through the largest point and its neighbours: the spacing alone would under-read a
@@ -376,10 +404,7 @@ class LimiterKernel {
                                                  : channel.sustain * auto_decay_);
   }
 
-  void configure(float lookahead_ms) {
-    const uint32_t delay = latency_frames(lookahead_ms, rate_);
-    // A change that arrives while the last one is still crossfading waits for it to finish.
-    if (delay == delay_ || fade_left_ > 0) return;
+  void configure(uint32_t delay) {
     previous_delay_ = delay_;
     delay_ = delay;
     // Unsigned: a delay under kBoxFrames must read as no room, not wrap to a huge one that lets the window pass the delay.
@@ -390,14 +415,9 @@ class LimiterKernel {
     const uint32_t span = delay_ - ahead_ + 1;
     box_lengths_ = {std::min((span + 1) / 2, kMaximumBox), std::min(span / 2, kMaximumBox)};
     hold_frames_ = std::min(static_cast<uint32_t>(std::lround(kHoldMs * 0.001 * rate_)), kHoldCapacity - 2 - span);
-    for (Channel &channel : channels_) {
-      if (previous_delay_ == 0) {
-        channel.first.start(box_lengths_[0]);
-        channel.second.start(box_lengths_[1]);
-      } else {
-        channel.first.resize(box_lengths_[0]);
-        channel.second.resize(box_lengths_[1]);
-      }
+    for (uint32_t box = 0; box < 2; ++box) {
+      if (previous_delay_ == 0) boxes_[box].start(box_lengths_[box]);
+      else boxes_[box].resize(box_lengths_[box]);
     }
     fade_left_ = fade_frames_ = previous_delay_ == 0 ? 0 : std::max(1U, static_cast<uint32_t>(std::lround(kCrossfadeMs * 0.001 * rate_)));
     auto_build_ = one_pole(kAutoBuildMs);
@@ -409,8 +429,10 @@ class LimiterKernel {
   bool primed_ = false;
   std::array<Channel, 2> channels_{};
   std::array<float, kCapacity> ceilings_{};
+  std::array<Box, 2> boxes_{};
   std::array<uint32_t, 2> box_lengths_{1, 1};
   Coefficients coefficients_{};
+  uint32_t wanted_delay_ = 0;
   uint32_t delay_ = 0;
   uint32_t previous_delay_ = 0;
   uint32_t fade_left_ = 0;
@@ -418,6 +440,8 @@ class LimiterKernel {
   uint32_t ahead_ = kMinimumAhead;
   uint32_t hold_frames_ = 0;
   uint32_t write_ = 0;
+  bool auto_release_ = false;
+  float link_ = 1.0F;
   float input_gain_ = 1.0F;
   float ceiling_ = 0.891F;
   float release_ = 0.0F;
