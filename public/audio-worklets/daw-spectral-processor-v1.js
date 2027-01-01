@@ -105,6 +105,7 @@ class Channel {
     this.hpssCount = 0
     this.previousPhaseValid = false
     this.runningValid = false
+    this.mode = -1
   }
 }
 
@@ -438,7 +439,7 @@ class DawSpectralProcessor extends AudioWorkletProcessor {
   }
 
   // A bin is judged on the loudest of itself and its two neighbours (see SpectralKernel::gate).
-  gate(state, bins, re, im, controls) {
+  gate(state, bins, re, im, controls, entered) {
     const { magnitude } = this
     const hop = this.size / this.overlap
     const threshold = Math.pow(10, controls.gateThresholdDb / 20) / this.normalization
@@ -450,7 +451,7 @@ class DawSpectralProcessor extends AudioWorkletProcessor {
     for (let bin = 0; bin < bins; bin += 1) {
       const loudest = Math.max(magnitude[bin], Math.max(magnitude[bin > 0 ? bin - 1 : bin], magnitude[bin + 1 < bins ? bin + 1 : bin]))
       const target = loudest >= threshold ? 1 : 0
-      const gain = state.gateGain[bin]
+      const gain = entered ? 1 : state.gateGain[bin]
       const coefficient = target > gain ? attack : release
       const next = flushDouble(target + coefficient * (gain - target))
 
@@ -579,7 +580,7 @@ class DawSpectralProcessor extends AudioWorkletProcessor {
     }
   }
 
-  noiseReduce(state, bins, re, im, controls) {
+  noiseReduce(state, bins, re, im, controls, entered) {
     const DECISION_DIRECTED = 0.98
     const GAIN_RISE = 0.35
     const GAIN_FALL = 0.8
@@ -615,9 +616,9 @@ class DawSpectralProcessor extends AudioWorkletProcessor {
 
       const noisePower = Math.max(profile * profile, TINY_POWER)
       const ratio = (re[bin] * re[bin] + im[bin] * im[bin]) / noisePower
-      const prior = DECISION_DIRECTED * state.noisePrior[bin] + (1 - DECISION_DIRECTED) * Math.max(ratio - 1, 0)
+      const prior = DECISION_DIRECTED * (entered ? 0 : state.noisePrior[bin]) + (1 - DECISION_DIRECTED) * Math.max(ratio - 1, 0)
       const wiener = Math.max(prior / (1 + prior), floorGain)
-      const previous = state.noiseGain[bin]
+      const previous = entered ? 1 : state.noiseGain[bin]
 
       state.noisePrior[bin] = wiener * wiener * ratio
       state.noiseGain[bin] = flushDouble(previous + (wiener - previous) * (wiener > previous ? GAIN_RISE : GAIN_FALL))
@@ -639,13 +640,24 @@ class DawSpectralProcessor extends AudioWorkletProcessor {
     const im = this.binIm[channel]
     const state = this.channels[channel]
 
+    // What a mode remembers of the frames before stood still while another mode ran.
+    const entered = state.mode !== -1 && state.mode !== this.mode
+
+    if (entered) {
+      state.previousPhaseValid = false
+      state.previousPeakCount = 0
+      state.hpssCount = state.hpssIndex = 0
+    }
+
+    state.mode = this.mode
+
     switch (this.mode) {
       case FREEZE: this.freeze(state, bins, re, im, controls); break
-      case GATE: this.gate(state, bins, re, im, controls); break
+      case GATE: this.gate(state, bins, re, im, controls, entered); break
       case MORPH: this.morph(channel, bins, re, im, controls); break
       case SHIFT_BLUR: this.shiftBlur(state, bins, re, im, controls); break
       case HPSS: this.hpss(state, bins, re, im, controls); break
-      case NOISE_REDUCE: this.noiseReduce(state, bins, re, im, controls); break
+      case NOISE_REDUCE: this.noiseReduce(state, bins, re, im, controls, entered); break
     }
   }
 

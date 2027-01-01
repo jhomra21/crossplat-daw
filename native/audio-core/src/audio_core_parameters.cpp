@@ -37,7 +37,9 @@ void resolve_processor_parameter_frame(
     const auto index = static_cast<size_t>(parameter - parameter_begin);
     core.event_parameter_values[slot][index] = event.value;
     core.event_parameter_valid[slot][index] = true;
-    core.parameter_resolve_due[slot] = true;
+    // An event outranks every other source, so nothing else needs to be resolved for it.
+    core.resolved_parameter_values[slot][index] = event.value;
+    core.resolved_parameter_valid[slot][index] = true;
   }
   if (!core.parameter_resolve_due[slot]) return;
   core.parameter_resolve_due[slot] = parameters != nullptr && parameters->frame_count != 1;
@@ -57,6 +59,11 @@ void resolve_processor_parameter_frame(
     core.resolved_parameter_values[slot][index] = value;
     core.resolved_parameter_valid[slot][index] = valid;
   }
+}
+
+bool processor_parameters_settled(const Core &core, const GraphRevision::Processor &processor) {
+  const uint32_t slot = processor.control_slot;
+  return !core.parameter_resolve_due[slot] && core.parameter_event_cursors[slot] == core.event_ends[slot];
 }
 
 void prepare_processor_parameter_cache(

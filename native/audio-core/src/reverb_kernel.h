@@ -11,6 +11,7 @@
 // cost loop gain. The feedback matrix is a Householder reflection (orthogonal, so the line gains alone set the decay).
 // Arithmetic runs in double and only the delay rings store float, so the legacy worklet reproduces it with Float32Array rings.
 #include "dsp/numeric_safety.h"
+#include "dsp/stereo.h"
 
 #include <algorithm>
 #include <array>
@@ -30,6 +31,8 @@ struct ReverbConfig {
   bool freeze = false;  // the tail stops decaying
   bool flat = false;    // while frozen, bypass the shelves
   bool cut = false;     // while frozen, stop feeding the input into the tail
+
+  bool operator==(const ReverbConfig &) const = default;
 };
 
 struct ReverbValues {
@@ -52,6 +55,8 @@ struct ReverbValues {
   float chorus_amount_ms = 0.6F;
   float chorus_rate_hz = 0.6F;
   float stereo_degrees = 120.0F;
+
+  bool operator==(const ReverbValues &) const = default;
 };
 
 class ReverbKernel {
@@ -145,16 +150,15 @@ class ReverbKernel {
     for (uint32_t line = 0; line < lines_; ++line) {
       const uint32_t slot = line * kMaximumLines / lines_;
       line_base_[line] = kLineFrames48k[slot] * k48_;
-      tap_left_[line] = parity(slot & 6U) ? -1.0 : 1.0;
-      tap_right_[line] = parity(slot & 11U) ? -1.0 : 1.0;
+      line_tap_[line] = {parity(slot & 6U) ? -1.0 : 1.0, parity(slot & 11U) ? -1.0 : 1.0};
       const double angle = 2.0 * kPi * fraction(0.3819660112501051 * static_cast<double>(line + 1U));
       chorus_cos_[line] = std::cos(angle);
       chorus_sin_[line] = std::sin(angle);
     }
     // Walsh-pattern signs would pick out one Hadamard component of the diffuser output, so these are irregular.
     for (uint32_t channel = 0; channel < channels_; ++channel) {
-      diffuser_tap_left_[channel] = kDiffuserTap * diffuser_scale_ * (fraction(0.7548776662466927 * static_cast<double>(channel + 1U)) < 0.5 ? 1.0 : -1.0);
-      diffuser_tap_right_[channel] = kDiffuserTap * diffuser_scale_ * (fraction(0.5698402909980532 * static_cast<double>(channel + 3U)) < 0.5 ? 1.0 : -1.0);
+      const auto tap = [&](double value) { return kDiffuserTap * diffuser_scale_ * (fraction(value) < 0.5 ? 1.0 : -1.0); };
+      diffuser_tap_[channel] = {tap(0.7548776662466927 * static_cast<double>(channel + 1U)), tap(0.5698402909980532 * static_cast<double>(channel + 3U))};
     }
     for (uint32_t stage = 0; stage < kReflectionStages; ++stage) {
       for (uint32_t channel = 0; channel < 2; ++channel) {
@@ -201,8 +205,7 @@ class ReverbKernel {
 
   // Nothing but silence has gone in and round the network for longer than all its delays together, and every control has arrived.
   bool at_rest() const {
-    for (const OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) if (smoother->current != smoother->target) return false;
-    for (const Glide *glide : {&pre_delay_, &onset_, &size_}) if (glide->current != glide->target) return false;
+    if (!arrived()) return false;
     for (uint32_t line = 0; line < lines_; ++line) {
       if ((dynamic_ && !dsp::isSilent(line_allpass_[line])) || (low_active_ && !dsp::isSilent(low_state_[line]))
         || (high_active_ && !dsp::isSilent(high_state_[line]))) return false;
@@ -224,21 +227,20 @@ class ReverbKernel {
     if (moved) steer_delays(size_.current);
   }
 
+  // One frame: its settings, then its sound.
   void process(const ReverbValues &values, const ReverbConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
-    const double dry_left = std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0;
-    const double dry_right = std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0;
-    if (control_due()) apply(values, config);
+    control(values, config);
+    render(input_left, input_right, output_left, output_right);
+  }
 
-    const double wet = wet_.next();
-    const double diffuse = diffuse_.next();
-    const double reflect = reflect_.next();
-    const double diffusion = diffusion_.next();
-    const double input_gain = input_gain_.next();
-    const double freeze = freeze_.next();
-    const double size = size_.next();
-    const double pre_delay = pre_delay_.next();
-    const double onset = onset_.next();
-    const double stereo = stereo_.next();
+  // Takes the settings of the next frame, on the frames where they are due, and moves the glides on by it.
+  void control(const ReverbValues &values, const ReverbConfig &config) {
+    if (control_due()) apply(values, config);
+    for (OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) smoother->next();
+    for (Glide *glide : {&pre_delay_, &onset_, &size_}) glide->next();
+    const double freeze = freeze_.current;
+    const double size = size_.current;
+    const double stereo = stereo_.current;
     if (stereo != stereo_last_) {
       stereo_last_ = stereo;
       stereo_cos_ = std::cos(stereo);
@@ -253,6 +255,24 @@ class ReverbKernel {
       dirty_ = false;
       if (!moved) gliding_ = false;
     }
+  }
+
+  // Whether another control with the settings taken last would change nothing. Lines that are about to stop moving are designed anew
+  // on the frame after that.
+  bool still() const { return arrived() && !gliding_ && dynamic_ == lines_move(); }
+
+  // One frame with the settings control() took. The oscillators and the delays they steer move here.
+  void render(float input_left, float input_right, float &output_left, float &output_right) {
+    if (lines_ == 16U) render_network<16, 16>(input_left, input_right, output_left, output_right);
+    else if (lines_ == 12U) render_network<12, 8>(input_left, input_right, output_left, output_right);
+    else render_network<8, 8>(input_left, input_right, output_left, output_right);
+  }
+
+ private:
+  template <uint32_t Lines, uint32_t Channels>
+  void render_network(float input_left, float input_right, float &output_left, float &output_right) {
+    const double dry_left = std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0;
+    const double dry_right = std::isfinite(input_right) ? static_cast<double>(input_right) : 0.0;
 
     // Input filters.
     double left = dry_left;
@@ -267,75 +287,66 @@ class ReverbKernel {
     }
 
     const uint32_t n = frame_;
-    if ((n & (kControlFrames - 1U)) == 0U) {
+    if (control_due()) {
       turn_oscillators();
-      steer_delays(size);
+      steer_delays(size_.current);
     }
-    const double tail_delay = pre_delay + onset;
+    const double tail_delay = pre_delay_.current + onset_.current;
     const std::array<double, 2> tail_input{read_input(0, tail_delay), read_input(1, tail_delay)};
     std::array<double, 2> early{0.0, 0.0};
-    const double reflection_feed = reflection_feed_.next();
-    if (reflect > 0.0) early = reflections(n, pre_delay, reflect, reflection_feed);
+    if (reflect_.current > 0.0) early = reflections(n, pre_delay_.current, reflect_.current, reflection_feed_.current);
     else silence_reflections(n);
 
-    std::array<double, kMaximumChannels> bus;
-    if (channels_ == 16U) run_diffuser<16>(n, tail_input, bus);
-    else run_diffuser<8>(n, tail_input, bus);
+    const std::array<double, Channels> bus = run_diffuser<Channels>(n, tail_input);
 
     // Loop lines. The diffuser also reaches the output directly, so the tail is already dense while the lines are on their first trip.
-    const double inject = std::sqrt(static_cast<double>(channels_) / static_cast<double>(lines_)) * input_gain;
-    std::array<double, kMaximumLines> out;
+    const double inject = std::sqrt(static_cast<double>(Channels) / static_cast<double>(Lines)) * input_gain_.current;
+    dsp::Stereo tail = dsp::Stereo(0.0);
+    for (uint32_t channel = 0; channel < Channels; ++channel) {
+      // On its own line because each product is rounded before it is added.
+      const dsp::Stereo tapped = diffuser_tap_[channel] * dsp::Stereo(bus[channel]);
+      tail += tapped;
+    }
+    // The lines go through each step together, which lets the compiler take several at a time.
+    std::array<double, Lines> out;
+    for (uint32_t line = 0; line < Lines; ++line) out[line] = static_cast<double>(line_row<Lines>(n - line_whole_[line] - 1U)[line]);
+    if (dynamic_) {
+      for (uint32_t line = 0; line < Lines; ++line) {
+        const double newer = static_cast<double>(line_row<Lines>(n - line_whole_[line])[line]);
+        out[line] += line_eta_[line] * (newer - line_allpass_[line]);
+      }
+    }
+    // Followed while the lines stand still too, so the interpolation starts from the sound of that moment.
+    for (uint32_t line = 0; line < Lines; ++line) line_allpass_[line] = dsp::flushDenormal(out[line]);
+    for (uint32_t line = 0; line < Lines; ++line) out[line] *= line_gain_[line];
+    if (low_active_) run_shelf(low_coefficient_, low_state_, out);
+    if (high_active_) run_shelf(high_coefficient_, high_state_, out);
     double sum = 0.0;
-    double tail_left = 0.0;
-    double tail_right = 0.0;
-    for (uint32_t channel = 0; channel < channels_; ++channel) {
-      tail_left += diffuser_tap_left_[channel] * bus[channel];
-      tail_right += diffuser_tap_right_[channel] * bus[channel];
+    for (uint32_t line = 0; line < Lines; ++line) {
+      sum += out[line];
+      tail += line_tap_[line] * dsp::Stereo(out[line]);
     }
-    for (uint32_t line = 0; line < lines_; ++line) {
-      const float *ring = lines_buffer_ + line;
-      const uint32_t whole = line_whole_[line];
-      double value = static_cast<double>(ring[static_cast<size_t>((n - whole - 1U) & line_mask_) * lines_]);
-      if (dynamic_) {
-        const double newer = static_cast<double>(ring[static_cast<size_t>((n - whole) & line_mask_) * lines_]);
-        value += line_eta_[line] * (newer - line_allpass_[line]);
-        line_allpass_[line] = dsp::flushDenormal(value);
-      }
-      value *= line_gain_[line];
-      if (low_active_) {
-        const double filtered = low_coefficient_[line].b0 * value + low_state_[line];
-        low_state_[line] = dsp::flushDenormal(low_coefficient_[line].b1 * value - low_coefficient_[line].a1 * filtered);
-        value = filtered;
-      }
-      if (high_active_) {
-        const double filtered = high_coefficient_[line].b0 * value + high_state_[line];
-        high_state_[line] = dsp::flushDenormal(high_coefficient_[line].b1 * value - high_coefficient_[line].a1 * filtered);
-        value = filtered;
-      }
-      out[line] = value;
-      sum += value;
-      tail_left += tap_left_[line] * value;
-      tail_right += tap_right_[line] * value;
-    }
-    const double reflection = 2.0 * sum / static_cast<double>(lines_);
-    const double crossfade = diffusion * diffuser_scale_;
-    for (uint32_t line = 0; line < lines_; ++line) {
-      const double fed = tail_input[line & 1U] * feed_ * (1.0 - diffusion) + bus[line % channels_] * crossfade;
-      const double injected = (line >= channels_ ? -fed : fed) * inject;
-      lines_buffer_[static_cast<size_t>(n & line_mask_) * lines_ + line] = dsp::flushDenormal(static_cast<float>(out[line] - reflection + injected));
+    const double reflection = 2.0 * sum / static_cast<double>(Lines);
+    const double crossfade = diffusion_.current * diffuser_scale_;
+    const std::array<double, 2> direct{tail_input[0] * feed_, tail_input[1] * feed_};
+    float *row = line_row<Lines>(n);
+    for (uint32_t line = 0; line < Lines; ++line) {
+      const double fed = direct[line & 1U] * (1.0 - diffusion_.current) + bus[line % Channels] * crossfade;
+      const double injected = (line >= Channels ? -fed : fed) * inject;
+      row[line] = dsp::flushDenormal(static_cast<float>(out[line] - reflection + injected));
     }
 
     input_[0][n & input_mask_] = static_cast<float>(left);
     input_[1][n & input_mask_] = static_cast<float>(right);
-    const float *row = lines_buffer_ + static_cast<size_t>(n & line_mask_) * lines_;
-    const bool silent = dsp::isSilent(left) && dsp::isSilent(right) && std::all_of(row, row + lines_, [](float x) { return x == 0.0F; });
+    const bool silent = dsp::isSilent(left) && dsp::isSilent(right) && std::all_of(row, row + Lines, [](float x) { return x == 0.0F; });
     silent_frames_ = silent ? std::min(silent_frames_ + 1U, settle_frames_) : 0U;
     ++frame_;
 
     // Output: tail and reflections through the DC blocker, the Stereo matrix, then the dry/wet mix.
-    const double tail_gain = diffuse * size_compensation_;
-    const double wet_left = dc_block(0, (tail_left * tail_gain + early[0]) * kWetLevel);
-    const double wet_right = dc_block(1, (tail_right * tail_gain + early[1]) * kWetLevel);
+    const double wet = wet_.current;
+    const double tail_gain = diffuse_.current * size_compensation_;
+    const double wet_left = dc_block(0, (tail[0] * tail_gain + early[0]) * kWetLevel);
+    const double wet_right = dc_block(1, (tail[1] * tail_gain + early[1]) * kWetLevel);
     const double mid = (wet_left + wet_right) * 0.7071067811865476;
     const double side = (wet_left - wet_right) * 0.7071067811865476;
     const double stereo_left = stereo_cos_ * mid + stereo_sin_ * side;
@@ -346,7 +357,6 @@ class ReverbKernel {
     output_right = static_cast<float>(dsp::finiteOrReset(*this, mixed_right));
   }
 
- private:
   struct OnePole {
     double current = 0.0;
     double target = 0.0;
@@ -374,9 +384,30 @@ class ReverbKernel {
     }
   };
 
-  struct Section {
-    double b0 = 1.0, b1 = 0.0, a1 = 0.0;
+  // Every control stands at its target.
+  bool arrived() const {
+    for (const OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) if (smoother->current != smoother->target) return false;
+    for (const Glide *glide : {&pre_delay_, &onset_, &size_}) if (glide->current != glide->target) return false;
+    return true;
+  }
+
+  // A first-order section per line.
+  struct Sections {
+    std::array<double, kMaximumLines> b0{}, b1{}, a1{};
   };
+
+  template <size_t Lines>
+  static void run_shelf(const Sections &c, std::array<double, kMaximumLines> &state, std::array<double, Lines> &values) {
+    for (size_t line = 0; line < Lines; ++line) {
+      const double filtered = c.b0[line] * values[line] + state[line];
+      state[line] = dsp::flushDenormal(c.b1[line] * values[line] - c.a1[line] * filtered);
+      values[line] = filtered;
+    }
+  }
+
+  // The samples of all lines at one frame, side by side.
+  template <uint32_t Lines>
+  float *line_row(uint32_t frame) { return lines_buffer_ + static_cast<size_t>(frame & line_mask_) * Lines; }
 
   struct Biquad {
     double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
@@ -426,7 +457,7 @@ class ReverbKernel {
   // Feed-forward multichannel diffuser: each step delays every channel by its own time, flips some signs and mixes the channels
   // with a Hadamard matrix. Its rings hold the N channels of a frame side by side. The output is left unscaled (diffuser_scale_).
   template <uint32_t N>
-  void run_diffuser(uint32_t n, const std::array<double, 2> &input, std::array<double, kMaximumChannels> &bus) {
+  std::array<double, N> run_diffuser(uint32_t n, const std::array<double, 2> &input) {
     std::array<double, N> x;
     for (uint32_t channel = 0; channel < N; ++channel) x[channel] = input[channel & 1U] * feed_;
     for (uint32_t step = 0; step < steps_; ++step) {
@@ -439,7 +470,7 @@ class ReverbKernel {
       }
       hadamard<N>(x);
     }
-    for (uint32_t channel = 0; channel < N; ++channel) bus[channel] = x[channel];
+    return x;
   }
 
   double read_input(uint32_t channel, double delay) const {
@@ -505,12 +536,16 @@ class ReverbKernel {
     }
   }
 
+  // How far Chorus moves the lines. A modulated allpass read is not exactly lossless (a frozen tail drifted 0.7 dB in 30 s), so
+  // Freeze holds the lines still.
+  double chorus_reach() const { return chorus_depth_ * chorus_gain_ * (1.0 - freeze_.current); }
+  bool lines_move() const { return chorus_reach() > 0.0 || gliding_; }
+
   // After every turn of the oscillators: recomputes the delays they steer. The steps are far under a frame for the amounts the
   // controls allow (Chorus 5 ms at 5 Hz moves a line 0.4 frame per tick at most).
   void steer_delays(double size) {
-    // A modulated allpass read is not exactly lossless (a frozen tail drifted 0.7 dB in 30 s), so Freeze holds the lines still.
-    const double depth = chorus_depth_ * chorus_gain_ * (1.0 - freeze_.current);
-    const bool dynamic = depth > 0.0 || gliding_;
+    const double depth = chorus_reach();
+    const bool dynamic = lines_move();
     if (dynamic_ && !dynamic) dirty_ = true;
     dynamic_ = dynamic;
     if (dynamic) {
@@ -596,11 +631,13 @@ class ReverbKernel {
       low_cut_hz_ = v.low_cut_hz;
       low_cut_active_ = low_cut_hz_ > 20.0F;
       if (low_cut_active_) low_cut_ = design_biquad(true, std::min(static_cast<double>(low_cut_hz_), 0.45 * rate_));
+      else for (InputFilter &filter : input_filter_) filter.low = {};
     }
     if (v.high_cut_hz != high_cut_hz_) {
       high_cut_hz_ = v.high_cut_hz;
       high_cut_active_ = high_cut_hz_ < 20000.0F;
       if (high_cut_active_) high_cut_ = design_biquad(false, std::min(static_cast<double>(high_cut_hz_), 0.45 * rate_));
+      else for (InputFilter &filter : input_filter_) filter.high = {};
     }
     if (decay != decay_ || v.low_shelf_hz != low_shelf_hz_ || v.high_shelf_hz != high_shelf_hz_ || v.low_shelf_db != low_shelf_db_
       || v.high_shelf_db != high_shelf_db_ || c.low_shelf != low_shelf_on_ || c.high_shelf != high_shelf_on_ || c.flat != flat_) {
@@ -614,6 +651,8 @@ class ReverbKernel {
       flat_ = c.flat;
       low_active_ = low_shelf_on_ && std::fabs(static_cast<double>(low_shelf_db_)) > 0.01;
       high_active_ = high_shelf_on_ && std::fabs(static_cast<double>(high_shelf_db_)) > 0.01;
+      if (!low_active_) low_state_.fill(0.0);
+      if (!high_active_) high_state_.fill(0.0);
       dirty_ = true;
     }
   }
@@ -662,13 +701,17 @@ class ReverbKernel {
       if (low_active_) {
         const double q = std::pow(10.0, std::min(loss_db * shelf_weight * (1.0 - 1.0 / low_ratio), headroom_db) / 40.0);
         const double den = 1.0 + low_tan / q;
-        low_coefficient_[line] = {(1.0 + low_tan * q) / den, (low_tan * q - 1.0) / den, (low_tan / q - 1.0) / den};
+        low_coefficient_.b0[line] = (1.0 + low_tan * q) / den;
+        low_coefficient_.b1[line] = (low_tan * q - 1.0) / den;
+        low_coefficient_.a1[line] = (low_tan / q - 1.0) / den;
       }
       if (high_active_) {
         const double q = std::pow(10.0, std::min(loss_db * shelf_weight * (1.0 - 1.0 / high_ratio), headroom_db) / 40.0);
         const double den = 1.0 + high_tan * q;
         const double gain = q * q;
-        high_coefficient_[line] = {gain * (1.0 + high_tan / q) / den, gain * (high_tan / q - 1.0) / den, (high_tan * q - 1.0) / den};
+        high_coefficient_.b0[line] = gain * (1.0 + high_tan / q) / den;
+        high_coefficient_.b1[line] = gain * (high_tan / q - 1.0) / den;
+        high_coefficient_.a1[line] = (high_tan * q - 1.0) / den;
       }
       const double rounded = std::round(frames);
       const double floor_position = rounded - 1.0;
@@ -698,8 +741,7 @@ class ReverbKernel {
   uint32_t input_mask_ = 0;
   std::array<float *, 2> reflection_{};
   uint32_t reflection_mask_ = 0;
-  std::array<double, kMaximumChannels> diffuser_tap_left_{};
-  std::array<double, kMaximumChannels> diffuser_tap_right_{};
+  std::array<dsp::Stereo, kMaximumChannels> diffuser_tap_{};
   std::array<float *, kMaximumSteps> diffuser_{};
   std::array<uint32_t, kMaximumSteps> diffuser_mask_{};
   std::array<std::array<uint32_t, kMaximumChannels>, kMaximumSteps> diffuser_delay_{};
@@ -712,10 +754,9 @@ class ReverbKernel {
   std::array<double, kMaximumLines> line_eta_{};
   std::array<uint32_t, kMaximumLines> line_whole_{};
   std::array<double, kMaximumLines> line_allpass_{};
-  std::array<double, kMaximumLines> tap_left_{};
-  std::array<double, kMaximumLines> tap_right_{};
-  std::array<Section, kMaximumLines> low_coefficient_{};
-  std::array<Section, kMaximumLines> high_coefficient_{};
+  std::array<dsp::Stereo, kMaximumLines> line_tap_{};
+  Sections low_coefficient_;
+  Sections high_coefficient_;
   std::array<double, kMaximumLines> low_state_{};
   std::array<double, kMaximumLines> high_state_{};
   bool low_active_ = false;
