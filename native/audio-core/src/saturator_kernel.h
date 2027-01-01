@@ -173,6 +173,9 @@ class SaturatorKernel {
     shelves_active_ = false;
   }
 
+  // `frames` of silence at rest: only the control steps go on, so a change that comes with the next sound takes effect in time.
+  void rest(uint32_t frames) { frame_ += frames; }
+
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
 
@@ -217,6 +220,11 @@ class SaturatorKernel {
     output_right = static_cast<float>(result[1]);
   }
 
+  bool at_rest() const {
+    for (const auto *smoother : {&drive_, &output_, &wet_, &width_, &low_, &high_, &threshold_, &depth_, &period_}) if (smoother->settling()) return false;
+    return !frequency_.settling() && silent(channels_[0]) && silent(channels_[1]);
+  }
+
   // The input of the last frame delayed by latency_frames(): what a bypassed device passes, so that bypassing keeps the track in step.
   float aligned_dry(uint32_t channel) const { return static_cast<float>(channels_[channel].aligned_dry); }
 
@@ -250,6 +258,8 @@ class SaturatorKernel {
     dsp::Biquad<double> droop;
     double previous = 0.0;
 
+    bool silent() const { return oversampler.silent() && droop.silent() && dsp::isSilent(previous); }
+
     double process(double x) {
       const dsp::PolyphaseIirHalfBand2x::Pair pair = oversampler.up(x);
       const double first = 0.5 * (pair.first + previous);
@@ -282,6 +292,16 @@ class SaturatorKernel {
     }
   };
 
+  // What the settings in use run; the short dry history holds only input.
+  bool silent(const Channel &channel) const {
+    const auto quiet = [](const std::array<dsp::Biquad<double>, 2> &sections) { return sections[0].silent() && sections[1].silent(); };
+    if (shelves_active_ && !(quiet(channel.pre) && quiet(channel.post))) return false;
+    if (!applied_.hi_quality) return true;
+    const bool clips = applied_.post_clip != 0;
+    return channel.oversampler.silent() && channel.droop.silent() && channel.twin[0].silent()
+      && (!clips || (channel.clip_oversampler.silent() && channel.clip_droop.silent() && channel.twin[1].silent()));
+  }
+
   void initialize(const SaturatorValues &values, const SaturatorConfig &config) {
     drive_.reset(values.drive_db);
     output_.reset(values.output_db);
@@ -306,7 +326,13 @@ class SaturatorKernel {
         channel.clip.reset();
       }
     }
-    if (config.hi_quality != applied_.hi_quality || config.post_clip != applied_.post_clip) for (Channel &channel : channels_) channel.twin = {};
+    if (config.hi_quality != applied_.hi_quality || config.post_clip != applied_.post_clip) {
+      for (Channel &channel : channels_) {
+        channel.droop.reset();
+        channel.clip_droop.reset();
+        channel.twin = {};
+      }
+    }
     applied_ = config;
     drive_.setTarget(values.drive_db);
     output_.setTarget(values.output_db);
@@ -373,11 +399,9 @@ class SaturatorKernel {
       channel = Channel{};
       wet = 0.0;
     }
-    double dry_path = dry;
-    channel.aligned_dry = dry;
+    double dry_path = channel.delayed(dry, latency_frames(config.hi_quality, config.post_clip));
+    channel.aligned_dry = dry_path;
     if (config.hi_quality) {
-      dry_path = channel.delayed(dry, latency_frames(true, config.post_clip));
-      channel.aligned_dry = dry_path;
       double twin = dry;
       for (uint32_t stage = 0; stage < (config.post_clip != 0 ? 2U : 1U); ++stage) twin = channel.twin[stage].process(twin);
       dry_path += (twin - dry_path) * std::min(1.0, wet_mix * (1.0 / kTwinFullMix));

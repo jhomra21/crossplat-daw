@@ -1,7 +1,8 @@
-import { hashCanonicalJsonSyncV1, type ProjectSnapshotV2 } from '@daw-browser/control'
+import { canonicalJson, hashRecoveryPayloadSyncV1, type ProjectSnapshotV2 } from '@daw-browser/control'
 
-// Revision and update time are excluded so the digest only moves when the project's content does.
-export const semanticSnapshotDigest = (snapshot: ProjectSnapshotV2) => {
+// Revision and update time are excluded so the digest only moves when the project's content does. Two projects hold the
+// same content exactly when their texts are equal, so a comparison needs no hash.
+export const semanticSnapshotText = (snapshot: ProjectSnapshotV2) => {
   const { revision: _revision, updatedAt: _updatedAt, ...project } = snapshot.project
 
   const content = {
@@ -20,5 +21,9 @@ export const semanticSnapshotDigest = (snapshot: ProjectSnapshotV2) => {
   const withFreezes = snapshot.trackFreezes.length === 0 ? withMappings : { ...withMappings, trackFreezes: snapshot.trackFreezes }
   const withLocators = snapshot.locators.length === 0 ? withFreezes : { ...withFreezes, locators: snapshot.locators }
 
-  return hashCanonicalJsonSyncV1(JSON.parse(JSON.stringify(withLocators)))
+  return canonicalJson(withLocators)
 }
+
+export const semanticTextDigest = hashRecoveryPayloadSyncV1
+
+export const semanticSnapshotDigest = (snapshot: ProjectSnapshotV2) => semanticTextDigest(semanticSnapshotText(snapshot))

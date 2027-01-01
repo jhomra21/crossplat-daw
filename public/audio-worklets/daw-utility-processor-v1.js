@@ -173,6 +173,10 @@ class UtilityKernel {
       this.filterStale = true
     }
 
+    if (config.dcBlock !== this.config.dcBlock) {
+      for (const channel of this.channels) channel.x1 = channel.y1 = 0
+    }
+
     this.config = { ...config }
 
     if (values.gainDb !== this.lastGainDb) {

@@ -39,6 +39,13 @@ class PolyphaseIirHalfBand2x {
     downDelay_ = 0.0;
   }
 
+  bool silent() const {
+    const auto quiet = [](const auto &sections) {
+      return std::all_of(sections.begin(), sections.end(), [](const Section &section) { return isSilent(section.state); });
+    };
+    return quiet(up0_) && quiet(up1_) && quiet(down0_) && quiet(down1_) && isSilent(downDelay_);
+  }
+
   // One base-rate sample in, two doubled-rate samples out (in time order).
   Pair up(double x) {
     if (!std::isfinite(x)) {

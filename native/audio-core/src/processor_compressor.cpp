@@ -35,9 +35,10 @@ void render_compressor_processor(
   if (state.sidechain_enabled != 0) {
     const float frequency_hz = value(DAW_AUDIO_PROCESSOR_PARAMETER_COMPRESSOR_SIDECHAIN_FREQUENCY_HZ, state.sidechain_frequency_hz);
     const float q = value(DAW_AUDIO_PROCESSOR_PARAMETER_COMPRESSOR_SIDECHAIN_Q, state.sidechain_q);
-    if (frequency_hz != history.filter_frequency_hz || q != history.filter_q) {
+    if (frequency_hz != history.filter_frequency_hz || q != history.filter_q || state.sidechain_filter_type != history.filter_type) {
       history.filter_frequency_hz = frequency_hz;
       history.filter_q = q;
+      history.filter_type = state.sidechain_filter_type;
       const BiquadCoefficients filter = rbj_coefficients(sidechain_band_type(state.sidechain_filter_type), frequency_hz, q, 0.0F, core.config.sample_rate_hz);
       history.kernel.set_sidechain(true, {.b0 = filter.b0, .b1 = filter.b1, .b2 = filter.b2, .a1 = filter.a1, .a2 = filter.a2});
     }
@@ -55,5 +56,9 @@ void render_compressor_processor(
   };
   advance_bypass(core, history.bypass, processor.bypassed != 0 || state.enabled == 0);
   history.kernel.process(values, config, history.bypass, input_left, input_right, sidechain_left, sidechain_right, *output_left, *output_right);
+}
+
+bool compressor_at_rest(const Core &core, const GraphRevision::Processor &processor) {
+  return core.compressor_histories[processor.compressor_slot].kernel.at_rest(processor.compressor.auto_release != 0);
 }
 }  // namespace daw::audio_core_internal

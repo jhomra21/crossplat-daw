@@ -2,7 +2,7 @@ import { removeLocalAssetFileUnlocked } from '~/lib/local-assets'
 import { isJsonNumber, isJsonString, type JsonValue } from '@daw-browser/shared'
 import { assetCloudIdMappingKey, isAssetCloudMappingRow } from '~/lib/local-cloud-id-map'
 import { notifyLocalProjectChanged } from '~/lib/local-project-changes'
-import { getProjectDirectoryHandle, retainedAssetPaths, type LocalControlAssetGcRow } from '~/lib/local-project-db'
+import { getProjectDirectoryHandle, retainedAssetPaths, type LocalControlAssetGcRow, type LocalControlRecoveryRow } from '~/lib/local-project-db'
 import { withLocalProjectAssetLock, withLocalStorageRootLock } from '~/lib/local-project-asset-lock'
 import { flushLocalProjectPendingWrites } from '~/lib/local-project-pending-writes'
 import { parseLocalControlRecoveryRow } from './local-control-rows'
@@ -82,7 +82,7 @@ const hasLiveAssetReference = (
 
 const inactiveRecoveryFor = (
   job: LocalControlAssetGcRow,
-  rows: readonly unknown[],
+  rows: readonly LocalControlRecoveryRow[],
   now: number,
 ) => {
   const recovery = rows

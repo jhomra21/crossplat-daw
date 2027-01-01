@@ -107,12 +107,20 @@ class CompressorKernel {
 
   // The caller designs the detector filter (an RBJ high-pass, low-pass or band-pass) and tells the kernel when it changes.
   void set_sidechain(bool enabled, const dsp::BiquadCoefficients &coefficients) {
+    if (enabled != sidechain_enabled_) sidechain_.reset();
     sidechain_enabled_ = enabled;
     sidechain_coefficients_ = coefficients;
   }
 
   // The envelope in dB: at most 0 while compressing, the gain added (at least 0) in Expand.
   float gain_reduction_db() const { return static_cast<float>(envelope_db_); }
+
+  // The envelope is back at 0 dB and the detector has let go; the lookahead line holds only input.
+  bool at_rest(bool auto_release) const {
+    for (const auto *smoother : {&threshold_, &ratio_, &knee_, &makeup_, &output_, &wet_}) if (smoother->settling()) return false;
+    return envelope_db_ == 0.0 && dsp::isSilent(mean_square_) && dsp::isSilent(peak_)
+      && (!auto_release || dsp::isSilent(sustain_)) && (!sidechain_enabled_ || sidechain_.silent());
+  }
 
   void process(const CompressorValues &values, const CompressorConfig &config, float bypass, float input_left, float input_right,
     float sidechain_left, float sidechain_right, float &output_left, float &output_right) {
@@ -202,6 +210,8 @@ class CompressorKernel {
       // The sustain holds while the gain is still coming back, so the slow stage lasts as long as the release it governs.
       if (sign * target < kEngagedDb) sustain_ += (1.0 - sustain_) * auto_build_;
       else if (sign * envelope_db_ > kRecoveredDb) sustain_ = dsp::flushDenormal(sustain_ * auto_decay_);
+    } else {
+      sustain_ = 0.0;
     }
 
     const double gain_db = envelope_db_ + static_cast<double>(makeup) + output;

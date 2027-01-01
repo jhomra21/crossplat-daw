@@ -5,7 +5,7 @@ import type { Track } from '@daw-browser/timeline-core/types'
 import { For, createEffect, createSignal, createUniqueId } from 'solid-js'
 import type { DeviceLevel } from '@daw-browser/audio-engine/device-tap'
 import { GainReduction } from '~/components/effects/device-meters'
-import { reductionOf, stageOf, useDevicePainter, type DeviceRef } from '~/components/effects/device-signal'
+import { reductionOf, stageOf, stageSounds, useDevicePainter, type DeviceRef } from '~/components/effects/device-signal'
 import {
   COMPRESSOR_ATTACK_MS_MAX,
   COMPRESSOR_ATTACK_MS_MIN,
@@ -128,13 +128,14 @@ function CompressorGraph(props: { params: CompressorParams; makeupDb: number; vi
     }
   }
 
-  // The history scrolls at the core's pace, one sample per report; it keeps running until the trace has gone quiet.
+  // The history scrolls at the core's pace, one sample per report; it keeps running until the trace has gone quiet. The core reports
+  // silence too for as long as the session lives, and the graph's floor (-60 dB) lies above what counts as sound.
   useDevicePainter(() => props.device, (device) => {
     history = []
 
     return (frame) => {
       const stage = stageOf(frame.chain, device)
-      history = [...history.slice(1 - HISTORY_SIZE), stage ? { inputDb: peakDb(stage.input), outputDb: peakDb(stage.output), gainReductionDb: reductionOf(stage) } : silentSample]
+      history = [...history.slice(1 - HISTORY_SIZE), stage && stageSounds(stage) ? { inputDb: peakDb(stage.input), outputDb: peakDb(stage.output), gainReductionDb: reductionOf(stage) } : silentSample]
       drawHistory(props.viewMode)
 
       return history.some((sample) => sample !== silentSample)
