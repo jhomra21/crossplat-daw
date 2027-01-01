@@ -47,6 +47,12 @@ class ParameterSmoother {
 
   float target() const { return targetValue_; }
 
+  // Whether aiming at `value` would leave everything as it is, now and on every later sample.
+  bool settledAt(float value) const {
+    if (settling_) return false;
+    return !std::isfinite(value) || (Domain == SmoothDomain::Log ? clampPositive(value) : value) == targetValue_;
+  }
+
   float next() {
     if (!settling_) return targetValue_;
     current_ += coefficient_ * (target_ - current_);

@@ -13,6 +13,16 @@ bool allocate_graph_stage_buffers(Core &core) {
   core.graph_stage_buffers = std::move(buffers);
   return true;
 }
+
+float dynamics_gain_reduction_db(const Core &core, const GraphRevision::Processor &processor) {
+  switch (processor.kind) {
+    case DAW_AUDIO_PROCESSOR_KIND_GATE: return std::max(0.0F, -core.gate_histories[processor.gate_slot].kernel.gain_reduction_db());
+    case DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR:
+      return std::max(0.0F, -core.compressor_histories[processor.compressor_slot].kernel.gain_reduction_db());
+    case DAW_AUDIO_PROCESSOR_KIND_LIMITER: return std::max(0.0F, core.limiter_histories[processor.limiter_slot].kernel.gain_reduction_db());
+    default: return 0.0F;
+  }
+}
 }  // namespace daw::audio_core_internal
 
 namespace {
@@ -26,17 +36,6 @@ float *graph_stage_sample(
   const std::size_t offset = (((static_cast<std::size_t>(stage) * kMaximumGraphNodes + node_index) * 2u + channel)
     * core.config.max_frames_per_block) + frame;
   return core.graph_stage_buffers.get() + offset;
-}
-
-// How much a gate, compressor or limiter is taking off at this frame, in dB (0 or above).
-float dynamics_gain_reduction_db(const Core &core, const GraphRevision::Processor &processor) {
-  switch (processor.kind) {
-    case DAW_AUDIO_PROCESSOR_KIND_GATE: return std::max(0.0F, -core.gate_histories[processor.gate_slot].kernel.gain_reduction_db());
-    case DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR:
-      return std::max(0.0F, -core.compressor_histories[processor.compressor_slot].kernel.gain_reduction_db());
-    case DAW_AUDIO_PROCESSOR_KIND_LIMITER: return std::max(0.0F, core.limiter_histories[processor.limiter_slot].kernel.gain_reduction_db());
-    default: return 0.0F;
-  }
 }
 
 bool is_dynamics_kind(uint32_t kind) {
@@ -238,46 +237,50 @@ void advance_deletion_fades(Core &core, const GraphRevision &graph, uint32_t fra
 
 struct ChainItem {
   uint16_t processor_index = 0;
-  ProcessorRenderer render = nullptr;
+  ProcessorRenderer render;
 };
 constexpr uint32_t kMaximumChainItems = kMaximumNodeChain;
 
-// One processor's sample. Its key is the signal routed to it, or its own input
-// when nothing is. A key from a deleted source fades with that source, and the
-// processor's own input takes over by the amount the keys have faded: once every
-// key is gone the detector reads exactly what it would with no key routed, with
-// no step on the way and no later publication needed.
-void render_chain_frame(
-  Core &core, GraphRevision &graph, const ChainItem &item, uint32_t frame, float &left, float &right) {
-  GraphRevision::Processor &processor = graph.processors[item.processor_index];
-  resolve_processor_parameter_frame(core, processor, frame);
-  const float own_left = processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL ? 0.0F : left;
-  const float own_right = processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL ? 0.0F : right;
-  float sidechain_left = own_left;
-  float sidechain_right = own_right;
-  const GraphRevision::Range sidechain_range = graph.sidechain_edge_ranges[item.processor_index];
-  if (sidechain_range.count > 0) {
-    sidechain_left = 0.0F;
-    sidechain_right = 0.0F;
+// The key a block of one processor listens to: the signals routed to it. A key from a
+// deleted source fades with that source, and the processor's own input takes over by
+// the amount the keys have faded: once every key is gone the detector reads exactly
+// what it would with no key routed, with no step on the way and no later publication
+// needed. A Spectral device has no use for its own input here and gets silence.
+void read_key(
+  Core &core, const GraphRevision &graph, uint32_t processor_index, const ProcessorBlock &block, float *key_left, float *key_right) {
+  const bool own = graph.processors[processor_index].kind != DAW_AUDIO_PROCESSOR_KIND_SPECTRAL;
+  const GraphRevision::Range range = graph.sidechain_edge_ranges[processor_index];
+  const uint32_t end = static_cast<uint32_t>(range.start) + range.count;
+  for (uint32_t index = 0; index < block.frames; ++index) {
+    const uint32_t frame = block.frame + index;
+    float left = 0.0F;
+    float right = 0.0F;
     float key_level = 0.0F;
-    const uint32_t sidechain_end = static_cast<uint32_t>(sidechain_range.start) + sidechain_range.count;
-    for (uint32_t sidechain_position = sidechain_range.start; sidechain_position < sidechain_end; ++sidechain_position) {
-      const uint32_t edge_index = graph.sidechain_edge_indices[sidechain_position];
-      sidechain_left += graph_edge_sample(core, graph, edge_index, 0, frame);
-      sidechain_right += graph_edge_sample(core, graph, edge_index, 1, frame);
+    for (uint32_t position = range.start; position < end; ++position) {
+      const uint32_t edge_index = graph.sidechain_edge_indices[position];
+      left += graph_edge_sample(core, graph, edge_index, 0, frame);
+      right += graph_edge_sample(core, graph, edge_index, 1, frame);
       key_level += edge_join_gain(core, graph, edge_index, frame)
         * (graph.edge_source_indices[edge_index] < graph.node_count ? 1.0F : ghost_edge_fade_gain(core, graph, edge_index, frame));
     }
     key_level = std::min(1.0F, key_level);
-    if (key_level < 1.0F) {
-      sidechain_left += own_left * (1.0F - key_level);
-      sidechain_right += own_right * (1.0F - key_level);
+    if (own && key_level < 1.0F) {
+      left += block.left[index] * (1.0F - key_level);
+      right += block.right[index] * (1.0F - key_level);
     }
+    key_left[index] = left;
+    key_right[index] = right;
   }
+}
+
+// One frame of a processor that has no block renderer.
+void render_chain_frame(
+  Core &core, GraphRevision &graph, const ChainItem &item, uint32_t frame, float sidechain_left, float sidechain_right,
+  float &left, float &right) {
+  GraphRevision::Processor &processor = graph.processors[item.processor_index];
+  resolve_processor_parameter_frame(core, processor, frame);
   float processed_left = 0.0F;
   float processed_right = 0.0F;
-  if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_GATE) core.gate_histories[processor.gate_slot].external_key = sidechain_range.count > 0;
-  if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_COMPRESSOR) core.compressor_histories[processor.compressor_slot].external_key = sidechain_range.count > 0;
   if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) record_spectral_input(core, processor.spectral_slot, left, right, sidechain_left, sidechain_right);
   if (processor.spectral_predecessor >= 0) {
     auto &old = graph.spectral_predecessors[processor.spectral_predecessor];
@@ -287,7 +290,7 @@ void render_chain_frame(
       render_spectral_replacement_step(core, graph, processor, old, slot, frame, left, right,
         sidechain_left, sidechain_right, processed_left, processed_right);
     } else {
-      item.render(core, processor, frame, left, right, sidechain_left, sidechain_right, &processed_left, &processed_right);
+      item.render.frame(core, processor, frame, left, right, sidechain_left, sidechain_right, &processed_left, &processed_right);
       if (processor.spectral_compensation != 0 && core.transport.running != 0
 #if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
         && core.latency_shrunk_revision.load(std::memory_order_relaxed) != graph.revision
@@ -298,7 +301,7 @@ void render_chain_frame(
       }
     }
   } else {
-    item.render(core, processor, frame, left, right, sidechain_left, sidechain_right, &processed_left, &processed_right);
+    item.render.frame(core, processor, frame, left, right, sidechain_left, sidechain_right, &processed_left, &processed_right);
     if (processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL && processor.spectral_compensation != 0
       && core.transport.running != 0
 #if defined(DAW_AUDIO_CORE_ENABLE_NATIVE_GRAPH_HOOKS)
@@ -317,6 +320,37 @@ void render_chain_frame(
     left *= gain;
     right *= gain;
   }
+}
+
+// One processor's frames, in place.
+void render_chain_block(
+  Core &core, GraphRevision &graph, const ChainItem &item, ProcessorBlock block, DeviceTapAccumulator *tap) {
+  GraphRevision::Processor &processor = graph.processors[item.processor_index];
+  const auto measure = [&](std::array<double, 2> &square, std::array<float, 2> &peak) {
+    for (uint32_t index = 0; index < block.frames; ++index) device_tap_accumulate(square, peak, block.left[index], block.right[index]);
+  };
+  if (tap != nullptr) measure(tap->input_square, tap->input_peak);
+  if (tap != nullptr && tap->dynamics) block.gain_reduction_db = &tap->gain_reduction_db;
+  std::array<std::array<float, kProcessorBlockFrames>, 2> key;
+  block.external_key = graph.sidechain_edge_ranges[item.processor_index].count > 0;
+  block.key_left = block.left;
+  block.key_right = block.right;
+  if (block.external_key || processor.kind == DAW_AUDIO_PROCESSOR_KIND_SPECTRAL) {
+    read_key(core, graph, item.processor_index, block, key[0].data(), key[1].data());
+    block.key_left = key[0].data();
+    block.key_right = key[1].data();
+  }
+  if (item.render.block != nullptr) {
+    item.render.block(core, processor, block);
+    for (float *channel : {block.left, block.right}) {
+      for (uint32_t index = 0; index < block.frames; ++index) if (!std::isfinite(channel[index])) channel[index] = 0.0F;
+    }
+  } else {
+    for (uint32_t index = 0; index < block.frames; ++index) {
+      render_chain_frame(core, graph, item, block.frame + index, block.key_left[index], block.key_right[index], block.left[index], block.right[index]);
+    }
+  }
+  if (tap != nullptr) measure(tap->output_square, tap->output_peak);
 }
 
 bool chain_silent(Core &core, uint32_t node_index, uint32_t frame_begin, uint32_t frame_end) {
@@ -390,30 +424,29 @@ bool render_chain_segment(
       if (taps[0] != nullptr && taps[0]->dynamics) taps[0]->gain_reduction_db = dynamics_gain_reduction_db(core, first);
       continue;
     }
-    for (uint32_t frame = frame_begin; frame < frame_end; ++frame) {
-      float &left = *graph_stage_sample(core, kGraphPreFaderStage, node_index, 0, frame);
-      float &right = *graph_stage_sample(core, kGraphPreFaderStage, node_index, 1, frame);
-      const float dry_left = left;
-      const float dry_right = right;
-      for (uint32_t index = 0; index < run_count; ++index) {
-        DeviceTapAccumulator *tap = taps[index];
-        if (tap == nullptr) {
-          render_chain_frame(core, graph, run[index], frame, left, right);
-          continue;
-        }
-        device_tap_accumulate(tap->input_square, tap->input_peak, left, right);
-        render_chain_frame(core, graph, run[index], frame, left, right);
-        device_tap_accumulate(tap->output_square, tap->output_peak, left, right);
-        if (tap->dynamics) {
-          tap->gain_reduction_db = std::max(tap->gain_reduction_db, dynamics_gain_reduction_db(core, graph.processors[run[index].processor_index]));
-        }
+    for (uint32_t frame = frame_begin; frame < frame_end; frame += kProcessorBlockFrames) {
+      const ProcessorBlock block{
+        .frame = frame,
+        .frames = std::min(kProcessorBlockFrames, frame_end - frame),
+        .left = graph_stage_sample(core, kGraphPreFaderStage, node_index, 0, frame),
+        .right = graph_stage_sample(core, kGraphPreFaderStage, node_index, 1, frame),
+      };
+      std::array<std::array<float, kProcessorBlockFrames>, 2> dry;
+      if (first.detached) {
+        std::copy_n(block.left, block.frames, dry[0].begin());
+        std::copy_n(block.right, block.frames, dry[1].begin());
       }
+      for (uint32_t index = 0; index < run_count; ++index) render_chain_block(core, graph, run[index], block, taps[index]);
       if (!first.detached) continue;
-      const float wet = deletion_fade_gain(fade_start + frame, graph.fade_frames);
-      left = dry_left + (left - dry_left) * wet;
-      right = dry_right + (right - dry_right) * wet;
-      if (!std::isfinite(left)) left = 0.0F;
-      if (!std::isfinite(right)) right = 0.0F;
+      for (uint32_t index = 0; index < block.frames; ++index) {
+        const float wet = deletion_fade_gain(fade_start + frame + index, graph.fade_frames);
+        const auto fade = [&](float &sample, float before) {
+          sample = before + (sample - before) * wet;
+          if (!std::isfinite(sample)) sample = 0.0F;
+        };
+        fade(block.left[index], dry[0][index]);
+        fade(block.right[index], dry[1][index]);
+      }
     }
     if (!silent_input) continue;
     rest.silent_frames = chain_silent(core, node_index, frame_begin, frame_end)
@@ -869,7 +902,7 @@ void process_graph(Core &core, const daw_audio_core_process_block &block) {
     for (uint32_t position = processor_range.start; position < processor_end; ++position) {
       const uint32_t processor_index = graph.processor_indices[position];
       const ProcessorRenderer render = find_processor_renderer(graph.processors[processor_index].kind);
-      if (render == nullptr) continue;
+      if (!render) continue;
       if (tapped) {
         const GraphRevision::Processor &processor = graph.processors[processor_index];
         device_tap_add_stage(core.device_tap, processor.instance_id, chain_count, processor.kind,

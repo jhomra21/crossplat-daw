@@ -67,8 +67,11 @@ class WetFinish {
 
   float gain() const { return gain_; }
 
+  // Whether another next() with the same values would change nothing.
+  bool still() const { return !bass_.settling() && !width_.settling() && !output_.settling(); }
+
   bool at_rest(bool safeBass) const {
-    return !bass_.settling() && !width_.settling() && !output_.settling()
+    return still()
       && (!safeBass || (isSilent(low_[0]) && isSilent(low_[1]) && isSilent(low_[2]) && isSilent(low_[3])));
   }
 

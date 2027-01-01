@@ -19,6 +19,7 @@
 #include "dsp/polyphase_iir_half_band.h"
 #include "dsp/granular_window.h"
 #include "dsp/sinc_reader.h"
+#include "dsp/stereo.h"
 #include "dsp/synth_filter.h"
 #include "dsp/synth_oscillator.h"
 
@@ -400,7 +401,7 @@ struct Core;
 bool valid_processor_parameter_target(uint32_t kind, uint32_t target);
 bool valid_processor_parameter_targets(const daw_audio_processor_descriptor &descriptor);
 
-using ProcessorRenderer = void (*)(
+using ProcessorFrameRenderer = void (*)(
   Core &core,
   GraphRevision::Processor &processor,
   uint32_t frame,
@@ -410,6 +411,33 @@ using ProcessorRenderer = void (*)(
   float sidechain_right,
   float *output_left,
   float *output_right);
+
+// The most frames a block renderer is given at once, so its scratch has a fixed size.
+constexpr uint32_t kProcessorBlockFrames = 128;
+
+// Frames [frame, frame + frames) of the block being rendered, processed in place.
+struct ProcessorBlock {
+  uint32_t frame;
+  uint32_t frames;
+  float *left;
+  float *right;
+  // What a detector listens to: the signals routed to the processor (`external_key`), or its own input.
+  const float *key_left = nullptr;
+  const float *key_right = nullptr;
+  bool external_key = false;
+  // Where a gate, compressor or limiter keeps the largest reduction of any frame, while the device view looks at it.
+  float *gain_reduction_db = nullptr;
+};
+
+using ProcessorBlockRenderer = void (*)(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+
+// How a processor kind renders: a block at a time, or a frame at a time for the kinds that have no block renderer.
+struct ProcessorRenderer {
+  ProcessorFrameRenderer frame = nullptr;
+  ProcessorBlockRenderer block = nullptr;
+
+  explicit operator bool() const { return frame != nullptr || block != nullptr; }
+};
 
 struct UtilityHistory {
   daw::audio_core::UtilityKernel kernel;
@@ -444,12 +472,12 @@ struct EqHistory {
   uint32_t design_phase = 0;
   float output_gain = 1.0F;
   float output_gain_db = 0.0F;
-  std::array<std::array<std::array<dsp::Biquad<double>, dsp::kEqMaxSections>, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> filters{};
+  std::array<std::array<dsp::Biquad<dsp::Stereo>, dsp::kEqMaxSections>, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE> filters{};
   // How many of a band's sections ran last; those that join them start from silence.
   std::array<std::array<uint32_t, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> running{};
-  std::array<dsp::PolyphaseIirHalfBand2x, 2> oversamplers{};
+  dsp::PolyphaseIirHalfBand2xOf<dsp::Stereo> oversampler{};
   // Dry signal delayed by the Hi-Quality latency so bypass crossfades between aligned paths.
-  std::array<std::array<float, kDryDelay>, 2> dry{};
+  std::array<std::array<float, 2>, kDryDelay> dry{};
   uint32_t dry_index = 0;
   float bypass = 0.0F;
 };
@@ -463,7 +491,7 @@ enum class NativeGraphStageKind : uint8_t {
 struct NativeGraphStage {
   NativeGraphStageKind kind = NativeGraphStageKind::kBuiltIn;
   uint16_t processor_index = 0;
-  ProcessorRenderer renderer = nullptr;
+  ProcessorRenderer renderer;
   void *attachment = nullptr;
   daw::audio_core::NativeGraphStageRole role = daw::audio_core::NativeGraphStageRole::kEffect;
 };
@@ -495,7 +523,7 @@ inline bool initialize_native_graph_stages(NativeGraphHooks &hooks, const GraphR
       const uint16_t processor_index = graph.processor_indices[position];
       if (stage_count >= kMaximumNativeGraphStagesPerNode) return false;
       const ProcessorRenderer renderer = find_processor_renderer(graph.processors[processor_index].kind);
-      if (renderer == nullptr) return false;
+      if (!renderer) return false;
       hooks.stages[node_index][stage_count++] = {
         .kind = NativeGraphStageKind::kBuiltIn,
         .processor_index = processor_index,
@@ -846,8 +874,6 @@ struct GateHistory {
   float filter_q = 0.0F;
   uint32_t filter_type = 0;
   float bypass = 0.0F;
-  // A key from another track is routed to the gate; Gain and Dry/Wet act on it.
-  bool external_key = false;
 };
 
 struct CompressorHistory {
@@ -857,8 +883,6 @@ struct CompressorHistory {
   float filter_q = 0.0F;
   uint32_t filter_type = 0;
   float bypass = 0.0F;
-  // A key from another track drives the detector; Auto Makeup is off then, as it only means something for the own signal.
-  bool external_key = false;
 };
 
 struct LimiterHistory {
@@ -1359,6 +1383,30 @@ void resolve_processor_parameter_frame(
   Core &core,
   GraphRevision::Processor &processor,
   uint32_t frame);
+// Whether every later frame of the block resolves to the values the last one did: no event is left to take and no
+// value differs from frame to frame.
+bool processor_parameters_settled(const Core &core, const GraphRevision::Processor &processor);
+
+// The loop of every block renderer. `control(frame)` reads the parameters of a frame and moves the glides on by it, `still(frame)`
+// tells whether doing that again with the same values would change nothing, and `run(begin, end)` renders those frames of the
+// block. The controls run once for the rest of the block when nothing is left to move, and otherwise on every frame.
+// What comes from outside is asked here, for all effects at once.
+template <class Control, class Still, class Run>
+void render_processor_block(
+  Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block, Control control, Still still, Run run) {
+  for (uint32_t index = 0; index < block.frames;) {
+    resolve_processor_parameter_frame(core, processor, block.frame + index);
+    control(block.frame + index);
+    const uint32_t end = processor_parameters_settled(core, processor) && still(block.frame + index) ? block.frames : index + 1;
+    run(index, end);
+    index = end;
+  }
+}
+// How much a gate, compressor or limiter is taking off at this frame, in dB (0 or above).
+float dynamics_gain_reduction_db(const Core &core, const GraphRevision::Processor &processor);
+inline void note_gain_reduction(const Core &core, const GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  if (block.gain_reduction_db != nullptr) *block.gain_reduction_db = std::max(*block.gain_reduction_db, dynamics_gain_reduction_db(core, processor));
+}
 void prepare_processor_parameter_cache(
   Core &core,
   GraphRevision::Processor &processor);
@@ -1391,28 +1439,11 @@ BiquadCoefficients rbj_coefficients(uint32_t type, float frequency_hz, float q, 
 inline uint32_t sidechain_band_type(uint32_t filter_type) {
   return filter_type == 1 ? DAW_AUDIO_EQ_BAND_LOWPASS : filter_type == 2 ? DAW_AUDIO_EQ_BAND_BANDPASS : DAW_AUDIO_EQ_BAND_HIGHPASS;
 }
-void render_saturator_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_eq_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_compressor_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
-void render_limiter_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_autofilter_processor(
-  Core &core,
-  GraphRevision::Processor &processor,
-  uint32_t frame,
-  float input_left,
-  float input_right,
-  float,
-  float,
-  float *output_left,
-  float *output_right);
+void render_saturator_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_eq_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_compressor_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_limiter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_autofilter_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_lofi_processor(
   Core &core,
   GraphRevision::Processor &processor,
@@ -1423,19 +1454,13 @@ void render_lofi_processor(
   float,
   float *output_left,
   float *output_right);
-void render_modulation_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_reverb_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right);
-void render_time_effect_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float sidechain_left, float sidechain_right,
-  float *output_left, float *output_right);
-void render_gate_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
+void render_amplitude_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_chorus_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_phaser_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_reverb_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_delay_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
+void render_gate_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block);
 void render_spectral_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);

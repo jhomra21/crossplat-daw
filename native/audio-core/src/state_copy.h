@@ -38,18 +38,20 @@ struct SecondState {
     return bytes != nullptr;
   }
 
-  // Memory for object `index`: what it had if the size is the same.
-  void *object(std::size_t index, std::size_t size) {
+  struct Object { void *memory = nullptr; std::size_t size = 0; std::size_t alignment = 0; };
+
+  // Memory for object `index`: what it had if that fits exactly.
+  void *object(std::size_t index, std::size_t size, std::size_t alignment) {
     if (index == object_count) objects[object_count++] = {};
     Object &object = objects[index];
-    if (object.size == size) return object.memory;
-    ::operator delete(object.memory);
-    object = {.memory = ::operator new(size, std::nothrow), .size = size};
-    if (object.memory == nullptr) object.size = 0;
-    return object.memory;
+    if (object.size == size && object.alignment == alignment) return object.memory;
+    release(object);
+    void *memory = alignment > __STDCPP_DEFAULT_NEW_ALIGNMENT__
+      ? ::operator new(size, std::align_val_t{alignment}, std::nothrow) : ::operator new(size, std::nothrow);
+    if (memory != nullptr) object = {.memory = memory, .size = size, .alignment = alignment};
+    return memory;
   }
 
-  struct Object { void *memory = nullptr; std::size_t size = 0; };
   std::unique_ptr<std::byte[]> bytes{};
   std::size_t byte_count = 0;
   std::unique_ptr<Object[]> objects{};
@@ -60,7 +62,14 @@ struct SecondState {
   bool held = false;
 
  private:
-  void trim(std::size_t count) { while (object_count > count) ::operator delete(objects[--object_count].memory); }
+  // As the slot would free it: the two exchange their objects.
+  static void release(Object &object) {
+    if (object.alignment > __STDCPP_DEFAULT_NEW_ALIGNMENT__) ::operator delete(object.memory, std::align_val_t{object.alignment});
+    else ::operator delete(object.memory);
+    object = {};
+  }
+
+  void trim(std::size_t count) { while (object_count > count) release(objects[--object_count]); }
 };
 
 // Saves the state of the core to a second one, or exchanges the two. The same walk over the state measures it, saves it and swaps
@@ -87,9 +96,8 @@ class StateCopy {
   template <typename Slots>
   void slot(Slots &slots, std::size_t index) {
     using T = std::remove_pointer_t<decltype(slots.find(index))>;
-    static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
     if (mode_ == Mode::kSave) {
-      void *copy = second_->object(object_count_, sizeof(T));
+      void *copy = second_->object(object_count_, sizeof(T), alignof(T));
       complete_ = complete_ && copy != nullptr;
       if (!complete_) return;
       const T &object = *slots.find(index);

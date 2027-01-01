@@ -397,6 +397,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
     const generation = playback.lifecycleGeneration
     const intent = playback.transportIntent
     const wasPlaying = playback.playing
+    const inputs = input.compileInputs?.()
     const current = () => playback.active === session && playback.playing === wasPlaying && generation === playback.lifecycleGeneration && intent === playback.transportIntent
 
     // A compile that throws has changed nothing, and an edit that cannot be installed leaves the old graph playing for
@@ -405,6 +406,12 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
     const failed = (reason: string, result: "failed" | "unsupported" = "failed"): PortableAdoptionAttemptResult => {
       if (!current()) return "unavailable"
       playback.adoptionRefusal = reason
+
+      // Nothing retries what the session cannot carry, so it is said here, once however often the follow asks again.
+      if (result === "unsupported" && (inputs === undefined || inputs !== playback.noticedInputs)) {
+        playback.noticedInputs = inputs
+        input.reportFault?.(editNotAppliedText, { retainPlayback: true })
+      }
 
       return result
     }
@@ -424,8 +431,6 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
       const adoptedLoop = effectiveLoopForStart(playback.recording ? previous.transport : loop, arrangementNow, sampleRate)
       const loopKey = (candidate: AdoptionLoop) => JSON.stringify(loopFramesForTransport(candidate, sampleRate))
       playback.adoptionChangesLoop = loopKey(adoptedLoop) !== loopKey(effectiveLoopForStart(previous.transport, arrangementNow, sampleRate))
-
-      const inputs = input.compileInputs?.()
 
       const compilation = await compileSnapshot({
         ...transport, ...adoptedLoop, state: wasPlaying ? "playing" : "paused", playheadSec: arrangementNow / sampleRate,
@@ -526,17 +531,22 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
         const scheduleLoop: AdoptionLoop = shiftLoopByFrames(runLoop, deltaFrames, sampleRate)
         const candidate = compileFrom(fromFrame, arrangement, scheduleLoop, horizonFrames)
 
-        if (!candidate.supported) return { refusal: failed(candidate.reasons.join(" "), "unsupported") }
+        if (!candidate.supported) {
+          // Too many sources is a length that does not fit, not content the session cannot carry: the searches shorten it.
+          return windowTooLarge(candidate)
+            ? { misfit: candidate.reasons.join(" ") }
+            : { refusal: failed(candidate.reasons.join(" "), "unsupported") }
+        }
 
         // A graph that depends on the origin leaves nothing to publish.
         if (JSON.stringify(candidate.graph) !== provisionalGraph) return { refusal: failed("The graph compiled at the seam differs from the prepared one.") }
         const adopted = reconcileAtSeam({ previous: schedule, next: candidate.schedule, seamFrame: fromFrame, keepsVoices, hasTrack, knobs: (trackId) => knobsOf(candidate.graph, trackId) })
 
-        const misfit = adopted.events.length > maxScheduleEvents
-          ? `The schedule holds ${adopted.events.length} events in ${(horizonFrames / sampleRate).toFixed(2)} s, more than ${maxScheduleEvents}.`
-          : undefined
+        if (adopted.events.length > maxScheduleEvents) {
+          return { misfit: `The schedule holds ${adopted.events.length} events in ${(horizonFrames / sampleRate).toFixed(2)} s, more than ${maxScheduleEvents}.` }
+        }
 
-        return { candidate, adopted, misfit, deltaFrames, runLoop, scheduleLoop }
+        return { candidate, adopted, deltaFrames, runLoop, scheduleLoop }
       }
 
       const preparePages = (sources: Parameters<typeof preparePagedSources>[0]["sources"], reusable: AdoptionCache["preparations"]) => preparePagedSources({
@@ -570,7 +580,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
         if (window.refusal) return window.refusal
 
-        if (window.misfit) {
+        if (!window.candidate) {
           misfit = window.misfit
           continue
         }
@@ -610,7 +620,7 @@ const refreshSchedule = () => refresh(maxLateRefreshRetries)
 
       if (atSeam.refusal) return atSeam.refusal
 
-      if (atSeam.misfit) return failed(atSeam.misfit)
+      if (!atSeam.candidate) return failed(atSeam.misfit)
       const { candidate, adopted, deltaFrames, runLoop, scheduleLoop } = atSeam
       const paged = await preparePages(candidate.sources, owned.preparations)
       owned.preparations = paged.preparations
