@@ -192,11 +192,8 @@ export function createEffectsPanelInstrumentDevice(
   currentTrack: Accessor<Track | undefined>,
   resolveTrackById: (targetId: string) => Track | undefined,
 ): EffectsPanelInstrumentDevice {
-  function getTrackTargetId(): Track["id"] | undefined {
-    if (currentTargetId() === "master") return undefined;
-
-    return currentTrack()?.id;
-  }
+  // A memo, so a clip edit on this track, which makes it a new object, does not read every device again.
+  const getTrackTargetId = createMemo(() => currentTargetId() === "master" ? undefined : currentTrack()?.id);
 
   function getTrackByTargetId(targetId: string): Track | undefined {
     if (targetId === "master") return undefined;

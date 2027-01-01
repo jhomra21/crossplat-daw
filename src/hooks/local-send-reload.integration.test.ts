@@ -47,8 +47,6 @@ const emptyClientState = (localMix: LocalMixMap): TimelineTracksClient => ({
     pendingCreatesById: new Map(),
     removedIds: new Set(),
     committedEditsById: new Map(),
-    draftEditsById: new Map(),
-    previewByTrackId: new Map(),
     historyRefsById: new Map(),
   },
 })

@@ -138,3 +138,32 @@ test('a fully applied replay says nothing', async () => {
   expect(history.canUndo()).toBe(true)
   expect(history.canRedo()).toBe(false)
 })
+
+test('a replay works on its own copy: the tracks the timeline shows and plays keep their clips', async () => {
+  const projectId = `project-${crypto.randomUUID()}`
+  const shown: Track[] = [{ id: 'track-1', name: 'Track', volume: 1, clips: [{ id: 'clip-1', name: 'Clip', color: '#fff', startSec: 4, duration: 2 }] }]
+  let replayed: number | undefined
+
+  const moveBack: NonNullable<Parameters<typeof useTimelineHistory>[0]['replay']>['undo'] = async (_entry, deps) => {
+    deps.actions.commitClipMoves([{ clipId: 'clip-1', trackId: 'track-1', startSec: 1 }])
+    replayed = deps.getTracks()[0]?.clips[0]?.startSec
+
+    return { applied: true, skipped: [] }
+  }
+
+  const history = createRoot((dispose) => {
+    teardown.push(dispose)
+
+    return useTimelineHistory({ projectId: () => projectId, userId: () => 'user-1', bpm: () => 120, getTracks: () => shown, convexClient, convexApi,
+      grantTrackWrite: noop, grantClipWrite: noop, persistLocalMix: noop, replay: { undo: moveBack, redo: moveBack }, notify: noop, notice: noop,
+      getActions: () => ({ ...unusedHistoryActions, commitClipMoves: noop }) })
+  })
+
+  flush()
+  history.pushHistory(deletion(projectId))
+  flush()
+  await history.handleUndo()
+
+  expect(replayed).toBe(1)
+  expect(shown[0]?.clips[0]?.startSec).toBe(4)
+})

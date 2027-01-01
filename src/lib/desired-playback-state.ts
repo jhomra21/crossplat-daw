@@ -3,9 +3,12 @@ import type { FunctionReturnType } from 'convex/server'
 import type { NativeExternalAttachmentPlan } from '@daw-browser/plugin-host-protocol'
 import {
   type AutomationEnvelope,
+  type JsonObject,
   type JsonValue,
+  type TrackInstrumentParams,
   arpeggiatorParamsSchema,
   isDspAudioEffectKind,
+  isJsonObject,
   type DspAudioEffectKind,
   normalizeAudioEffect,
   normalizeAudioEffectRow,
@@ -226,6 +229,16 @@ const ensureTrackFxMap = (fx: ExportFx): TrackFxMap => {
   return trackFx
 }
 
+// The instrument of a stored local row or of the desired state. Both are replaced, never changed in place, and every edit
+// reads all of them again, so what one was read as is kept with it.
+const readInstruments = new WeakMap<object, TrackInstrumentParams | undefined>()
+
+const readHeldInstrument = (params: JsonObject | TrackInstrumentParams) => {
+  if (!readInstruments.has(params)) readInstruments.set(params, readInstrumentParamsFromEffectRow({ type: 'instrument', params }))
+
+  return readInstruments.get(params)
+}
+
 const applyTrackFxPatch = (trackFx: TrackFxMap, trackId: string, patch: TrackFxPatch) => {
   trackFx[trackId] = { ...(trackFx[trackId] ?? { instances: [] }), ...patch }
 }
@@ -316,7 +329,7 @@ export const applyLocalEffectRowsToFx = (fx: ExportFx, rows: readonly LocalEffec
     if (row.effect === 'synth') applyTrackFxPatch(trackFx, row.targetId, { synth: normalizeSynthParams(parseJsonValue(row.params) ?? null) })
 
     if (row.effect === 'instrument') {
-      const instrument = readInstrumentParamsFromEffectRow(row)
+      const instrument = isJsonObject(row.params) ? readHeldInstrument(row.params) : undefined
 
       if (instrument) applyTrackFxPatch(trackFx, row.targetId, { instrument })
     }
@@ -374,7 +387,7 @@ const applyProjectedEffectRowsToFx = (fx: ExportFx, rows: readonly ExportEffectR
     if (row.effect === 'synth') applyTrackFxPatch(trackFx, row.targetId, { synth: normalizeSynthParams(parseJsonValue(row.params) ?? null) })
 
     if (row.effect === 'instrument') {
-      const instrument = readInstrumentParamsFromEffectRow({ type: 'instrument', params: row.params })
+      const instrument = readHeldInstrument(row.params)
 
       if (instrument) applyTrackFxPatch(trackFx, row.targetId, { instrument })
     }

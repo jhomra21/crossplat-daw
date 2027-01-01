@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
-import { join } from "node:path"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import {
   createAccessTokenProvider,
   logout,
@@ -173,6 +173,26 @@ describe("control OAuth primitives", () => {
     }), { mode: 0o600 })
     const lock = await store.acquireRefreshLock(20)
     await lock.release()
+  })
+
+  test("independent stores take the refresh lock one at a time without leftovers", async () => {
+    const store = await temporaryStore()
+    await store.write(expired)
+    const contenders = Array.from({ length: 20 }, () => createCredentialStore(store.path))
+    let holders = 0
+
+    for (let round = 0; round < 5; round += 1) {
+      await Promise.all(contenders.map(async (contender) => {
+        const lock = await contender.acquireRefreshLock()
+        holders += 1
+        expect(holders).toBe(1)
+        await Bun.sleep(2)
+        holders -= 1
+        await lock.release()
+      }))
+    }
+
+    expect((await readdir(dirname(store.path))).sort()).toEqual(["credentials.json"])
   })
 
   test("later login persistence wins after refresh, cleanup, or logout lock holders", async () => {

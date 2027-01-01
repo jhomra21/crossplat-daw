@@ -187,29 +187,23 @@ const runLocalControlTransaction = async <Value>(
 
   const initialRevision = current?.revision ?? 0
 
-  let snapshot = projectLocalControlSnapshotV2({
+  const projectionInput = {
     projectId,
     fallbackMetadata: metadataFor(project),
     entities,
     assets,
     projectState,
     revision: initialRevision,
-  })
+  }
 
-  const legacySnapshot = projectLocalControlSnapshotV1({
-    projectId,
-    fallbackMetadata: metadataFor(project),
-    entities,
-    assets,
-    projectState,
-    revision: initialRevision,
-  })
-
+  let snapshot = projectLocalControlSnapshotV2(projectionInput)
   const digest = semanticSnapshotDigest(snapshot)
 
+  // A version 1 row holds either digest. The V1 projection reads the whole project again, so it is only made when the
+  // present digest does not already answer.
   const migrated = current?.version === 1 && (
-    current.digest === legacySemanticSnapshotDigest(legacySnapshot)
-    || current.digest === digest
+    current.digest === digest
+    || current.digest === legacySemanticSnapshotDigest(projectLocalControlSnapshotV1(projectionInput))
   )
 
   const drifted = current !== undefined && !migrated && current.digest !== digest
@@ -253,14 +247,10 @@ const runLocalControlTransaction = async <Value>(
   }
 
   if (snapshot.project.revision !== state.revision) {
-    snapshot = projectLocalControlSnapshotV2({
-      projectId,
-      fallbackMetadata: metadataFor(project),
-      entities,
-      assets,
-      projectState: projectedProjectState,
-      revision: state.revision,
-    })
+    snapshot = {
+      ...snapshot,
+      project: { ...snapshot.project, revision: state.revision, updatedAt: metadataRow ? updatedAt : snapshot.project.updatedAt },
+    }
   }
 
   if (current === undefined || drifted || migrated) {
@@ -273,6 +263,8 @@ const runLocalControlTransaction = async <Value>(
 
   const writes: Array<() => void> = []
   const removals: Array<() => void> = []
+  const writtenEntities = new Set<string>()
+  const entityKey = (kind: string, id: string) => `${kind}\u0000${id}`
 
   const context: LocalControlTransactionResult = {
     snapshot,
@@ -284,7 +276,7 @@ const runLocalControlTransaction = async <Value>(
         value: nextState,
         updatedAt: nextState.updatedAt,
       }) }) },
-      entity: (row) => { writes.push(() => { tx.objectStore('entities').put(row) }) },
+      entity: (row) => { writtenEntities.add(entityKey(row.kind, row.id)); writes.push(() => { tx.objectStore('entities').put(row) }) },
       externalPluginArtifact: (row) => { writes.push(() => { tx.objectStore('externalPluginArtifacts').put(row) }) },
       asset: (row) => { writes.push(() => { tx.objectStore('assets').put(row) }) },
       projectState: (row) => { writes.push(() => { tx.objectStore('projectState').put(row) }) },
@@ -295,7 +287,8 @@ const runLocalControlTransaction = async <Value>(
       assetGc: (row) => { writes.push(() => { tx.objectStore('controlAssetGc').put(row) }) },
     },
     remove: {
-      entity: (kind, id) => { removals.push(() => { tx.objectStore('entities').delete([kind, id]) }) },
+      // Removals run first, so a row that is also written needs none: the write replaces it.
+      entity: (kind, id) => { removals.push(() => { if (!writtenEntities.has(entityKey(kind, id))) tx.objectStore('entities').delete([kind, id]) }) },
       externalPluginArtifact: (id) => { removals.push(() => { tx.objectStore('externalPluginArtifacts').delete(id) }) },
       asset: (id) => { removals.push(() => { tx.objectStore('assets').delete(id) }) },
       projectState: (key) => { removals.push(() => { tx.objectStore('projectState').delete(key) }) },
