@@ -22,27 +22,38 @@ daw::audio_core::SaturatorValues read_saturator_values(const Core &core, const G
 
 }  // namespace
 
-void render_saturator_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right) {
+void render_saturator_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
   SaturatorHistory &history = core.saturator_histories[processor.history_slot];
-  // The kernel takes its controls once per few frames, so the parameter lookups run only then.
-  if (history.kernel.control_due()) {
-    history.values = read_saturator_values(core, processor, frame);
-    history.config = {.curve = processor.saturator.curve, .post_clip = processor.saturator.post_clip,
-      .hi_quality = processor.saturator.hi_quality != 0, .color = processor.saturator.color != 0};
-  }
-  float left = 0.0F;
-  float right = 0.0F;
-  history.kernel.process(history.values, history.config, std::isfinite(input_left) ? input_left : 0.0F,
-    std::isfinite(input_right) ? input_right : 0.0F, left, right);
-  advance_bypass(core, history.bypass, processor.bypassed != 0 || processor.saturator.enabled == 0);
-  *output_left = bypass_mix(left, history.kernel.aligned_dry(0), history.bypass);
-  *output_right = bypass_mix(right, history.kernel.aligned_dry(1), history.bypass);
+  const daw::audio_core::SaturatorConfig config{.curve = processor.saturator.curve, .post_clip = processor.saturator.post_clip,
+    .hi_quality = processor.saturator.hi_quality != 0, .color = processor.saturator.color != 0};
+  const bool bypassed = processor.bypassed != 0 || processor.saturator.enabled == 0;
+  const auto control = [&](uint32_t frame) {
+    // The kernel takes its controls once per few frames, so the parameter lookups run only then.
+    if (history.kernel.control_due()) {
+      history.values = read_saturator_values(core, processor, frame);
+      history.config = config;
+    }
+    history.kernel.control(history.values, history.config);
+  };
+  const auto still = [&](uint32_t frame) {
+    return history.kernel.still() && history.config == config && history.values == read_saturator_values(core, processor, frame);
+  };
+  const auto run = [&](uint32_t begin, uint32_t end) {
+    for (uint32_t index = begin; index < end; ++index) {
+      float left = 0.0F;
+      float right = 0.0F;
+      history.kernel.render(block.left[index], block.right[index], left, right);
+      advance_bypass(core, history.bypass, bypassed);
+      block.left[index] = bypass_mix(left, history.kernel.aligned_dry(0), history.bypass);
+      block.right[index] = bypass_mix(right, history.kernel.aligned_dry(1), history.bypass);
+    }
+    history.kernel.skip_controls(end - begin - 1);
+  };
+  render_processor_block(core, processor, block, control, still, run);
 }
 
 void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t, uint32_t frames) {
-  core.saturator_histories[processor.history_slot].kernel.rest(frames);
+  core.saturator_histories[processor.history_slot].kernel.skip_controls(frames);
 }
 
 bool saturator_at_rest(const Core &core, const GraphRevision::Processor &processor) {

@@ -83,6 +83,21 @@ AmplitudeConfig amplitude_config(const GraphRevision::Processor &processor) {
 PhaserConfig phaser_config(const daw_audio_phaser_state &state) {
   return {.stages = state.stages, .waveform = state.waveform, .safe_bass = state.safe_bass != 0};
 }
+
+template <class Kernel, class Control>
+void render_modulation_block(
+  Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block, Kernel &kernel, uint32_t enabled, Control control) {
+  float &bypass = core.modulation_histories[processor.history_slot].bypass;
+  const bool bypassed = processor.bypassed != 0 || enabled == 0;
+  const auto still = [&](uint32_t) { return kernel.still(); };
+  const auto run = [&](uint32_t begin, uint32_t end) {
+    for (uint32_t index = begin; index < end; ++index) {
+      advance_bypass(core, bypass, bypassed);
+      kernel.render(bypass, block.left[index], block.right[index], block.left[index], block.right[index]);
+    }
+  };
+  render_processor_block(core, processor, block, control, still, run);
+}
 }  // namespace
 
 bool is_modulation_kind(uint32_t kind) {
@@ -99,47 +114,38 @@ void prepare_modulation_history(ModulationHistory &history, uint32_t kind, uint3
   else history.amplitude.prepare(rate);
 }
 
-void render_modulation_processor(
-  Core &core, GraphRevision::Processor &processor, uint32_t frame,
-  float input_left, float input_right, float, float, float *output_left, float *output_right) {
-  ModulationHistory &history = core.modulation_histories[processor.history_slot];
-  const auto off = [&](uint32_t enabled) { return processor.bypassed != 0 || enabled == 0; };
-  switch (processor.kind) {
-    case DAW_AUDIO_PROCESSOR_KIND_CHORUS:
-    case DAW_AUDIO_PROCESSOR_KIND_FLANGER: {
-      const daw_audio_delay_modulation_state &state = processor.delay_modulation;
-      advance_bypass(core, history.bypass, off(state.enabled));
-      history.chorus.process(delay_modulation_values(core, processor, frame),
-        {.mode = static_cast<ChorusMode>(state.mode), .waveform = state.waveform, .safe_bass = state.safe_bass != 0},
-        history.bypass, input_left, input_right, *output_left, *output_right);
-      return;
-    }
-    case DAW_AUDIO_PROCESSOR_KIND_ENSEMBLE: {
-      const daw_audio_ensemble_state &state = processor.ensemble;
-      advance_bypass(core, history.bypass, off(state.enabled));
-      history.ensemble.process(ensemble_values(core, processor, frame), {.waveform = state.waveform, .safe_bass = state.safe_bass != 0},
-        history.bypass, input_left, input_right, *output_left, *output_right);
-      return;
-    }
-    case DAW_AUDIO_PROCESSOR_KIND_PHASER: {
-      const daw_audio_phaser_state &state = processor.phaser;
-      advance_bypass(core, history.bypass, off(state.enabled));
-      history.phaser.process(phaser_values(core, processor, frame),
-        phaser_config(state), history.bypass, input_left, input_right, *output_left, *output_right);
-      return;
-    }
-    default: {
-      advance_bypass(core, history.bypass, off(processor.amplitude_modulation.enabled));
-      // The wrapped project frame keeps a looped song's LFO on its bar; the block's start is where a mid-block loop wrap is ignored.
-      const dsp::LfoTransport transport{
-        .tempo_bpm = core.transport.tempo_bpm,
-        .frame = project_time_frame(core) + static_cast<int64_t>(frame),
-        .running = core.transport.running != 0,
-      };
-      history.amplitude.process(amplitude_values(core, processor, frame), amplitude_config(processor),
-        transport, history.bypass, input_left, input_right, *output_left, *output_right);
-    }
-  }
+void render_chorus_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  ChorusKernel &kernel = core.modulation_histories[processor.history_slot].chorus;
+  const daw_audio_delay_modulation_state &state = processor.delay_modulation;
+  render_modulation_block(core, processor, block, kernel, state.enabled, [&](uint32_t frame) {
+    kernel.control(delay_modulation_values(core, processor, frame),
+      {.mode = static_cast<ChorusMode>(state.mode), .waveform = state.waveform, .safe_bass = state.safe_bass != 0});
+  });
+}
+
+void render_phaser_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  PhaserKernel &kernel = core.modulation_histories[processor.history_slot].phaser;
+  render_modulation_block(core, processor, block, kernel, processor.phaser.enabled, [&](uint32_t frame) {
+    kernel.control(phaser_values(core, processor, frame), phaser_config(processor.phaser));
+  });
+}
+
+void render_ensemble_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  EnsembleKernel &kernel = core.modulation_histories[processor.history_slot].ensemble;
+  const daw_audio_ensemble_state &state = processor.ensemble;
+  render_modulation_block(core, processor, block, kernel, state.enabled, [&](uint32_t frame) {
+    kernel.control(ensemble_values(core, processor, frame), {.waveform = state.waveform, .safe_bass = state.safe_bass != 0});
+  });
+}
+
+void render_amplitude_block(Core &core, GraphRevision::Processor &processor, const ProcessorBlock &block) {
+  AmplitudeModulationKernel &kernel = core.modulation_histories[processor.history_slot].amplitude;
+  // The wrapped project frame keeps a looped song's LFO on its bar; the block's start is where a mid-block loop wrap is ignored.
+  const int64_t start = project_time_frame(core);
+  render_modulation_block(core, processor, block, kernel, processor.amplitude_modulation.enabled, [&](uint32_t frame) {
+    kernel.control(amplitude_values(core, processor, frame), amplitude_config(processor),
+      {.tempo_bpm = core.transport.tempo_bpm, .frame = start + static_cast<int64_t>(frame), .running = core.transport.running != 0});
+  });
 }
 
 void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames) {
