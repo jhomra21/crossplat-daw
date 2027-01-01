@@ -379,6 +379,7 @@ class CompressorProcessor extends AudioWorkletProcessor {
     const key = enabled ? filterType + ':' + frequencyHz + ':' + q : ''
 
     if (key !== this.kernel.filterKey) {
+      if (!enabled || !this.kernel.filter) this.kernel.s1 = this.kernel.s2 = 0
       this.kernel.filterKey = key
       this.kernel.filter = enabled ? designSidechain(filterType, frequencyHz, q, sampleRate) : null
     }
