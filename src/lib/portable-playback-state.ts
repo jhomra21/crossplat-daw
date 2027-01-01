@@ -93,7 +93,7 @@ export const deferred = <T>() => {
 // The transport counts raw frames straight on through a loop. A segment says how to read raw frames from `fromFrame` on
 // as arrangement frames: the loop in raw frames, and how far raw runs ahead of the arrangement (an adopted loop edit
 // moves the seam to an arrangement position that is not its raw frame).
-type PositionSegment = { fromFrame: number; loop: LoopFrames | undefined; deltaFrames: number }
+export type PositionSegment = { fromFrame: number; loop: LoopFrames | undefined; deltaFrames: number }
 
 export const positionSegmentIndex = (segments: readonly PositionSegment[], frame: number) =>
   Math.max(0, segments.findLastIndex((segment) => segment.fromFrame <= frame))

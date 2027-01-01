@@ -35,6 +35,7 @@ import { TimelineLeftBrowser } from "~/components/timeline/browser/timeline-left
 import type { TimelineLeftBrowserModel } from "~/lib/timeline-browser/browser-types";
 import { MappingBrowser } from "~/components/midi/MappingBrowser";
 import { useMidiMapMode } from "~/context/midi-map-mode";
+import type { PlayheadPath } from "~/lib/heard-position";
 import TimelineOverlays from "~/components/timeline/timeline-overlays";
 import type { TimelineRangeSelection } from "~/lib/timeline-range-selection";
 import { isClipWithinRenderRange } from "~/components/timeline/clip-render-range";
@@ -145,7 +146,7 @@ type Props = {
   loopStartSec: number;
   loopEndSec: number;
   playheadSec: number;
-  playheadLineSec: number;
+  playheadPath: PlayheadPath;
   onLocatePlayhead: (sec: number) => void;
   locators: LocatorRulerModel;
   onSetLoopRegion: (startSec: number, endSec: number) => void;
@@ -562,7 +563,7 @@ export default function TimelineWorkspace(props: Props) {
     get loopEnabled() { return props.loopEnabled; },
     get loopStartSec() { return props.loopStartSec; },
     get loopEndSec() { return props.loopEndSec; },
-    get playheadLineSec() { return props.playheadLineSec; },
+    get playheadPath() { return props.playheadPath; },
     get dropAtNewTrack() { return props.dropAtNewTrack; },
     get marqueeRect() { return props.marqueeSurface === "scrolling" ? props.marqueeRect : null; },
     get rowLayouts() { return props.trackLayout.scrollingRows; },

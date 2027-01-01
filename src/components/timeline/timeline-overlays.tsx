@@ -1,9 +1,10 @@
-import { type Component, For, Show, createMemo } from 'solid-js'
+import { type Component, For, Show, createEffect, createMemo } from 'solid-js'
 import type { TimelineTrackIndex } from '@daw-browser/timeline-core/track-index'
 import { LANE_HEIGHT } from '~/lib/timeline-utils'
 import type { TimeSignature, Track } from '@daw-browser/timeline-core/types'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
 import { insertMarkerRows, type InsertMarker } from '~/lib/insert-marker'
+import type { PlayheadPath } from '~/lib/heard-position'
 import type { TimelineRangeSelection } from '~/lib/timeline-range-selection'
 import type { TimelineTrackLayoutRow } from '~/lib/timeline-track-layout'
 import RecordingPreview, { clipRecordingPreviewToViewport } from '~/components/timeline/RecordingPreview'
@@ -11,6 +12,7 @@ import GridOverlay from '~/components/timeline/GridOverlay'
 import {
   intersectTimelineRangeWithViewport,
   projectTimelineTimeToViewport,
+  timeToViewportX,
 } from '~/lib/timeline-viewport-geometry'
 
 type MarqueeRect = { x: number; y: number; width: number; height: number } | null
@@ -30,7 +32,7 @@ type TimelineOverlaysProps = {
     loopEnabled: boolean
     loopStartSec: number
     loopEndSec: number
-    playheadLineSec: number
+    playheadPath: PlayheadPath
     dropAtNewTrack: boolean
     marqueeRect: MarqueeRect
     rowLayouts: TimelineTrackLayoutRow[]
@@ -96,6 +98,37 @@ const RangeRects: Component<{
   )
 }
 
+// The browser moves the line along its path, so a display frame costs no script, style or paint.
+const PlayheadLine: Component<{ timeline: TimelineOverlaysProps['timeline'] }> = (props) => {
+  let line: HTMLDivElement | undefined
+
+  createEffect(() => {
+    const { visibleStartSec, viewportWidthPx, pixelsPerSecond, durationSec, playheadPath } = props.timeline
+    const geometry = { visibleStartSec, viewportWidthPx, pixelsPerSecond, durationSec }
+
+    return playheadPath.points.map(({ ms, sec }) => ({ ms, transform: `translateX(${timeToViewportX(geometry, sec)}px)` }))
+  }, (steps) => {
+    const first = steps[0]
+    const last = steps.at(-1)
+
+    if (!line || !first || !last) return
+    line.style.transform = last.transform
+
+    if (first === last) return
+    const duration = last.ms - first.ms
+    const motion = line.animate(steps.map(({ ms, transform }) => ({ offset: (ms - first.ms) / duration, transform })), { duration, fill: 'both' })
+    motion.startTime = first.ms
+
+    return () => motion.cancel()
+  })
+
+  return (
+    <div class="absolute inset-0 z-[25] overflow-hidden pointer-events-none">
+      <div ref={(element) => { line = element }} class="absolute top-0 bottom-0 left-0 w-px bg-red-500 pointer-events-none will-change-transform" />
+    </div>
+  )
+}
+
 const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
   const layoutByTrackId = createMemo(() => new Map(
     props.timeline.rowLayouts.map((row) => [row.trackId, row]),
@@ -142,13 +175,6 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
       pixelsPerSecond: props.timeline.pixelsPerSecond,
     })
   })
-
-  const playheadProjection = createMemo(() => projectTimelineTimeToViewport({
-    visibleStartSec: props.timeline.visibleStartSec,
-    viewportWidthPx: props.timeline.viewportWidthPx,
-    pixelsPerSecond: props.timeline.pixelsPerSecond,
-    durationSec: props.timeline.durationSec,
-  }, props.timeline.playheadLineSec))
 
   const insertMarkerOverlayRows = createMemo(() => insertMarkerRows(
     props.timeline.rowLayouts,
@@ -235,12 +261,7 @@ const TimelineOverlays: Component<TimelineOverlaysProps> = (props) => {
           )}
         </For>
       </Show>
-      <Show when={playheadProjection() !== null}>
-        <div
-          class="absolute top-0 bottom-0 left-0 z-[25] w-px bg-red-500 pointer-events-none will-change-transform"
-          style={{ transform: `translateX(${playheadProjection() ?? 0}px)` }}
-        />
-      </Show>
+      <PlayheadLine timeline={props.timeline} />
     </>
   )
 }

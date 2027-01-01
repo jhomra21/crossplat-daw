@@ -660,7 +660,7 @@ const Timeline: Component<TimelineProps> = (props) => {
     reenableProcessorAutomation,
     usesLegacyAudioEngine,
     playheadSec,
-    playheadLineSec,
+    playheadPath,
     enginePlayheadSec,
     handlePause,
     handleStop,
@@ -2931,7 +2931,7 @@ const Timeline: Component<TimelineProps> = (props) => {
         loopStartSec={loopStartSec()}
         loopEndSec={loopEndSec()}
         playheadSec={playheadSec()}
-        playheadLineSec={playheadLineSec()}
+        playheadPath={playheadPath()}
         onLocatePlayhead={locatePlayhead}
         locators={locators.ruler}
         onSetLoopRegion={(s, e) => setLoopRegion(s, e)}

@@ -8,6 +8,7 @@ import { createNativePlaybackController, nativePlaybackFaultText } from '~/lib/d
 import { createPortableBrowserPlaybackController } from '~/lib/portable-browser-playback-controller'
 import type { LivePlaybackCompileContext, LivePlaybackTransport } from '~/lib/live-playback-snapshot'
 import { framePainter } from '~/lib/frame-loop'
+import { standingPath } from '~/lib/heard-position'
 import { createAudioLifecycle } from './playback-audio-lifecycle'
 import { createScheduleReconciliation } from './playback-session-reconciliation'
 import { projectLoadScope } from '~/lib/project-load-state'
@@ -85,8 +86,8 @@ export function useTimelinePlayback(
   const [rebuildingSignal, publishRebuilding] = createSignal(rebuilding)
   const [backendSignal, publishBackend] = createSignal<ActiveAudioBackend>(liveBackend)
   const [playheadSec, setPlayheadSec] = createSignal(0)
-  // The same position for the playhead's line, which moves with every display frame; what follows it reads playheadSec.
-  const [playheadLineSec, setPlayheadLineSec] = createSignal(0)
+  // The same position for the playhead's line, which the display moves on by itself between two of them.
+  const [playheadPath, setPlayheadPath] = createSignal(standingPath(0))
 
   // The latest value for imperative code; read inside an effect it also subscribes to the published signal.
   const isPlaying = () => {
@@ -128,6 +129,7 @@ export function useTimelinePlayback(
   let lastTracks: Track[] = []
   let lastPlayheadUiUpdateMs = 0
   let lastPublishedPlayheadSec = 0
+  let lastPath = standingPath(0)
   // True between a scrub's press and its release: the paused session follows the gesture, not each of its moves.
   let scrubbing = false
   // Where the last Stop interrupted playback, for Shift+Space; the playhead itself went back to the insert marker.
@@ -503,11 +505,12 @@ export function useTimelinePlayback(
       subscribeBrowser: (onValue) => portableBrowserPlayback.subscribeInstrumentActivity(trackId, onValue),
     })(listener)
 
-  const publishPlayhead = (sec: number) => {
+  const publishPlayhead = (sec: number, path = standingPath(sec)) => {
     lastPublishedPlayheadSec = sec
     lastPlayheadUiUpdateMs = readNowMs()
+    lastPath = path
     setPlayheadSec(sec)
-    setPlayheadLineSec(sec)
+    setPlayheadPath(path)
   }
 
   // Where the engine reads the song. It runs ahead of what is heard, which is what the playhead shows.
@@ -515,9 +518,14 @@ export function useTimelinePlayback(
     ? portableBrowserPlayback.currentPositionSec()
     : undefined) ?? lastPublishedPlayheadSec
 
-  // What tick would do with this position event: stop, or publish; an event inside the publish interval costs no frame.
+  const firstHeard = () => !nativePlayback.isActive() && lastPath.segments === undefined && portableBrowserPlayback.heardPositionSec() !== undefined
+
+  // What tick would do with this position event: stop, or publish; an event inside the publish interval costs no frame, unless it is
+  // the first to say what is heard.
   const playheadFrameDue = () => {
     if (!playing || !(nativePlayback.isActive() || portableBrowserPlayback.isActive())) return true
+
+    if (firstHeard()) return true
     const sec = nativePlayback.isActive() ? nativePlayback.currentPositionSec() : portableBrowserPlayback.currentPositionSec()
 
     return readNowMs() - lastPlayheadUiUpdateMs >= PLAYHEAD_UI_UPDATE_INTERVAL_MS
@@ -543,11 +551,10 @@ export function useTimelinePlayback(
       if (
         nowMs - lastPlayheadUiUpdateMs >= PLAYHEAD_UI_UPDATE_INTERVAL_MS
         || Math.abs(sec - lastPublishedPlayheadSec) >= PLAYHEAD_PUBLISH_JUMP_SEC
-      ) publishPlayhead(sec)
-      else if (heardSec !== undefined) setPlayheadLineSec(heardSec)
+        || firstHeard()
+      ) publishPlayhead(sec, heardSec === undefined ? undefined : portableBrowserPlayback.heardPath(lastPath))
 
-      // The line moves with the sound, on every display frame for as long as a session that reports it plays.
-      return heardSec !== undefined
+      return
     }
 
     // No session is left to play: a portable fault has already stopped the transport and said why.
@@ -2317,7 +2324,7 @@ export function useTimelinePlayback(
     subscribeDeviceChainLevels,
     subscribeInstrumentActivity,
     playheadSec,
-    playheadLineSec,
+    playheadPath,
     enginePlayheadSec,
     isStopped,
     handlePlay,

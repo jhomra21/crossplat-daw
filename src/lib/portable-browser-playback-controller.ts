@@ -9,7 +9,7 @@ import { createPlaybackLive } from "~/lib/portable-playback-live"
 import { createPlaybackDeviceTap } from "~/lib/portable-playback-device-tap"
 import { createPlaybackMeters } from "~/lib/portable-playback-meters"
 import { createPlaybackSpectrum } from "~/lib/portable-playback-spectrum"
-import { heardFrame } from "~/lib/heard-position"
+import { heardFrame, heardPath, type PlayheadPath } from "~/lib/heard-position"
 import { createPositionEvents } from "~/lib/playback-position-events"
 
 export type { PortableAdoptionResult, PortableLiveNoteHandle, PortableRecordingDiagnostics } from "~/lib/portable-playback-state"
@@ -95,6 +95,14 @@ export const createPortableBrowserPlaybackController = (input: PortableBrowserPl
       if (!context || !playback.heard || playback.pendingSeekSec !== undefined) return undefined
 
       return arrangementFrameAt(playback.positionSegments, heardFrame(playback.heard, context, performance.now())) / context.sampleRate
+    },
+    // The same position for the moments to come, as long as nothing changes.
+    heardPath: (previous: PlayheadPath) => {
+      const context = input.getAudioContext()
+
+      if (!context || !playback.heard || playback.pendingSeekSec !== undefined) return undefined
+
+      return heardPath(previous, { anchor: playback.heard, segments: playback.positionSegments, clock: context, nowMs: performance.now() })
     },
   }
 }
