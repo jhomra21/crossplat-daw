@@ -328,15 +328,16 @@ describe('createPersistedAutomationState', () => {
 type RemoteEffect = NonNullable<ReturnType<Parameters<typeof useTimelineAutomationController>[0]['remoteEffects']>>[number]
 
 describe('useTimelineAutomationController', () => {
-  type Reply = { accepted: true; sequence: number } | { accepted: false; reason: 'bridge-error' }
+  type Reply = { accepted: true; sequence: number } | { accepted: false; reason: 'bridge-error' | 'stale' | 'unsupported' }
 
-  // Re-enabling the processor lane A is answered by the test; the track lane B has no processor and needs no reply.
+  // Re-enabling the processor lanes A and C is answered by the test; the track lane B has no processor and needs no reply.
   const mountReEnable = () => {
     const previousLocalStorage = globalThis.localStorage
     Reflect.set(globalThis, 'localStorage', { getItem: () => null, setItem: () => {} })
     onTestFinished(() => Reflect.set(globalThis, 'localStorage', previousLocalStorage))
     const targetA = automationTargetKey({ kind: 'track', trackId: 'track-1', effectInstanceId: 'processor-1' }, 'gain')
     const targetB = automationTargetKey({ kind: 'track', trackId: 'track-2' }, 'volume')
+    const targetC = automationTargetKey({ kind: 'track', trackId: 'track-1', effectInstanceId: 'processor-2' }, 'gain')
     const replies: Array<(reply: Reply) => void> = []
     const installed: string[][] = []
     const audioEngine = new AudioEngine()
@@ -358,6 +359,7 @@ describe('useTimelineAutomationController', () => {
         remoteRows: () => [
           { _id: 'a', projectId: 'shared-project', targetKind: 'track', trackId: 'track-1', effectInstanceId: 'processor-1', targetKey: targetA, parameterId: 'gain', enabled: true, points: [{ id: 'a1', timeSec: 0, value: 0.5, interpolation: 'linear' }], updatedAt: 1 },
           { _id: 'b', projectId: 'shared-project', targetKind: 'track', trackId: 'track-2', targetKey: targetB, parameterId: 'volume', enabled: true, points: [{ id: 'b1', timeSec: 0, value: 0.5, interpolation: 'linear' }], updatedAt: 1 },
+          { _id: 'c', projectId: 'shared-project', targetKind: 'track', trackId: 'track-1', effectInstanceId: 'processor-2', targetKey: targetC, parameterId: 'gain', enabled: true, points: [{ id: 'c1', timeSec: 0, value: 0.5, interpolation: 'linear' }], updatedAt: 1 },
         ],
         remoteEffects: () => [],
         audioEngine,
@@ -369,7 +371,7 @@ describe('useTimelineAutomationController', () => {
       })
     })
 
-    return { controller, targetA, targetB, replies, installed }
+    return { controller, targetA, targetB, targetC, replies, installed }
   }
 
   test('a refused re-enable preserves overrides added while publication is pending', async () => {
@@ -384,7 +386,7 @@ describe('useTimelineAutomationController', () => {
   })
 
   test('an accepted re-enable does not schedule a lane overridden while publication was pending', async () => {
-    const { controller, targetA, targetB, replies, installed } = mountReEnable()
+    const { controller, targetA, targetB, targetC, replies, installed } = mountReEnable()
     controller.overrideTarget(targetA)
     const reenable = controller.reEnable()
     controller.overrideTarget(targetB)
@@ -392,7 +394,43 @@ describe('useTimelineAutomationController', () => {
     await reenable
 
     expect(controller.overrideCount()).toBe(1)
-    expect(installed.at(-1)).toEqual([targetA])
+    expect(installed.at(-1)).toEqual([targetA, targetC])
+  })
+
+  test('a re-enable whose session was replaced releases its lanes and keeps an override added meanwhile', async () => {
+    const { controller, targetA, targetB, targetC, replies, installed } = mountReEnable()
+    controller.overrideTarget(targetA)
+    const reenable = controller.reEnable()
+    controller.overrideTarget(targetB)
+    replies[0]?.({ accepted: false, reason: 'stale' })
+    await reenable
+
+    expect(controller.overrideCount()).toBe(1)
+    expect(installed.at(-1)).toEqual([targetA, targetC])
+  })
+
+  test('a lane the replaced session refused before it went is released with the others', async () => {
+    const { controller, targetA, targetC, replies } = mountReEnable()
+    controller.overrideTarget(targetA)
+    controller.overrideTarget(targetC)
+    const reenable = controller.reEnable()
+    replies[0]?.({ accepted: false, reason: 'unsupported' })
+    replies[1]?.({ accepted: false, reason: 'stale' })
+    await reenable
+
+    expect(controller.overrideCount()).toBe(0)
+  })
+
+  test('one lane the session in use refuses keeps every lane of that re-enable overridden', async () => {
+    const { controller, targetA, targetC, replies } = mountReEnable()
+    controller.overrideTarget(targetA)
+    controller.overrideTarget(targetC)
+    const reenable = controller.reEnable()
+    replies[0]?.({ accepted: true, sequence: 1 })
+    replies[1]?.({ accepted: false, reason: 'unsupported' })
+    await reenable
+
+    expect(controller.overrideCount()).toBe(2)
   })
 
   test('a refused re-enable restores its own lanes after a later re-enable started', async () => {

@@ -627,9 +627,13 @@ export function useTimelineAutomationController(options: TimelineAutomationContr
       const owned = [...reEnabledTargetKeys].filter((targetKey) => reEnableOwners.get(targetKey) === operation);
 
       for (const targetKey of owned) reEnableOwners.delete(targetKey);
-      const playbackControlAttempted = results.some((result) => result.accepted || result.reason !== "unavailable");
 
-      if (playbackControlAttempted && results.some((result) => !result.accepted)) {
+      // An override lives only in the session it was made in. While stopped or paused, the release itself can have that
+      // session replaced before it answers, and the next one is compiled with the lanes released.
+      const sessionGone = results.some((result) => !result.accepted
+        && (result.reason === "unavailable" || result.reason === "unprepared" || result.reason === "stale"));
+
+      if (!sessionGone && results.some((result) => !result.accepted)) {
         setOverriddenAutomationTargetKeys(new Set([...currentOverriddenKeys, ...owned]));
 
         return;
