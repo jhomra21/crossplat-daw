@@ -362,6 +362,7 @@ extern "C" daw_audio_core_result daw_audio_core_wasm_graph_initialize_planar(
     wasm_graph_core = nullptr;
     return DAW_AUDIO_CORE_CAPACITY_EXCEEDED;
   }
+  prepare_resampler();
   wasm_graph_max_input_buses = max_input_buses;
   wasm_asset_initialized = false;
   wasm_graph_initialized = true;
@@ -553,7 +554,7 @@ extern "C" void daw_audio_core_wasm_graph_swap_start(uint32_t index) {
 }
 
 extern "C" void daw_audio_core_wasm_graph_drop_start(uint32_t index) {
-  if (wasm_graph_initialized) wasm_graph_core->start_states[index].reset();
+  if (wasm_graph_initialized) wasm_graph_core->start_states[index].held = false;
 }
 
 extern "C" uint32_t daw_audio_core_wasm_graph_free_lfo_heard(void) {

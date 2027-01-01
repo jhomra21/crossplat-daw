@@ -218,6 +218,42 @@ test('a start waits until a new graph is at rest and the clips of the song are t
   expect(standUntilStart(song)).toBe(1)
 })
 
+// The memory of a dropped start is used again. What another graph needs there may be larger, smaller, more or fewer.
+test('a start of a graph that took the place of another sounds like a plain Play', async () => {
+  const orders = [echo, freeLfo, [...echo, ...freeLfo], []]
+
+  const replaced = async (prepares: boolean) => {
+    const song = await openSong(orders[0])
+    const save = song.host.saveStart
+
+    for (const [index, keysEffects] of orders.entries()) {
+      song.host.saveStart = prepares ? save : () => 0
+      song.render(700)
+      expect(song.host.start === null).toBe(!prepares)
+
+      if (index === 0) continue
+      const revision = index + 1
+      song.send({ type: 'prepare-graph', requestId: 20 * revision, snapshot: { ...graph, revision, nodes: graph.nodes.map((entry) => entry.id === 'keys' ? { ...entry, processorOrder: keysEffects } : entry) } })
+      song.send({ type: 'publish-graph', requestId: 20 * revision + 1, revision })
+      song.send({ type: 'install-schedule', requestId: 20 * revision + 2, schedule: {
+        revision, transportEpoch: 1, sampleRateHz: 48_000, bpm: 120, timeOrigin: { timelineSec: 0, frame: 0 },
+        events: [{ frame: 300, sequence: 2, type: 'note-on', target: { kind: 'instrument', trackId: 'keys' }, noteId: 1, pitch: 72, velocity: 0.8 }],
+      } })
+    }
+
+    song.render(700)
+    const stood = prepares ? song.host.start.savedAt : 0
+    song.play()
+
+    return { sound: song.render(playedBlocks), stood, prepared: prepares }
+  }
+
+  const prepared = await replaced(true)
+  const plain = await replaced(false)
+  expect(peak(prepared.sound)).toBeGreaterThan(0.01)
+  expect(firstDifference(prepared.sound.slice(0, (playedBlocks * 128) - latency), plain.sound.slice(latency))).toBe(-1)
+})
+
 test('a free-running LFO is never more than a second behind, and a start stands ready all the time', async () => {
   const second = 48_000 / 128
   const song = await openSong(freeLfo)

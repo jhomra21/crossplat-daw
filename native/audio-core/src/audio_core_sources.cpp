@@ -148,11 +148,11 @@ double bessel_i0(double x) {
 }
 
 // The prototype at the asset's Nyquist, stretched by scale: sinc(t / scale) / scale under a Kaiser window over +-kResamplerHalfTaps.
-double resampler_weight(double offset, double scale) {
+double resampler_weight(double offset, double scale, double window_peak) {
   const double t = offset / scale;
   if (std::fabs(t) >= kResamplerHalfTaps) return 0.0;
   const double x = t / kResamplerHalfTaps;
-  const double window = bessel_i0(kResamplerKaiserBeta * std::sqrt(1.0 - x * x)) / bessel_i0(kResamplerKaiserBeta);
+  const double window = bessel_i0(kResamplerKaiserBeta * std::sqrt(1.0 - x * x)) / window_peak;
   const double pit = 3.14159265358979323846 * t;
   return (t == 0.0 ? 1.0 : std::sin(pit) / pit) * window / scale;
 }
@@ -160,6 +160,7 @@ double resampler_weight(double offset, double scale) {
 const ResamplerTables &resampler_tables() {
   static const ResamplerTables tables = [] {
     ResamplerTables built{};
+    const double window_peak = bessel_i0(kResamplerKaiserBeta);
     uint32_t offset = 0;
     for (uint32_t index = 0; index < kResamplerScaleCount; ++index) {
       built.offsets[index] = offset;
@@ -169,7 +170,7 @@ const ResamplerTables &resampler_tables() {
         float *row = built.rows.data() + offset;
         double sum = 0.0;
         for (uint32_t tap = 0; tap < taps; ++tap) {
-          const double weight = resampler_weight(static_cast<double>(tap) - static_cast<double>(taps / 2) + 1 - fraction, kResamplerScales[index]);
+          const double weight = resampler_weight(static_cast<double>(tap) - static_cast<double>(taps / 2) + 1 - fraction, kResamplerScales[index], window_peak);
           row[tap] = static_cast<float>(weight);
           sum += weight;
         }

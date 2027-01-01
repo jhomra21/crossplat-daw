@@ -101,26 +101,21 @@ bool save_start_state(Core &core, uint32_t index, uint32_t frames) {
     || fades_under_way(core)) return false;
   StateCopy measure;
   copy_state(core, measure, frames);
-  auto &slot = core.start_states[index];
-  slot.reset(new (std::nothrow) daw::audio_core::SecondState);
-  if (!slot) return false;
-  daw::audio_core::SecondState &start = *slot;
+  daw::audio_core::SecondState &start = core.start_states[index];
   start.frames = frames;
-  start.bytes.reset(new (std::nothrow) std::byte[measure.size()]);
-  start.objects.reset(new (std::nothrow) void *[measure.object_count()]);
-  if (start.bytes && start.objects) {
-    StateCopy save(StateCopy::Mode::kSave, start);
-    copy_state(core, save, frames);
-    if (save.complete()) return true;
-  }
-  slot.reset();
-  return false;
+  start.held = false;
+  if (!start.make_room(measure.size(), measure.object_count())) return false;
+  StateCopy save(StateCopy::Mode::kSave, start);
+  copy_state(core, save, frames);
+  start.held = save.complete();
+  return start.held;
 }
 
 void swap_start_state(Core &core, uint32_t index) {
-  if (!core.start_states[index]) return;
-  StateCopy swap(StateCopy::Mode::kSwap, *core.start_states[index]);
-  copy_state(core, swap, core.start_states[index]->frames);
+  daw::audio_core::SecondState &start = core.start_states[index];
+  if (!start.held) return;
+  StateCopy swap(StateCopy::Mode::kSwap, start);
+  copy_state(core, swap, start.frames);
 }
 
 bool free_lfo_heard(const Core &core) {

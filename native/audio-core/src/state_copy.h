@@ -7,21 +7,60 @@
 #include <memory>
 #include <new>
 #include <type_traits>
+#include <utility>
 
 namespace daw::audio_core {
 
 // A second state of the core: the bytes of what lies in the core itself, and copies of the objects its slots own. A copied object
-// shares what it points to with its original, so it is freed without its destructor.
+// shares what it points to with its original, so it is freed without its destructor. The memory stays for the next save, which the
+// audio thread makes every second: only what has another size by then is allocated again.
 struct SecondState {
   SecondState() = default;
   SecondState(const SecondState &) = delete;
   SecondState &operator=(const SecondState &) = delete;
-  ~SecondState() { for (std::size_t index = 0; index < object_count; ++index) ::operator delete(objects[index]); }
+  ~SecondState() { trim(0); }
 
+  // False when the heap has no room.
+  bool make_room(std::size_t size, std::size_t count) {
+    if (size != byte_count) {
+      bytes.reset();
+      bytes.reset(new (std::nothrow) std::byte[size]);
+      byte_count = bytes ? size : 0;
+    }
+    trim(count);
+    if (count > capacity) {
+      std::unique_ptr<Object[]> more(new (std::nothrow) Object[count]);
+      if (!more) return false;
+      std::copy_n(objects.get(), object_count, more.get());
+      objects = std::move(more);
+      capacity = count;
+    }
+    return bytes != nullptr;
+  }
+
+  // Memory for object `index`: what it had if the size is the same.
+  void *object(std::size_t index, std::size_t size) {
+    if (index == object_count) objects[object_count++] = {};
+    Object &object = objects[index];
+    if (object.size == size) return object.memory;
+    ::operator delete(object.memory);
+    object = {.memory = ::operator new(size, std::nothrow), .size = size};
+    if (object.memory == nullptr) object.size = 0;
+    return object.memory;
+  }
+
+  struct Object { void *memory = nullptr; std::size_t size = 0; };
   std::unique_ptr<std::byte[]> bytes{};
-  std::unique_ptr<void *[]> objects{};
+  std::size_t byte_count = 0;
+  std::unique_ptr<Object[]> objects{};
   std::size_t object_count = 0;
+  std::size_t capacity = 0;
   uint32_t frames = 0;
+  // A state is saved here. Without one the memory only waits for the next.
+  bool held = false;
+
+ private:
+  void trim(std::size_t count) { while (object_count > count) ::operator delete(objects[--object_count].memory); }
 };
 
 // Saves the state of the core to a second one, or exchanges the two. The same walk over the state measures it, saves it and swaps
@@ -50,18 +89,13 @@ class StateCopy {
     using T = std::remove_pointer_t<decltype(slots.find(index))>;
     static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
     if (mode_ == Mode::kSave) {
-      void *copy = ::operator new(sizeof(T), std::nothrow);
+      void *copy = second_->object(object_count_, sizeof(T));
       complete_ = complete_ && copy != nullptr;
-      if (!complete_) {
-        ::operator delete(copy);
-        return;
-      }
+      if (!complete_) return;
       std::memcpy(copy, static_cast<void *>(slots.find(index)), sizeof(T));
-      second_->objects[object_count_] = copy;
-      second_->object_count = object_count_ + 1;
     }
     if (mode_ == Mode::kSwap) {
-      void *&held = second_->objects[object_count_];
+      void *&held = second_->objects[object_count_].memory;
       held = slots.exchange(index, static_cast<T *>(held));
     }
     ++object_count_;

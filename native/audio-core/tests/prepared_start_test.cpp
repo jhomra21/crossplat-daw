@@ -104,7 +104,7 @@ void beside() {
     }
     const size_t compared = stands;
     swap_start_state(core, 0);
-    core.start_states[0].reset();
+    core.start_states[0].held = false;
     while (plays < song.size()) plays = block(song, playing_beside, plays, song.size());
 
     Planar head = standing_alone;

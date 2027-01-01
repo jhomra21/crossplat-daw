@@ -1221,7 +1221,7 @@ struct Core {
   std::unique_ptr<unsigned char[]> instrument_validation_storage{};
   // The starts of the song beside the state that stands (save_start_state): one that is ready and a newer one the host renders to
   // replace it. Null when there is none.
-  std::array<std::unique_ptr<daw::audio_core::SecondState>, 2> start_states{};
+  std::array<daw::audio_core::SecondState, 2> start_states{};
 };
 
 // Copies the state of a stopped core, for the host to render the song's next `frames` frames in while the core goes on standing.
