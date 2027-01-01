@@ -53,6 +53,7 @@ import type {
 } from "@daw-browser/timeline-core/types";
 import type { TimelineTrackIndex } from "@daw-browser/timeline-core/track-index";
 import type { RuntimeTrack } from "~/lib/timeline-runtime-types";
+import { keepLaneClips, type LaneClip } from "./lane-clips";
 import type { ClipFades } from "@daw-browser/timeline-core/clip-fades";
 import { automationTargetKey, createAutomationTarget } from "@daw-browser/shared";
 import type { TimelineWorkspaceAutomationModel } from "~/hooks/useTimelineAutomationController";
@@ -72,7 +73,7 @@ import { createClipCanvasLayer } from "./ClipCanvasLayer";
 import { DrawnWindow } from "./DrawnWindow";
 import type { BrowserVst3Tracks } from "./create-browser-vst3-disabled-tracks";
 
-const NO_CLIPS: ReadonlyArray<{ clip: RuntimeTrack["clips"][number]; track: RuntimeTrack }> = [];
+const NO_CLIPS: readonly LaneClip[] = [];
 
 const createViewportRedrawState = () => {
   const [version, setVersion] = createSignal(0);
@@ -300,27 +301,27 @@ export default function TimelineWorkspace(props: Props) {
 
   const scrollingRowTops = createMemo(() => new Map(props.trackLayout.scrollingRows.map((row) => [row.trackId, row.topPx])));
 
-  // A dragged clip keeps its element in the lane it came from, as long as the lane under the pointer shows clips.
-  const dragged = createMemo(() => {
-    const from = new Map<string, Track["id"]>();
-    const awayByTrackId = new Map<Track["id"], Array<{ clip: RuntimeTrack["clips"][number]; track: RuntimeTrack }>>();
-
-    if (props.draggedFrom.size === 0) return { from, awayByTrackId };
+  // The clips each lane has elements for. A dragged clip stays in the lane it came from, as long as the lane under the pointer shows
+  // clips. One list per lane, made in one place: a lane that got its own clips and the dragged ones apart would be without the clip
+  // for a moment, and its element would be made again. A list that did not change stays the same object.
+  const laneClips = createMemo<ReadonlyMap<Track["id"], readonly LaneClip[]>>((previous) => {
+    const byTrackId = new Map<Track["id"], LaneClip[]>();
 
     for (const track of props.tracks) {
-      if (track.collapsed === true || !scrollingRowTops().has(track.id)) continue;
+      const showsClips = track.collapsed !== true && scrollingRowTops().has(track.id);
 
       for (const clip of track.clips) {
-        const fromTrackId = props.draggedFrom.get(clip.id);
+        const fromTrackId = showsClips ? props.draggedFrom.get(clip.id) : undefined;
+        const laneId = fromTrackId ?? track.id;
+        const entry = { clip, track, lifted: fromTrackId !== undefined };
+        const lane = byTrackId.get(laneId);
 
-        if (fromTrackId === undefined) continue;
-        from.set(clip.id, fromTrackId);
-
-        if (fromTrackId !== track.id) awayByTrackId.set(fromTrackId, [...awayByTrackId.get(fromTrackId) ?? [], { clip, track }]);
+        if (lane) lane.push(entry);
+        else byTrackId.set(laneId, [entry]);
       }
     }
 
-    return { from, awayByTrackId };
+    return new Map([...byTrackId].map(([trackId, entries]) => [trackId, keepLaneClips(previous?.get(trackId), entries)]));
   });
 
   const frozenTracks = createFrozenTrackStatus({ projectId: () => props.automation.projectId, tracks: () => props.tracks, bpm: () => props.bpm });
@@ -547,8 +548,7 @@ export default function TimelineWorkspace(props: Props) {
             clipCanvas={laneProps.isReturn === true ? returnsLayer.canvas : lanesLayer.canvas}
             canvasTopPx={laneProps.row.topPx}
             laneCanvasTopPx={(trackId) => scrollingRowTops().get(trackId) ?? laneProps.row.topPx}
-            draggedFrom={dragged().from}
-            draggedAway={dragged().awayByTrackId.get(laneProps.row.trackId) ?? NO_CLIPS}
+            clips={laneClips().get(laneProps.row.trackId) ?? NO_CLIPS}
             timeToX={props.viewport.timeToX}
             clientXToTime={(clientX) => {
               const scrollElement = timelineScrollElement;

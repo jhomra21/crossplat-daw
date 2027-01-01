@@ -21,6 +21,7 @@ import type { AudioPcmSourceResolver } from '~/lib/audio-pcm-source-resolver'
 import { intersectTimelineRangeWithViewport, type DrawnTimelineWindow, type TimelineViewportRange } from '~/lib/timeline-viewport-geometry'
 import { isClipWithinRenderRange } from './clip-render-range'
 import { quantizeSecToGrid } from '~/lib/timeline-utils'
+import type { LaneClip } from './lane-clips'
 import type { TimeCommands } from '~/lib/timeline-section-edit'
 import { RECORDING_TARGET_FINISHING, RECORDING_TARGET_LOCKED_BADGE, RECORDING_TARGET_LOCKED_REASON, type RecordingTargetLock } from '~/lib/track-recording-target'
 
@@ -57,10 +58,7 @@ type TrackLaneProps = {
   // The lane's place on the clip canvas, and that of any other lane.
   canvasTopPx: number
   laneCanvasTopPx: (trackId: Track['id']) => number
-  // Clips being dragged, with the track each came from: its lane keeps the element until the drop.
-  draggedFrom: ReadonlyMap<string, Track['id']>
-  // Those that came from this track and are over another one now.
-  draggedAway: ReadonlyArray<{ clip: Track['clips'][number]; track: Track }>
+  clips: readonly LaneClip[]
   timeToX: (timeSec: number) => number
   clientXToTime: (clientX: number) => number
   gridEnabled: boolean
@@ -181,15 +179,7 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
     }
   })
 
-  const laneEntries = createMemo(() => [
-    ...props.track.clips
-      .filter((clip) => (props.draggedFrom.get(clip.id) ?? props.track.id) === props.track.id)
-      .map((clip) => ({ clip, track: props.track })),
-    ...props.draggedAway,
-  ])
-
-  // Apart from the entries, so a move of the window hands the clips that stay the same entry and none of them is updated.
-  const laneClips = createMemo(() => laneEntries().filter(({ clip }) => isClipWithinRenderRange(clip, props.mounted)))
+  const mountedClips = createMemo(() => props.clips.filter(({ clip }) => isClipWithinRenderRange(clip, props.mounted)))
 
   const createCrossfade = (clipId: string, side: ClipFadeSide, overshootSec: number) => {
     const { limits, incomingByOutgoing, clips } = crossfades()
@@ -244,7 +234,7 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
     <div
       data-timeline-track-lane={props.track.id}
       data-frozen-lane={props.track.freeze ? '' : undefined}
-      class={["absolute left-0 right-0 bg-timeline-background", { 'overflow-clip': props.draggedAway.length === 0, 'bg-green-500/10': props.isDropTarget?.() }]}
+      class={["absolute left-0 right-0 bg-timeline-background", { 'overflow-clip': props.clips.every(({ track }) => track.id === props.track.id), 'bg-green-500/10': props.isDropTarget?.() }]}
       style={{ top: `${props.layout.topPx}px`, height: `${props.layout.heightPx}px` }}
       onContextMenu={(event) => {
         if (
@@ -334,10 +324,9 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
           )}
         </For>
       ) : (
-        <For each={laneClips()} keyed={(entry) => entry.clip.id}>
+        <For each={mountedClips()} keyed={(entry) => entry.clip.id}>
           {(entry, index) => {
             const clip = () => entry().clip
-            const lifted = () => props.draggedFrom.has(clip().id)
 
             return (
             <ClipComponent
@@ -367,8 +356,8 @@ const TrackLane: Component<TrackLaneProps> = (props) => {
               canvas={props.clipCanvas}
               canvasTopPx={props.laneCanvasTopPx(entry().track.id)}
               topPx={props.laneCanvasTopPx(entry().track.id) - props.canvasTopPx}
-              lifted={lifted()}
-              paintOrder={index() + (lifted() ? LIFTED_PAINT_ORDER : 0)}
+              lifted={entry().lifted}
+              paintOrder={index() + (entry().lifted ? LIFTED_PAINT_ORDER : 0)}
               timeToX={props.timeToX}
               devicePixelRatio={props.devicePixelRatio}
               waveformVisible={props.waveformVisible}
