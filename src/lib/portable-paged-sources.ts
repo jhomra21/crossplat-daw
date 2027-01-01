@@ -18,6 +18,7 @@ export type PortableSession = Pick<
   pagedCapabilities?: PortableWasmPlaybackSession["pagedCapabilities"]
   registerPagedAsset?: PortableWasmPlaybackSession["registerPagedAsset"]
   writeAssetPage?: PortableWasmPlaybackSession["writeAssetPage"]
+  pagePlanes?: PortableWasmPlaybackSession["pagePlanes"]
   prepareAssetRange?: PortableWasmPlaybackSession["prepareAssetRange"]
   schedulePreparedSources?: PortableWasmPlaybackSession["schedulePreparedSources"]
   replaceSources?: PortableWasmPlaybackSession["replaceSources"]
@@ -329,15 +330,16 @@ const readPortableWasmPages = async function* (input: {
   descriptor: AudioPcmSourceDescriptor
   startFrame: number
   endFrame: number
+  takePlane?: () => Float32Array<ArrayBuffer>
   signal?: AbortSignal
 }): AsyncGenerator<DecodedAudioPage> {
   const pageFrames = portableWasmPagedPageFrames
-  const { descriptor, startFrame, endFrame, signal } = input
+  const { descriptor, startFrame, endFrame, takePlane, signal } = input
   let expectedStartFrame = startFrame
   let accumulatedFrames = 0
   let accumulatedPlanes: Float32Array[] | undefined
 
-  for await (const page of descriptor.readPages({ startFrame, endFrame, signal, keepOpen: true })) {
+  for await (const page of descriptor.readPages({ startFrame, endFrame, signal, keepOpen: true, takePlane })) {
     signal?.throwIfAborted()
 
     if (
@@ -352,6 +354,12 @@ const readPortableWasmPages = async function* (input: {
       || page.planes.some((plane) => plane.length !== page.frameCount)
     ) {
       throw new Error("Portable ordinary source page metadata or coverage is invalid.")
+    }
+
+    if (accumulatedFrames === 0 && page.frameCount === Math.min(pageFrames, endFrame - page.startFrame)) {
+      expectedStartFrame += page.frameCount
+      yield page
+      continue
     }
 
     let pageOffset = 0
@@ -619,6 +627,7 @@ export const preparePagedSources = async (input: {
             descriptor: asset.descriptor,
             startFrame: firstFrame,
             endFrame,
+            takePlane: input.session.pagePlanes?.take,
             signal: input.signal,
           })
           : asset.artifactId

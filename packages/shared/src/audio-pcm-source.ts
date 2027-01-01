@@ -33,6 +33,8 @@ export type AudioPcmSourceReadOptions = {
   blobReadAhead?: 'sparse'
   // Playback reads short ranges of the same few files for as long as it runs: a blob's reader stays open between reads.
   keepOpen?: boolean
+  // Every page but the last is defaultDecodedAudioPageFrames long and uses planes from here, which are its reader's to keep.
+  takePlane?: () => Float32Array<ArrayBuffer>
 }
 
 export type AudioPcmSourceDescriptor = {
@@ -106,6 +108,10 @@ export const requirePcmRange = (startFrame: number, endFrame: number, frameCount
   return { startFrame, endFrame }
 }
 
+export const decodedPagePlane = (frameCount: number, takePlane: AudioPcmSourceReadOptions['takePlane']) => (
+  takePlane && frameCount === defaultDecodedAudioPageFrames ? takePlane() : new Float32Array(frameCount)
+)
+
 export const createAudioBufferPcmSourceDescriptor = (input: {
   identity: string
   contentHash?: string
@@ -151,7 +157,7 @@ export const createAudioBufferPcmSourceDescriptor = (input: {
         const frameCount = Math.min(pageFrames, range.endFrame - frame)
 
         const planes = Array.from({ length: metadata.channelCount }, (_, channelIndex) => {
-          const plane = new Float32Array(frameCount)
+          const plane = decodedPagePlane(frameCount, options.takePlane)
           input.copyFromChannel(plane, channelIndex, frame)
 
           return plane

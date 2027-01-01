@@ -3,6 +3,7 @@ import {
   requirePcmRange,
   validateAudioPcmSourceMetadata,
   createAudioBufferPcmSourceDescriptor,
+  decodedPagePlane,
   defaultDecodedAudioPageFrames,
   getAudioBufferSessionIdentity,
   type AudioPcmSourceDescriptor,
@@ -83,6 +84,7 @@ export type DecodeAudioPagesOptions = {
   gaplessMemo?: GaplessMemo
   blobReadAhead?: 'sparse'
   keepOpen?: boolean
+  takePlane?: () => Float32Array<ArrayBuffer>
 }
 
 const validPageFrames = (value: number) => Number.isSafeInteger(value) && value > 0
@@ -684,6 +686,9 @@ async function* readTrackPages(
 ): AsyncGenerator<DecodedAudioPage> {
   const { startSec, endSec } = options
   const leadingSec = leadingFrames / sampleRate
+  // A page that decoded samples are still being added to.
+  let open: DecodedAudioPage | undefined
+  let filled = 0
 
   for await (const sample of sink.samples(
     startSec === undefined ? undefined : firstTimestamp + leadingSec + startSec,
@@ -707,34 +712,48 @@ async function* readTrackPages(
       const firstFrame = Math.max(0, rangeStartFrame - sampleStartFrame)
       const lastFrame = Math.min(sample.numberOfFrames, rangeEndFrame - sampleStartFrame)
 
-      for (let frameOffset = firstFrame; frameOffset < lastFrame; frameOffset += pageFrames) {
+      for (let frameOffset = firstFrame; frameOffset < lastFrame;) {
         options.signal?.throwIfAborted()
-        const frameCount = Math.min(pageFrames, lastFrame - frameOffset)
+        const startFrame = sampleStartFrame + frameOffset
+        const available = lastFrame - frameOffset
 
-        const planes = Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
-          const plane = new Float32Array(frameCount)
-          sample.copyTo(plane, {
-            planeIndex,
-            format: 'f32-planar',
-            frameOffset,
-            frameCount,
-          })
+        if (!open) {
+          const length = Math.min(pageFrames, options.takePlane ? rangeEndFrame - startFrame : available)
 
-          return plane
-        })
+          open = {
+            startFrame,
+            frameCount: length,
+            sampleRate: sample.sampleRate,
+            channelCount: sample.numberOfChannels,
+            planes: Array.from({ length: sample.numberOfChannels }, () => decodedPagePlane(length, options.takePlane)),
+          }
+        } else if (
+          startFrame !== open.startFrame + filled
+          || sample.sampleRate !== open.sampleRate
+          || sample.numberOfChannels !== open.channelCount
+        ) throw new Error('Decoded audio page metadata or coverage is invalid.')
 
-        yield {
-          startFrame: sampleStartFrame + frameOffset,
-          frameCount,
-          sampleRate: sample.sampleRate,
-          channelCount: sample.numberOfChannels,
-          planes,
+        const frameCount = Math.min(open.frameCount - filled, available)
+
+        for (const [planeIndex, plane] of open.planes.entries()) {
+          sample.copyTo(plane.subarray(filled, filled + frameCount), { planeIndex, format: 'f32-planar', frameOffset, frameCount })
+        }
+
+        filled += frameCount
+        frameOffset += frameCount
+
+        if (filled === open.frameCount) {
+          yield open
+          open = undefined
+          filled = 0
         }
       }
     } finally {
       sample.close()
     }
   }
+
+  if (open) throw new Error('Decoded audio pages do not cover the requested range exactly.')
 }
 
 export async function* decodeAudioPages(

@@ -6,7 +6,10 @@ class DawPortableAudioCoreProcessor extends AudioWorkletProcessor {
     this.wasmModule = options.processorOptions && options.processorOptions.wasmModule
     this.host = new DawPortableAudioCoreHost({
       sampleRate,
-      postMessage: (message) => this.port.postMessage(message),
+      // The planes of a written page go back to the page that sent them, which reads the next one into them.
+      postMessage: (message, planes) => (Array.isArray(planes)
+        ? this.port.postMessage({ ...message, planes }, [...new Set(planes.map((plane) => plane.buffer))])
+        : this.port.postMessage(message)),
       close: () => this.port.close(),
     })
     this.port.onmessage = (event) => this.host.handleMessage(

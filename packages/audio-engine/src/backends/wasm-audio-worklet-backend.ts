@@ -13,6 +13,7 @@ import {
 } from '../../../audio-core-contract/src/index'
 import { processorContractHash } from '../../../audio-core-contract/src/generated/processor-contract-metadata'
 import type { AudioAssetRegistration, AudioAssetRelease } from '../audio-asset-types'
+import { createPagePlanePool } from '../page-plane-pool'
 import { loadWorkletModule } from '../worklet-loader'
 import {
   createPortableWasmInitializeMessage,
@@ -346,6 +347,9 @@ export class PortableWasmPlaybackSession {
     return { status: response.result }
   }
 
+  // The worklet hands a page's buffers back with its answer, and the next page is read into them.
+  readonly pagePlanes = createPagePlanePool()
+
   async writeAssetPage(
     assetId: string,
     generation: number,
@@ -359,6 +363,8 @@ export class PortableWasmPlaybackSession {
     const response = await this.request({ type: 'write-asset-page', assetId, generation, pageIndex, validFrames, planes }, [...buffers])
 
     if (response.type !== 'asset-page-written') return { status: 'stale-generation' as const }
+
+    if (response.planes) this.pagePlanes.give(response.planes)
 
     return { status: response.result }
   }
