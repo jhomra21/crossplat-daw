@@ -28,7 +28,11 @@ export const createMixerKnobGesture = (options: MixerKnobGestureOptions) => {
 
       gesture = undefined;
 
-      if (closed && closed.latest !== closed.startValue) options.onCommit(closed.latest, closed.startValue);
+      if (!closed) return;
+
+      // A gesture back on its starting value commits nothing, but what it previewed still has to end.
+      if (closed.latest !== closed.startValue) options.onCommit(closed.latest, closed.startValue);
+      else options.onCancel(closed.startValue);
     },
     cancel: () => {
       const closed = gesture;

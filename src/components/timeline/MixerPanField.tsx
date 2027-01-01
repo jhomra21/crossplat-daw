@@ -1,4 +1,4 @@
-import type { Component } from "solid-js";
+import { createSignal, type Component } from "solid-js";
 import { formatMixerPan } from "@daw-browser/shared";
 import ValueField from "~/components/ui/value-field";
 import { ParameterGestureProvider } from "~/components/effects/effect-parameter-interaction";
@@ -42,17 +42,30 @@ const parsePanValue = (text: string) => {
 const MixerPanField: Component<MixerPanFieldProps> = (props) => {
   const mapMode = useMidiMapMode();
 
+  // A preview only sounds: the track keeps its pan until the gesture ends, so the field holds the dragged value itself.
+  const [draft, setDraft] = createSignal<number>();
+  const shown = () => draft() ?? props.value;
+
   const gesture = createMixerKnobGesture({
     value: () => props.value,
-    onPreview: (value) => props.onPreview(value),
-    onCommit: (value, previous) => props.onCommit(value, previous),
-    onCancel: (previous) => props.onCancel(previous),
+    onPreview: (value) => {
+      setDraft(value);
+      props.onPreview(value);
+    },
+    onCommit: (value, previous) => {
+      setDraft(undefined);
+      props.onCommit(value, previous);
+    },
+    onCancel: (previous) => {
+      setDraft(undefined);
+      props.onCancel(previous);
+    },
   });
 
   return (
     <ParameterGestureProvider owner={gesture.owner}>
       <ValueField
-        value={props.value}
+        value={shown()}
         min={-1}
         max={1}
         step={PAN_STEP}
@@ -64,7 +77,7 @@ const MixerPanField: Component<MixerPanFieldProps> = (props) => {
         automationRange={props.automationRange}
         ariaLabel={props.ariaLabel}
         title={props.title}
-        valueLabel={formatMixerPan(props.value)}
+        valueLabel={formatMixerPan(shown())}
         onAutomationSelect={() => {
           if (!mapMode.select({ targetKey: props.mapTargetKey, parameterId: "pan" })) props.onSelect();
         }}

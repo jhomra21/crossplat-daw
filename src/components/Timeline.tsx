@@ -1217,14 +1217,14 @@ const Timeline: Component<TimelineProps> = (props) => {
   type MixerFader = { kind: "master" } | { kind: "track"; trackId: string };
 
   // Sounds a mixer value without an edit. releaseMixer ends it so that later graphs are heard.
-  const previewMixer = (target: MixerFader, lane: "volume", value: number) => {
+  const previewMixer = (target: MixerFader, lane: "volume" | "pan", value: number) => {
     const live = liveParameterOfLane(target, lane);
 
     if (live) void mappedParameterControl()?.preview({ instanceId: live.instanceId, values: [{ parameterId: live.parameterId, value }] });
   };
 
   // An overridden lane stays silent only under its live value, so that value is kept until Re-enable Automation.
-  const releaseMixer = (target: MixerFader, lane: "volume") => {
+  const releaseMixer = (target: MixerFader, lane: "volume" | "pan") => {
     const targetKey = automationTargetKey(target, lane);
 
     if (automation.envelopes().some((envelope) => envelope.enabled && envelope.targetKey === targetKey)) return;
@@ -1233,39 +1233,46 @@ const Timeline: Component<TimelineProps> = (props) => {
     if (live) releaseLiveValue(live.instanceId, [live.parameterId]);
   };
 
-  // Ends a gesture that commits nothing.
-  const restoreMixer = (target: MixerFader, lane: "volume", value: number) => {
+  // Ends a gesture that commits nothing. A lane nothing overrode was never previewed over: a click that changes nothing
+  // must leave it playing.
+  const restoreMixer = (target: MixerFader, lane: "volume" | "pan", value: number) => {
+    const targetKey = automationTargetKey(target, lane);
+
+    if (automation.envelopes().some((envelope) => envelope.enabled && envelope.targetKey === targetKey)
+      && !automation.overriddenTargetKeys().has(targetKey)) return;
     previewMixer(target, lane, value);
     releaseMixer(target, lane);
   };
 
-  // The value held over an overridden lane follows the stored volume, also through an undo. Entering the override sends
+  // The value held over an overridden lane follows the stored volume or pan, also through an undo. Entering the override sends
   // nothing, because the gesture that caused it sends its own values.
-  const heldVolumes = new Map<string, number>();
+  const heldMixerValues = new Map<string, number>();
 
   createEffect(
     () => {
       const overridden = automation.overriddenTargetKeys();
 
       if (overridden.size === 0) return [];
-      const trackVolumes = new Map(renderTracks().map((track) => [track.id, track.volume]));
+      const tracksById = new Map(renderTracks().map((track) => [track.id, track]));
 
       return automation.envelopes().flatMap(({ enabled, parameterId, target, targetKey }) => {
-        if (!enabled || parameterId !== "volume" || target.effectInstanceId || !overridden.has(targetKey)) return [];
-        const volume = target.kind === "master" ? masterVolume.volume() : trackVolumes.get(target.trackId);
+        const lane: "volume" | "pan" | undefined = parameterId === "volume" || parameterId === "pan" ? parameterId : undefined;
 
-        return volume === undefined ? [] : [{ target, targetKey, volume }];
+        if (!enabled || !lane || target.effectInstanceId || !overridden.has(targetKey)) return [];
+        const value = target.kind === "master" ? masterVolume.volume() : tracksById.get(target.trackId)?.[lane];
+
+        return value === undefined ? [] : [{ target, lane, targetKey, value }];
       });
     },
-    (faders) => {
-      const previous = new Map(heldVolumes);
-      heldVolumes.clear();
+    (held) => {
+      const previous = new Map(heldMixerValues);
+      heldMixerValues.clear();
 
-      for (const { target, targetKey, volume } of faders) {
-        heldVolumes.set(targetKey, volume);
-        const held = previous.get(targetKey);
+      for (const { target, lane, targetKey, value } of held) {
+        heldMixerValues.set(targetKey, value);
+        const before = previous.get(targetKey);
 
-        if (held !== undefined && held !== volume) previewMixer(target, "volume", volume);
+        if (before !== undefined && before !== value) previewMixer(target, lane, value);
       }
     },
   );
@@ -3119,17 +3126,17 @@ const Timeline: Component<TimelineProps> = (props) => {
             automation.overrideTarget(
               automationTargetKey({ kind: "track", trackId }, "pan"),
             );
-            applyTrackPan(trackId, pan);
+            previewMixer({ kind: "track", trackId }, "pan", pan);
           },
           onPanChange: (trackId, pan) => {
             automation.overrideTarget(
               automationTargetKey({ kind: "track", trackId }, "pan"),
             );
+            releaseMixer({ kind: "track", trackId }, "pan");
             setTrackPan(trackId, pan);
           },
-          onPanCancel: (trackId, pan) => {
-            applyTrackPan(trackId, pan);
-            cancelTrackPanWrite(trackId);
+          onPanCancel: (trackId, startPan) => {
+            restoreMixer({ kind: "track", trackId }, "pan", renderTracks().find((track) => track.id === trackId)?.pan ?? startPan);
           },
           onToggleMute: handleToggleTrackMute,
           onToggleSolo: handleToggleTrackSolo,
