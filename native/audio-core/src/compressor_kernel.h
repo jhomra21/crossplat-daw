@@ -107,6 +107,7 @@ class CompressorKernel {
 
   // The caller designs the detector filter (an RBJ high-pass, low-pass or band-pass) and tells the kernel when it changes.
   void set_sidechain(bool enabled, const dsp::BiquadCoefficients &coefficients) {
+    if (enabled != sidechain_enabled_) sidechain_.reset();
     sidechain_enabled_ = enabled;
     sidechain_coefficients_ = coefficients;
   }

@@ -449,7 +449,11 @@ class SaturatorKernel {
     }
 
     if (config.hiQuality !== this.applied.hiQuality || config.postClip !== this.applied.postClip) {
-      for (const channel of this.channels) channel.twin = [new LinearStage(), new LinearStage()]
+      for (const channel of this.channels) {
+        channel.droop.reset()
+        channel.clipDroop.reset()
+        channel.twin = [new LinearStage(), new LinearStage()]
+      }
     }
 
     this.applied = { ...config }
@@ -539,13 +543,11 @@ class SaturatorKernel {
     }
 
     const current = this.channels[index]
-    let dryPath = dry
+    let dryPath = delayed(current, dry, latencyFrames(config.hiQuality, config.postClip))
 
-    current.alignedDry = dry
+    current.alignedDry = dryPath
 
     if (config.hiQuality) {
-      dryPath = delayed(current, dry, latencyFrames(true, config.postClip))
-      current.alignedDry = dryPath
       let twin = dry
 
       for (let stage = 0; stage < (config.postClip !== 0 ? 2 : 1); stage += 1) twin = current.twin[stage].process(twin)

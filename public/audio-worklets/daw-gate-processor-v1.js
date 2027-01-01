@@ -123,8 +123,13 @@ class GateKernel {
       this.gain[channel] = 1
     }
   }
-  // Designs the detector filter when what it is made from changes; the state it runs on carries over.
+  // Designs the detector filter when what it is made from changes; the state it runs on carries over while it is on.
   setSidechain(enabled, filterType, frequencyHz, q) {
+    if (enabled !== this.filterEnabled) {
+      this.filterS1.fill(0)
+      this.filterS2.fill(0)
+    }
+
     if (!enabled) {
       this.filterEnabled = false
       this.filterFrequency = 0
@@ -171,11 +176,6 @@ class GateKernel {
     this.windowTail[channel] = tail
 
     return value[head & WINDOW_MASK]
-  }
-  rmsLevel(channel, key) {
-    this.meanSquare[channel] = flushDouble(this.rmsDecay * this.meanSquare[channel] + this.rmsGain * key * key)
-
-    return Math.sqrt(this.meanSquare[channel])
   }
   refresh(v) {
     if (v.thresholdDb !== this.cachedThresholdDb || v.hysteresisDb !== this.cachedHysteresisDb) {
@@ -227,7 +227,8 @@ class GateKernel {
       if (c.externalKey) key += this.mix * (this.sidechainGain * external[channel] - key)
 
       if (this.filterEnabled) key = this.filter(channel, key)
-      this.level[channel] = c.rms ? this.rmsLevel(channel, key) : this.peakLevel(channel, key)
+      this.meanSquare[channel] = flushDouble(this.rmsDecay * this.meanSquare[channel] + this.rmsGain * key * key)
+      this.level[channel] = c.rms ? Math.sqrt(this.meanSquare[channel]) : this.peakLevel(channel, key)
     }
 
     this.tick = (this.tick + 1) >>> 0

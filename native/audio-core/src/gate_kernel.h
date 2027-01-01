@@ -98,6 +98,7 @@ class GateKernel {
 
   // The caller designs the detector filter (an RBJ high-pass, low-pass or band-pass) and tells the kernel when it changes.
   void set_sidechain(bool enabled, const dsp::BiquadCoefficients &coefficients) {
+    if (enabled != filter_enabled_) for (auto &filter : filters_) filter.reset();
     filter_enabled_ = enabled;
     filter_coefficients_ = coefficients;
   }
@@ -123,7 +124,8 @@ class GateKernel {
       double key = input[channel];
       if (config.external_key) key += mix_ * (sidechain_gain_ * static_cast<double>(external[channel]) - key);
       if (filter_enabled_) key = filters_[channel].process(key, filter_coefficients_);
-      level[channel] = config.rms ? rms_level(channel, key) : peak_level(channel, key);
+      mean_square_[channel] = dsp::flushDenormal(rms_decay_ * mean_square_[channel] + rms_gain_ * key * key);
+      level[channel] = config.rms ? std::sqrt(mean_square_[channel]) : peak_level(channel, key);
     }
     ++tick_;
     const double linked = std::max(level[0], level[1]);
@@ -191,11 +193,6 @@ class GateKernel {
     ++window.tail;
     while (tick_ - window.position[window.head & kWindowMask] >= window_frames_) ++window.head;
     return window.value[window.head & kWindowMask];
-  }
-
-  double rms_level(uint32_t channel, double key) {
-    mean_square_[channel] = dsp::flushDenormal(rms_decay_ * mean_square_[channel] + rms_gain_ * key * key);
-    return std::sqrt(mean_square_[channel]);
   }
 
   void refresh(const GateValues &values) {

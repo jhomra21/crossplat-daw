@@ -25,9 +25,23 @@ const localControlRecoveryRowSchema = z.object({
   consumedAt: z.number().int().nonnegative().optional(),
 }).passthrough()
 
-export const parseLocalControlRecoveryRow = <Value>(
-  value: Value,
-): (LocalControlRecoveryRow & { recovery: RecoveryPayload }) | undefined => {
+type ParsedRecoveryRow = LocalControlRecoveryRow & { recovery: RecoveryPayload }
+
+// One commit asks for the same rows up to six times, and each parse hashes the whole payload. The rows are read anew by
+// every transaction and not changed after that, so an entry lives as long as its transaction.
+const parsedRows = new WeakMap<object, ParsedRecoveryRow | false>()
+
+export const parseLocalControlRecoveryRow = (value: LocalControlRecoveryRow): ParsedRecoveryRow | undefined => {
+  const known = parsedRows.get(value)
+
+  if (known !== undefined) return known || undefined
+  const parsed = readRecoveryRow(value)
+  parsedRows.set(value, parsed ?? false)
+
+  return parsed
+}
+
+const readRecoveryRow = (value: LocalControlRecoveryRow): ParsedRecoveryRow | undefined => {
   try {
     const row = localControlRecoveryRowSchema.parse(value)
 
