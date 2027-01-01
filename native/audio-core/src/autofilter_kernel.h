@@ -182,6 +182,7 @@ class AutoFilterKernel {
         channel.valid.fill(false);  // the filter now runs at the other rate
       }
     }
+    if (config.clip != applied_.clip) for (Channel &channel : channels_) channel.clip_adaa.reset();
     if (config.mode != applied_.mode || config.slope != applied_.slope) {
       // The new type starts from silent state and fades in over 10 ms while the old one fades out.
       const uint32_t incoming = 1 - active_;

@@ -234,6 +234,8 @@ class SpectralKernel {
     uint32_t hpss_count = 0;
     bool previous_phase_valid = false;
     bool running_valid = false;
+    SpectralMode mode = SpectralMode::Freeze;
+    bool mode_valid = false;
   };
 
   // In-place iterative radix-2 FFT of re_ and im_ with table twiddles; the inverse is unscaled.
@@ -301,14 +303,23 @@ class SpectralKernel {
     double *re = bin_re_[channel].data();
     double *im = bin_im_[channel].data();
     ChannelState &state = channel_[channel];
+    // What a mode remembers of the frames before stood still while another mode ran.
+    const bool entered = state.mode_valid && state.mode != controls.mode;
 
+    if (entered) {
+      state.previous_phase_valid = false;
+      state.previous_peak_count = 0;
+      state.hpss_count = state.hpss_index = 0;
+    }
+    state.mode = controls.mode;
+    state.mode_valid = true;
     switch (controls.mode) {
       case SpectralMode::Freeze: freeze(state, bins, re, im, controls, store); break;
-      case SpectralMode::Gate: gate(bins, re, im, controls, store); break;
+      case SpectralMode::Gate: gate(bins, re, im, controls, store, entered); break;
       case SpectralMode::Morph: morph(channel, bins, re, im, controls); break;
       case SpectralMode::ShiftBlur: shift_blur(state, bins, re, im, controls); break;
       case SpectralMode::Hpss: hpss(state, bins, re, im, controls); break;
-      case SpectralMode::NoiseReduce: noise_reduce(state, bins, re, im, controls, store); break;
+      case SpectralMode::NoiseReduce: noise_reduce(state, bins, re, im, controls, store, entered); break;
     }
   }
 
@@ -392,7 +403,7 @@ class SpectralKernel {
   // A bin is judged on the loudest of itself and its two neighbours. DC and Nyquist are real, so their magnitude crosses zero
   // with the signal's phase even under a loud partial; judged alone, that frame closes the gate and the slow attack leaves
   // the bin attenuated for the frames after it, so a gate set below the signal would not be the identity.
-  void gate(uint32_t bins, double *re, double *im, const SpectralControls &controls, const SpectralChannelStore &store) {
+  void gate(uint32_t bins, double *re, double *im, const SpectralControls &controls, const SpectralChannelStore &store, bool entered) {
     const double hop = static_cast<double>(size_ / overlap_);
     const double threshold = std::pow(10.0, controls.gate_threshold_db / 20.0) / normalization_;
     const double attack = std::exp(-hop / std::fmax(1.0, controls.gate_attack_ms * 0.001 * controls.sample_rate));
@@ -402,7 +413,7 @@ class SpectralKernel {
     for (uint32_t bin = 0; bin < bins; ++bin) {
       const double loudest = std::fmax(magnitude_[bin], std::fmax(magnitude_[bin > 0 ? bin - 1 : bin], magnitude_[bin + 1 < bins ? bin + 1 : bin]));
       const double target = loudest >= threshold ? 1.0 : 0.0;
-      const double gain = store.gate_gain[bin];
+      const double gain = entered ? 1.0 : store.gate_gain[bin];
       const double coefficient = target > gain ? attack : release;
       const double next = dsp::flushDenormal(target + coefficient * (gain - target));
 
@@ -519,7 +530,8 @@ class SpectralKernel {
     }
   }
 
-  void noise_reduce(ChannelState &state, uint32_t bins, double *re, double *im, const SpectralControls &controls, const SpectralChannelStore &store) {
+  void noise_reduce(ChannelState &state, uint32_t bins, double *re, double *im, const SpectralControls &controls,
+    const SpectralChannelStore &store, bool entered) {
     constexpr double kDecisionDirected = 0.98;
     constexpr double kGainRise = 0.35;
     constexpr double kGainFall = 0.8;
@@ -550,9 +562,9 @@ class SpectralKernel {
         store.noise_profile[bin > 0 ? bin - 1 : bin], store.noise_profile[bin + 1 < bins ? bin + 1 : bin]));
       const double noise_power = std::fmax(profile * profile, kTinyPower);
       const double ratio = (re[bin] * re[bin] + im[bin] * im[bin]) / noise_power;
-      const double prior = kDecisionDirected * state.noise_prior[bin] + (1.0 - kDecisionDirected) * std::fmax(ratio - 1.0, 0.0);
+      const double prior = kDecisionDirected * (entered ? 0.0 : state.noise_prior[bin]) + (1.0 - kDecisionDirected) * std::fmax(ratio - 1.0, 0.0);
       const double wiener = std::fmax(prior / (1.0 + prior), floor_gain);
-      const double previous = state.noise_gain[bin];
+      const double previous = entered ? 1.0 : state.noise_gain[bin];
 
       state.noise_prior[bin] = wiener * wiener * ratio;
       state.noise_gain[bin] = dsp::flushDenormal(previous + (wiener - previous) * (wiener > previous ? kGainRise : kGainFall));

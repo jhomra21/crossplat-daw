@@ -119,10 +119,13 @@ class ChorusKernel {
       const float loop = std::max(frames, kMinimumLoopFrames);
       const float fed = channel.line.readHermite(loop - 1.0F);
       float written = input[c] + feedback * fed;
+      // Outside Vintage its low-passes follow the signal, so they come in without a step and hold nothing old.
       if (vintage) written = saturate(lowpass(channel.pre, written));
+      else channel.pre = {written, written};
       channel.line.push(dsp::flushDenormal(written));
       float tap = frames >= kMinimumLoopFrames ? fed : channel.line.readHermiteOrLinear(frames);
       if (vintage) tap = lowpass(channel.post, tap);
+      else channel.post = {tap, tap};
       wet[c] = tap;
       channel.dry.push(input[c]);
       dry[c] = throughZero ? channel.dry.read(dryFrames) : input[c];

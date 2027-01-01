@@ -255,6 +255,14 @@ if(BUILD_TESTING)
   foreach(group IN ITEMS boundaries beside)
     add_test(NAME daw-prepared-start-${group} COMMAND daw-prepared-start-test ${group})
   endforeach()
+  # Every switch and mode of the built-in effects gives back only current sound when it moves back: one ctest per effect.
+  add_executable(daw-switch-leftovers-test tests/switch_leftovers_test.cpp)
+  target_compile_features(daw-switch-leftovers-test PRIVATE cxx_std_20)
+  target_link_libraries(daw-switch-leftovers-test PRIVATE daw-audio-core)
+  foreach(effect IN ITEMS utility saturator eq chorus flanger phaser tremolo autopan ensemble gate compressor limiter delay reverb
+      spectral autofilter lofi)
+    add_test(NAME daw-switch-leftovers-${effect} COMMAND daw-switch-leftovers-test ${effect})
+  endforeach()
   # Automation inside a block, against the same automation in one-frame blocks, bit for bit.
   add_executable(daw-parameter-frames-test tests/parameter_frames_test.cpp)
   target_compile_features(daw-parameter-frames-test PRIVATE cxx_std_20)
@@ -392,7 +400,7 @@ if(BUILD_TESTING)
   else()
     target_compile_options(daw-saturator-test PRIVATE -Wall -Wextra -Werror -fno-exceptions -fno-rtti)
   endif()
-  foreach(group unity continuity alias color postclip step dry safety)
+  foreach(group unity continuity alias color postclip step dry curve_change safety)
     add_test(NAME daw-saturator-${group} COMMAND daw-saturator-test ${group})
   endforeach()
 

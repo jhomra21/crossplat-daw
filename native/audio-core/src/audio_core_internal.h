@@ -437,13 +437,16 @@ struct EqHistory {
   dsp::ParameterSmoother<> scale{};
   dsp::ParameterSmoother<> output_db{};
   std::array<dsp::EqBandSections, DAW_AUDIO_CORE_EQ_BAND_COUNT> sections{};
-  // The (frequency, gain, Q) the sections were designed from, so settled bands cost nothing.
+  // The (frequency, gain, Q) and type the sections were designed from, so settled bands cost nothing.
   std::array<std::array<float, 3>, DAW_AUDIO_CORE_EQ_BAND_COUNT> designed{};
+  std::array<uint32_t, DAW_AUDIO_CORE_EQ_BAND_COUNT> designed_type{};
   // Counts processed samples so each band redesigns on its own slot of the control interval.
   uint32_t design_phase = 0;
   float output_gain = 1.0F;
   float output_gain_db = 0.0F;
   std::array<std::array<std::array<dsp::Biquad<double>, dsp::kEqMaxSections>, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> filters{};
+  // How many of a band's sections ran last; those that join them start from silence.
+  std::array<std::array<uint32_t, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> running{};
   std::array<dsp::PolyphaseIirHalfBand2x, 2> oversamplers{};
   // Dry signal delayed by the Hi-Quality latency so bypass crossfades between aligned paths.
   std::array<std::array<float, kDryDelay>, 2> dry{};
@@ -852,6 +855,7 @@ struct CompressorHistory {
   uint32_t prepared_rate_hz = 0;
   float filter_frequency_hz = 0.0F;
   float filter_q = 0.0F;
+  uint32_t filter_type = 0;
   float bypass = 0.0F;
   // A key from another track drives the detector; Auto Makeup is off then, as it only means something for the own signal.
   bool external_key = false;
