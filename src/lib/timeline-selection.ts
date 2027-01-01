@@ -12,7 +12,7 @@ export type TimelineSelectionController = {
   rangeSelection: Accessor<TimelineRangeSelection | null>
   insertMarker: Accessor<InsertMarker>
   setInsertMarker: (value: InsertMarker | ((current: InsertMarker) => InsertMarker)) => void
-  selectPrimaryClip: (input: { trackId: Track['id']; clipId: string }, options?: { preserveClipIds?: boolean }) => void
+  selectPrimaryClip: (input: { trackId: Track['id']; clipId: string }, options?: { preserveClipIds?: boolean; keepEffectsTarget?: boolean }) => void
   appendClipToSelection: (input: { trackId: Track['id']; clipId: string }) => void
   selectClipGroup: (input: { trackId: Track['id']; clipIds: string[]; primaryClipId?: string }) => void
   selectTrackTarget: (trackId: Track['id'], options?: { clearClipSelection?: boolean; clearPrimaryClip?: boolean }) => void
@@ -143,7 +143,7 @@ export function reconcileTimelineSelection(
 export function selectPrimaryClip(
   setters: TimelineSelectionSetters,
   input: { trackId: Track['id']; clipId: string },
-  options?: { preserveClipIds?: boolean },
+  options?: { preserveClipIds?: boolean; keepEffectsTarget?: boolean },
 ) {
   setters.setSelectedTrackId(input.trackId)
   setters.setSelectedClip(input)
@@ -153,7 +153,7 @@ export function selectPrimaryClip(
     setters.setSelectedClipIds(new Set([input.clipId]))
   }
 
-  setters.setSelectedFXTarget(input.trackId)
+  if (!options?.keepEffectsTarget) setters.setSelectedFXTarget(input.trackId)
 }
 
 export function appendClipToSelection(

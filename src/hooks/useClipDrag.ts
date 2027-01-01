@@ -495,7 +495,8 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
         draggingIds = { trackId: plannedPlacement.targetTrackId, clipId }
         selection.selectPrimaryClip(
           { trackId: plannedPlacement.selection.trackId, clipId: plannedPlacement.selection.clipId },
-          plannedPlacement.selection.preserveClipIds ? { preserveClipIds: true } : undefined,
+          // The device panel opens the clip's new track at the drop: building it for every track the pointer crosses costs two frames each.
+          { preserveClipIds: plannedPlacement.selection.preserveClipIds, keepEffectsTarget: true },
         )
       }
 
