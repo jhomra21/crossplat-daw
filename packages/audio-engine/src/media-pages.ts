@@ -9,11 +9,15 @@ import {
   type DecodedAudioPage,
   type RemoteMediaOperation,
 } from '@daw-browser/shared'
-import type { Input, InputFormat } from 'mediabunny'
+import type { AudioSampleSink, Input, InputFormat } from 'mediabunny'
 import { yieldToEventLoop } from './event-loop-yield'
 import { readGaplessWindow, type GaplessWindow } from './gapless-window'
 
 const sourceCacheBytes = 8 * 1024 * 1024
+
+// An input kept open needs its cache only for the bytes read ahead of one page, and holds it until it closes.
+const openInputCacheBytes = 256 * 1024
+const maximumIdleInputs = 16
 
 export { defaultDecodedAudioPageFrames }
 
@@ -78,6 +82,7 @@ export type DecodeAudioPagesOptions = {
   remoteOperation?: RemoteMediaOperation
   gaplessMemo?: GaplessMemo
   blobReadAhead?: 'sparse'
+  keepOpen?: boolean
 }
 
 const validPageFrames = (value: number) => Number.isSafeInteger(value) && value > 0
@@ -425,8 +430,8 @@ const createInputSource = async (source: DecodeAudioPageSource, options: DecodeA
     return new CustomSource({
       getSize: () => source.size,
       read: async (start, end) => new Uint8Array(await source.slice(start, end).arrayBuffer()),
-      maxCacheSize: sourceCacheBytes,
-      prefetchProfile: options.blobReadAhead === 'sparse' ? 'fileSystem' : 'network',
+      maxCacheSize: options.keepOpen ? openInputCacheBytes : sourceCacheBytes,
+      prefetchProfile: options.keepOpen || options.blobReadAhead === 'sparse' ? 'fileSystem' : 'network',
     })
   }
 
@@ -582,6 +587,156 @@ export const inspectAudioSourceMetadata = async (
   }
 }
 
+type OpenedTrack = {
+  input: Input
+  sink: AudioSampleSink
+  // Where the decoded samples begin: the first packet's timestamp, and the encoder delay after it.
+  firstTimestamp: number
+  leadingFrames: number
+  sampleRate: number
+}
+
+const openTrack = async (
+  input: Input,
+  source: DecodeAudioPageSource,
+  options: DecodeAudioPagesOptions,
+  remoteOperation: RemoteMediaOperation | undefined,
+): Promise<OpenedTrack> => {
+  const { AudioSampleSink, MP3, OGG } = await loadMediabunny()
+
+  if (!(await input.canRead())) throw new Error('Audio source has an unsupported or unrecognizable format.')
+  const track = await input.getPrimaryAudioTrack()
+
+  if (!track) throw new Error('Audio source does not contain an audio track.')
+  // Mediabunny trims an Ogg stream's start (Vorbis first block, Opus pre-skip): the first packet's timestamp is negative,
+  // but the decoded samples begin at 0.
+  const firstTimestamp = await input.getFormat() === OGG ? 0 : await input.getFirstTimestamp([track])
+  const sampleRate = await track.getSampleRate()
+
+  // The source starts after the MP3 encoder delay, as decodeAudioData does.
+  const leadingFrames = (await readInputGaplessWindow(
+    input,
+    [MP3],
+    sampleRate,
+    createRangeReader(source, options, remoteOperation),
+    options.gaplessMemo,
+  ))?.leadingFrames ?? 0
+
+  return { input, sink: new AudioSampleSink(track), firstTimestamp, leadingFrames, sampleRate }
+}
+
+type OpenInput = { track: Promise<OpenedTrack>; readers: number; closing: boolean }
+
+// The inputs that stay open between reads, least recently used first. One closes when nothing reads it and it failed, the
+// project closed, or more than maximumIdleInputs are open.
+const openInputs = new Map<Blob, OpenInput>()
+
+const closeInput = (source: Blob, entry: OpenInput) => {
+  if (openInputs.get(source) === entry) openInputs.delete(source)
+  entry.closing = true
+
+  if (entry.readers === 0) void entry.track.then(({ input }) => input.dispose(), () => undefined)
+}
+
+export const closeOpenAudioInputs = () => {
+  for (const [source, entry] of openInputs) closeInput(source, entry)
+}
+
+const openKeptInput = (source: Blob, options: DecodeAudioPagesOptions) => {
+  const open = async () => {
+    const { ALL_FORMATS, Input } = await loadMediabunny()
+    const input = new Input({ source: await createInputSource(source, options), formats: ALL_FORMATS })
+
+    try {
+      // Without the caller's signal: another read may be waiting for the same input.
+      return await openTrack(input, source, { ...options, signal: undefined }, undefined)
+    } catch (error) {
+      input.dispose()
+      throw error
+    }
+  }
+
+  const entry = openInputs.get(source) ?? { track: open(), readers: 0, closing: false }
+  openInputs.delete(source)
+  openInputs.set(source, entry)
+  entry.readers += 1
+
+  return {
+    track: entry.track,
+    release: (failed: boolean) => {
+      entry.readers -= 1
+
+      if (failed || entry.closing) closeInput(source, entry)
+
+      for (const [idle, candidate] of openInputs) {
+        if (openInputs.size <= maximumIdleInputs) break
+
+        if (candidate.readers === 0) closeInput(idle, candidate)
+      }
+    },
+  }
+}
+
+async function* readTrackPages(
+  { sink, firstTimestamp, leadingFrames, sampleRate }: OpenedTrack,
+  options: DecodeAudioPagesOptions,
+  pageFrames: number,
+): AsyncGenerator<DecodedAudioPage> {
+  const { startSec, endSec } = options
+  const leadingSec = leadingFrames / sampleRate
+
+  for await (const sample of sink.samples(
+    startSec === undefined ? undefined : firstTimestamp + leadingSec + startSec,
+    endSec === undefined ? undefined : firstTimestamp + leadingSec + endSec,
+  )) {
+    try {
+      options.signal?.throwIfAborted()
+
+      const sampleStartFrame = decodedSampleStartFrame(
+        sample.timestamp,
+        firstTimestamp,
+        sample.sampleRate,
+      ) - leadingFrames
+
+      const rangeStartFrame = options.startFrame
+        ?? (startSec === undefined ? 0 : Math.ceil(startSec * sample.sampleRate))
+
+      const rangeEndFrame = options.endFrame
+        ?? (endSec === undefined ? Number.MAX_SAFE_INTEGER : Math.ceil(endSec * sample.sampleRate))
+
+      const firstFrame = Math.max(0, rangeStartFrame - sampleStartFrame)
+      const lastFrame = Math.min(sample.numberOfFrames, rangeEndFrame - sampleStartFrame)
+
+      for (let frameOffset = firstFrame; frameOffset < lastFrame; frameOffset += pageFrames) {
+        options.signal?.throwIfAborted()
+        const frameCount = Math.min(pageFrames, lastFrame - frameOffset)
+
+        const planes = Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
+          const plane = new Float32Array(frameCount)
+          sample.copyTo(plane, {
+            planeIndex,
+            format: 'f32-planar',
+            frameOffset,
+            frameCount,
+          })
+
+          return plane
+        })
+
+        yield {
+          startFrame: sampleStartFrame + frameOffset,
+          frameCount,
+          sampleRate: sample.sampleRate,
+          channelCount: sample.numberOfChannels,
+          planes,
+        }
+      }
+    } finally {
+      sample.close()
+    }
+  }
+}
+
 export async function* decodeAudioPages(
   source: DecodeAudioPageSource,
   options: DecodeAudioPagesOptions = {},
@@ -614,6 +769,24 @@ export async function* decodeAudioPages(
     throw new Error('Decoded audio end frame is invalid.')
   }
 
+  if (options.keepOpen && source instanceof Blob) {
+    options.signal?.throwIfAborted()
+    const kept = openKeptInput(source, options)
+    let failed = false
+
+    try {
+      yield* readTrackPages(await kept.track, options, pageFrames)
+    } catch (error) {
+      failed = !options.signal?.aborted
+      options.signal?.throwIfAborted()
+      throw error
+    } finally {
+      kept.release(failed)
+    }
+
+    return
+  }
+
   const ownedRemoteOperation = options.remoteOperation ?? (
     source instanceof Blob
       ? undefined
@@ -624,7 +797,7 @@ export async function* decodeAudioPages(
       )
   )
 
-  const { ALL_FORMATS, AudioSampleSink, Input, MP3, OGG } = await loadMediabunny()
+  const { ALL_FORMATS, Input } = await loadMediabunny()
 
   const input = new Input({
     source: await createInputSource(source, { ...options, remoteOperation: ownedRemoteOperation }),
@@ -647,79 +820,7 @@ export async function* decodeAudioPages(
   try {
     options.signal?.throwIfAborted()
 
-    if (!(await input.canRead())) throw new Error('Audio source has an unsupported or unrecognizable format.')
-    const track = await input.getPrimaryAudioTrack()
-
-    if (!track) throw new Error('Audio source does not contain an audio track.')
-    // Mediabunny trims an Ogg stream's start (Vorbis first block, Opus pre-skip): the first packet's timestamp is negative,
-    // but the decoded samples begin at 0.
-    const firstTimestamp = await input.getFormat() === OGG ? 0 : await input.getFirstTimestamp([track])
-    const startSec = options.startSec
-    const endSec = options.endSec
-    const sink = new AudioSampleSink(track)
-    const trackSampleRate = await track.getSampleRate()
-
-    // The source starts after the MP3 encoder delay, as decodeAudioData does.
-    const leadingFrames = (await readInputGaplessWindow(
-      input,
-      [MP3],
-      trackSampleRate,
-      createRangeReader(source, options, ownedRemoteOperation),
-      options.gaplessMemo,
-    ))?.leadingFrames ?? 0
-
-    const leadingSec = leadingFrames / trackSampleRate
-
-    for await (const sample of sink.samples(
-      startSec === undefined ? undefined : firstTimestamp + leadingSec + startSec,
-      endSec === undefined ? undefined : firstTimestamp + leadingSec + endSec,
-    )) {
-      try {
-        options.signal?.throwIfAborted()
-
-        const sampleStartFrame = decodedSampleStartFrame(
-          sample.timestamp,
-          firstTimestamp,
-          sample.sampleRate,
-        ) - leadingFrames
-
-        const rangeStartFrame = options.startFrame
-          ?? (startSec === undefined ? 0 : Math.ceil(startSec * sample.sampleRate))
-
-        const rangeEndFrame = options.endFrame
-          ?? (endSec === undefined ? Number.MAX_SAFE_INTEGER : Math.ceil(endSec * sample.sampleRate))
-
-        const firstFrame = Math.max(0, rangeStartFrame - sampleStartFrame)
-        const lastFrame = Math.min(sample.numberOfFrames, rangeEndFrame - sampleStartFrame)
-
-        for (let frameOffset = firstFrame; frameOffset < lastFrame; frameOffset += pageFrames) {
-          options.signal?.throwIfAborted()
-          const frameCount = Math.min(pageFrames, lastFrame - frameOffset)
-
-          const planes = Array.from({ length: sample.numberOfChannels }, (_, planeIndex) => {
-            const plane = new Float32Array(frameCount)
-            sample.copyTo(plane, {
-              planeIndex,
-              format: 'f32-planar',
-              frameOffset,
-              frameCount,
-            })
-
-            return plane
-          })
-
-          yield {
-            startFrame: sampleStartFrame + frameOffset,
-            frameCount,
-            sampleRate: sample.sampleRate,
-            channelCount: sample.numberOfChannels,
-            planes,
-          }
-        }
-      } finally {
-        sample.close()
-      }
-    }
+    yield* readTrackPages(await openTrack(input, source, options, ownedRemoteOperation), options, pageFrames)
   } catch (error) {
     options.signal?.throwIfAborted()
     throw error

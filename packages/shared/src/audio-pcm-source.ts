@@ -31,6 +31,8 @@ export type AudioPcmSourceReadOptions = {
   // A short, isolated range (a waveform tile) reads only the bytes it needs from a blob; the default read-ahead suits a
   // sequential decode and reads at least 0.5 MiB per input.
   blobReadAhead?: 'sparse'
+  // Playback reads short ranges of the same few files for as long as it runs: a blob's reader stays open between reads.
+  keepOpen?: boolean
 }
 
 export type AudioPcmSourceDescriptor = {

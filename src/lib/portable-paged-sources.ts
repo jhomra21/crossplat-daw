@@ -337,7 +337,7 @@ const readPortableWasmPages = async function* (input: {
   let accumulatedFrames = 0
   let accumulatedPlanes: Float32Array[] | undefined
 
-  for await (const page of descriptor.readPages({ startFrame, endFrame, signal })) {
+  for await (const page of descriptor.readPages({ startFrame, endFrame, signal, keepOpen: true })) {
     signal?.throwIfAborted()
 
     if (

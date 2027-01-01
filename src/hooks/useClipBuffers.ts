@@ -1,7 +1,7 @@
 import { type Accessor, untrack } from 'solid-js'
 
 import { clearWaveformAssetCache } from '@daw-browser/waveforms/asset-store'
-import { inspectAudioSourceMetadata } from '@daw-browser/audio-engine/media-pages'
+import { closeOpenAudioInputs, inspectAudioSourceMetadata } from '@daw-browser/audio-engine/media-pages'
 import { audioCoreContractVersion, type AudioAssetRef, type PlanarPcm } from '../../packages/audio-core-contract/src/index'
 import { resolveClipSampleUrl } from '@daw-browser/shared'
 import { createClipBufferCache, type ClipBuffers, type ClipBufferWriter, type EnsureClipBuffer } from '~/lib/clip-buffer-cache'
@@ -508,6 +508,7 @@ export function useClipBuffers(options: ClipBufferOptions): ClipBufferControls {
     clearRemoteAudioBlobCache()
     clearWaveformAssetCache()
     resolveAudioSource.clear?.()
+    closeOpenAudioInputs()
     audioEngine.invalidateAudioSourceCache()
   }
 
