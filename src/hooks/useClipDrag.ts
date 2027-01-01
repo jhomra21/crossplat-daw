@@ -4,6 +4,7 @@ import { assertDefined } from '@daw-browser/shared'
 import type { convexApi, convexClient } from '~/lib/convex'
 import { commitDuplicatedClipDrag, commitMovedClipDrag } from '~/lib/clip-drag-commit'
 import { frozenRefusalOf } from '~/lib/freeze/frozen-edit-refusal'
+import { framePainter } from '~/lib/frame-loop'
 import { frozenMoveRefusal } from '~/lib/freeze/frozen-clip-moves'
 import { createClipDragPersistence } from '~/lib/clip-drag-persistence'
 import {
@@ -220,6 +221,29 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
 
     if (!track || track.clips.length > 0) return
     void persistence.deleteEmptyTrack(trackId, scope).catch(() => null)
+  }
+
+  // The device panel shows the track under the dragged clip, one frame after the clip got there: building the panel and moving the
+  // clip do not fit in one frame together. A pointer move runs before the painters of the same frame, so the first paint only waits.
+  let devicePanelWaits = false
+
+  const devicePanel = framePainter(() => {
+    if (devicePanelWaits) {
+      devicePanelWaits = false
+
+      return true
+    }
+
+    const trackId = selection.selectedTrackId()
+
+    if (trackId) selection.setSelectedFXTarget(trackId)
+
+    return false
+  })
+
+  const followWithDevicePanel = () => {
+    devicePanelWaits = true
+    devicePanel.invalidate()
   }
 
   const resetDragState = () => {
@@ -495,8 +519,9 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
         draggingIds = { trackId: plannedPlacement.targetTrackId, clipId }
         selection.selectPrimaryClip(
           { trackId: plannedPlacement.selection.trackId, clipId: plannedPlacement.selection.clipId },
-          plannedPlacement.selection.preserveClipIds ? { preserveClipIds: true } : undefined,
+          { preserveClipIds: plannedPlacement.selection.preserveClipIds, keepEffectsTarget: true },
         )
+        followWithDevicePanel()
       }
 
       return
@@ -947,7 +972,10 @@ export function useClipDrag(options: ClipDragOptions): ClipDragHandlers {
     return true
   }
 
-  onCleanup(resetDragState)
+  onCleanup(() => {
+    resetDragState()
+    devicePanel.stop()
+  })
 
   return {
     onClipPointerDown,
