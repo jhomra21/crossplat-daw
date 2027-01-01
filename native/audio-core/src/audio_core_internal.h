@@ -437,13 +437,16 @@ struct EqHistory {
   dsp::ParameterSmoother<> scale{};
   dsp::ParameterSmoother<> output_db{};
   std::array<dsp::EqBandSections, DAW_AUDIO_CORE_EQ_BAND_COUNT> sections{};
-  // The (frequency, gain, Q) the sections were designed from, so settled bands cost nothing.
+  // The (frequency, gain, Q) and type the sections were designed from, so settled bands cost nothing.
   std::array<std::array<float, 3>, DAW_AUDIO_CORE_EQ_BAND_COUNT> designed{};
+  std::array<uint32_t, DAW_AUDIO_CORE_EQ_BAND_COUNT> designed_type{};
   // Counts processed samples so each band redesigns on its own slot of the control interval.
   uint32_t design_phase = 0;
   float output_gain = 1.0F;
   float output_gain_db = 0.0F;
   std::array<std::array<std::array<dsp::Biquad<double>, dsp::kEqMaxSections>, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> filters{};
+  // How many of a band's sections ran last; those that join them start from silence.
+  std::array<std::array<uint32_t, DAW_AUDIO_CORE_EQ_BANDS_PER_CURVE>, 2> running{};
   std::array<dsp::PolyphaseIirHalfBand2x, 2> oversamplers{};
   // Dry signal delayed by the Hi-Quality latency so bypass crossfades between aligned paths.
   std::array<std::array<float, kDryDelay>, 2> dry{};
@@ -836,6 +839,7 @@ struct CompressorHistory {
   uint32_t prepared_rate_hz = 0;
   float filter_frequency_hz = 0.0F;
   float filter_q = 0.0F;
+  uint32_t filter_type = 0;
   float bypass = 0.0F;
   // A key from another track drives the detector; Auto Makeup is off then, as it only means something for the own signal.
   bool external_key = false;
@@ -1073,6 +1077,13 @@ struct Core {
     std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS> values{};
   };
   OwnedSlots<ProcessorOverrides, kProcessorRuntimeSlots> processor_overrides{};
+  // Callback. While the transport is stopped, a processor that has nothing to play skips its blocks but for its LFOs (see render_chain_segment).
+  // Whatever may change what it plays clears its entry, and it runs again until it has proved silent anew.
+  struct ProcessorRest {
+    uint32_t silent_frames = 0;
+    bool resting = false;
+  };
+  std::array<ProcessorRest, kProcessorRuntimeSlots> processor_rest{};
   // Process calls that finished. A retired slot is reusable only after the
   // epoch it retired in has completed.
   std::atomic<uint64_t> render_epoch{0};
@@ -1095,6 +1106,8 @@ struct Core {
   std::array<std::array<bool, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS>, kMaximumGraphProcessors>
     resolved_parameter_valid{};
   std::array<bool, kMaximumGraphProcessors> parameter_cache_prepared{};
+  // Set when the next frame must resolve again: a new block, an event, or per-frame values.
+  std::array<bool, kMaximumGraphProcessors> parameter_resolve_due{};
   // The processor's override table, laid out by parameter index for this block.
   std::array<std::array<float, DAW_AUDIO_CORE_MAX_PROCESSOR_PARAMETERS>, kMaximumGraphProcessors>
     override_parameter_values{};
@@ -1383,6 +1396,25 @@ void render_spectral_processor(
   Core &core, GraphRevision::Processor &processor, uint32_t frame,
   float input_left, float input_right, float sidechain_left, float sidechain_right, float *output_left, float *output_right);
 ProcessorRenderer find_processor_renderer(uint32_t kind);
+bool utility_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool saturator_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool eq_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool modulation_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool gate_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool compressor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool limiter_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool time_effect_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool reverb_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool autofilter_at_rest(const Core &core, const GraphRevision::Processor &processor);
+bool processor_at_rest(const Core &core, const GraphRevision::Processor &processor);
+void rest_utility_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_saturator_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_eq_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_time_effect_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_modulation_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_reverb_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_autofilter_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
+void rest_processor(Core &core, GraphRevision::Processor &processor, uint32_t frame, uint32_t frames);
 bool valid_sample_source_event(const daw_audio_sample_source_event &event);
 float asset_sample(
   const Core &core,

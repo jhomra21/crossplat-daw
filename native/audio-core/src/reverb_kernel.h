@@ -138,6 +138,9 @@ class ReverbKernel {
       }
     }
     lines_buffer_ = take(static_cast<size_t>(line_mask_ + 1U) * lines_);
+    // The reflections and the diffuser only pass signal on, stage by stage, so the sum of the rings bounds how long they hold any.
+    settle_frames_ = (input_mask_ + 1U) + kReflectionStages * (reflection_mask_ + 1U) + (line_mask_ + 1U);
+    for (uint32_t step = 0; step < steps_; ++step) settle_frames_ += diffuser_mask_[step] + 1U;
     arena_size_ = total;
     for (uint32_t line = 0; line < lines_; ++line) {
       const uint32_t slot = line * kMaximumLines / lines_;
@@ -164,6 +167,7 @@ class ReverbKernel {
     wet_.prepare(rate_, 10.0);
     diffuse_.prepare(rate_, 20.0);
     reflect_.prepare(rate_, 20.0);
+    reflection_feed_.prepare(rate_, 5.0);
     diffusion_.prepare(rate_, 30.0);
     stereo_.prepare(rate_, 30.0);
     input_gain_.prepare(rate_, 20.0);
@@ -189,10 +193,36 @@ class ReverbKernel {
     spin_sine_ = 0.0;
     spin_cosine_ = 1.0;
     frame_ = 0;
+    silent_frames_ = 0;
   }
 
   // The values and config are read once per kControlFrames: the caller builds them only when this is true.
   bool control_due() const { return (frame_ & (kControlFrames - 1U)) == 0U; }
+
+  // Nothing but silence has gone in and round the network for longer than all its delays together, and every control has arrived.
+  bool at_rest() const {
+    for (const OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) if (smoother->current != smoother->target) return false;
+    for (const Glide *glide : {&pre_delay_, &onset_, &size_}) if (glide->current != glide->target) return false;
+    for (uint32_t line = 0; line < lines_; ++line) {
+      if ((dynamic_ && !dsp::isSilent(line_allpass_[line])) || (low_active_ && !dsp::isSilent(low_state_[line]))
+        || (high_active_ && !dsp::isSilent(high_state_[line]))) return false;
+    }
+    for (const InputFilter &filter : input_filter_) {
+      if ((low_cut_active_ && !filter.low.silent()) || (high_cut_active_ && !filter.high.silent())) return false;
+    }
+    return !dirty_ && !gliding_ && silent_frames_ >= settle_frames_ && dsp::isSilent(dc_out_[0]) && dsp::isSilent(dc_out_[1]);
+  }
+
+  // `frames` of silence at rest: only the oscillators go on, and at the end the delays they steer.
+  void rest(uint32_t frames) {
+    bool moved = false;
+    for (uint32_t frame = 0; frame < frames; ++frame, ++frame_) {
+      if (!control_due()) continue;
+      turn_oscillators();
+      moved = true;
+    }
+    if (moved) steer_delays(size_.current);
+  }
 
   void process(const ReverbValues &values, const ReverbConfig &config, float input_left, float input_right, float &output_left, float &output_right) {
     const double dry_left = std::isfinite(input_left) ? static_cast<double>(input_left) : 0.0;
@@ -237,11 +267,16 @@ class ReverbKernel {
     }
 
     const uint32_t n = frame_;
-    if ((n & (kControlFrames - 1U)) == 0U) control_tick(size);
+    if ((n & (kControlFrames - 1U)) == 0U) {
+      turn_oscillators();
+      steer_delays(size);
+    }
     const double tail_delay = pre_delay + onset;
     const std::array<double, 2> tail_input{read_input(0, tail_delay), read_input(1, tail_delay)};
     std::array<double, 2> early{0.0, 0.0};
-    if (reflect > 0.0) early = reflections(n, pre_delay, reflect);
+    const double reflection_feed = reflection_feed_.next();
+    if (reflect > 0.0) early = reflections(n, pre_delay, reflect, reflection_feed);
+    else silence_reflections(n);
 
     std::array<double, kMaximumChannels> bus;
     if (channels_ == 16U) run_diffuser<16>(n, tail_input, bus);
@@ -264,8 +299,9 @@ class ReverbKernel {
       if (dynamic_) {
         const double newer = static_cast<double>(ring[static_cast<size_t>((n - whole) & line_mask_) * lines_]);
         value += line_eta_[line] * (newer - line_allpass_[line]);
-        line_allpass_[line] = dsp::flushDenormal(value);
       }
+      // Followed while the line stands still too, so the interpolation starts from the sound of that moment.
+      line_allpass_[line] = dsp::flushDenormal(value);
       value *= line_gain_[line];
       if (low_active_) {
         const double filtered = low_coefficient_[line].b0 * value + low_state_[line];
@@ -292,6 +328,9 @@ class ReverbKernel {
 
     input_[0][n & input_mask_] = static_cast<float>(left);
     input_[1][n & input_mask_] = static_cast<float>(right);
+    const float *row = lines_buffer_ + static_cast<size_t>(n & line_mask_) * lines_;
+    const bool silent = dsp::isSilent(left) && dsp::isSilent(right) && std::all_of(row, row + lines_, [](float x) { return x == 0.0F; });
+    silent_frames_ = silent ? std::min(silent_frames_ + 1U, settle_frames_) : 0U;
     ++frame_;
 
     // Output: tail and reflections through the DC blocker, the Stereo matrix, then the dry/wet mix.
@@ -352,6 +391,7 @@ class ReverbKernel {
       s2 = c.b2 * x - c.a2 * y;
       return y;
     }
+    bool silent() const { return dsp::isSilent(s1) && dsp::isSilent(s2); }
   };
 
   struct InputFilter {
@@ -414,14 +454,14 @@ class ReverbKernel {
   }
 
   // Feed-forward cascade: every stage adds a delayed, scaled copy of what the stages before it produced, so eight stages leave
-  // 256 echoes whose level falls with their delay. The Shape sets the stage gain; Spin moves each stage's delay (see control_tick).
-  std::array<double, 2> reflections(uint32_t n, double pre_delay, double level) {
+  // 256 echoes whose level falls with their delay. The Shape sets the stage gain; Spin moves each stage's delay (see steer_delays).
+  std::array<double, 2> reflections(uint32_t n, double pre_delay, double level, double feed) {
     std::array<double, 2> result{0.0, 0.0};
     for (uint32_t channel = 0; channel < 2; ++channel) {
       double x = read_input(channel, pre_delay);
       for (uint32_t stage = 0; stage < kReflectionStages; ++stage) {
         float *ring = reflection_[channel] + stage;
-        ring[static_cast<size_t>(n & reflection_mask_) * kReflectionStages] = static_cast<float>(x);
+        ring[static_cast<size_t>(n & reflection_mask_) * kReflectionStages] = static_cast<float>(x * feed);
         const uint32_t whole = reflection_whole_[channel][stage];
         const double newer = static_cast<double>(ring[static_cast<size_t>((n - whole) & reflection_mask_) * kReflectionStages]);
         const double older = static_cast<double>(ring[static_cast<size_t>((n - whole - 1U) & reflection_mask_) * kReflectionStages]);
@@ -432,6 +472,11 @@ class ReverbKernel {
     return result;
   }
 
+  // While Reflect is at 0 the rings go on in time with silence, so nothing they held is heard when it comes back up.
+  void silence_reflections(uint32_t n) {
+    for (float *ring : reflection_) std::fill_n(ring + static_cast<size_t>(n & reflection_mask_) * kReflectionStages, kReflectionStages, 0.0F);
+  }
+
   double dc_block(uint32_t channel, double x) {
     const double y = x - dc_in_[channel] + dc_coefficient_ * dc_out_[channel];
     dc_in_[channel] = x;
@@ -439,9 +484,8 @@ class ReverbKernel {
     return y;
   }
 
-  // Once per kControlFrames: moves the chorus and Spin oscillators on and recomputes the delays they steer. The steps are far
-  // under a frame for the amounts the controls allow (Chorus 5 ms at 5 Hz moves a line 0.4 frame per tick at most).
-  void control_tick(double size) {
+  // Once per kControlFrames: moves the chorus and Spin oscillators on.
+  void turn_oscillators() {
     for (uint32_t base = 0; base < 4; ++base) {
       const double sine = chorus_sine_[base] * chorus_step_cos_[base] + chorus_cosine_[base] * chorus_step_sin_[base];
       chorus_cosine_[base] = chorus_cosine_[base] * chorus_step_cos_[base] - chorus_sine_[base] * chorus_step_sin_[base];
@@ -460,7 +504,11 @@ class ReverbKernel {
       spin_sine_ /= norm;
       spin_cosine_ /= norm;
     }
+  }
 
+  // After every turn of the oscillators: recomputes the delays they steer. The steps are far under a frame for the amounts the
+  // controls allow (Chorus 5 ms at 5 Hz moves a line 0.4 frame per tick at most).
+  void steer_delays(double size) {
     // A modulated allpass read is not exactly lossless (a frozen tail drifted 0.7 dB in 30 s), so Freeze holds the lines still.
     const double depth = chorus_depth_ * chorus_gain_ * (1.0 - freeze_.current);
     const bool dynamic = depth > 0.0 || gliding_;
@@ -506,6 +554,7 @@ class ReverbKernel {
     wet_.target = wet;
     diffuse_.target = std::clamp(static_cast<double>(v.diffuse), 0.0, 1.0);
     reflect_.target = std::clamp(static_cast<double>(v.reflections), 0.0, 1.0);
+    reflection_feed_.target = reflect_.target > 0.0 ? 1.0 : 0.0;
     diffusion_.target = std::clamp(static_cast<double>(v.diffusion), 0.0, 1.0);
     input_gain_.target = freeze && c.cut ? 0.0 : 1.0;
     freeze_.target = freeze ? 1.0 : 0.0;
@@ -548,11 +597,13 @@ class ReverbKernel {
       low_cut_hz_ = v.low_cut_hz;
       low_cut_active_ = low_cut_hz_ > 20.0F;
       if (low_cut_active_) low_cut_ = design_biquad(true, std::min(static_cast<double>(low_cut_hz_), 0.45 * rate_));
+      else for (InputFilter &filter : input_filter_) filter.low = {};
     }
     if (v.high_cut_hz != high_cut_hz_) {
       high_cut_hz_ = v.high_cut_hz;
       high_cut_active_ = high_cut_hz_ < 20000.0F;
       if (high_cut_active_) high_cut_ = design_biquad(false, std::min(static_cast<double>(high_cut_hz_), 0.45 * rate_));
+      else for (InputFilter &filter : input_filter_) filter.high = {};
     }
     if (decay != decay_ || v.low_shelf_hz != low_shelf_hz_ || v.high_shelf_hz != high_shelf_hz_ || v.low_shelf_db != low_shelf_db_
       || v.high_shelf_db != high_shelf_db_ || c.low_shelf != low_shelf_on_ || c.high_shelf != high_shelf_on_ || c.flat != flat_) {
@@ -566,12 +617,14 @@ class ReverbKernel {
       flat_ = c.flat;
       low_active_ = low_shelf_on_ && std::fabs(static_cast<double>(low_shelf_db_)) > 0.01;
       high_active_ = high_shelf_on_ && std::fabs(static_cast<double>(high_shelf_db_)) > 0.01;
+      if (!low_active_) low_state_.fill(0.0);
+      if (!high_active_) high_state_.fill(0.0);
       dirty_ = true;
     }
   }
 
   void snap() {
-    for (OnePole *smoother : {&wet_, &diffuse_, &reflect_, &diffusion_, &input_gain_, &freeze_, &stereo_}) smoother->current = smoother->target;
+    for (OnePole *smoother : {&wet_, &diffuse_, &reflect_, &reflection_feed_, &diffusion_, &input_gain_, &freeze_, &stereo_}) smoother->current = smoother->target;
     pre_delay_.current = pre_delay_.target;
     onset_.current = onset_.target;
     size_.current = size_.target;
@@ -635,6 +688,8 @@ class ReverbKernel {
   uint32_t channels_ = 16;
   uint32_t steps_ = 4;
   uint32_t frame_ = 0;
+  uint32_t settle_frames_ = 0;
+  uint32_t silent_frames_ = 0;  // how long only silence has been written, up to settle_frames_
   bool initialized_ = false;
   bool dirty_ = true;
   bool gliding_ = false;
@@ -704,6 +759,7 @@ class ReverbKernel {
   double shape_ = -1.0;
 
   OnePole wet_, diffuse_, reflect_, diffusion_, input_gain_, freeze_, stereo_;
+  OnePole reflection_feed_;  // fades what enters the reflection rings, so its first and last frame are no step in the echoes
   Glide pre_delay_, onset_, size_;
   uint32_t smooth_ = 99;
   double size_last_ = 0.0;

@@ -98,12 +98,16 @@ class GateKernel {
 
   // The caller designs the detector filter (an RBJ high-pass, low-pass or band-pass) and tells the kernel when it changes.
   void set_sidechain(bool enabled, const dsp::BiquadCoefficients &coefficients) {
+    if (enabled != filter_enabled_) for (auto &filter : filters_) filter.reset();
     filter_enabled_ = enabled;
     filter_coefficients_ = coefficients;
   }
 
   // Gain reduction of the deeper channel in dB, at most 0.
   float gain_reduction_db() const { return static_cast<float>(std::min(gain_db_[0], gain_db_[1])); }
+
+  // The gate has decided and its gain has arrived; the lookahead line holds only input.
+  bool at_rest() const { return !moving_ && (!filter_enabled_ || (filters_[0].silent() && filters_[1].silent())); }
 
   void process(const GateValues &values, const GateConfig &config, float bypass, float input_left, float input_right,
     float sidechain_left, float sidechain_right, float &output_left, float &output_right) {
@@ -120,7 +124,8 @@ class GateKernel {
       double key = input[channel];
       if (config.external_key) key += mix_ * (sidechain_gain_ * static_cast<double>(external[channel]) - key);
       if (filter_enabled_) key = filters_[channel].process(key, filter_coefficients_);
-      level[channel] = config.rms ? rms_level(channel, key) : peak_level(channel, key);
+      mean_square_[channel] = dsp::flushDenormal(rms_decay_ * mean_square_[channel] + rms_gain_ * key * key);
+      level[channel] = config.rms ? std::sqrt(mean_square_[channel]) : peak_level(channel, key);
     }
     ++tick_;
     const double linked = std::max(level[0], level[1]);
@@ -132,6 +137,7 @@ class GateKernel {
     const double slope = static_cast<double>(values.ratio) - 1.0;
 
     std::array<float, 2> output{};
+    moving_ = false;
     for (uint32_t channel = 0; channel < 2; ++channel) {
       const double key_level = level[channel] + (linked - level[channel]) * link;
       if (key_level > kSilence) started_[channel] = true;
@@ -152,6 +158,7 @@ class GateKernel {
         }
       }
       double &gain_db = gain_db_[channel];
+      moving_ = moving_ || gain_db != target || (open_[channel] && started_[channel]) || !dsp::isSilent(key_level);
       if (target > gain_db) gain_db = std::min(target, gain_db + attack_step);
       else if (target < gain_db) gain_db = std::max(target, gain_db - release_step);
       if (gain_db != gain_applied_db_[channel]) {
@@ -186,11 +193,6 @@ class GateKernel {
     ++window.tail;
     while (tick_ - window.position[window.head & kWindowMask] >= window_frames_) ++window.head;
     return window.value[window.head & kWindowMask];
-  }
-
-  double rms_level(uint32_t channel, double key) {
-    mean_square_[channel] = dsp::flushDenormal(rms_decay_ * mean_square_[channel] + rms_gain_ * key * key);
-    return std::sqrt(mean_square_[channel]);
   }
 
   void refresh(const GateValues &values) {
@@ -235,6 +237,7 @@ class GateKernel {
   std::array<bool, 2> open_{};
   std::array<bool, 2> started_{};
   std::array<uint32_t, 2> hold_{};
+  bool moving_ = true;
   std::array<double, 2> gain_db_{};
   std::array<double, 2> gain_applied_db_{};
   std::array<double, 2> gain_{};

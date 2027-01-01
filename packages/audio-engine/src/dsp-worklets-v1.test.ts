@@ -2,7 +2,7 @@
 // DSP checks as the core's harness (native/audio-core/tests/dsp_harness_*.cpp), with the same gates where the two compute alike.
 import { describe, expect, test } from 'bun:test'
 import { evaluateAsset, type EvaluatedProcessor, type ProcessorConstructor } from '../test-support/worklet-evaluate'
-import { autoFilterWorklet, delayWorklet, limiterWorklet, modulationWorklet, saturatorWorklet } from './worklet-manifest'
+import { autoFilterWorklet, compressorWorklet, delayWorklet, gateWorklet, limiterWorklet, loFiWorklet, modulationWorklet, reverbWorklet, saturatorWorklet, spectralWorklet, utilityWorklet } from './worklet-manifest'
 
 const RATE = 48_000
 const BLOCK = 128
@@ -22,7 +22,7 @@ const create = async (modulePath: string, processorName: string, processorKind?:
   return { processor, Processor }
 }
 
-type State = Record<string, boolean | number | string>
+type State = { [key: string]: boolean | number | string | State }
 
 const configure = (processor: EvaluatedProcessor, revision: number, state: State) => {
   processor.port.onmessage?.({ data: { type: 'configure', version: 1, revision, state } })
@@ -151,6 +151,21 @@ describe('v1 saturator worklet', () => {
 
     expect(aliasDbfs(render(rig, aliasInput(), { 'saturator.driveDb': 24 }))).toBeGreaterThan(-9.6)
   })
+
+  // Only the curve's own parts start afresh with a new curve: the droop filters after them never stop, so they carry their level across the
+  // change. The output for a constant 0.25 from the change on; native/audio-core/tests/saturator_test.cpp holds the same values.
+  test('a curve change keeps the droop filters running', async () => {
+    const expected = [-0.0546317, 0.0118123, -0.0213785, -0.0247366, 0.0369122, 0.2221566, 0.4338302, 0.5464099, 0.4240947, 0.3815365, 0.5088735, 0.4088114]
+    const change = 38 * BLOCK
+    const rig = await create(saturatorWorklet.modulePath, saturatorWorklet.processorName)
+    configure(rig.processor, 1, { enabled: true, curve: 'soft', postClip: 'soft' })
+
+    const output = render(rig, new Float32Array(change + BLOCK).fill(0.25), {}, (start) => {
+      if (start === change) configure(rig.processor, 2, { enabled: true, curve: 'warp', postClip: 'soft' })
+    })
+
+    expect(expected.reduce((worst, value, n) => Math.max(worst, Math.abs(output[change + n] - value)), 0)).toBeLessThan(1e-6)
+  })
 })
 
 describe('v1 delay worklet', () => {
@@ -193,6 +208,22 @@ describe('v1 delay worklet', () => {
     }
 
     expect(worst).toBeLessThan(0.5)
+  })
+
+  test('a second after its width moved, the feedback band-pass is the one a delay made with that width has', async () => {
+    const input = Float32Array.from({ length: 2 * RATE }, (_, n) => n < RATE ? 0 : 0.25 * Math.sin(n * n))
+
+    const outputs = await Promise.all([5, 6].map(async (before) => {
+      const rig = await create(delayWorklet.modulePath, delayWorklet.processorName)
+      configure(rig.processor, 1, { enabled: true, syncLeft: false, syncRight: false, filterEnabled: true })
+
+      return render(rig, input, {
+        'delay.timeMs': 5, 'delay.timeRightMs': 5, 'delay.feedback': 0.5, 'delay.dryWet': 1, 'delay.filterHz': 1000,
+        'delay.filterWidth': Float32Array.from({ length: input.length }, (_, n) => n < 4800 ? before : 6),
+      })
+    }))
+
+    expect(outputs[0].every((sample, n) => Math.abs(sample - outputs[1][n]) < 1e-6)).toBe(true)
   })
 
   test('sweeping Filter Hz at feedback 0.8 leaves nothing above 4 kHz (it was -91 dBFS, the gate is -100)', async () => {
@@ -275,6 +306,93 @@ describe('v1 autofilter worklet', () => {
 
     expect(aliasDbfs(render(rig, aliasInput(), { 'autofilter.frequencyHz': 20_000, 'autofilter.driveDb': 24 }))).toBeGreaterThan(-33.6)
   })
+
+  test('linked in the middle of a held attack and unlinked long after, both channels still filter one signal alike', async () => {
+    const rig = await create(autoFilterWorklet.modulePath, autoFilterWorklet.processorName)
+    const defaults = Object.fromEntries((rig.Processor.parameterDescriptors ?? []).map(({ name, defaultValue }) => [name, Float32Array.of(defaultValue)]))
+    const parameters = { ...defaults, 'autofilter.envelope.amountOctaves': Float32Array.of(3), 'autofilter.envelope.attackMs': Float32Array.of(500) }
+    let revision = 0
+    let apart = 0
+
+    const run = (link: boolean, blocks: number, amplitude: number) => {
+      configure(rig.processor, ++revision, { enabled: true, envelope: { hold: true, link } })
+
+      for (let block = 0; block < blocks; block += 1) {
+        const input = sine(1000, amplitude, BLOCK)
+        const [left, right] = [new Float32Array(BLOCK), new Float32Array(BLOCK)]
+        rig.processor.process([[input, input]], [[left, right]], parameters)
+
+        if (!link) for (let n = 0; n < BLOCK; n += 1) apart = Math.max(apart, Math.abs(left[n] - right[n]))
+      }
+    }
+
+    run(false, 20, 0.5)
+    run(true, 3000, 0)
+    run(false, 40, 0.001)
+    expect(apart).toBe(0)
+  })
+})
+
+describe('v1 reverb worklet', () => {
+  test('Reflect back up from 0 brings no old sound with it and does not click', async () => {
+    const rig = await create(reverbWorklet.modulePath, reverbWorklet.processorName)
+    configure(rig.processor, 1, { enabled: true })
+    // Starts at its peak, where an abrupt start steps furthest; every run holds whole cycles.
+    const tone = sine(100, 0.5, RATE / 2 + 120).subarray(120)
+    const alone = { 'reverb.wet': 1, 'reverb.diffuse': 0, 'reverb.decaySec': 0.2 }
+    render(rig, tone, { ...alone, 'reverb.reflections': 1 })
+    render(rig, tone, { ...alone, 'reverb.reflections': 0 })
+    render(rig, new Float32Array(RATE), { ...alone, 'reverb.reflections': 0 })
+    const silence = render(rig, new Float32Array(RATE / 2), { ...alone, 'reverb.reflections': 1 })
+    expect(silence.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0)).toBeLessThan(1e-9)
+
+    render(rig, tone, { ...alone, 'reverb.reflections': 0 })
+    const rising = render(rig, tone, { ...alone, 'reverb.reflections': 1 })
+    expect(largestStep(rising, 0, rising.length - 1)).toBeLessThan(0.5 * largestStep(tone, 0, tone.length - 1))
+  })
+})
+
+describe('v1 phaser worklet', () => {
+  test('stages that went off while sound played hold nothing when they come back on', async () => {
+    const rig = await create(modulationWorklet.modulePath, modulationWorklet.processorName, 'phaser')
+    configure(rig.processor, 1, { enabled: true, stages: 12 })
+    render(rig, sine(220, 0.5, RATE / 2 + 57), {})
+    configure(rig.processor, 2, { enabled: true, stages: 4 })
+    render(rig, new Float32Array(2 * RATE), {})
+    configure(rig.processor, 3, { enabled: true, stages: 12 })
+    expect(render(rig, new Float32Array(RATE), {}).every((sample) => Math.abs(sample) < 1e-9)).toBe(true)
+  })
+})
+
+describe('v1 Auto Release', () => {
+  // Auto Release goes off in the middle of the work and comes back on after a silence, before a 30 ms burst over a quiet tone.
+  const burstAfter = async (modulePath: string, processorName: string, before: number) => {
+    const rig = await create(modulePath, processorName)
+    let revision = 0
+
+    const autoRelease = (on: boolean) => {
+      const state = { enabled: true, autoRelease: on }
+      rig.processor.port.onmessage?.({ data: { type: 'params', params: state } })
+      configure(rig.processor, ++revision, state)
+    }
+
+    const burst = sine(1000, 2, RATE).map((sample, n) => n < 1440 ? sample : 0.01 * sample)
+    autoRelease(true)
+    render(rig, sine(1000, before, 2 * RATE), {})
+    autoRelease(false)
+    render(rig, new Float32Array(4 * RATE), {})
+    autoRelease(true)
+
+    return render(rig, burst, {})
+  }
+
+  for (const { modulePath, processorName } of [compressorWorklet, limiterWorklet]) {
+    test(`${processorName} lets a burst go as one that starts there`, async () => {
+      const [fresh, used] = await Promise.all([0, 2].map((before) => burstAfter(modulePath, processorName, before)))
+      // The Limiter's released gain comes to rest a few float steps under 1.
+      expect(fresh.every((sample, n) => Math.abs(sample - used[n]) < 1e-4)).toBe(true)
+    })
+  }
 })
 
 describe('v1 chorus worklet', () => {
@@ -284,4 +402,102 @@ describe('v1 chorus worklet', () => {
 
     expect(aliasDbfs(render(rig, aliasInput(), {}))).toBeGreaterThan(-36.2)
   })
+})
+
+// The table of native/audio-core/tests/switch_leftovers_test.cpp for these worklets, and its method: a twin hears the same sound and moves
+// the same switches, the first one only after the sound has died away, so whatever parts the two is left over from the sound.
+describe('v1 switches give back no old sound', () => {
+  type Row = { worklet: { modulePath: string; processorName: string }; kind?: string; name: string; state?: State; one: State; other: State; parameters?: Parameters; first?: Parameters }
+
+  const modulation = (kind: string, name: string, one: State, other: State): Row => ({ worklet: modulationWorklet, kind, name, one, other, parameters: { [`${kind}.mix`]: 1, [`${kind}.safeBassHz`]: 200 } })
+
+  const reverb = (name: string, key: string): Row => ({
+    worklet: reverbWorklet, name, one: { [key]: true }, other: { [key]: false },
+    state: { density: 'mid', lowCutOn: false, highCutOn: false, lowShelfOn: false, highShelfOn: false, chorus: false },
+    parameters: { 'reverb.wet': 1, 'reverb.decaySec': 0.3, 'reverb.lowCutHz': 200, 'reverb.highCutHz': 2000, 'reverb.lowShelfHz': 400, 'reverb.highShelfHz': 2000, 'reverb.lowShelfDb': -12, 'reverb.highShelfDb': -12, 'reverb.chorusAmountMs': 2 },
+  })
+
+  const saturator = { 'saturator.colorFrequencyHz': 200, 'saturator.colorLowDb': 9, 'saturator.colorHighDb': -9, 'saturator.dryWet': 0.5 }
+  const autoFilter = { 'autofilter.frequencyHz': 300, 'autofilter.resonance': 0.6, 'autofilter.driveDb': 6 }
+  const gate = { 'gate.thresholdDb': -20, 'gate.sidechain.frequencyHz': 100, 'gate.sidechain.q': 2 }
+  const compressor = { thresholdDb: -30, ratio: 8 }
+  const compressorFilter = { frequencyHz: 100, q: 2, filterType: 'highpass' }
+  const spectral = { 'spectral.gateThresholdDb': -40, 'spectral.binShift': 12, 'spectral.blur': 0.5, 'spectral.harmonicPercussiveBalance': 0.7, 'spectral.noiseReduction': 0.8 }
+  const delay = { 'delay.feedback': 0.3, 'delay.dryWet': 1 }
+  const lofi = { 'lofi.bitDepth': 24, 'lofi.sampleRateHz': 9000 }
+
+  const rows: Row[] = [
+    { worklet: utilityWorklet, name: 'DC', one: { dcBlock: true }, other: { dcBlock: false } },
+    { worklet: utilityWorklet, name: 'Bass Mono', one: { bassMono: true }, other: { bassMono: false } },
+    { worklet: saturatorWorklet, name: 'Color', one: { color: true }, other: { color: false }, parameters: saturator },
+    { worklet: saturatorWorklet, name: 'Hi-Quality', one: { hiQuality: true }, other: { hiQuality: false }, parameters: saturator },
+    { worklet: saturatorWorklet, name: 'Post Clip', one: { postClip: 'soft' }, other: { postClip: 'off' }, parameters: saturator },
+    { worklet: saturatorWorklet, name: 'Curve', one: { curve: 'warp' }, other: { curve: 'clip' }, parameters: saturator },
+    ...['chorus', 'flanger', 'phaser', 'ensemble'].map((kind) => modulation(kind, 'Safe Bass', { safeBass: true }, { safeBass: false })),
+    modulation('chorus', 'Vintage', { mode: 'vintage' }, { mode: 'chorus' }),
+    modulation('chorus', 'Vibrato', { mode: 'vibrato' }, { mode: 'chorus' }),
+    modulation('flanger', 'Through-zero', { mode: 'throughZero' }, { mode: 'flanger' }),
+    modulation('phaser', 'Stages', { stages: 12 }, { stages: 4 }),
+    { worklet: gateWorklet, name: 'Mode', one: { mode: 'expander' }, other: { mode: 'gate' }, parameters: gate },
+    { worklet: gateWorklet, name: 'Detector', one: { detector: 'rms' }, other: { detector: 'peak' }, parameters: gate },
+    { worklet: gateWorklet, name: 'Flip', one: { flip: true }, other: { flip: false }, parameters: gate },
+    { worklet: gateWorklet, name: 'Sidechain filter', one: { sidechain: { enabled: true, filterType: 'lowpass' } }, other: { sidechain: { enabled: false } }, parameters: gate },
+    { worklet: compressorWorklet, name: 'Detector', state: compressor, one: { detectorMode: 'rms' }, other: { detectorMode: 'peak' } },
+    { worklet: compressorWorklet, name: 'Expand', state: compressor, one: { dynamicsMode: 'expand' }, other: { dynamicsMode: 'compress' } },
+    { worklet: compressorWorklet, name: 'Sidechain filter', state: compressor, one: { sidechain: { ...compressorFilter, enabled: true } }, other: { sidechain: { ...compressorFilter, enabled: false } } },
+    { worklet: delayWorklet, name: 'Ping Pong', one: { pingPong: true }, other: { pingPong: false }, parameters: delay },
+    { worklet: delayWorklet, name: 'Filter', one: { filterEnabled: true }, other: { filterEnabled: false }, parameters: delay },
+    reverb('Lo Cut', 'lowCutOn'),
+    reverb('Hi Cut', 'highCutOn'),
+    reverb('Low shelf', 'lowShelfOn'),
+    reverb('High shelf', 'highShelfOn'),
+    reverb('Chorus', 'chorus'),
+    reverb('Spin', 'reflectionSpin'),
+    ...['gate', 'morph', 'shift-blur', 'hpss'].map((mode): Row => ({ worklet: spectralWorklet, name: `Mode ${mode}`, one: { mode }, other: { mode: mode === 'morph' ? 'hpss' : 'morph' }, parameters: spectral })),
+    { worklet: spectralWorklet, name: 'Mode noise-reduce, learned', one: { mode: 'noise-reduce' }, other: { mode: 'morph' }, parameters: spectral, first: { ...spectral, 'spectral.profileLearn': 1 } },
+    { worklet: autoFilterWorklet, name: 'Hi-Quality', one: { hiQuality: true }, other: { hiQuality: false }, parameters: autoFilter },
+    { worklet: autoFilterWorklet, name: 'Type', one: { mode: 'lowpass' }, other: { mode: 'bandpass' }, parameters: autoFilter },
+    { worklet: autoFilterWorklet, name: 'Slope', one: { slope: 24 }, other: { slope: 12 }, parameters: autoFilter },
+    { worklet: autoFilterWorklet, name: 'Clip', state: { hiQuality: true }, one: { clip: true }, other: { clip: false }, parameters: autoFilter },
+    { worklet: loFiWorklet, name: 'Pre filter', one: { preFilter: true }, other: { preFilter: false }, parameters: lofi },
+    { worklet: loFiWorklet, name: 'Post filter', one: { postFilter: true }, other: { postFilter: false }, parameters: lofi },
+  ]
+
+  const heard = async (row: Row, on: State, off: State, early: boolean) => {
+    const rig = await create(row.worklet.modulePath, row.worklet.processorName, row.kind)
+    const parameters = row.parameters ?? {}
+    let revision = 0
+
+    const set = (position: State) => {
+      const state = { enabled: true, ...row.state, ...position }
+
+      if (row.worklet === compressorWorklet) rig.processor.port.onmessage?.({ data: { type: 'params', params: state } })
+      else configure(rig.processor, ++revision, state)
+    }
+
+    const low = sine(100, 0.3, 69 * BLOCK)
+    const high = sine(1700, 0.2, 69 * BLOCK)
+    const sound = low.map((sample, n) => sample + high[n] + 0.05)
+    set(on)
+    render(rig, sound, row.first ?? parameters)
+
+    if (row.first) render(rig, sound, parameters)
+
+    if (early) set(off)
+    render(rig, new Float32Array(1200 * BLOCK), parameters)
+    set(off)
+    render(rig, new Float32Array(300 * BLOCK), parameters)
+    set(on)
+
+    return render(rig, sound, parameters)
+  }
+
+  for (const row of rows) {
+    test(`${row.kind ?? row.worklet.processorName}: ${row.name}`, async () => {
+      for (const [on, off] of [[row.one, row.other], [row.other, row.one]]) {
+        const [device, twin] = await Promise.all([true, false].map((early) => heard(row, on, off, early)))
+        expect(dB(device.reduce((most, sample, n) => Math.max(most, Math.abs(sample - twin[n])), 0) / 0.5)).toBeLessThan(-115)
+      }
+    })
+  }
 })

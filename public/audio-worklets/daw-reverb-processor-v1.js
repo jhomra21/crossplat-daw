@@ -190,6 +190,7 @@ class ReverbKernel {
     this.wet = new OnePole(rate, 10)
     this.diffuse = new OnePole(rate, 20)
     this.reflect = new OnePole(rate, 20)
+    this.reflectionFeed = new OnePole(rate, 5)
     this.diffusion = new OnePole(rate, 30)
     this.stereo = new OnePole(rate, 30)
     this.inputGain = new OnePole(rate, 20)
@@ -342,7 +343,7 @@ class ReverbKernel {
     return newer + (older - newer) * fractional
   }
 
-  reflections(n, preDelay, level) {
+  reflections(n, preDelay, level, feed) {
     const result = this.early
 
     for (let channel = 0; channel < 2; channel += 1) {
@@ -350,7 +351,7 @@ class ReverbKernel {
       const ring = this.reflection[channel]
 
       for (let stage = 0; stage < REFLECTION_STAGES; stage += 1) {
-        ring[(n & this.reflectionMask) * REFLECTION_STAGES + stage] = x
+        ring[(n & this.reflectionMask) * REFLECTION_STAGES + stage] = x * feed
         const whole = this.reflectionWhole[channel][stage]
         const newer = ring[((n - whole) & this.reflectionMask) * REFLECTION_STAGES + stage]
         const older = ring[((n - whole - 1) & this.reflectionMask) * REFLECTION_STAGES + stage]
@@ -359,6 +360,13 @@ class ReverbKernel {
 
       result[channel] = x * this.reflectionNorm * level
     }
+  }
+
+  // As in the core: the rings go on in time with silence while Reflect is at 0.
+  silenceReflections(n) {
+    const row = (n & this.reflectionMask) * REFLECTION_STAGES
+
+    for (const ring of this.reflection) ring.fill(0, row, row + REFLECTION_STAGES)
   }
 
   dcBlock(channel, x) {
@@ -442,6 +450,7 @@ class ReverbKernel {
     this.wet.target = wet
     this.diffuse.target = clamp(v.diffuse, 0, 1)
     this.reflect.target = clamp(v.reflections, 0, 1)
+    this.reflectionFeed.target = this.reflect.target > 0 ? 1 : 0
     this.diffusion.target = clamp(v.diffusion, 0, 1)
     this.inputGain.target = freeze && c.cut ? 0 : 1
     this.freeze.target = freeze ? 1 : 0
@@ -494,6 +503,7 @@ class ReverbKernel {
       this.lowCutActive = this.lowCutHz > f(20)
 
       if (this.lowCutActive) this.lowCut = this.designBiquad(true, Math.min(this.lowCutHz, 0.45 * this.rate))
+      else for (const state of this.lowCutState) state.fill(0)
     }
 
     if (v.highCutHz !== this.highCutHz) {
@@ -501,6 +511,7 @@ class ReverbKernel {
       this.highCutActive = this.highCutHz < f(20000)
 
       if (this.highCutActive) this.highCut = this.designBiquad(false, Math.min(this.highCutHz, 0.45 * this.rate))
+      else for (const state of this.highCutState) state.fill(0)
     }
 
     if (decay !== this.decay || v.lowShelfHz !== this.lowShelfHz || v.highShelfHz !== this.highShelfHz || v.lowShelfDb !== this.lowShelfDb
@@ -515,12 +526,16 @@ class ReverbKernel {
       this.flat = c.flat
       this.lowActive = this.lowShelfOn && Math.abs(this.lowShelfDb) > 0.01
       this.highActive = this.highShelfOn && Math.abs(this.highShelfDb) > 0.01
+
+      if (!this.lowActive) this.lowState.fill(0)
+
+      if (!this.highActive) this.highState.fill(0)
       this.dirty = true
     }
   }
 
   snap() {
-    for (const smoother of [this.wet, this.diffuse, this.reflect, this.diffusion, this.inputGain, this.freeze, this.stereo]) smoother.current = smoother.target
+    for (const smoother of [this.wet, this.diffuse, this.reflect, this.reflectionFeed, this.diffusion, this.inputGain, this.freeze, this.stereo]) smoother.current = smoother.target
     this.preDelay.current = this.preDelay.target
     this.onset.current = this.onset.target
     this.size.current = this.size.target
@@ -637,7 +652,10 @@ class ReverbKernel {
     this.early[0] = 0
     this.early[1] = 0
 
-    if (reflect > 0) this.reflections(n, preDelay, reflect)
+    const reflectionFeed = this.reflectionFeed.next()
+
+    if (reflect > 0) this.reflections(n, preDelay, reflect, reflectionFeed)
+    else this.silenceReflections(n)
     const early = this.early
     const bus = this.bus
     this.runDiffuser(n, bus)
@@ -663,9 +681,10 @@ class ReverbKernel {
       if (this.dynamic) {
         const newer = lineRing[((n - whole) & this.lineMask) * lines + line]
         value += this.lineEta[line] * (newer - this.lineAllpass[line])
-        this.lineAllpass[line] = flushDouble(value)
       }
 
+      // As in the core: followed while the line stands still too.
+      this.lineAllpass[line] = flushDouble(value)
       value *= this.lineGain[line]
 
       if (this.lowActive) {

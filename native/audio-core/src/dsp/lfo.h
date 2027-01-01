@@ -70,6 +70,11 @@ struct LfoClock {
       cycle += static_cast<uint32_t>(wraps);
     }
   }
+
+  // The same steps as `frames` calls of advance. One step of their sum would round to another phase.
+  void advance(double cycles, uint32_t frames) {
+    for (uint32_t frame = 0; frame < frames; ++frame) advance(cycles);
+  }
 };
 
 // Where the song is at the current frame. With Sync on and the transport running, an LFO's phase is a function of this

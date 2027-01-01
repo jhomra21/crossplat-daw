@@ -110,6 +110,26 @@ class PhaserKernel {
     outRight = out[1];
   }
 
+  // `frames` of silence at rest: only the LFO goes on, and with it the coefficients. No ramp is left out, because each starts from
+  // the rounding of the one before it.
+  void rest(const PhaserValues &values, const PhaserConfig &config, uint32_t frames) {
+    const double cycles = static_cast<double>(values.rate_hz) / sampleRate_;
+    for (uint32_t frame = 0; frame < frames; ++frame) {
+      if ((frame_++ & (kControlFrames - 1U)) == 0U) retarget(config);
+      for (Channel &channel : channels_) for (uint32_t k = 0; k < config.stages; ++k) channel.coefficient[k] += channel.step[k];
+      clock_.advance(cycles);
+    }
+  }
+
+  bool at_rest(const PhaserConfig &config) const {
+    if (center_.settling()) return false;
+    for (const auto *smoother : {&depth_, &feedback_, &stereo_, &mix_, &spread_, &blend_}) if (smoother->settling()) return false;
+    for (const Channel &channel : channels_) {
+      for (uint32_t k = 0; k < config.stages; ++k) if (!dsp::isSilent(channel.x1[k]) || !dsp::isSilent(channel.y1[k])) return false;
+    }
+    return finish_.at_rest(config.safe_bass);
+  }
+
  private:
   static constexpr double kSmoothMs = 12.0;
 
@@ -156,6 +176,11 @@ class PhaserKernel {
         if (snap) channel.coefficient[k] = next;
         channel.target[k] = next;
         channel.step[k] = (next - channel.coefficient[k]) / static_cast<float>(kControlFrames);
+      }
+      // A stage that went off lets go of its last samples, which it would otherwise play when it comes back on.
+      if (snap) {
+        std::fill(channel.x1.begin() + config.stages, channel.x1.end(), 0.0F);
+        std::fill(channel.y1.begin() + config.stages, channel.y1.end(), 0.0F);
       }
     }
     applied_stages_ = config.stages;

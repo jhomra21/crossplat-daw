@@ -363,6 +363,10 @@ class AutoFilterKernel {
       }
     }
 
+    if (config.clip !== this.applied.clip) {
+      for (const channel of this.channels) channel.clipAdaa.reset()
+    }
+
     if (config.mode !== this.applied.mode || config.slope !== this.applied.slope) {
       // The new type starts from silent state and fades in over 10 ms while the old one fades out.
       const incoming = 1 - this.active
@@ -444,7 +448,11 @@ class AutoFilterKernel {
       this.envelope[c] = flushDenormal(env)
     }
 
-    if (config.envLink) this.envelope[1] = this.envelope[0]
+    if (config.envLink) {
+      this.envelope[1] = this.envelope[0]
+      this.attacking[1] = this.attacking[0]
+      this.heldPeak[1] = this.heldPeak[0]
+    }
   }
   coefficients(channel, slope, cutoff, rate) {
     if (cutoff !== channel.lastCutoff || this.q !== channel.lastQ) {

@@ -294,6 +294,8 @@ class WetFinish {
       this.low[3] = flushDenormal(f(this.low[3] + f(this.coefficient * f(right - this.low[3]))))
       left = f(left - this.low[2])
       right = f(right - this.low[3])
+    } else {
+      this.reset()
     }
 
     const mid = f(0.5 * f(left + right))
@@ -411,10 +413,13 @@ class ChorusKernel {
       let written = f(input[c] + f(feedback * fed))
 
       if (vintage) written = f(Math.tanh(f(f(1.2) * this.lowpass(this.pre[c], written))) / f(1.2))
+      // As in the core: outside Vintage its low-passes follow the signal.
+      else this.pre[c][0] = this.pre[c][1] = written
       line.push(flushDenormal(written))
       let tap = frames >= MINIMUM_LOOP_FRAMES ? fed : line.readHermiteOrLinear(frames)
 
       if (vintage) tap = this.lowpass(this.post[c], tap)
+      else this.post[c][0] = this.post[c][1] = tap
       wet[c] = tap
       this.dryLines[c].push(input[c])
       dry[c] = throughZero ? this.dryLines[c].read(dryFrames) : input[c]
@@ -591,6 +596,12 @@ class PhaserKernel {
         if (snap) channel.coefficient[k] = next
         channel.target[k] = next
         channel.step[k] = f(f(next - channel.coefficient[k]) / CONTROL_FRAMES)
+      }
+
+      // A stage that went off lets go of its last samples, which it would otherwise play when it comes back on.
+      if (snap) {
+        channel.x1.fill(0, config.stages)
+        channel.y1.fill(0, config.stages)
       }
     }
 

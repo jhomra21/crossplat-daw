@@ -1,5 +1,5 @@
 import { watch } from "node:fs"
-import { chmod, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises"
+import { chmod, link, lstat, mkdir, open, readFile, rename, unlink } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { normalizeControlOrigin } from "@daw-browser/control-sdk"
 import { z } from "zod"
@@ -246,47 +246,55 @@ export const createCredentialStore = (path = credentialPath()) => {
     await chmod(directory, 0o700)
     const deadline = Date.now() + timeoutMs
     const owner: RefreshLock = { owner: crypto.randomUUID(), pid: process.pid, createdAt: Date.now() }
+    const temporary = join(directory, `.${crypto.randomUUID()}.tmp`)
 
-    for (;;) {
+    try {
+      const handle = await open(temporary, "wx", 0o600)
+
       try {
-        const handle = await open(lockPath, "wx", 0o600)
+        await handle.writeFile(JSON.stringify(owner))
+        await handle.sync()
+      } finally {
+        await handle.close()
+      }
 
+      for (;;) {
         try {
-          await handle.writeFile(JSON.stringify(owner))
-          await handle.sync()
-        } finally {
-          await handle.close()
-        }
+          // link() fails with EEXIST while a lock exists, and the lock appears only with its complete owner record.
+          await link(temporary, lockPath)
 
-        return {
-          release: async () => {
+          return {
+            release: async () => {
+              const current = await readRefreshLock(lockPath)
+
+              if (current?.owner === owner.owner) await unlink(lockPath).catch((cause: unknown) => {
+                if (!missing(cause)) throw cause
+              })
+            },
+          }
+        } catch (cause) {
+          if (!hasErrorCode(cause, "EEXIST")) throw cause
+          const existing = await readRefreshLock(lockPath)
+
+          if (existing && processIsDead(existing.pid)) {
             const current = await readRefreshLock(lockPath)
 
-            if (current?.owner === owner.owner) await unlink(lockPath).catch((cause: unknown) => {
+            if (current?.owner === existing.owner) await unlink(lockPath).catch((cause: unknown) => {
               if (!missing(cause)) throw cause
             })
-          },
+            continue
+          }
+
+          const remaining = deadline - Date.now()
+
+          if (remaining <= 0) throw new Error("Timed out waiting for credential refresh.")
+
+          // Keep a bounded fallback because filesystem watchers can miss change notifications.
+          await waitForRefreshLockChange(directory, lockPath, deadline)
         }
-      } catch (cause) {
-        if (!hasErrorCode(cause, "EEXIST")) throw cause
-        const existing = await readRefreshLock(lockPath)
-
-        if (existing && processIsDead(existing.pid)) {
-          const current = await readRefreshLock(lockPath)
-
-          if (current?.owner === existing.owner) await unlink(lockPath).catch((cause: unknown) => {
-            if (!missing(cause)) throw cause
-          })
-          continue
-        }
-
-        const remaining = deadline - Date.now()
-
-        if (remaining <= 0) throw new Error("Timed out waiting for credential refresh.")
-
-        // Keep a bounded fallback because filesystem watchers can miss change notifications.
-        await waitForRefreshLockChange(directory, lockPath, deadline)
       }
+    } finally {
+      await unlink(temporary).catch(() => undefined)
     }
   }
 

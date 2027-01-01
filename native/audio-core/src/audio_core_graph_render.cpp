@@ -260,6 +260,26 @@ void render_chain_frame(
   right = std::isfinite(processed_right) ? processed_right : 0.0F;
 }
 
+bool chain_silent(Core &core, uint32_t node_index, uint32_t frame_begin, uint32_t frame_end) {
+  for (uint32_t channel = 0; channel < 2; ++channel) {
+    const float *samples = graph_stage_sample(core, kGraphPreFaderStage, node_index, channel, 0);
+    if (!std::all_of(samples + frame_begin, samples + frame_end, [](float sample) { return sample == 0.0F; })) return false;
+  }
+  return true;
+}
+
+// Whether a processor may rest this block. A running transport is left out: the song may bring a sound or an automation at any frame.
+bool may_rest(const Core &core, const GraphRevision &graph, uint32_t processor_index) {
+  const uint32_t slot = graph.processors[processor_index].control_slot;
+  return core.transport.running == 0 && !graph.processors[processor_index].detached
+    && graph.sidechain_edge_ranges[processor_index].count == 0
+    && core.event_starts[slot] == core.event_ends[slot] && core.active_parameter_blocks[slot] == nullptr;
+}
+
+// The silence a processor must pass, in and out, before it is asked whether it is at rest: longer than any lookahead line, short
+// delay or filter history that the at_rest checks leave to it.
+uint32_t rest_after_frames(const Core &core) { return std::max(core.config.sample_rate_hz / 4u, 8192u); }
+
 // Renders consecutive built-in processors of one node over the block, in chain
 // order. Removed processors that sit next to each other and started fading
 // together leave as one stage: they run in sequence at full level and a single
@@ -302,6 +322,15 @@ bool render_chain_segment(
       prepare_processor_parameter_cache(core, graph.processors[run[index].processor_index]);
       if (core.device_tap.node_index == node_index) taps[index] = device_tap_find(core.device_tap, run[index].processor_index);
     }
+    Core::ProcessorRest &rest = core.processor_rest[first.history_slot];
+    const bool silent_input = may_rest(core, graph, run[0].processor_index) && chain_silent(core, node_index, frame_begin, frame_end);
+    if (!silent_input) rest = {};
+    if (rest.resting) {
+      // The silence that came in stays in place as the output; the LFOs and control steps go on, and a gate still shows the gain it takes off.
+      rest_processor(core, first, frame_begin, frame_end - frame_begin);
+      if (taps[0] != nullptr && taps[0]->dynamics) taps[0]->gain_reduction_db = dynamics_gain_reduction_db(core, first);
+      continue;
+    }
     for (uint32_t frame = frame_begin; frame < frame_end; ++frame) {
       float &left = *graph_stage_sample(core, kGraphPreFaderStage, node_index, 0, frame);
       float &right = *graph_stage_sample(core, kGraphPreFaderStage, node_index, 1, frame);
@@ -327,6 +356,10 @@ bool render_chain_segment(
       if (!std::isfinite(left)) left = 0.0F;
       if (!std::isfinite(right)) right = 0.0F;
     }
+    if (!silent_input) continue;
+    rest.silent_frames = chain_silent(core, node_index, frame_begin, frame_end)
+      ? std::min(rest.silent_frames + (frame_end - frame_begin), rest_after_frames(core)) : 0u;
+    rest.resting = rest.silent_frames == rest_after_frames(core) && processor_at_rest(core, first);
   }
   return live;
 }
