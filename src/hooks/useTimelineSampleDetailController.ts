@@ -54,14 +54,11 @@ export function useTimelineSampleDetailController(options: Options) {
   const [markerDragging, setMarkerDragging] = createSignal(false);
 
   const selectedClip = createMemo(() => {
-    const selected = options.selection.selectedClip();
+    const clipId = options.selection.selectedClip()?.clipId;
+    // Found by its id alone: a clip dragged to another track can be there before the selection names that track, and the clip view stays open.
+    const clip = clipId === undefined ? undefined : options.trackLookup().clipById.get(clipId);
 
-    if (!selected) return undefined;
-    const match = options.trackLookup().clipEntryById.get(selected.clipId);
-
-    if (!match || match.trackId !== selected.trackId) return undefined;
-
-    return isTimelineClipDetailClip(match.clip) ? match.clip : undefined;
+    return isTimelineClipDetailClip(clip) ? clip : undefined;
   });
 
   const selectedAudioClip = createMemo(() => {
