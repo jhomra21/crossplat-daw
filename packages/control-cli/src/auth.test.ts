@@ -223,19 +223,27 @@ describe("control OAuth primitives", () => {
   test("refresh waits for logout and cannot persist a successor", async () => {
     const store = await temporaryStore()
     await store.write(expired)
-    let releaseRevocation: (() => void) | undefined
-
-    const revocationStarted = new Promise<void>((resolve) => {
-      releaseRevocation = resolve
-    })
+    const logoutHoldsLock = Promise.withResolvers<void>()
+    const refreshWaits = Promise.withResolvers<void>()
 
     const pendingLogout = logout(store, async () => {
-      await revocationStarted
+      logoutHoldsLock.resolve()
+      await refreshWaits.promise
 
       return new Response(null, { status: 200 })
     })
 
-    const refresh = createAccessTokenProvider(credentialIdentity(expired), createCredentialStore(store.path), async () => Response.json({
+    await logoutHoldsLock.promise
+    const contender = createCredentialStore(store.path)
+
+    const refresh = createAccessTokenProvider(credentialIdentity(expired), {
+      ...contender,
+      acquireRefreshLock: (timeoutMs) => {
+        refreshWaits.resolve()
+
+        return contender.acquireRefreshLock(timeoutMs)
+      },
+    }, async () => Response.json({
       access_token: "should-not-persist",
       refresh_token: "should-not-persist",
       token_type: "Bearer",
@@ -244,7 +252,6 @@ describe("control OAuth primitives", () => {
     }))
 
     const pendingRefresh = refresh()
-    releaseRevocation?.()
     await expect(pendingLogout).resolves.toEqual({ revoked: true })
     await expect(pendingRefresh).rejects.toThrow("OAuth credential refresh failed")
     expect(await store.read()).toBeUndefined()
