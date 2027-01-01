@@ -347,11 +347,13 @@ describe('useTimelineAutomationController', () => {
       installed.push(envelopes.map((installedEnvelope) => installedEnvelope.targetKey))
     })
 
+    const [projectId, setProjectId] = createSignal('shared-project')
+
     const controller = createRoot((dispose) => {
       onTestFinished(dispose)
 
       return useTimelineAutomationController({
-        projectId: () => 'shared-project',
+        projectId,
         userId: () => 'user-1',
         tracks: () => [],
         masterVolume: () => 1,
@@ -371,7 +373,7 @@ describe('useTimelineAutomationController', () => {
       })
     })
 
-    return { controller, targetA, targetB, targetC, replies, installed }
+    return { controller, setProjectId, targetA, targetB, targetC, replies, installed }
   }
 
   test('a refused re-enable preserves overrides added while publication is pending', async () => {
@@ -407,6 +409,19 @@ describe('useTimelineAutomationController', () => {
 
     expect(controller.overrideCount()).toBe(1)
     expect(installed.at(-1)).toEqual([targetA, targetC])
+  })
+
+  test('a re-enable answered after a project switch leaves the new project with no override', async () => {
+    const { controller, setProjectId, targetA, replies } = mountReEnable()
+    flush()
+    controller.overrideTarget(targetA)
+    const reenable = controller.reEnable()
+    setProjectId('other-project')
+    flush()
+    replies[0]?.({ accepted: false, reason: 'stale' })
+    await reenable
+
+    expect(controller.overrideCount()).toBe(0)
   })
 
   test('a lane the replaced session refused before it went is released with the others', async () => {
