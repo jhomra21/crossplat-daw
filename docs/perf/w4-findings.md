@@ -1,5 +1,7 @@
 # W4 findings: compositor and canvas memory (measure only)
 
+> Measured when each clip had its own canvas. Clips now share one canvas: see [`timeline-drawing.md`](timeline-drawing.md).
+
 Source of the work: `docs/plans/perf-rewrite.md`, section "W4. Compositor and canvas memory". This change adds a measurement driver and raw evidence; it changes no product code.
 
 Machine: M3 Pro, 18 GB, display backing scale 2. Web: Helium (headed, private profile, 1440x900 window), production build of master `f7f45a35e` (#356). Mac: the packaged app in `perf-measure` (built 2026-12-13, before #356, so slightly older than the web build). Fixtures: `30-track-v2` (31 tracks) and `30-track-devices-v1` (33 tracks, no VST3 added).
