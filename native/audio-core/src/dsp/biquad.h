@@ -1,34 +1,43 @@
 #pragma once
 
 #include "eq_pole_table.h"
-#include "numeric_safety.h"
+#include "stereo.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <utility>
 
 namespace daw::audio_core::dsp {
 
 // H(z) = (b0 + b1 z^-1 + b2 z^-2) / (1 + a1 z^-1 + a2 z^-2)
-struct BiquadCoefficients {
-  double b0 = 1.0;
-  double b1 = 0.0;
-  double b2 = 0.0;
-  double a1 = 0.0;
-  double a2 = 0.0;
+template <class Value>
+struct BiquadCoefficientsOf {
+  Value b0 = Value(1.0);
+  Value b1 = Value(0.0);
+  Value b2 = Value(0.0);
+  Value a1 = Value(0.0);
+  Value a2 = Value(0.0);
 };
+using BiquadCoefficients = BiquadCoefficientsOf<double>;
 
 // Transposed direct form II. State is float for most bands and double for low-frequency ones, where float state
-// loses 30+ dB of signal-to-noise.
+// loses 30+ dB of signal-to-noise. Stereo runs two channels, each with coefficients of its own.
 template <class State = float>
 class Biquad {
  public:
   void reset() { s1_ = s2_ = State(0); }
 
+  void resetChannel(uint32_t channel) {
+    s1_[channel] = 0.0;
+    s2_[channel] = 0.0;
+  }
+
   bool silent() const { return isSilent(s1_) && isSilent(s2_); }
 
-  State process(State input, const BiquadCoefficients &c) {
+  template <class Value>
+  State process(State input, const BiquadCoefficientsOf<Value> &c) {
     const State y = static_cast<State>(c.b0) * input + s1_;
     s1_ = flushDenormal(static_cast<State>(c.b1) * input - static_cast<State>(c.a1) * y + s2_);
     s2_ = flushDenormal(static_cast<State>(c.b2) * input - static_cast<State>(c.a2) * y);

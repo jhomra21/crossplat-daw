@@ -1315,10 +1315,18 @@ export const createLocalTimelineRepository = (projectId: string): TimelineReposi
     deleteClips: (clipIds) => trackRepositoryWrite(projectId, () => deleteClips(clipIds)),
     setSidechainRoute: (route) => trackRepositoryWrite(projectId, () => setSidechainRoute(route)),
     removeSidechainRoute: (targetTrackId, effectInstanceId) => trackRepositoryWrite(projectId, () => removeSidechainRoute(targetTrackId, effectInstanceId)),
-    setProjectTempo: (bpm) => trackRepositoryWrite(projectId, async () => {
-      await Promise.all([flushScheduledLocalTimelineWrites(projectId), flushRegisteredLocalProjectWrites(projectId)])
+    setProjectTempo: async (bpm) => {
+      // Saving pending notes takes its turn among these writes, so it cannot be waited for from inside one.
+      await flushRegisteredLocalProjectWrites(projectId)
 
-      return await setLocalProjectTempo(projectId, bpm, normalizeClipRow)
-    }),
+      return await trackRepositoryWrite(projectId, async () => {
+        await Promise.all([
+          flushScheduledLocalTimelineWrites(projectId),
+          flushRegisteredLocalProjectWrites(projectId, { excludeKinds: ['midi'] }),
+        ])
+
+        return await setLocalProjectTempo(projectId, bpm, normalizeClipRow)
+      })
+    },
   }
 }

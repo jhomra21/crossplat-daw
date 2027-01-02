@@ -1,5 +1,7 @@
 # W4: keep clip overlays from forcing a compositor layer per waveform
 
+> Measured when each clip had its own canvas. Clips now share one canvas: see [`timeline-drawing.md`](timeline-drawing.md).
+
 Follows `docs/perf/w4-findings.md` candidate 2. Each clip waveform `<canvas>` is a composited layer, and anything painted after it that overlaps it gets an "Overlap" layer of its own (1632x340 to 1632x380 on web, one per clip, plus squashed ones up to 1632x4220). This change removes those layers for every clip that is idle: no hover, no selection, no fade.
 
 ## A0: `willReadFrequently: true` on both `getContext("2d")` calls

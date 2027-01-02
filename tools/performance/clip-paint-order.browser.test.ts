@@ -1,18 +1,28 @@
 import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
+import { z } from "zod"
+import { CLIP_TITLE_HEADER_H } from "~/components/timeline/clip-content-painter"
 import { withProductionBrowserServer } from "./browser-harness"
 import { clickPlay, importFixture, openProjectByName, waitForLoadedProject, waitForPlaying, waitForProjectRow } from "./contract/drive"
 import { launch } from "./contract/launch"
 import { fixtures } from "./contract/spec"
+import { evaluate, type Cdp } from "./profile/cdp"
 import { layerTree } from "./profile/layer-tree"
 
-// A waveform canvas is a composited layer, and anything that paints after it and overlaps it gets a second, "Overlap" layer of its own.
-// While the 30-track fixture plays, no clip may own such a layer: every Overlap layer here would be a clip-sized tile that costs memory.
+// The canvas with the waveforms is a composited layer, and anything that paints after it and overlaps it gets an "Overlap" layer of its own.
+// While the 30-track fixture plays, a clip may own such a layer for its name only: one that draws and is taller than the title bar is a clip-sized tile that costs memory.
 // Needs fixtures/30-track-v2.dawproject and a production build:
 // AGENT_BROWSER_EXECUTABLE_PATH=/Applications/Helium.app/Contents/MacOS/Helium bun test tools/performance/clip-paint-order.browser.test.ts
 const browser = Bun.env.AGENT_BROWSER_EXECUTABLE_PATH ?? "/Applications/Helium.app/Contents/MacOS/Helium"
 const fixture = fixtures["30-track"]
+
+const ownedByClip = async (cdp: Cdp, backendNodeId: number) => {
+  const { object } = z.object({ object: z.object({ objectId: z.string() }) }).parse(await cdp.send("DOM.resolveNode", { backendNodeId }))
+  const { result } = z.object({ result: z.object({ value: z.boolean() }) }).parse(await cdp.send("Runtime.callFunctionOn", { objectId: object.objectId, returnByValue: true, functionDeclaration: "function () { return (this instanceof Element ? this : this.parentElement).closest('[data-timeline-clip-id]') !== null }" }))
+
+  return result.value
+}
 
 test("playing the 30-track fixture leaves no overlap layer over a clip waveform canvas", async () => {
   const runtimeDirectory = await mkdtemp("/tmp/clip-paint-order-runtime-")
@@ -40,11 +50,16 @@ test("playing the 30-track fixture leaves no overlap layer over a clip waveform 
         await Bun.sleep(5000)
         const layers = await layerTree(cdp)
         const canvases = layers.filter((layer) => layer.reasons.includes("Canvas"))
-        const canvasHeight = Math.min(...canvases.map((layer) => layer.height))
-        const canvasWidths = new Set(canvases.map((layer) => layer.width))
-        // The overlap layer a clip used to get was as wide as its canvas and one to two canvases tall; the sticky headers share the width but are shorter.
-        const clipOverlaps = layers.filter((layer) => layer.reasons.includes("Overlap") && canvasWidths.has(layer.width) && layer.height >= canvasHeight && layer.height <= 3 * canvasHeight)
-        console.log(JSON.stringify({ canvases: canvases.length, clipOverlaps: clipOverlaps.map((layer) => `${layer.width}x${layer.height} ${layer.element}`) }))
+        const titleBarHeight = CLIP_TITLE_HEADER_H * z.number().parse(await evaluate(cdp, "devicePixelRatio"))
+        const clipOverlaps = []
+
+        for (const layer of layers) {
+          if (!layer.drawsContent || !layer.reasons.includes("Overlap") || layer.height <= titleBarHeight || layer.backendNodeId === undefined) continue
+
+          if (await ownedByClip(cdp, layer.backendNodeId)) clipOverlaps.push(`${layer.width}x${layer.height} ${layer.element}`)
+        }
+
+        console.log(JSON.stringify({ canvases: canvases.length, clipOverlaps }))
 
         expect(canvases.length).toBeGreaterThan(0)
         expect(clipOverlaps).toEqual([])
