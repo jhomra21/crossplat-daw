@@ -1,33 +1,23 @@
-import {
-  controlCommitResultSchemaV1,
-  projectSnapshotSchemaV2,
-  type ControlActionV1,
-  type ProjectSnapshotV2,
-} from '@daw-browser/control'
+import { controlCommitResultSchemaV1, projectSnapshotSchemaV2 } from '@daw-browser/control'
 import { isLocalId, normalizeLegacyMidiClip, type JsonValue, type NormalizedLegacyMidiClip } from '@daw-browser/shared'
 import { convexApi, convexClient } from '~/lib/convex'
-import { createLocalControlService } from '~/lib/local-control/local-control-service'
+import { commitLocalMidiOperations, openLocalControlWorker } from '~/lib/local-control/local-control-worker-client'
 import { registerPendingLocalProjectWriteFlusher } from '~/lib/local-project-pending-writes'
+import { getLocalEntityWriteQueue } from '~/lib/local-write-queue'
+import {
+  applyMidiEditorOperations,
+  clipMidi,
+  commitMidiOperations,
+  errorCode,
+  MidiEditorClipConflictError,
+  MidiEditorConflictError,
+  sameNote,
+  type MidiEditorNote,
+  type MidiEditorOperation,
+} from '~/lib/midi/midi-editor-operations'
 import type { RuntimeTrack } from '~/lib/timeline-runtime-types'
-import { serializeJsonValue } from '~/lib/json'
-import { z } from 'zod'
 
-export type MidiEditorNote = NormalizedLegacyMidiClip['notes'][number] & { id: string; channel: number }
-
-export type MidiEditorOperation =
-  | { kind: 'insert'; note: MidiEditorNote }
-  | { kind: 'update'; id: string; changes: Partial<Pick<MidiEditorNote, 'beat' | 'length' | 'pitch' | 'velocity' | 'channel'>> }
-  | { kind: 'delete'; id: string }
-  | { kind: 'set-input-channel'; inputChannel: number | undefined }
-
-export class MidiEditorConflictError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'MidiEditorConflictError'
-  }
-}
-
-class MidiEditorClipConflictError extends MidiEditorConflictError {}
+export { applyMidiEditorOperations, MidiEditorConflictError, type MidiEditorNote }
 
 export type MidiEditorPersistenceError = {
   error: Error
@@ -35,12 +25,11 @@ export type MidiEditorPersistenceError = {
   operationIds?: string[]
 }
 
-const localActor = { subject: 'timeline-midi-editor' }
-
 type MidiAdapter = {
   clipId: string
   flush: () => Promise<void>
   discard: () => void
+  hasOverlay: () => boolean
   project: (midi: NormalizedLegacyMidiClip) => NormalizedLegacyMidiClip
 }
 
@@ -115,34 +104,32 @@ export const projectMidiProjectTracks = (
   tracks: RuntimeTrack[],
 ): RuntimeTrack[] => {
   const adapters = new Map(
-    Array.from(midiAdapters.get(adapterKey(projectId)) ?? [], (adapter) => [adapter.clipId, adapter]),
+    Array.from(midiAdapters.get(adapterKey(projectId)) ?? []).flatMap((adapter) => adapter.hasOverlay() ? [[adapter.clipId, adapter] as const] : []),
   )
 
-  if (adapters.size === 0) return tracks
+  let changed = false
 
-  return tracks.map((track) => ({
-    ...track,
-    clips: track.clips.map((clip) => {
-      if (!clip.midi) return clip
-      const adapter = adapters.get(clip.id)
+  // Playback and the clip lookup follow this list: what no pending edit touches stays the same object.
+  const projected = tracks.map((track) => {
+    if (!track.clips.some((clip) => clip.midi && adapters.has(clip.id))) return track
+    changed = true
 
-      return adapter ? { ...clip, midi: adapter.project(normalizeLegacyMidiClip(clip.midi)) } : clip
-    }),
-  }))
+    return {
+      ...track,
+      clips: track.clips.map((clip) => {
+        const adapter = clip.midi ? adapters.get(clip.id) : undefined
+
+        return clip.midi && adapter ? { ...clip, midi: adapter.project(normalizeLegacyMidiClip(clip.midi)) } : clip
+      }),
+    }
+  })
+
+  return changed ? projected : tracks
 }
 
 export const discardMidiProjectWrites = (projectId: string): void => {
   for (const adapter of midiAdapters.get(adapterKey(projectId)) ?? []) adapter.discard()
 }
-
-const sameNote = (left: MidiEditorNote, right: MidiEditorNote) => (
-  left.id === right.id
-  && left.beat === right.beat
-  && left.length === right.length
-  && left.pitch === right.pitch
-  && left.velocity === right.velocity
-  && left.channel === right.channel
-)
 
 const noteWithChannel = (note: NormalizedLegacyMidiClip['notes'][number]): MidiEditorNote => ({
   ...note,
@@ -200,47 +187,6 @@ export const reconcileMidiEditorOperations = (
   midi: NormalizedLegacyMidiClip,
   operations: readonly MidiEditorOperation[],
 ) => operations.filter((operation) => !isOperationReflected(midi, operation))
-
-export const applyMidiEditorOperations = (
-  midi: NormalizedLegacyMidiClip,
-  operations: readonly MidiEditorOperation[],
-): NormalizedLegacyMidiClip => {
-  let notes = midi.notes.map((note) => ({ ...note, channel: note.channel ?? 1 }))
-
-  for (const operation of operations) {
-    if (operation.kind === 'set-input-channel') {
-      midi = { ...midi, ...(operation.inputChannel === undefined ? { inputChannel: undefined } : { inputChannel: operation.inputChannel }) }
-      continue
-    }
-
-    if (operation.kind === 'insert') {
-      const index = notes.findIndex((note) => note.id === operation.note.id)
-
-      if (index < 0) {
-        notes.push(operation.note)
-      } else if (!sameNote({ ...notes[index]!, id: notes[index]!.id ?? operation.note.id }, operation.note)) {
-        throw new MidiEditorConflictError(`MIDI note "${operation.note.id}" already exists with different values.`)
-      }
-
-      continue
-    }
-
-    const index = notes.findIndex((note) => note.id === operation.id)
-
-    if (operation.kind === 'delete') {
-      if (index >= 0) notes = notes.filter((note) => note.id !== operation.id)
-      continue
-    }
-
-    if (index < 0) {
-      throw new MidiEditorConflictError(`MIDI note "${operation.id}" was removed remotely.`)
-    }
-
-    notes = notes.map((note) => note.id === operation.id ? { ...note, ...operation.changes } : note)
-  }
-
-  return { ...midi, notes }
-}
 
 export const projectMidiEditorOperations = (
   midi: NormalizedLegacyMidiClip,
@@ -303,32 +249,6 @@ const coalesceOperations = (operations: readonly MidiEditorOperation[]) => {
   return result
 }
 
-const commitAction = (clipId: string, midi: NormalizedLegacyMidiClip): ControlActionV1 => ({
-  kind: 'clip.midi.set',
-  clip: { source: 'persisted', id: clipId },
-  wave: midi.wave,
-  gain: midi.gain,
-  notes: midi.notes,
-  inputChannel: midi.inputChannel ?? null,
-  cc: midi.cc.length === 0 ? undefined : midi.cc,
-  pitchBends: midi.pitchBends.length === 0 ? undefined : midi.pitchBends,
-  channelPressure: midi.channelPressure.length === 0 ? undefined : midi.channelPressure,
-  polyPressure: midi.polyPressure.length === 0 ? undefined : midi.polyPressure,
-  mappings: midi.mappings,
-})
-
-const codedErrorSchema = z.object({ code: z.string() })
-const nestedCodedErrorSchema = z.object({ data: codedErrorSchema })
-
-const errorCode = (cause: unknown) => {
-  const direct = codedErrorSchema.safeParse(cause)
-
-  if (direct.success) return direct.data.code
-  const nested = nestedCodedErrorSchema.safeParse(cause)
-
-  return nested.success ? nested.data.data.code : undefined
-}
-
 const terminalError = (cause: unknown) => (
   cause instanceof MidiEditorConflictError
   || errorCode(cause) === 'not-found'
@@ -348,35 +268,12 @@ const operationId = (operation: MidiEditorOperation) => (
       : operation.id
 )
 
-const clipMidi = (snapshot: ProjectSnapshotV2, clipId: string) => {
-  const clip = snapshot.clips.find((entry) => entry.id === clipId)
-
-  if (!clip) throw new MidiEditorClipConflictError('The MIDI clip was removed remotely.')
-
-  if (!('midi' in clip) || clip.midi === undefined) throw new MidiEditorClipConflictError('The MIDI clip is no longer editable.')
-
-  return normalizeLegacyMidiClip(clip.midi)
-}
-
-const createMidiControlSurface = (projectId: string, local: boolean) => {
-  if (!local) {
-    return {
-      snapshotV2: async () => projectSnapshotSchemaV2.parse(await convexClient.query(convexApi.control.snapshotV2, { projectId })),
-      commit: (request: JsonValue) => convexClient.mutation(convexApi.control.commitV1, { request }),
-    }
-  }
-
-  const service = createLocalControlService({
-    actor: localActor,
-    projectId,
-    excludePendingWriteKinds: ['midi'],
-  })
-
-  return {
-    snapshotV2: () => service.snapshotV2({ projectId }),
-    commit: (request: JsonValue) => service.commit(request),
-  }
-}
+const cloudControl = (projectId: string) => ({
+  snapshotV2: async () => projectSnapshotSchemaV2.parse(await convexClient.query(convexApi.control.snapshotV2, { projectId })),
+  commit: async (request: JsonValue) => (
+    controlCommitResultSchemaV1.parse(await convexClient.mutation(convexApi.control.commitV1, { request }))
+  ),
+})
 
 export const createMidiEditorPersistence = (input: {
   projectId: string
@@ -387,11 +284,15 @@ export const createMidiEditorPersistence = (input: {
 }) => {
   const local = isLocalId('project', input.projectId)
 
-  // The control surface is chosen once: a local project runs the local control service in-process (its pending MIDI
-  // writes excluded, they are this adapter's own), a cloud project calls the Convex control functions.
-  const control = createMidiControlSurface(input.projectId, local)
+  // A local project commits in the control worker, a cloud project calls the Convex control functions.
+  const commitOperations = (operations: readonly MidiEditorOperation[]) => {
+    const request = { projectId: input.projectId, clipId: input.clipId, operations }
 
-  let revision: number | undefined
+    return local ? commitLocalMidiOperations(request) : commitMidiOperations(cloudControl(input.projectId), request)
+  }
+
+  if (local) openLocalControlWorker(input.projectId)
+
   let pending: MidiEditorOperation[] = []
   let inFlightOperations: MidiEditorOperation[] = []
   let awaitingReconciliation: AwaitingMidiReconciliation | undefined
@@ -400,6 +301,8 @@ export const createMidiEditorPersistence = (input: {
   let reconciledInputFingerprint: string | undefined
   let inFlight: Promise<void> | undefined
   let disposed = false
+  // The save status counts an edit as unsaved from the moment it shows until it is saved, refused or discarded.
+  let endSaving: (() => void) | undefined
   let discarded = false
   let lastError: MidiEditorPersistenceError | undefined
 
@@ -417,7 +320,7 @@ export const createMidiEditorPersistence = (input: {
     if (!awaitingReconciliation || local || reconciledInputFingerprint === midiFingerprint(midi) || reconciliationQuery) return
     reconciledInputFingerprint = midiFingerprint(midi)
     const commitRevision = awaitingReconciliation.commitRevision
-    reconciliationQuery = snapshot().then((canonical) => {
+    reconciliationQuery = cloudControl(input.projectId).snapshotV2().then((canonical) => {
       const canonicalMidi = clipMidi(canonical, input.clipId)
       const current = awaitingReconciliation
 
@@ -437,69 +340,27 @@ export const createMidiEditorPersistence = (input: {
     })
   }
 
-  const snapshot = async () => {
-    const current = await control.snapshotV2()
-    revision = current.project.revision
+  const attemptOperations = async (operations: readonly MidiEditorOperation[]): Promise<void> => {
+    const result = await commitOperations(operations)
 
-    return current
-  }
-
-  const attemptOperations = async (operations: readonly MidiEditorOperation[], retryAfterConflict: boolean): Promise<void> => {
-    const base = await snapshot()
-    const baseMidi = clipMidi(base, input.clipId)
-    // Committed operations remain a visual overlay while subscriptions catch up.
-    // Reapplying them to this fresh write snapshot would overwrite collaborators.
-    const midi = applyMidiEditorOperations(baseMidi, operations)
-    const key = `midi-editor-${crypto.randomUUID()}`
-
-    const request = {
-      version: 'v1' as const,
-      projectId: input.projectId,
-      expectedRevision: revision,
-      idempotencyKey: key,
-      actions: [commitAction(input.clipId, midi)],
+    if (!local) {
+      awaitingReconciliation = awaitingReconciliation
+        ? {
+            commitRevision: result.revision,
+            operations: [...awaitingReconciliation.operations, ...operations],
+          }
+        : createAwaitingMidiReconciliation(operations, result.revision)
+      authoritativeMidi = undefined
+      reconciledInputFingerprint = undefined
     }
 
-    const commit = async () => {
-      return controlCommitResultSchemaV1.parse(await control.commit(serializeJsonValue(request)))
-    }
-
-    try {
-      const result = await commit().catch(async (error) => {
-        if (errorCode(error) !== undefined) throw error
-
-        return commit()
-      })
-
-      revision = result.revision
-
-      if (!local) {
-        awaitingReconciliation = awaitingReconciliation
-          ? {
-              commitRevision: result.revision,
-              operations: [...awaitingReconciliation.operations, ...operations],
-            }
-          : createAwaitingMidiReconciliation(operations, result.revision)
-        authoritativeMidi = undefined
-        reconciledInputFingerprint = undefined
-      }
-
-      input.onCommitted?.(midi)
-      notifyMidiProjectProjection(input.projectId)
-    } catch (error) {
-      if (errorCode(error) === 'revision-conflict' && !retryAfterConflict) {
-        await attemptOperations(operations, true)
-
-        return
-      }
-
-      throw error
-    }
+    input.onCommitted?.(result.midi)
+    notifyMidiProjectProjection(input.projectId)
   }
 
   const attempt = async (operations: readonly MidiEditorOperation[]) => {
     try {
-      await serializeProjectMidiCommit(input.projectId, () => attemptOperations(operations, false))
+      await serializeProjectMidiCommit(input.projectId, () => attemptOperations(operations))
     } catch (error) {
       if (!(error instanceof MidiEditorClipConflictError) && terminalError(error)) {
         lastError = { error: asError(error), retryable: false, operationIds: operations.map(operationId) }
@@ -542,6 +403,11 @@ export const createMidiEditorPersistence = (input: {
       input.onSettled?.()
       inFlight = undefined
 
+      if (pending.length === 0) {
+        endSaving?.()
+        endSaving = undefined
+      }
+
       if (disposed && pending.length === 0) unregister()
     })
     await inFlight
@@ -551,20 +417,27 @@ export const createMidiEditorPersistence = (input: {
 
   const discard = () => {
     discarded = true
+    endSaving?.()
+    endSaving = undefined
     pending = []
     inFlightOperations = []
     notifyMidiProjectProjection(input.projectId)
   }
 
+  const pendingOperations = () => [
+    ...(awaitingReconciliation?.operations ?? []),
+    ...inFlightOperations,
+    ...pending,
+  ]
+
+  const project = (midi: NormalizedLegacyMidiClip) => authoritativeMidi ?? projectMidiEditorOperations(midi, pendingOperations())
+
   const unregisterAdapter = registerAdapter(input.projectId, {
     clipId: input.clipId,
     flush,
     discard,
-    project: (midi) => authoritativeMidi ?? projectMidiEditorOperations(midi, [
-      ...(awaitingReconciliation?.operations ?? []),
-      ...inFlightOperations,
-      ...pending,
-    ]),
+    hasOverlay: () => authoritativeMidi !== undefined || pendingOperations().length > 0,
+    project,
   })
 
   const unregisterLocal = local
@@ -581,23 +454,15 @@ export const createMidiEditorPersistence = (input: {
       discarded = false
       lastError = undefined
       pending = coalesceOperations([...pending, operation])
+
+      if (local) endSaving ??= getLocalEntityWriteQueue(input.projectId).beginOtherWrite()
       notifyMidiProjectProjection(input.projectId)
     },
     reconcile: (midi: NormalizedLegacyMidiClip) => {
       reconcile(midi)
     },
-    project: (midi: NormalizedLegacyMidiClip) => (
-      authoritativeMidi ?? projectMidiEditorOperations(midi, [
-        ...(awaitingReconciliation?.operations ?? []),
-        ...inFlightOperations,
-        ...pending,
-      ])
-    ),
-    pendingOperations: () => [
-      ...(awaitingReconciliation?.operations ?? []),
-      ...inFlightOperations,
-      ...pending,
-    ],
+    project,
+    pendingOperations,
     error: () => lastError,
     dismissError: () => { lastError = undefined },
     flush,
@@ -618,13 +483,18 @@ export const commitMidiEditorOperations = async (input: {
   projectId: string
   clipId: string
   operations: MidiEditorOperation[]
-}): Promise<NormalizedLegacyMidiClip> => {
-  const committed: NormalizedLegacyMidiClip[] = []
+  // Called before the operations stop being projected, so nothing shows or plays the notes from before in between.
+  onCommitted: (midi: NormalizedLegacyMidiClip) => void
+}): Promise<void> => {
+  let committed = false
 
   const adapter = createMidiEditorPersistence({
     projectId: input.projectId,
     clipId: input.clipId,
-    onCommitted: (midi) => committed.push(midi),
+    onCommitted: (midi) => {
+      committed = true
+      input.onCommitted(midi)
+    },
   })
 
   try {
@@ -633,11 +503,8 @@ export const commitMidiEditorOperations = async (input: {
     const failure = adapter.error()
 
     if (failure) throw failure.error
-    const midi = committed[committed.length - 1]
 
-    if (!midi) throw new Error('MIDI notes were not committed.')
-
-    return midi
+    if (!committed) throw new Error('MIDI notes were not committed.')
   } catch (error) {
     adapter.discard()
     throw error

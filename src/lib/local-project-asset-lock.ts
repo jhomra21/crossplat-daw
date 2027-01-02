@@ -3,11 +3,14 @@ import { createKeyedLock } from '~/lib/keyed-lock'
 // The non-browser fallback mirrors named Web Locks within this process.
 const chains = createKeyedLock()
 
+// A worker has no window, and has to take the same locks as the pages.
+const runsInBrowser = () => globalThis.window === globalThis || 'WorkerGlobalScope' in globalThis
+
 const withAssetLock = async <Value>(
   name: string,
   callback: () => Promise<Value>,
 ): Promise<Value> => {
-  if (globalThis.window === globalThis) {
+  if (runsInBrowser()) {
     if (!navigator.locks) {
       throw new Error('Web Locks are required for browser project asset mutations.')
     }
@@ -32,7 +35,7 @@ const withAssetLockIfAvailable = async (
   name: string,
   callback: () => Promise<void>,
 ): Promise<boolean> => {
-  if (globalThis.window === globalThis) {
+  if (runsInBrowser()) {
     if (!navigator.locks) throw new Error('Web Locks are required for browser project asset mutations.')
     let acquired = false
     await navigator.locks.request(name, { mode: 'exclusive', ifAvailable: true }, async (lock) => {

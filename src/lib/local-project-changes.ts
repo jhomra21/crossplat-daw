@@ -36,7 +36,19 @@ const tellOtherTabs = (projectId: string) => {
   channel.close()
 }
 
+let deliverChange: ((projectId: string) => void) | undefined
+
+// A worker's own channel would reach the page that started it as a change of another tab. It hands its changes to that
+// page instead, which notifies as for a change of its own.
+export const deliverLocalProjectChanges = (deliver: (projectId: string) => void) => { deliverChange = deliver }
+
 export const notifyLocalProjectChanged = (projectId: string) => {
+  if (deliverChange) {
+    deliverChange(projectId)
+
+    return localProjectChangeSequence(projectId)
+  }
+
   const sequence = localProjectChangeSequence(projectId) + 1
   changeSequences.set(projectId, sequence)
   changeTarget.dispatchEvent(new CustomEvent(projectId))
